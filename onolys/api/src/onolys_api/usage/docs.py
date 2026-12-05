@@ -33,7 +33,6 @@ class UsageDoc(Doc):
     month: str = ""  # UTC month key `YYYY-MM` of the monthly doc
     runs: int = 0  # eval count (the stored field name)
     interviews: int = 0  # absent until the first interview of the day (eval writes create the doc)
-    interview_refunds: int = 0  # short-interview refunds given this day (capped)
 
 
 def get_user(db: Db, uid: str) -> UserDoc | None:

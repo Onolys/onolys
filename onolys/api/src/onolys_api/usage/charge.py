@@ -52,24 +52,6 @@ def reserve_usage(
     return in_transaction(db, txn_fn)
 
 
-def release_usage(db: Db, uid: str, kind: Kind, date: str, refund: bool, units: int = 1) -> None:
-    """Return an active slot and optionally refund units on the reserved day."""
-    day_ref = db.client.document(paths.usage(uid, date))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-    field = c.KIND_FIELD[kind]
-
-    def txn_fn(txn) -> None:
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        day = day_ref.get(transaction=txn).to_dict() or {}
-        if kind == "eval" and user.get("active_runs", 0) > 0:
-            txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
-        if refund:
-            if day.get(field, 0) > 0:
-                txn.set(day_ref, {field: max(0, day[field] - units)}, merge=True)
-
-    in_transaction(db, txn_fn)
-
-
 def release_run_in_transaction(txn, run_ref, run: dict, user_ref, user: dict) -> bool:
     """Give the run's `active_runs` slot back, once (all reads already done): shared by
     `release_run_slot`, cancel, the sweep, publication and the failure writers. Never touches

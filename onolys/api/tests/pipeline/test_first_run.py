@@ -257,8 +257,8 @@ def test_unlinked_first_run_counts_one_day(repo):
 def test_exempt_release_frees_the_slot_but_never_refunds(repo):
 
     uid, queue = "uv" + uuid.uuid4().hex[:6], RecordingQueue()
-    reservation = caps.reserve(repo, mk_settings(), uid, "eval")
-    caps.release(repo, uid, reservation, refund=False)  # the completed run consumed one unit
+    caps.reserve(repo, mk_settings(), uid, "eval")
+    repo.client.collection("users").document(uid).set({"active_runs": 0}, merge=True)  # run done: unit kept, slot freed
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert user_counters(repo, uid) == (1, 0)

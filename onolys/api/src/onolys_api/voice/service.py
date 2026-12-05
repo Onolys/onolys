@@ -2,6 +2,7 @@
 scenario loading, and the `/v1/scenarios` and `/v1/interviews` routes."""
 
 import json
+import math
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -16,15 +17,7 @@ from onolys_api.external.firestore.store import Db, NotFoundError, in_transactio
 from onolys_api.external.voice.provider import allowed_voices
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.usage.limits import (
-    LimitDefaults,
-    Reservation,
-    ReserveUsageOutcome,
-    decide_reserve,
-    refuse_cap,
-    release,
-    utc_date,
-)
+from onolys_api.usage.limits import ChargeOutcome, LimitDefaults, decide_charge, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -52,20 +45,18 @@ def settle_interview(
     duration_s: float | None = None,
     expected_conn_id: str | None = None,
 ) -> InterviewDoc:
-    """Move an open interview to `to_state` and settle its usage unit exactly once.
-    Returns the interview as it now is (unchanged when it was already settled)."""
+    """Move an open interview to `to_state`; a short one gives its month unit back in the same
+    transaction, so the refund happens exactly once. Returns the interview as it now is
+    (unchanged when it was already settled)."""
     fields = {"ended_at": now}
     if duration_s is not None:
         fields.update(duration_s=duration_s, seen_at=now)
     doc = transition_interview(db,
         uid, iid, c.INTERVIEW_OPEN_STATES, to_state, fields,
-        refund_rule=(now, float(settings.ai_abandon_count_seconds), settings.ai_refunds_per_day),
+        refund_rule=(now, float(settings.ai_abandon_count_seconds)),
         expected_conn_id=expected_conn_id,
     )  # fmt: skip
-    if doc is None:
-        return interview_docs.get_interview(db, uid, iid)
-    release(db, uid, Reservation("interview", doc.reservation_date), doc.refunded)
-    return doc
+    return interview_docs.get_interview(db, uid, iid) if doc is None else doc
 
 
 def abandon_open_interviews(db: Db, settings: Settings, uid: str, now: datetime) -> None:
@@ -146,18 +137,21 @@ def create_interview(
     now = clock()
     abandon_open_interviews(db, settings, uid, now)
     iid = uuid4().hex
-    reservation = start_interview(
+    start_interview(
         db, settings, uid, iid,
         InterviewDoc(
             uid=uid, scenario_id=scenario_id, voice=voice, created_at=now,
-            reservation_date=utc_date(now), client=client,
+            reservation_month=utc_month(now), client=client,
         ),
     )
     try:
         enqueue_sweep(queue, settings, uid, iid)
     except Exception:
-        transition_interview(db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED)
-        release(db, uid, reservation, refund=True)
+        # always refunded (an infinite threshold), in the same transaction as the abandon
+        transition_interview(
+            db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED,
+            refund_rule=(now, math.inf),
+        )
         raise
     return interview_docs.get_interview(db, uid, iid)
 
@@ -178,13 +172,14 @@ def end_interview(
 
 
 def create_interview_reserved(
-    db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults, max_active: int
-) -> ReserveUsageOutcome | Literal["open_exists"]:
-    """In one transaction, reject a second open trial or reserve quota and write the new record."""
+    db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults
+) -> ChargeOutcome | Literal["open_exists"]:
+    """In one transaction, reject a second open trial or charge the month's interview unit
+    (`doc.reservation_month`) and write the new record."""
     if doc.uid != uid:
         raise ValueError("document uid does not match the caller")
-    date = doc.reservation_date
-    day_ref = db.client.document(paths.usage(uid, date))
+    month = doc.reservation_month
+    month_ref = db.client.document(paths.usage_month(uid, month))
     user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     iv_ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     open_q = uid_query(
@@ -196,12 +191,14 @@ def create_interview_reserved(
         if any(True for _ in open_q.get(transaction=txn)):
             return "open_exists"
         user = user_ref.get(transaction=txn).to_dict() or {}
-        day = day_ref.get(transaction=txn).to_dict() or {}
-        outcome = decide_reserve(user, day, "interview", defaults, max_active)
+        usage = month_ref.get(transaction=txn).to_dict() or {}
+        outcome = decide_charge(user, usage, "interview", defaults)
         if outcome != "ok":
             return outcome
         field = c.KIND_FIELD["interview"]
-        txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
+        txn.set(
+            month_ref, {"uid": uid, "month": month, field: usage.get(field, 0) + 1}, merge=True
+        )
         txn.create(iv_ref, doc.to_store())
         return "ok"
 
@@ -211,10 +208,12 @@ def create_interview_reserved(
 def transition_interview(
     db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
     to_state: InterviewState, fields: dict[str, Any] | None = None,
-    refund_rule: tuple[datetime, float, int] | None = None,
+    refund_rule: tuple[datetime, float] | None = None,
     expected_conn_id: str | None = None,
 ) -> InterviewDoc | None:  # fmt: skip
-    """Change state if the expected state and lease match, counting any refund atomically."""
+    """Change state if the expected state and lease match. With `refund_rule=(now, threshold_s)`
+    an interview shorter than the threshold gives its unit back to `reservation_month` in the
+    same transaction; the state change is the idempotency key, so it is refunded once."""
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
 
@@ -230,21 +229,12 @@ def transition_interview(
             return None
         data = {**data, **(fields or {}), "state": to_state}
         if refund_rule is not None:
-            data["refunded"] = interview_refundable(data, *refund_rule[:2])
+            data["refunded"] = interview_refundable(data, *refund_rule)
             if data["refunded"]:
-                day_ref = db.client.document(paths.usage(uid, data["reservation_date"]))
-                given = (day_ref.get(transaction=txn).to_dict() or {}).get(
-                    "interview_refunds", 0
-                )
-                if given >= refund_rule[2]:
-                    data["refunded"] = False
-                else:
-                    txn.set(
-                        day_ref,
-                        {"uid": uid, "date": data["reservation_date"],
-                         "interview_refunds": given + 1},
-                        merge=True,
-                    )  # fmt: skip
+                field = c.KIND_FIELD["interview"]
+                usage_ref = db.client.document(paths.usage_month(uid, data["reservation_month"]))
+                used = (usage_ref.get(transaction=txn).to_dict() or {}).get(field, 0)
+                txn.set(usage_ref, {field: max(0, used - 1)}, merge=True)
         txn.set(ref, data)
         return data
 
@@ -323,16 +313,12 @@ def public_view(sc: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def start_interview(
-    db: Db, settings: Settings, uid: str, iid: str, doc: InterviewDoc
-) -> Reservation:
-    """Reserve one interview unit and create `doc` in ONE db transaction: concurrent starts
-    cannot both reserve. 429 when capped; 409 `conflict` when the caller already has an open one."""
-    outcome = create_interview_reserved(db,
-        uid, iid, doc, LimitDefaults.from_settings(settings), settings.max_active_runs
-    )
-    if outcome == "ok":
-        return Reservation("interview", doc.reservation_date)
+def start_interview(db: Db, settings: Settings, uid: str, iid: str, doc: InterviewDoc) -> None:
+    """Charge one interview unit and create `doc` in ONE db transaction: concurrent starts
+    cannot both charge. 429 `interview_cap_reached` when the month is full; 409 `conflict`
+    when the caller already has an open one."""
+    outcome = create_interview_reserved(db, uid, iid, doc, LimitDefaults.from_settings(settings))
     if outcome == "open_exists":
         raise ApiError.of(409, "conflict", "Another interview is already starting.")
-    refuse_cap("interview", outcome)
+    if outcome != "ok":
+        raise ApiError.of(429, "interview_cap_reached", c.INTERVIEW_MONTHLY_MESSAGE, period="month")

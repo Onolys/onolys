@@ -204,13 +204,6 @@ def refuse_cap(kind: Kind, outcome: str) -> NoReturn:
     raise ApiError.of(429, "daily_cap_reached", c.DAILY_MESSAGE, period="day")
 
 
-def release(db: Db, uid: str, reservation: Reservation, refund: bool) -> None:
-    """Settle a reservation on its original day and optionally refund the unit."""
-    from onolys_api.usage import charge
-
-    charge.release_usage(db, uid, reservation.kind, reservation.date, refund)
-
-
 def usage_view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageSnapshot:
     """Used / cap / resets_at per kind (UTC month), per-user overrides applied."""
     user = usage_docs.get_user(db, uid)

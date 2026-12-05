@@ -134,6 +134,7 @@ DAILY_MESSAGE = "Daily run limit reached."
 MONTHLY_MESSAGE = "Monthly run limit reached."
 CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
+INTERVIEW_MONTHLY_MESSAGE = "AI interview limit reached for this month."
 
 AUTH_CLOCK_SKEW_S = 10
 # Users whose user doc a process already ensured: bound and refresh interval.

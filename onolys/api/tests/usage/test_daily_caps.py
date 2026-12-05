@@ -39,7 +39,7 @@ def test_past_the_old_monthly_count_but_under_the_daily_cap_still_reserves(repo,
     for i in range(1, 25):  # 24 days at the daily cap: far past the old 100 / 30 monthly caps
         day = NOON - timedelta(days=i)
         for _ in range(cap):
-            caps.release(repo, u, caps.reserve(repo, s, u, kind, day), refund=False)
+            caps.reserve(repo, s, u, kind, day)
     caps.reserve(repo, s, u, kind, NOON)  # today is untouched: allowed
 
 
@@ -47,7 +47,7 @@ def test_past_the_old_monthly_count_but_under_the_daily_cap_still_reserves(repo,
 def test_daily_cap_is_the_only_limit(repo, kind):
     u, s = _uid(), _settings(session_cap_day=2, ai_cap_day=2)
     for _ in range(2):
-        caps.release(repo, u, caps.reserve(repo, s, u, kind, NOON), refund=False)
+        caps.reserve(repo, s, u, kind, NOON)
     with pytest.raises(ApiError) as e:
         caps.reserve(repo, s, u, kind, NOON)
     d = e.value.details[0]

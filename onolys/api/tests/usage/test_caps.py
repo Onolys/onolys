@@ -94,48 +94,16 @@ def test_concurrent_reservations_never_exceed_the_cap(repo):
     assert usage_docs.get_usage(repo, u, DAY).runs == 3
 
 
-def test_refund_before_any_llm_call_frees_the_slot_and_the_count(repo):
-    u, s = uid(), settings(session_cap_day=1, max_active_runs=1000)
-    reservation = caps.reserve(repo, s, u, "eval", NOON)
-    assert reservation.date == DAY
-    with pytest.raises(ApiError):
-        caps.reserve(repo, s, u, "eval", NOON)
-    caps.release(repo, u, reservation, refund=True)
-    assert usage_docs.get_usage(repo, u, DAY).runs == 0
-    caps.reserve(repo, s, u, "eval", NOON)  # the user can run again
-
-
-def test_release_without_refund_keeps_the_daily_count(repo):
-    u, s = uid(), settings(session_cap_day=1, max_active_runs=1)
-    reservation = caps.reserve(repo, s, u, "eval", NOON)
-    caps.release(repo, u, reservation, refund=False)  # run finished after spending LLM calls
-    assert usage_docs.get_usage(repo, u, DAY).runs == 1
-    with pytest.raises(ApiError) as e:
-        caps.reserve(repo, s, u, "eval", NOON)
-    assert code_of(e.value) == "daily_cap_reached"
-
-
-def test_release_never_goes_below_zero(repo):
-    u = uid()
-    caps.release(repo, u, caps.Reservation("eval", DAY), refund=True)
-    caps.release(repo, u, caps.Reservation("eval", DAY), refund=True)
-    assert usage_docs.get_usage(repo, u, DAY).runs == 0
-    s = settings(session_cap_day=5, max_active_runs=1)
-    caps.reserve(repo, s, u, "eval", NOON)
-    with pytest.raises(ApiError):  # the stray releases did not create extra slots
-        caps.reserve(repo, s, u, "eval", NOON)
-
-
 def test_third_concurrent_active_run_is_429_and_a_finished_run_frees_a_slot(repo):
     u, s = uid(), settings(session_cap_day=20, max_active_runs=2)
-    first = caps.reserve(repo, s, u, "eval", NOON)
+    caps.reserve(repo, s, u, "eval", NOON)
     caps.reserve(repo, s, u, "eval", NOON)
     with pytest.raises(ApiError) as e:
         caps.reserve(repo, s, u, "eval", NOON)
     assert e.value.status == 429 and code_of(e.value) == "concurrent_runs"
     assert "period" not in e.value.details[0]  # not a daily-period refusal
     assert usage_docs.get_usage(repo, u, DAY).runs == 2  # the refused attempt is not counted
-    caps.release(repo, u, first, refund=False)
+    set_user_fields(repo, u, active_runs=1)  # a finished run gave its slot back
     caps.reserve(repo, s, u, "eval", NOON)
 
 
@@ -209,44 +177,6 @@ def test_interview_ignores_concurrent_limit_and_active_runs(repo):
     caps.reserve(repo, s, u, "eval", NOON)
     caps.reserve(repo, s, u, "interview", NOON)  # not blocked by the eval slot
     assert usage_docs.get_user(repo, u).active_runs == 1
-
-
-def test_refund_decrements_day_and_frees_active_slot(repo):
-    u, s = uid(), settings(max_active_runs=1)
-    r = caps.reserve(repo, s, u, "eval", NOON)
-    assert usage_docs.get_user(repo, u).active_runs == 1
-    caps.release(repo, u, r, refund=True)
-    assert (usage_docs.get_usage(repo, u, DAY).runs, usage_docs.get_user(repo, u).active_runs) == (0, 0)
-
-
-def test_refund_interview_decrements_day(repo):
-    u, s = uid(), settings()
-    r = caps.reserve(repo, s, u, "interview", NOON)
-    caps.release(repo, u, r, refund=True)
-    assert usage_docs.get_usage(repo, u, DAY).interviews == 0
-
-
-def test_no_refund_keeps_counts_but_frees_active_runs(repo):
-    u, s = uid(), settings(max_active_runs=1)
-    r = caps.reserve(repo, s, u, "eval", NOON)
-    caps.release(repo, u, r, refund=False)
-    assert (usage_docs.get_usage(repo, u, DAY).runs, usage_docs.get_user(repo, u).active_runs) == (1, 0)
-    caps.reserve(repo, s, u, "eval", NOON)  # slot is free again
-
-
-def test_refund_after_day_rollover_hits_the_reserved_docs(repo):
-    u, s = uid(), settings(max_active_runs=1000)
-    r = caps.reserve(repo, s, u, "eval", NOON)
-    caps.reserve(repo, s, u, "eval", NOON + timedelta(days=1))
-    caps.release(repo, u, r, refund=True)  # released "tomorrow"
-    d1, d2 = usage_docs.get_usage(repo, u, DAY), usage_docs.get_usage(repo, u, "2026-11-21")
-    assert (d1.runs, d2.runs) == (0, 1)
-
-
-def test_interview_release_floor_zero(repo):
-    u = uid()
-    caps.release(repo, u, caps.Reservation("interview", DAY), refund=True)
-    assert usage_docs.get_usage(repo, u, DAY).interviews == 0
 
 
 def test_user_limits_override_applies_per_kind_period(repo):

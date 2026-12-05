@@ -2,6 +2,7 @@
 
 import copy
 import json
+import math
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -62,28 +63,98 @@ pytestmark = pytest.mark.unit
         ("uploaded", "ended", "uploaded"), ("uploaded", "abandoned", "uploaded"),
     ],
 )  # fmt: skip
-def test_state_table(interview_calls, repo, start, to_end, expect):
+def test_state_table(repo, start, to_end, expect):
     s = Settings(env="test")
     interview_docs.create_interview(repo,
         "alice", "i1",
         InterviewDoc(uid="alice", scenario_id=SCENARIO, voice="Kore", state=start,
-                     reservation_date="2026-11-21"),
+                     reservation_month="2026-11"),
     )  # fmt: skip
     got = settle_interview(repo, s, "alice", "i1", to_end, NOW)
     assert got.state == expect
-    released = len([c for c in interview_calls if c[0] == "release"])
-    assert released == (1 if start in ("created", "live") else 0)
+    assert got.refunded == (start in ("created", "live"))
 
 
-def test_refund_hits_the_reservation_day_after_rollover(repo):
-    s = Settings(env="test", ai_cap_day=5)
-    r = caps.reserve(repo, s, "alice", "interview", NOW)
-    interview_docs.create_interview(repo,
-        "alice", "i1",
-        InterviewDoc(uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date=r.date),
-    )  # fmt: skip
-    settle_interview(repo, s, "alice", "i1", "abandoned", NOW + timedelta(days=1))
-    assert usage_docs.get_usage(repo, "alice", "2026-11-21").interviews == 0
+def test_refund_hits_the_reservation_month_after_rollover(repo):
+    s = Settings(env="test", ai_cap_month=5)
+    doc = InterviewDoc(uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_month="2026-11")
+    assert voice_service.create_interview_reserved(
+        repo, "alice", "i1", doc, caps.LimitDefaults.from_settings(s)
+    ) == "ok"
+    assert usage_docs.get_usage_month(repo, "alice", "2026-11").interviews == 1
+    settle_interview(repo, s, "alice", "i1", "abandoned", datetime(2026, 12, 1, 0, 5, tzinfo=UTC))
+    assert usage_docs.get_usage_month(repo, "alice", "2026-11").interviews == 0
+    assert usage_docs.get_usage_month(repo, "alice", "2026-12").interviews == 0
+
+
+def _charged(repo, uid, seeded, **kw):
+    """A user with `seeded` interview units already used this month plus one open interview
+    (so any wrong or repeated refund shows as a count below `seeded`)."""
+    repo.client.document(f"usage/{uid}_2026-11").set({"uid": uid, "month": "2026-11", "interviews": seeded})
+    doc = _iv(uid, **kw)
+    out = voice_service.create_interview_reserved(
+        repo, uid, "i1", doc, caps.LimitDefaults(10, 5, 10, 99)
+    )
+    assert out == "ok"
+    return usage_docs.get_usage_month(repo, uid, "2026-11").interviews
+
+
+@pytest.mark.parametrize("to_state", ["ended", "abandoned"])
+def test_settle_under_threshold_refunds_once_on_the_month(repo, to_state):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    assert _charged(repo, uid, 3) == 4
+    s = Settings(env="test")
+    for _ in range(2):  # a second settle changes nothing
+        settle_interview(repo, s, uid, "i1", to_state, NOW)
+        assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 3
+    assert interview_docs.get_interview(repo, uid, "i1").refunded
+
+
+@pytest.mark.parametrize("to_state", ["ended", "abandoned"])
+def test_settle_at_or_over_threshold_keeps_the_unit(repo, to_state):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    assert _charged(repo, uid, 3) == 4
+    s = Settings(env="test", ai_abandon_count_seconds=30)
+    interview_docs.update_interview(repo, uid, "i1", {"state": "live", "duration_s": 30})
+    for _ in range(2):
+        settle_interview(repo, s, uid, "i1", to_state, NOW)
+    assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 4
+    assert not interview_docs.get_interview(repo, uid, "i1").refunded
+
+
+def test_create_enqueue_failure_refunds_once(repo):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    repo.client.document(f"usage/{uid}_2026-11").set({"uid": uid, "month": "2026-11", "interviews": 3})
+
+    class Down(InProcessQueue):
+        def enqueue(self, payload, delay_s=0.0):
+            raise RuntimeError("queue down")
+
+    s = Settings(env="test", ai_abandon_count_seconds=0)  # a zero threshold still refunds
+    with pytest.raises(RuntimeError):
+        create_interview(
+            repo, s, {"sample": {"voice": "Kore"}}, ["Kore"], Down(task_name_fn=task_name),
+            uid, "sample", None, ClientInfo(), lambda: NOW,
+        )
+    assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 3
+    assert interview_docs.list_open_interviews(repo, uid) == []
+    # a second invocation of the same abandon path finds it settled and changes nothing
+    (doc,) = interview_docs.query(repo, "interviews", InterviewDoc, uid).items
+    assert voice_service.transition_interview(
+        repo, uid, doc.id, ("created", "live"), "abandoned", None, (NOW, math.inf)
+    ) is None
+    assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 3
+
+
+def test_sixth_interview_of_the_month_is_refused(repo):
+    uid = f"a-{uuid.uuid4().hex[:8]}"
+    d = caps.LimitDefaults(10, 5, 10, 5)
+    for n in range(5):
+        iid = f"i{n}"
+        assert voice_service.create_interview_reserved(repo, uid, iid, _iv(uid), d) == "ok"
+        interview_docs.update_interview(repo, uid, iid, {"state": "ended"})
+    assert voice_service.create_interview_reserved(repo, uid, "i5", _iv(uid), d) == "month_cap"
+    assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 5
 
 
 def test_settings_ai_and_voice_url():
@@ -127,7 +198,7 @@ class RecordingQueue(InProcessQueue):
 def sweep_app(tmp_path, repo):
     a = create_app(
         Settings(
-            env="test", service_mode="combined", ai_cap_day=5,
+            env="test", service_mode="combined", ai_cap_month=5,
             voice_url="wss://voice.example",
         ),
         db=repo,
@@ -158,8 +229,8 @@ async def sweep_create(sweep_api):
     return r.json()["interview_id"]
 
 
-def releases(interview_calls):
-    return [c[-1] for c in interview_calls if c[0] == "release"]
+def month_used(repo):
+    return usage_docs.get_usage_month(repo, "alice", "2026-11").interviews
 
 
 async def test_create_enqueues_one_sweep_at_max_plus_reconnect_plus_60(sweep_api, sweep_app):
@@ -170,14 +241,14 @@ async def test_create_enqueues_one_sweep_at_max_plus_reconnect_plus_60(sweep_api
 
 
 async def test_sweep_abandons_stuck_interview_and_refunds_when_short(
-    interview_calls, sweep_api, sweep_app, repo
+    sweep_api, sweep_app, repo
 ):
     iid = await sweep_create(sweep_api)
     interview_docs.update_interview(repo, "alice", iid, {"state": "live", "duration_s": 20})
     sweep_app.state.queue.drain()
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
-    assert releases(interview_calls) == [True]
-    assert usage_docs.get_usage(repo, "alice", "2026-11-21").interviews == 0
+    assert interview_docs.get_interview(repo, "alice", iid).refunded
+    assert month_used(repo) == 0
 
 
 async def _setup_live(sweep_api, sweep_app, repo, at_s, **fields):
@@ -190,17 +261,15 @@ async def _setup_live(sweep_api, sweep_app, repo, at_s, **fields):
 
 
 async def test_sweep_rechecks_a_connected_interview_with_a_fresh_checkpoint(
-    interview_calls, sweep_api, sweep_app, repo
+    sweep_api, sweep_app, repo
 ):
     iid = await _setup_live(sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=700))
     from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep = TaskPayload(kind="interview-sweep", uid="alice", sid=iid)
     assert sweep_app.state.runner.handle(sweep).status_code == 200
-    assert (
-        interview_docs.get_interview(repo, "alice", iid).state == "live"
-        and releases(interview_calls) == []
-    )
+    assert interview_docs.get_interview(repo, "alice", iid).state == "live"
+    assert month_used(repo) == 1
     nxt = sweep_app.state.queue.pending
     assert [(p.kind, p.sid, p.n) for p in nxt] == [("interview-sweep", iid, 1)]
     assert sweep_app.state.queue.delays[-1] == 120
@@ -221,14 +290,14 @@ async def test_sweep_rechecks_a_disconnected_interview_inside_the_reconnect_wind
 
 
 async def test_sweep_abandons_a_live_interview_whose_checkpoint_went_stale(
-    interview_calls, sweep_api, sweep_app, repo
+    sweep_api, sweep_app, repo
 ):
     iid = await _setup_live(sweep_api, sweep_app, repo, 720, seen_at=NOW + timedelta(seconds=300))
     from onolys_api.external.cloud_tasks.queue import TaskPayload
 
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid))
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
-    assert sweep_app.state.queue.pending == [] and releases(interview_calls) == [False]
+    assert sweep_app.state.queue.pending == [] and month_used(repo) == 1
 
 
 async def test_sweep_abandons_a_disconnected_interview_past_the_reconnect_window(
@@ -277,7 +346,7 @@ async def test_sweep_ceiling_for_a_live_interview_counts_from_live_at(sweep_api,
 
 
 async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the_ceiling(
-    interview_calls, sweep_api, sweep_app, repo
+    sweep_api, sweep_app, repo
 ):
     from onolys_api.external.cloud_tasks.queue import TaskPayload
 
@@ -290,7 +359,7 @@ async def test_sweep_rechecks_a_not_yet_connected_interview_then_abandons_at_the
     sweep_app.state.now[0] = NOW + timedelta(seconds=hard_ceiling_s(sweep_app.state.settings))
     sweep_app.state.runner.handle(TaskPayload(kind="interview-sweep", uid="alice", sid=iid, n=1))
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
-    assert releases(interview_calls) == [True]  # never connected: refundable
+    assert month_used(repo) == 0  # never connected: refundable
 
 
 async def test_sweep_hard_ceiling_beats_a_fresh_checkpoint(sweep_api, sweep_app, repo):
@@ -302,36 +371,30 @@ async def test_sweep_hard_ceiling_beats_a_fresh_checkpoint(sweep_api, sweep_app,
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
 
 
-async def test_sweep_keeps_the_unit_at_or_above_threshold(
-    interview_calls, sweep_api, sweep_app, repo
-):
+async def test_sweep_keeps_the_unit_at_or_above_threshold(sweep_api, sweep_app, repo):
     iid = await sweep_create(sweep_api)
     interview_docs.update_interview(repo, "alice", iid, {"state": "live", "duration_s": 30})
     sweep_app.state.queue.drain()
     assert interview_docs.get_interview(repo, "alice", iid).state == "abandoned"
-    assert releases(interview_calls) == [False]
-    assert usage_docs.get_usage(repo, "alice", "2026-11-21").interviews == 1
+    assert month_used(repo) == 1
 
 
-async def test_sweep_is_idempotent_on_redelivery(interview_calls, sweep_api, sweep_app, repo):
+async def test_sweep_is_idempotent_on_redelivery(sweep_api, sweep_app, repo):
     await sweep_create(sweep_api)
     payload = sweep_app.state.queue.pending[0]
     sweep_app.state.now[0] = NOW + timedelta(seconds=hard_ceiling_s(sweep_app.state.settings))
     for _ in range(3):
         assert sweep_app.state.runner.handle(payload).status_code == 200
-    assert releases(interview_calls) == [True]
+    assert month_used(repo) == 0
 
 
-async def test_sweep_is_a_noop_on_an_already_ended_interview(
-    interview_calls, sweep_api, sweep_app, repo
-):
+async def test_sweep_is_a_noop_on_an_already_ended_interview(sweep_api, sweep_app, repo):
     iid = await sweep_create(sweep_api)
     interview_docs.update_interview(repo, "alice", iid, {"duration_s": 300})
     await sweep_api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
-    before = list(interview_calls)
     sweep_app.state.queue.drain()
     assert interview_docs.get_interview(repo, "alice", iid).state == "ended"
-    assert interview_calls == before  # no release, no write
+    assert month_used(repo) == 1  # a 300 s interview: no refund, no write
 
 
 async def test_sweep_of_a_deleted_or_missing_interview_is_2xx(sweep_api, sweep_app):
@@ -344,7 +407,7 @@ async def test_sweep_of_a_deleted_or_missing_interview_is_2xx(sweep_api, sweep_a
 @pytest.mark.parametrize("path", ["end", "discard", "lazy", "sweep"])
 @pytest.mark.parametrize("duration,refund", [(None, True), (29.9, True), (30, False), (400, False)])
 async def test_refund_once_under_threshold_across_all_four_paths(
-    interview_calls, sweep_api, sweep_app, repo, path, duration, refund
+    sweep_api, sweep_app, repo, path, duration, refund
 ):
     iid = await sweep_create(sweep_api)
     if duration is not None:
@@ -362,8 +425,8 @@ async def test_refund_once_under_threshold_across_all_four_paths(
     for _ in range(2):  # the sweep (after any path) never refunds a second time
         res = sweep_app.state.runner.handle(sweep_app.state.queue.pending[0])
         assert res.status_code == 200
-    first = [c for c in interview_calls if c[0] == "release"]
-    assert [c[-1] for c in first] == [refund]
+    # the lazy path's own new interview is the one extra open unit
+    assert month_used(repo) == (0 if refund else 1) + (path == "lazy")
 
 
 async def test_enqueue_failure_fails_create_with_refund_and_no_interview(
@@ -377,10 +440,8 @@ async def test_enqueue_failure_fails_create_with_refund_and_no_interview(
         "/v1/interviews", headers=alice_headers(), json={"scenario_id": SCENARIO}
     )
     assert r.status_code == 500
-    assert [c[0] for c in interview_calls] == ["create", "release"] and releases(
-        interview_calls
-    ) == [True]
-    assert usage_docs.get_usage(repo, "alice", "2026-11-21").interviews == 0
+    assert [c[0] for c in interview_calls] == ["create"]
+    assert month_used(repo) == 0
     assert interview_docs.list_open_interviews(repo, "alice") == []
 
 
@@ -403,11 +464,11 @@ def test_create_and_end_keep_client_provenance_and_refund_once(repo):
         ClientInfo(web_version="build1", user_agent="browser1"),
         lambda: now,
     )
-    assert (doc.uid, doc.scenario_id, doc.voice, doc.reservation_date) == (
+    assert (doc.uid, doc.scenario_id, doc.voice, doc.reservation_month) == (
         "alice",
         "sample",
         "Kore",
-        "2026-11-21",
+        "2026-11",
     )
     (sweep,) = queue.pending
     assert sweep.kind == "interview-sweep" and sweep.sid == doc.id
@@ -430,8 +491,7 @@ def test_create_and_end_keep_client_provenance_and_refund_once(repo):
     assert ended.client.web_version == "build1" and ended.client.user_agent == "browser1"
     assert ended.client.recorder_mime == "audio/webm"
     end_interview(repo, settings, "alice", doc.id, False, ClientInfo(), lambda: now)
-    usage = usage_docs.get_usage(repo, "alice", "2026-11-21")
-    assert (usage.interviews, usage.interview_refunds) == (0, 1)
+    assert usage_docs.get_usage_month(repo, "alice", "2026-11").interviews == 0
 
 
 # --- Scenario schema, loader, persona prompts, and leak detection.
@@ -575,7 +635,7 @@ def test_public_view_has_only_public_fields():
 
 def _iv(uid="alice", state="created", **kw):
     return InterviewDoc(
-        uid=uid, scenario_id="s1", voice="Kore", state=state, reservation_date="2026-11-21", **kw
+        uid=uid, scenario_id="s1", voice="Kore", state=state, reservation_month="2026-11", **kw
     )
 
 
@@ -668,7 +728,7 @@ def test_interview_transition_stores_refunded_and_blocks_linking(repo):
         repo, alice, stale, _iv(alice, state="live", duration_s=20.0, seen_at=t0)
     )
     now = t0 + timedelta(seconds=15)
-    rule = (now, 30.0, 3)
+    rule = (now, 30.0)
     assert voice_service.transition_interview(
         repo, alice, short, ("created", "live"), "ended", None, rule
     ).refunded
@@ -724,38 +784,33 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
     from onolys_api.usage.limits import LimitDefaults
 
     alice = f"alice-{uuid.uuid4().hex[:8]}"
-    d = LimitDefaults(10, 5)
-    day = "2026-11-21"
+    d = LimitDefaults(10, 5, 10, 5)
 
     barrier = threading.Barrier(2)
 
     def go(_):
         barrier.wait(timeout=30)
         doc = _iv(alice)
-        return voice_service.create_interview_reserved(repo, alice, uuid.uuid4().hex, doc, d, 2)
+        return voice_service.create_interview_reserved(repo, alice, uuid.uuid4().hex, doc, d)
 
     with ThreadPoolExecutor(2) as ex:
         outs = list(ex.map(go, range(2)))
     assert sorted(outs) == ["ok", "open_exists"]
     assert len(interview_docs.list_open_interviews(repo, alice)) == 1
-    assert usage_docs.get_usage(repo, alice, day).interviews == 1
+    assert usage_docs.get_usage_month(repo, alice, "2026-11").interviews == 1
     # a capped user: nothing written
     bob = f"bob-{uuid.uuid4().hex[:8]}"
     assert voice_service.create_interview_reserved(repo, bob, uuid.uuid4().hex, _iv(bob),
-                                          LimitDefaults(10, 0), 2) == "day_cap"  # fmt: skip
+                                          LimitDefaults(10, 5, 10, 0)) == "month_cap"  # fmt: skip
     assert interview_docs.list_open_interviews(repo, bob) == []
 
 
-def test_interview_refund_cap_counts_on_the_reservation_day(repo):
+def test_short_interview_refunds_have_no_cap(repo):
     alice = f"alice-{uuid.uuid4().hex[:8]}"
-    now = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
-    got = []
-    for _ in range(4):
+    for _ in range(5):
         iid = uuid.uuid4().hex
         interview_docs.create_interview(repo, alice, iid, _iv(alice))
         done = voice_service.transition_interview(
-            repo, alice, iid, ("created", "live"), "abandoned", None, (now, 30.0, 3)
+            repo, alice, iid, ("created", "live"), "abandoned", None, (NOW, 30.0)
         )
-        got.append(done.refunded)
-    assert got == [True, True, True, False]
-    assert usage_docs.get_usage(repo, alice, "2026-11-21").interview_refunds == 3
+        assert done.refunded

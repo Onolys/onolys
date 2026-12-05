@@ -152,7 +152,7 @@ def test_discard_failed_upload_unlinks_the_interview(repos):
     iid = f"i-{uuid.uuid4().hex[:10]}"
     interview_docs.create_interview(repos[0],
         uid, iid,
-        InterviewDoc(uid=uid, scenario_id="s", voice="v", state="uploaded", reservation_date="d",
+        InterviewDoc(uid=uid, scenario_id="s", voice="v", state="uploaded", reservation_month="m",
                      session_id=sid),
     )  # fmt: skip
     now = datetime.now(UTC)

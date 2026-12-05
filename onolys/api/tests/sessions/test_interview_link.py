@@ -44,7 +44,7 @@ def interview(repo, iid="iv1", uid="alice", state="ended", **kw):
         iid,
         InterviewDoc(
             uid=uid, scenario_id=SCENARIO, voice="Kore", state=state,
-            reservation_date="2026-11-21", **kw,
+            reservation_month="2026-11", **kw,
         ),
     )  # fmt: skip
     return iid

@@ -83,7 +83,7 @@ def test_active_scan_wraps_and_keeps_tied_candidates_after_cursor_leaves(pair, s
     for uid in ("a", "b", "c"):
         reserve(first, settings, uid)
     assert sessions_sweep.list_uids_with_active_runs(first, 1) == ["a"]
-    usage_charge.release_usage(first, "a", "eval", DATE, refund=False)
+    first.client.collection("users").document("a").set({"active_runs": 0}, merge=True)
     assert sessions_sweep.list_uids_with_active_runs(second, 1) == ["b"]
     assert sessions_sweep.list_uids_with_active_runs(first, 1) == ["c"]
     assert sessions_sweep.list_uids_with_active_runs(second, 1) == ["b"]

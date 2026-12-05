@@ -56,7 +56,7 @@ def test_usage_increments_atomically_per_uid_date(repo):
     ],
 )
 def test_cap_txns_survive_contention(repo, monkeypatch, exc):
-    """reserve_usage/release_usage use the shared retry for a raw Aborted."""
+    """reserve_usage uses the shared retry for a raw Aborted."""
     u, day = f"u-{uuid.uuid4().hex[:8]}", "2026-11-20"
     real, calls = repo.client.transaction, []
 
@@ -68,9 +68,6 @@ def test_cap_txns_survive_contention(repo, monkeypatch, exc):
 
     monkeypatch.setattr(repo.client, "transaction", flaky)
     assert usage_charge.reserve_usage(repo, u, "eval", day, LimitDefaults(5, 5), 2) == "ok"
-    assert len(calls) == 3
-    calls.clear()
-    usage_charge.release_usage(repo, u, "eval", day, refund=True)
     assert len(calls) == 3
 
 
@@ -95,13 +92,10 @@ def test_parallel_reserve_mixed_kinds(repo):
     assert usage_docs.get_user(repo, u).active_runs == 1
 
 
-def test_reserve_usage_refusal_writes_nothing_and_release_floors_at_zero(repo):
+def test_reserve_usage_refusal_writes_nothing(repo):
     u, day = f"u-{uuid.uuid4().hex[:8]}", "2026-11-20"
     d = LimitDefaults(1, 1)
     assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "ok"
     assert usage_charge.reserve_usage(repo, u, "eval", day, d, 5) == "day_cap"
     assert usage_docs.get_usage(repo, u, day).runs == 1
-    usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    usage_charge.release_usage(repo, u, "eval", day, refund=True)
-    assert usage_docs.get_usage(repo, u, day).runs == 0
-    assert usage_docs.get_user(repo, u).active_runs == 0
+    assert usage_docs.get_user(repo, u).active_runs == 1

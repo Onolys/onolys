@@ -32,15 +32,15 @@ class RelayInfo(BaseModel):
 
 class InterviewDoc(Doc):
     """`interviews/{id}`. `state`: created -> live -> ended|abandoned -> uploaded.
-    `duration_s` and `live` are written by the voice relay; `reservation_date` is the UTC day key
-    of the usage reservation, used for its one refund."""
+    `duration_s` and `live` are written by the voice relay; `reservation_month` is the UTC month key
+    of the usage doc charged, which its one refund decrements."""
 
     uid: str
     scenario_id: str
     voice: str
     state: InterviewState = INTERVIEW_CREATED
     created_at: datetime = Field(default_factory=utcnow)
-    reservation_date: str
+    reservation_month: str
     duration_s: float | None = None
     ended_at: datetime | None = None
     session_id: str | None = None  # set once, with the session, by `create_session_for_interview`

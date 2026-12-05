@@ -104,7 +104,7 @@ def test_discard_unlinks_the_interview_so_it_can_link_again(repo):
     iid = uuid.uuid4().hex
     interview_docs.create_interview(repo,
         UID, iid,
-        InterviewDoc(uid=UID, scenario_id="s", voice="v", state="uploaded", reservation_date="d",
+        InterviewDoc(uid=UID, scenario_id="s", voice="v", state="uploaded", reservation_month="m",
                      session_id=SID, ended_at=now),
     )  # fmt: skip
     make(repo, state="validating", interview_id=iid)

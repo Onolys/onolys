@@ -37,7 +37,7 @@ def app(tmp_path, repo):
         Settings(
             env="test",
             service_mode="combined",
-            ai_cap_day=2,
+            ai_cap_month=2,
             voice_url="wss://voice.example",
         ),
         db=repo,
@@ -56,7 +56,7 @@ async def api(app):
 
 
 def usage(repo, uid="alice"):
-    return usage_docs.get_usage(repo, uid, "2026-11-21").interviews
+    return usage_docs.get_usage_month(repo, uid, "2026-11").interviews
 
 
 async def create(api, headers=None, **body):
@@ -85,8 +85,8 @@ async def test_create_reserves_usage_and_creates_doc(interview_calls, api, repo)
     assert set(b["scenario"]) == {"id", "title", "difficulty", "summary", "language", "voice"}
     assert usage(repo) == 1
     doc = interview_docs.get_interview(repo, "alice", b["interview_id"])
-    assert (doc.uid, doc.scenario_id, doc.state, doc.reservation_date) == (
-        "alice", SCENARIO, "created", "2026-11-21",
+    assert (doc.uid, doc.scenario_id, doc.state, doc.reservation_month) == (
+        "alice", SCENARIO, "created", "2026-11",
     )  # fmt: skip
 
 
@@ -111,24 +111,24 @@ class _FailingQueue:
         raise RuntimeError("queue down")
 
 
-async def test_failed_create_releases_with_refund(interview_calls, api, repo, app):
+async def test_failed_create_refunds_the_month_unit(interview_calls, api, repo, app):
     app.state.queue = _FailingQueue()
     r = await create(api)
     assert r.status_code == 500
-    assert [c[0] for c in interview_calls] == ["create", "release"]
-    assert interview_calls[-1][-1] is True  # refund
+    assert [c[0] for c in interview_calls] == ["create"]
     assert usage(repo) == 0
 
 
 async def test_cap_reached_passes_through_and_creates_nothing(interview_calls, api, repo):
-    for _ in range(2):  # day cap is 2; 300 s each so lazy abandon keeps them counted
+    for _ in range(2):  # month cap is 2; 300 s each so lazy abandon keeps them counted
         r = await create(api)
         assert r.status_code == 201
         set_duration(repo, r.json()["interview_id"], 300)
     r = await create(api)
     assert r.status_code == 429
     d = r.json()["details"][0]
-    assert d["code"] == "interview_cap_reached" and d["period"] == "day"
+    assert d["code"] == "interview_cap_reached" and d["period"] == "month"
+    assert "this month" in d["message"]
     assert len([c for c in interview_calls if c[0] == "create"]) == 2  # none for the refused call
     assert usage(repo) == 2
 
@@ -152,26 +152,24 @@ async def test_foreign_user_gets_404_everywhere(api, repo):
     assert interview_docs.get_interview(repo, "alice", iid).state == "created"  # untouched
 
 
-async def test_end_short_refunds_once_and_is_idempotent(interview_calls, api, repo):
+async def test_end_short_refunds_once_and_is_idempotent(api, repo):
     iid = (await create(api)).json()["interview_id"]
     set_duration(repo, iid, 29)
     for _ in range(3):
         r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})
         assert r.status_code == 200 and r.json()["state"] == "ended"
-    assert [c[-1] for c in interview_calls if c[0] == "release"] == [True]
     assert usage(repo) == 0
 
 
-async def test_end_long_keeps_the_unit_no_refund(interview_calls, api, repo):
+async def test_end_long_keeps_the_unit_no_refund(api, repo):
     iid = (await create(api)).json()["interview_id"]
     set_duration(repo, iid, 30)  # exactly the threshold counts
     await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())  # no body at all
     await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
-    assert [c[-1] for c in interview_calls if c[0] == "release"] == [False]
     assert usage(repo) == 1
 
 
-async def test_discard_abandons_and_end_after_discard_changes_nothing(interview_calls, api, repo):
+async def test_discard_abandons_and_end_after_discard_changes_nothing(api, repo):
     iid = (await create(api)).json()["interview_id"]
     r = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True})
     assert r.json()["state"] == "abandoned"
@@ -183,7 +181,6 @@ async def test_discard_abandons_and_end_after_discard_changes_nothing(interview_
         f"/v1/interviews/{iid}/end", headers=alice_headers(), json={"discard": True}
     )
     assert again.json()["state"] == "abandoned"
-    assert len([c for c in interview_calls if c[0] == "release"]) == 1
     assert usage(repo) == 0  # never recorded -> under 30 s -> refunded
 
 
@@ -199,25 +196,25 @@ async def test_lazy_abandon_refund_rule(api, repo):
     assert usage(repo) == 2  # 200 s stays counted
 
 
-async def test_lazy_abandon_does_not_touch_other_users_or_settled(interview_calls, api, repo):
+async def test_lazy_abandon_does_not_touch_other_users_or_settled(api, repo):
     bob = (await create(api, headers=bob_headers())).json()["interview_id"]
     mine = (await create(api)).json()["interview_id"]
     await api.post(f"/v1/interviews/{mine}/end", headers=alice_headers())
-    releases = len([c for c in interview_calls if c[0] == "release"])
+    assert (usage(repo), usage(repo, "bob")) == (0, 1)  # mine was short: refunded at end
     assert (await create(api)).status_code == 201
     assert interview_docs.get_interview(repo, "bob", bob).state == "created"
-    assert len([c for c in interview_calls if c[0] == "release"]) == releases  # nothing re-released
+    assert (usage(repo), usage(repo, "bob")) == (1, 1)  # the settled one was not refunded again
 
 
-async def test_short_interview_refunds_are_capped_per_day(api, repo):
-    """Only the first 3 short (<30 s) interviews of a user per day get the unit back."""
-    for i in range(5):
+async def test_short_interview_refunds_have_no_per_day_cap(api, repo):
+    """Every short (<30 s) interview gets its unit back, however many there are."""
+    for _ in range(5):
         iid = (await create(api)).json()["interview_id"]
         assert (
             await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers())
         ).status_code == 200
-        assert interview_docs.get_interview(repo, "alice", iid).refunded is (i < 3)
-        assert usage(repo) == max(0, i + 1 - 3)  # 4th and 5th stay counted
+        assert interview_docs.get_interview(repo, "alice", iid).refunded is True
+        assert usage(repo) == 0
 
 
 async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(api, repo):
@@ -228,10 +225,10 @@ async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(a
     from onolys_api.usage.limits import LimitDefaults
 
     doc = InterviewDoc(
-        uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_date="2026-11-21"
+        uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_month="2026-11"
     )
     out = voice_service.create_interview_reserved(
-        repo, "alice", "b" * 32, doc, LimitDefaults(10, 5), 2
+        repo, "alice", "b" * 32, doc, LimitDefaults(10, 5, 10, 5)
     )
     assert out == "open_exists"
     assert usage(repo) == 1
