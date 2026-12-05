@@ -8,14 +8,14 @@ Source of truth: `PRD.md` in this folder (all `[RESOLVED]` items binding, no `[O
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | API flag registry, doc model, cached service | none | todo |
-| 2 | Verified-email on `AuthUser` | none | todo |
-| 3 | `feature_disabled` error, `require_flag`, `GET /v1/me`, route gating | 1, 2 | todo |
-| 4 | Firestore rules test for `feature_flags` | none | todo |
-| 5 | Regenerate OpenAPI, contracts, web schema | 3 | todo |
-| 6 | Web `useFlags`, defaults, error message | 5 | todo |
-| 7 | Web gating: chooser card and `/interviews/new` | 6 | todo |
-| 8 | Reference docs | 3, 7 | todo |
+| 1 | API flag registry, doc model, cached service | none | done |
+| 2 | Verified-email on `AuthUser` | none | done |
+| 3 | `feature_disabled` error, `require_flag`, `GET /v1/me`, route gating | 1, 2 | done |
+| 4 | Firestore rules test for `feature_flags` | none | done |
+| 5 | Regenerate OpenAPI, contracts, web schema | 3 | done |
+| 6 | Web `useFlags`, defaults, error message | 5 | done |
+| 7 | Web gating: chooser card and `/interviews/new` | 6 | done |
+| 8 | Reference docs | 3, 7 | done |
 
 ## Task 1 — API flag registry, doc model, cached service
 What it is / what it means: the core of the flag system, with no HTTP surface yet. A flag is a Firestore doc `feature_flags/{name}` the owner edits by hand; code holds the defaults. (PRD R1, R2, R3, R5; Decisions 4, 5, 6, 7, 8, 10, 13.)

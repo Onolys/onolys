@@ -121,6 +121,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which optional features are on for you
+         * @description Every feature flag with the caller's resolved value. Also answers for a user whose email is not verified yet (global and default values only), and never fails because a flag could not be read: the default applies.
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runs/{run_id}": {
         parameters: {
             query?: never;
@@ -721,7 +741,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "daily_cap_reached" | "interview_cap_reached" | "concurrent_runs" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable";
+            code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "daily_cap_reached" | "interview_cap_reached" | "concurrent_runs" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable" | "feature_disabled";
             /**
              * Field
              * @description `/`-joined path of the offending field in the rating card or transcript (e.g. `globals/cct/reason`); `$` is the whole input. Set on `rating_invalid` or transcript upload errors. A path only, never user text.
@@ -846,6 +866,21 @@ export interface components {
          */
         KindUsage: {
             day: components["schemas"]["Period"];
+        };
+        /**
+         * Me
+         * @description The signed-in caller's view of the service.
+         */
+        Me: {
+            flags: components["schemas"]["MeFlags"];
+        };
+        /**
+         * MeFlags
+         * @description The caller's resolved flags: one explicit bool per flag, so clients see typed names.
+         */
+        MeFlags: {
+            /** Ai Interview */
+            ai_interview: boolean;
         };
         /**
          * OutputValidation
@@ -1491,7 +1526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1551,7 +1586,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1640,7 +1675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1707,7 +1742,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1787,7 +1822,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1807,6 +1842,62 @@ export interface operations {
             };
             /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `internal_error` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1863,7 +1954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1937,7 +2028,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1996,7 +2087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2068,7 +2159,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2144,7 +2235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2218,7 +2309,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2303,7 +2394,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2383,7 +2474,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2470,7 +2561,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2564,7 +2655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2640,7 +2731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2720,7 +2811,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2796,7 +2887,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2873,7 +2964,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2949,7 +3040,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3025,7 +3116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3105,7 +3196,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3199,7 +3290,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3288,7 +3379,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3373,7 +3464,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3463,7 +3554,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3537,7 +3628,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3593,7 +3684,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet */
+            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
             403: {
                 headers: {
                     [name: string]: unknown;

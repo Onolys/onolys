@@ -1,6 +1,10 @@
 """Bearer authentication and user initialization."""
 
+import logging
+import uuid
+
 import pytest
+from firebase_admin import auth as firebase_auth
 from helpers.auth import emulator_token
 
 from onolys_api.usage import docs as usage_docs
@@ -38,3 +42,66 @@ def test_authentication_uses_auth_project_then_gcp_project():
     assert auth._verifier._project == "auth-project"
     fallback = Authenticator(Settings(auth_project="", gcp_project="gcp-project"), None)
     assert fallback._verifier._project == "gcp-project"
+
+
+def _user_token(auth_emulator, email: str, *, verified: bool) -> tuple[str, str]:
+    """Create an emulator user with `email`; return (uid, ID token)."""
+    from firebase_admin import auth
+
+    uid = f"em-{uuid.uuid4().hex}"
+    auth.create_user(
+        uid=uid, email=email, password="emulator-password", email_verified=verified,
+        app=auth_emulator.app,
+    )
+    return uid, emulator_token(uid)
+
+
+def test_verified_user_gets_the_normalised_email(auth_emulator, app, caplog):
+    suffix = uuid.uuid4().hex
+    uid, token = _user_token(auth_emulator, f"Dr.Lee{suffix}@X.org", verified=True)
+    try:
+        with caplog.at_level(logging.DEBUG):
+            user = app.state.auth.authenticate(token)
+        assert user.uid == uid
+        assert user.email == f"dr.lee{suffix}@x.org"
+        assert "x.org" not in caplog.text.lower()
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_unverified_user_gets_no_email(auth_emulator, app):
+    uid, token = _user_token(auth_emulator, f"unv{uuid.uuid4().hex}@example.org", verified=False)
+    try:
+        user = app.state.auth.authenticate(token, allow_unverified=True)
+        assert user.uid == uid
+        assert user.email is None
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_token_without_email_claim_gets_no_email(auth_emulator, app):
+    signed_up = auth_emulator.request("signUp", returnSecureToken=True)  # anonymous: no email
+    try:
+        user = app.state.auth.authenticate(signed_up["idToken"], allow_unverified=True)
+        assert user.uid == signed_up["localId"]
+        assert user.email is None
+    finally:
+        firebase_auth.delete_user(signed_up["localId"], app=auth_emulator.app)
+
+
+@pytest.mark.parametrize(
+    ("claims", "expected"),
+    [
+        ({"email": "  Dr.Lee@X.org ", "email_verified": True}, "dr.lee@x.org"),
+        ({"email": "a@b.org", "email_verified": False}, None),
+        ({"email": "a@b.org"}, None),
+        ({"email_verified": True}, None),
+        ({"email": 7, "email_verified": True}, None),
+        ({"email": "   ", "email_verified": True}, None),
+    ],
+)
+def test_email_normalisation_rules(app, monkeypatch, claims, expected):
+    monkeypatch.setattr(
+        app.state.auth._verifier, "verify_claims", lambda *a, **k: {"sub": "u-claims", **claims}
+    )
+    assert app.state.auth.authenticate("token", allow_unverified=True).email == expected

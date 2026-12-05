@@ -67,10 +67,6 @@ class FirebaseVerifier:
             raise EmailNotVerified
         return dict(claims)
 
-    def verify(self, token: str, *, allow_unverified: bool = False) -> str:
-        """Extract the subject ID after Firebase accepts the token and email state."""
-        return self.verify_claims(token, allow_unverified=allow_unverified)["sub"]
-
 
 class GoogleInvokerVerifier:
     """Verify a Google OIDC token for one audience, and that one service account sent it.

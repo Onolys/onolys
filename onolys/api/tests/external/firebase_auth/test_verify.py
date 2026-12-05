@@ -11,12 +11,12 @@ from onolys_api.external.firebase_auth.verify import (
 def test_firebase_uses_emulator_uid_and_verification(auth_emulator):
     verifier = FirebaseVerifier(auth_emulator.project)
     token = auth_emulator.token("u1")
-    assert verifier.verify(token, allow_unverified=True) == auth_emulator.uid()
+    assert verifier.verify_claims(token, allow_unverified=True)["sub"] == auth_emulator.uid()
     with pytest.raises(EmailNotVerified):
-        verifier.verify(token)
-    assert verifier.verify(auth_emulator.token("u2")) == auth_emulator.uid("u2")
+        verifier.verify_claims(token)
+    assert verifier.verify_claims(auth_emulator.token("u2"))["sub"] == auth_emulator.uid("u2")
     with pytest.raises(InvalidToken):
-        verifier.verify("garbage", allow_unverified=True)
+        verifier.verify_claims("garbage", allow_unverified=True)
 
 
 def test_google_locks_audience_and_invoker(monkeypatch):
@@ -54,14 +54,14 @@ def test_google_rejects_invalid_sdk_identity(monkeypatch, claims):
 def test_firebase_requires_the_configured_project(auth_emulator):
     token = auth_emulator.token("u2")
     with pytest.raises(InvalidToken):
-        FirebaseVerifier("demo-other-project").verify(token, allow_unverified=True)
+        FirebaseVerifier("demo-other-project").verify_claims(token, allow_unverified=True)
 
 
 def test_firebase_rejects_path_unsafe_uid(auth_emulator):
     from helpers.auth import emulator_token
 
     with pytest.raises(InvalidToken):
-        FirebaseVerifier(auth_emulator.project).verify(emulator_token("unsafe/uid"))
+        FirebaseVerifier(auth_emulator.project).verify_claims(emulator_token("unsafe/uid"))
 
 
 @pytest.mark.parametrize("error", [ValueError("private-token-detail")])

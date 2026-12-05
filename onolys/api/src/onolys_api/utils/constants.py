@@ -43,11 +43,17 @@ RUNS_COLLECTION = "runs"
 REPORTS_COLLECTION = "reports"
 USAGE_COLLECTION = "usage"
 INTERVIEWS_COLLECTION = "interviews"
+FEATURE_FLAGS_COLLECTION = "feature_flags"
 IDEMPOTENCY_COLLECTION = "idempotency"
 MAINTENANCE_COLLECTION = "_maintenance"
 ACTIVE_SCAN_ID = "sweep_active_runs"
 RATING_DRAFT_ID = "draft"
 TRANSCRIPT_ID = "current"
+
+# Feature flags: the registry of names and the value used when no Firestore doc decides.
+FlagName = Literal["ai_interview"]
+FLAG_DEFAULTS: dict[FlagName, bool] = {"ai_interview": True}
+FLAG_CACHE_TTL_S = 60
 
 # Existing object addresses; keep upload staging separate from committed session data.
 SESSION_BLOB_PREFIX = "{uid}/{sid}/"

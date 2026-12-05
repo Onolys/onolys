@@ -18,6 +18,11 @@ def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def email_for(uid: str) -> str:
+    """The email `emulator_token` gives the user with this uid."""
+    return hashlib.sha256(uid.encode()).hexdigest() + "@example.org"
+
+
 def emulator_token(uid: str) -> str:
     """Sign in the given actual uid with the local vendor Auth emulator."""
     host = os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", "")
@@ -30,7 +35,7 @@ def emulator_token(uid: str) -> str:
         try:
             user = auth.create_user(
                 uid=uid,
-                email=hashlib.sha256(uid.encode()).hexdigest() + "@example.org",
+                email=email_for(uid),
                 password="emulator-password",
                 email_verified=True,
                 app=app,

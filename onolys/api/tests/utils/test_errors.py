@@ -29,6 +29,7 @@ def test_schema_enum_matches_codes_and_has_public_codes(schema):
         "email_unverified",
         "conflict",
         "interview_too_long",
+        "feature_disabled",
     ):
         assert new in enum
     assert "monthly_cap_reached" not in enum

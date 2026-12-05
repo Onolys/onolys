@@ -25,6 +25,8 @@ const schema = JSON.parse(
 /** Every code the public contract can send; the web maps each to plain copy or the generic message. */
 const ERROR_CODES: string[] = schema.properties.details.items.properties.code.enum;
 
+const FEATURE_DISABLED_MESSAGE = "This feature isn't available for your account right now.";
+
 const body = (status: number, code: string, extra: object = {}) => ({
   schema_version: "0.0.1",
   status,
@@ -75,6 +77,10 @@ describe("messageForCode", () => {
   it("has no monthly cap any more (unknown code -> generic)", () => {
     expect(ERROR_CODES).not.toContain("monthly_cap_reached");
     expect(messageForCode("monthly_cap_reached")).toBe(GENERIC_MESSAGE);
+  });
+
+  it("feature_disabled has its own plain message that reads sensibly alone", () => {
+    expect(messageForCode("feature_disabled")).toBe(FEATURE_DISABLED_MESSAGE);
   });
 
   it("has the interview cap copy", () => {
@@ -128,6 +134,13 @@ describe("parseErrorBody", () => {
     expect(err.code).toBe("unknown");
     expect(err.userMessage).toBe(GENERIC_MESSAGE);
     expect(err.status).toBe(502);
+  });
+
+  it("shows the feature_disabled message for a 403 feature_disabled response", () => {
+    const err = parseErrorBody(403, body(403, "feature_disabled"));
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.userMessage).toBe(FEATURE_DISABLED_MESSAGE);
+    expect(describeError(err)).toMatchObject({ code: "feature_disabled", message: FEATURE_DISABLED_MESSAGE });
   });
 
   it("maps a bare 429 without a code to rate_limited", () => {

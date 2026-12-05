@@ -2,7 +2,7 @@ import { server } from "tests/helpers/server";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { respond, usage } from "tests/helpers/api";
+import { me, respond, usage } from "tests/helpers/api";
 import { here, signInTestUser, testService } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
 import { NewSessionChooser } from "@/features/dashboard/NewSessionChooser";
@@ -83,5 +83,24 @@ describe("new session chooser", () => {
     expect(main().getByText(/limit|reached/i)).toBeInTheDocument();
     expect(here(router)).toBe("/new");
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+  it("shows the AI interview card with its data-track attributes when ai_interview is on", async () => {
+    server.use(respond.me(me({ ai_interview: true })), respond.usage(usage()));
+    const { queryClient } = await render();
+    expect(await main().findByRole("heading", { level: 2, name: "Practise with an AI client" })).toBeInTheDocument();
+    expect(main().getByRole("link", { name: "Start AI Interview" })).toHaveAttribute("data-track", "start_interview");
+    expect(main().getByRole("link", { name: "New session" })).toHaveAttribute("data-track", "new_session");
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it("hides the whole AI interview card when ai_interview is off, keeping the upload card", async () => {
+    server.use(respond.me(me({ ai_interview: false })), respond.usage(usage()));
+    const { queryClient } = await render();
+    await waitFor(() => expect(main().queryByRole("heading", { level: 2, name: "Practise with an AI client" })).toBeNull());
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(main().queryByText(/Start AI Interview/)).toBeNull();
+    expect(main().queryByRole("group", { name: "5 of 5 left today" })).toBeNull();
+    expect(main().getByRole("heading", { level: 2, name: "Code a recording" })).toBeInTheDocument();
+    expect(main().getByRole("link", { name: "New session" })).toHaveAttribute("data-track", "new_session");
   });
 });

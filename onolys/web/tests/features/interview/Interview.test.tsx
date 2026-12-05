@@ -10,7 +10,7 @@ import { track } from "@/app/analytics";
 import { apiBaseUrl } from "@/api/client";
 import type { components, operations } from "@/api/schema";
 import { server } from "tests/helpers/server";
-import { respond, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
+import { me, respond, sessionDetail, uploadLimits, usage } from "tests/helpers/api";
 import { socket } from "tests/helpers/socket";
 import { statusDoc, statusSource } from "tests/helpers/statusSource";
 import { clearJobs, getJob } from "@/features/upload/uploader";
@@ -102,6 +102,7 @@ function errorResponse(status: number, code: Schemas["ErrorDetailModel"]["code"]
 function picker({ capped = false, voice = "Leda" } = {}) {
   const available = usage({ eval: { day: { used: 0, cap: 20, resets_at: AT } }, interview: { day: { used: 0, cap: capped ? 0 : 5, resets_at: AT } } });
   server.use(
+    respond.me(me()),
     respond.usage(available),
     http.get(`${BASE}/scenarios`, () => HttpResponse.json(SCENARIOS)),
     http.get(`${BASE}/interviews/${IID}`, () => HttpResponse.json({ ...INTERVIEW, voice } satisfies Schemas["InterviewResponse"])),

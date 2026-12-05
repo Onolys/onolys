@@ -8,6 +8,7 @@ import { UsageCount } from "../usage/UsageCount";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { useUsage } from "../usage/useUsage";
 import { ROUTES } from "../../constants";
+import { useFlags } from "../flags/useFlags";
 
 const TITLE = "m-0 text-lg font-semibold leading-tight";
 
@@ -18,10 +19,11 @@ export function greetingName(user: { displayName?: string | null; email?: string
   return user?.email?.split("@")[0]?.trim() ?? "";
 }
 
-/** Show quota notices for file uploads and AI practice, and disable interview starts at the cap. */
+/** Show quota notices for file uploads and AI practice, and disable interview starts at the cap. The AI card is hidden when the flag is off. */
 export function NewSessionChooser() {
   const { user } = useAuth();
   const name = greetingName(user);
+  const { flags } = useFlags();
   const usage = useUsage();
   const blocking = blockingPeriod(usage.data, "eval");
   const interviewBlocking = blockingPeriod(usage.data, "interview");
@@ -29,31 +31,33 @@ export function NewSessionChooser() {
     <div className={PAGE}>
       <h1 className={H1}>{name ? `Welcome ${name}` : "Welcome"}</h1>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
-        <Section aria-labelledby="card-interview" className="flex">
-          <Card className="w-full">
-            <CardHeader>
-              <h2 id="card-interview" className={TITLE}>
-                Practise with an AI client
-              </h2>
-              <CardDescription>A 10-minute role-play, then rated like any recording.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {interviewBlocking ? <Notice>{interviewCapText(interviewBlocking)}</Notice> : null}
-            </CardContent>
-            <CardFooter className="justify-between">
-              {interviewBlocking ? (
-                <Button type="button" disabled>
-                  Start AI Interview
-                </Button>
-              ) : (
-                <Button asChild>
-                  <Link to={ROUTES.interviewNew} data-track="start_interview">Start AI Interview</Link>
-                </Button>
-              )}
-              <UsageCount kind="interview" />
-            </CardFooter>
-          </Card>
-        </Section>
+        {flags.ai_interview ? (
+          <Section aria-labelledby="card-interview" className="flex">
+            <Card className="w-full">
+              <CardHeader>
+                <h2 id="card-interview" className={TITLE}>
+                  Practise with an AI client
+                </h2>
+                <CardDescription>A 10-minute role-play, then rated like any recording.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                {interviewBlocking ? <Notice>{interviewCapText(interviewBlocking)}</Notice> : null}
+              </CardContent>
+              <CardFooter className="justify-between">
+                {interviewBlocking ? (
+                  <Button type="button" disabled>
+                    Start AI Interview
+                  </Button>
+                ) : (
+                  <Button asChild>
+                    <Link to={ROUTES.interviewNew} data-track="start_interview">Start AI Interview</Link>
+                  </Button>
+                )}
+                <UsageCount kind="interview" />
+              </CardFooter>
+            </Card>
+          </Section>
+        ) : null}
         <Section aria-labelledby="card-upload" className="flex">
           <Card className="w-full">
             <CardHeader>

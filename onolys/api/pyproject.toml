@@ -83,7 +83,7 @@ exhaustive = true
 layers = [
     "app : factory",
     "routes",
-    "audio : auth : email : pipeline : rating : reports : runs : sessions : tasks : transcription : usage : voice",
+    "audio : auth : email : flags : pipeline : rating : reports : runs : sessions : tasks : transcription : usage : voice",
     "external",
     "utils",
 ]
