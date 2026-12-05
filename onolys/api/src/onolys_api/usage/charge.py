@@ -1,16 +1,13 @@
-"""Usage reservation, run-end release and refund transactions.
+"""Usage charge/refund transactions on the session `charge`, and run slot release.
 
-Only a user/file fault after the model started is ever counted; interview-linked runs are never
-counted (they are created `counted=False`, so a release never gives anything back for them).
-`should_refund` (used by the run task) and `release_once` (used by session deletion) are the
-public helpers; both are run-end only.
+A session's upload unit is charged at submit and refunded inside the transaction that writes
+`failed` (`settle_failure_charge`); releasing a run's `active_runs` slot never touches usage.
 """
 
 from google.api_core.exceptions import NotFound as GoogleNotFound
 from pydantic import ValidationError
 
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
-from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage.limits import (
     Kind,
@@ -31,30 +28,6 @@ def invalid_run_snapshot(exc: ValidationError) -> bool:
     return exc.title == "RunDoc" and bool(errors) and all(
         error["loc"] and error["loc"][0] in fields for error in errors
     )
-
-
-def should_refund(kind: str, llm_started: bool) -> bool:
-    """A system failure (`transient`, `permanent_internal`) always refunds, whether or not the
-    model was called. A `user_file` failure refunds only if no attempt called the evaluation
-    (`llm_started` on the run doc, persisted across attempts)."""
-    if kind == c.FAILURE_USER_FILE:
-        return not llm_started
-    return True
-
-
-def release_once(
-    db, uid: str, sid: str, run_id: str, refund: bool, date: str | None
-) -> bool | None:
-    """Hand the cap slot back at most once per run: one db transaction checks and sets the
-    `released` flag and moves the counters, so a crash or a concurrent caller can neither leak
-    the slot nor refund twice. Returns whether a unit of the user's limit was kept (the run was
-    counted and not refunded; stored on the run doc, so a repeat call answers the same), or None
-    when the run is gone."""
-    try:
-        release_run_slot(db, uid, sid, run_id, refund, date)
-        return run_docs.get_run(db, uid, sid, run_id).unit_kept
-    except NotFoundError:  # session deleted under the run: the delete already freed the slot
-        return None
 
 
 def reserve_usage(
@@ -97,62 +70,30 @@ def release_usage(db: Db, uid: str, kind: Kind, date: str, refund: bool, units: 
     in_transaction(db, txn_fn)
 
 
-def read_run_usage(db, txn, uid, run, date=None):
-    """Read the usage documents for the run's reserved day."""
-    day_key = run.get("cap_date") or date
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-    user = user_ref.get(transaction=txn).to_dict() or {}
-    day_ref = db.client.document(paths.usage(uid, day_key)) if day_key else None
-    day = (day_ref.get(transaction=txn).to_dict() or {}) if day_ref else {}
-    return user_ref, user, day_ref, day
-
-
-def run_unit_kept(run: dict, has_day: bool, refund: bool) -> bool | None:
-    """Use the saved settlement or check whether the charge would survive a refund."""
-    if run.get("released"):
-        return run.get("unit_kept")
-    return run.get("counted", True) and not (has_day and refund)
-
-
-def release_run_in_transaction(
-    txn, run_ref, run: dict, user_ref, user: dict, day_ref, day: dict, refund: bool
-) -> bool:
-    """The in-transaction release (all reads already done): shared by `release_run_slot` and
-    `cancel_session`. `day_ref` is None when the run has no cap day to touch."""
+def release_run_in_transaction(txn, run_ref, run: dict, user_ref, user: dict) -> bool:
+    """Give the run's `active_runs` slot back, once (all reads already done): shared by
+    `release_run_slot`, cancel, the sweep, publication and the failure writers. Never touches
+    usage: refunds live on the session `charge`. False when the run was already released."""
     if run.get("released"):
         return False
-    counted = run.get("counted", True)
-    refunded = day_ref is not None and refund and counted
-    txn.update(
-        run_ref, {"released": True, "unit_kept": run_unit_kept(run, day_ref is not None, refund)},
-    )
-    if day_ref is not None:
-        if user.get("active_runs", 0) > 0:
-            txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
-        if refunded:
-            field = c.KIND_FIELD["eval"]
-            if day.get(field, 0) > 0:
-                units = run.get("units", 1)
-                txn.set(day_ref, {field: max(0, day[field] - units)}, merge=True)
+    txn.update(run_ref, {"released": True})
+    if user.get("active_runs", 0) > 0:
+        txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
     return True
 
 
-def release_run_slot(
-    db: Db, uid: str, sid: str, run_id: str, refund: bool, date: str | None
-) -> bool:
-    """Release a run once, using its pinned usage day ahead of the fallback date."""
+def release_run_slot(db: Db, uid: str, sid: str, run_id: str) -> bool:
+    """Release a run's slot once. Raises NotFoundError when the run or its session is gone."""
     owned(db.client.document(paths.session(sid)), uid)
     run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
 
     def txn_fn(txn) -> bool:
         run_snap = run_ref.get(transaction=txn)
         if not run_snap.exists:
             raise NotFoundError()
-        run = run_snap.to_dict() or {}
-        if run.get("released"):
-            return False
-        usage = read_run_usage(db, txn, uid, run, date)
-        return release_run_in_transaction(txn, run_ref, run, *usage, refund)
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        return release_run_in_transaction(txn, run_ref, run_snap.to_dict() or {}, user_ref, user)
 
     try:
         return in_transaction(db, txn_fn)
@@ -213,3 +154,25 @@ def refund_in_transaction(txn, session_ref, session: dict, usage_ref, usage: dic
     txn.set(usage_ref, {field: max(0, usage.get(field, 0) - charge.get("units", 1))}, merge=True)
     txn.set(session_ref, {"charge": {"state": "refunded"}}, merge=True)
     return True
+
+
+def read_failure_charge(db: Db, txn, uid: str, session: dict):
+    """Read the usage doc a failing session may be refunded on. Call before any write; returns
+    `(None, {})` when the session holds no charge."""
+    charge = session.get("charge") or {}
+    month = charge.get("month") if charge.get("state") == "held" else None
+    return read_charge_usage(db, txn, uid, month)
+
+
+def settle_failure_charge(
+    txn, session_ref, session: dict, usage_ref, usage: dict, error, refundable: bool = True
+) -> bool | None:
+    """The one refund hook of the failure writers, run in the transaction that writes `failed`
+    (reads from `read_failure_charge` done). Refunds a `held` charge when the failure's rule
+    says so (`refund_applies`) and `refundable`. Returns whether the failure still counts
+    against the month: True while the charge is held, False once refunded, None when the
+    session never held a charge."""
+    state = (session.get("charge") or {}).get("state")
+    if state == "held" and refundable and refund_applies(error):
+        return not refund_in_transaction(txn, session_ref, session, usage_ref, usage)
+    return {"held": True, "refunded": False}.get(state)

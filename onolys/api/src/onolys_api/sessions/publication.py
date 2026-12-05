@@ -50,14 +50,15 @@ def publish_report(
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
         version = max(_report_versions(db, sid, txn), default=0) + 1
-        usage = usage_charge.read_run_usage(db, txn, uid, run)
+        user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+        user = user_ref.get(transaction=txn).to_dict() or {}
         fields, status_fields = plan_for(version)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
         now = utcnow()
         final = stored.model_copy(update={"id": run_id, "version": version})
         txn.create(rep_ref, final.to_store())
-        usage_charge.release_run_in_transaction(txn, run_snap.reference, run, *usage, False)
+        usage_charge.release_run_in_transaction(txn, run_snap.reference, run, user_ref, user)
         txn.update(run_snap.reference, {
             **run_fields,
             "status": c.TASK_DONE,

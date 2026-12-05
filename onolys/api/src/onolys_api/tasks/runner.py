@@ -414,15 +414,9 @@ class TaskRunner:
         if spec.scope == "run" or self._is_cancelled(p):
             return
         self._safe(self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code)
-        counted = None
-        try:
-            if sessions_docs.get_session(self.db, p.uid, p.sid).interview_id:
-                counted = False
-        except NotFoundError:
-            pass
         self._safe(
             self.advance, self.db, p.uid, p.sid, to=c.SESSION_FAILED, step=label,
-            error=SessionError(code=code, step=label, kind=kind_for_code(code), counted=counted),
+            error=SessionError(code=code, step=label, kind=kind_for_code(code)),
         )  # fmt: skip
 
     @staticmethod

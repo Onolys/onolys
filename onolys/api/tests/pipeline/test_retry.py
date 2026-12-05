@@ -25,7 +25,6 @@ from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
 from onolys_api.tasks.handlers import task_name
-from onolys_api.usage import limits as caps
 from onolys_api.utils import constants
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_SESSION_RETRIES
@@ -297,25 +296,14 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
     new_id = r.json()["run_id"]
     assert new_id != "old" and r.json()["session"] == {"id": sid, "status": "running"}
     run = run_docs.get_run(repo, uid, sid, new_id)
-    assert (run.preset, run.n_runs, run.units, run.rating_id) == ("p-old", 2, 2, rid)
+    assert (run.preset, run.n_runs, run.rating_id) == ("p-old", 2, rid)
     assert run.coded_span is not None and run.coded_span.start_ms == 1000
     s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("running", 1, None)
     assert [(c.kind, c.run_id) for c in queue.calls] == [("run", new_id)]
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 2)  # reserved like a fresh start
+    assert user_counters(repo, uid) == (1, 0)  # a slot only; the retry's charge is the retry task's
     st = sessions_docs.get_status(repo, uid, sid)
     assert (st.state, st.error_code, st.error_kind, st.retries_left) == ("running", None, None, 0)
-
-
-def test_run_retry_at_the_day_cap_shows_daily_cap_reached_and_counts_nothing(repo):  # noqa: F811
-    uid = _uid()
-    queue = RecordingQueue()
-    sid = failed(repo, uid, step="run")
-    r = retry(mk(repo, queue, session_cap_day=0), uid, sid)
-    assert r.status_code == 429 and code_of(r) == "daily_cap_reached", r.text
-    s = sessions_docs.get_session(repo, uid, sid)
-    assert (s.state, s.retry_count) == ("failed", 0)
-    assert not queue.calls and run_docs.list_runs(repo, uid, sid) == []
 
 
 def test_run_retry_enqueue_failure_gives_the_slot_back_and_fails_again(repo):  # noqa: F811
@@ -324,7 +312,7 @@ def test_run_retry_enqueue_failure_gives_the_slot_back_and_fails_again(repo):  #
     r = retry(mk(repo, RecordingQueue(fail=True)), uid, sid)
     assert r.status_code == 503, r.text
     assert sessions_docs.get_session(repo, uid, sid).state == "failed"
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
+    assert user_counters(repo, uid) == (0, 0)
 
 
 def test_transcribe_retry_enqueue_failure_fails_the_session_again(repo):  # noqa: F811

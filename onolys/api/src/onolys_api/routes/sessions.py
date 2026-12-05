@@ -354,9 +354,7 @@ class CancelResult(BaseModel):
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
     """Stop processing and find out whether it used a unit of the daily allowance."""
-    counted = session_lifecycle.request_cancel(
-        request.app.state.db, user.uid, id, request.app.state.settings, request.app.state.clock,
-    )
+    counted = session_lifecycle.request_cancel(request.app.state.db, user.uid, id)
     return CancelResult(counted=counted)
 
 

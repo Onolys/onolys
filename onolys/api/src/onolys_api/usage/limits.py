@@ -114,19 +114,9 @@ def _at_active_limit(user: dict[str, Any], max_active: int) -> bool:
     return user.get("active_runs", 0) >= (max_active if eff is None else eff)
 
 
-def decide_start(
-    user: dict[str, Any] | None,
-    day: dict[str, Any] | None,
-    d: LimitDefaults,
-    max_active: int,
-    exempt: bool,
-    units: int = 1,
-) -> ReserveUsageOutcome:
-    """Run-start rule: the eval reserve rule, except an
-    `exempt` run (first AI-linked evaluation) skips the day check and still obeys
-    the concurrent-run limit. A counted run costs `units` (= its n_runs)."""
-    if not exempt:
-        return decide_reserve(user, day, "eval", d, max_active, units)
+def decide_start(user: dict[str, Any] | None, max_active: int) -> Literal["ok", "concurrent"]:
+    """Run-start rule: only the concurrent-run limit (`users/{uid}.max_active_runs` overrides).
+    Usage is charged at submit, not here."""
     return "concurrent" if _at_active_limit(user or {}, max_active) else "ok"
 
 

@@ -1,0 +1,193 @@
+"""The refund hook of the failure writers (`transition_session`/`advance`, `fail_run_attempt`,
+`fail_stale_session`) and slot-only release (enqueue failure, cancel, delete).
+
+A refund decrements the session's `charge.month` usage once, inside the transaction that writes
+`failed`; a second invocation changes nothing. Db-level tests run against the Firestore emulator.
+"""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from helpers.document_builders import create_running_run
+from pipeline.test_first_run import (
+    RecordingQueue,
+    mk_settings,
+    new_session,
+    repo,  # noqa: F401  (fixture)
+    set_flags,
+    user_counters,
+)
+
+from onolys_api.external.firestore.store import in_transaction
+from onolys_api.pipeline.run import fail_run_attempt
+from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.deletion import delete_session_data
+from onolys_api.sessions.lifecycle import cancel_session
+from onolys_api.sessions.models import SessionError
+from onolys_api.sessions.state import advance
+from onolys_api.sessions.sweep import fail_stale_session
+from onolys_api.tasks.errors import Superseded
+from onolys_api.tasks.runner import RunAttempt
+from onolys_api.usage import limits as caps
+from onolys_api.usage.charge import charge_in_transaction, read_charge_usage
+from onolys_api.usage.limits import LimitDefaults
+from onolys_api.utils import paths
+from onolys_api.utils.constants import SESSION_FAILED
+
+pytestmark = pytest.mark.unit
+DEFAULTS = LimitDefaults(eval_day=99, interview_day=99, eval_month=10, interview_month=5)
+READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+
+
+def _uid() -> str:
+    return "rf" + uuid.uuid4().hex[:8]
+
+
+def _charged(repo, uid, state, **fields):  # noqa: F811
+    """A session in `state` holding a charge of one unit on the current month."""
+    sid = new_session(repo, uid, state=state, **fields)
+    ref = repo.client.document(paths.session(sid))
+    user_ref = repo.client.document(paths.document("users", uid))
+    month = caps.utc_month()
+
+    def fn(txn):
+        sess = ref.get(transaction=txn).to_dict() or {}
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        usage_ref, usage = read_charge_usage(repo, txn, uid, month)
+        return charge_in_transaction(txn, ref, sess, usage_ref, usage, user, uid, month, 1, DEFAULTS)
+
+    assert in_transaction(repo, fn) is True
+    return sid
+
+
+def _used(repo, uid) -> int:  # noqa: F811
+    return user_counters(repo, uid)[1]
+
+
+def _charge_state(repo, uid, sid):  # noqa: F811
+    return sessions_docs.get_session(repo, uid, sid).charge.state
+
+
+def _fail(repo, uid, sid, code, step):  # noqa: F811
+    advance(repo, uid, sid, to=SESSION_FAILED, step=step, error=SessionError(code=code, step=step))
+
+
+@pytest.mark.parametrize(
+    ("state", "step", "code"),
+    [
+        ("validating", "validate", "internal_error"),  # system failure at validate
+        ("transcribing", "transcribe", "upstream_unavailable"),  # system failure at transcribe
+        ("transcribing", "transcribe", "transcription_failed"),  # reclassified: refunds
+        ("transcribing", "transcribe", "speakers_not_separated"),  # the one user_file refund
+        ("transcribing", "transcribe", "output_invalid"),  # generic permanent code
+    ],
+)
+def test_failure_writer_refunds_once(repo, state, step, code):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, state)
+    assert _used(repo, uid) == 1
+    _fail(repo, uid, sid, code, step)
+    assert _used(repo, uid) == 0
+    sess = sessions_docs.get_session(repo, uid, sid)
+    assert sess.charge.state == "refunded" and sess.error.counted is False
+    assert sessions_docs.get_status(repo, uid, sid).counted is False
+    # a second failing write (redelivery, race) refunds nothing more
+    try:
+        _fail(repo, uid, sid, code, step)
+    except Exception as e:  # failed -> failed may be refused as an invalid state
+        assert not isinstance(e, AssertionError), e
+    assert _used(repo, uid) == 0 and _charge_state(repo, uid, sid) == "refunded"
+
+
+def test_no_speech_keeps_the_unit(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "transcribing")
+    _fail(repo, uid, sid, "no_speech", "transcribe")
+    assert _used(repo, uid) == 1
+    sess = sessions_docs.get_session(repo, uid, sid)
+    assert sess.charge.state == "held" and sess.error.counted is True
+
+
+def test_fail_run_attempt_refunds_once(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "running")
+    create_running_run(repo, uid, sid, "r1")
+    attempt = RunAttempt(repo, uid, sid, "r1", 1)
+    now = datetime.now(UTC)
+    fail_run_attempt(attempt, "run", "internal_error", now, None)
+    assert _used(repo, uid) == 0 and _charge_state(repo, uid, sid) == "refunded"
+    with pytest.raises(Superseded):  # the run is no longer active: the second call is refused
+        fail_run_attempt(attempt, "run", "internal_error", now, None)
+    assert _used(repo, uid) == 0
+
+
+def test_fail_run_attempt_with_user_file_error_keeps_the_unit(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "running")
+    create_running_run(repo, uid, sid, "r1")
+    fail_run_attempt(RunAttempt(repo, uid, sid, "r1", 1), "run", "no_speech", datetime.now(UTC), None)
+    assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
+
+
+def test_run_enqueue_failure_releases_slot_and_refunds_once(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "awaiting_input", ready=True, **READY)
+    set_flags(repo, uid, sid, rating_submitted=True)
+    maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings(max_active_runs=3))
+    sess = sessions_docs.get_session(repo, uid, sid)
+    assert sess.state == "failed" and sess.error.code == "upstream_unavailable"
+    assert user_counters(repo, uid) == (0, 0)  # slot freed, unit refunded
+    assert _charge_state(repo, uid, sid) == "refunded"
+    # a repeat of the failure write changes nothing
+    try:
+        _fail(repo, uid, sid, "upstream_unavailable", None)
+    except Exception as e:
+        assert not isinstance(e, AssertionError), e
+    assert user_counters(repo, uid) == (0, 0)
+
+
+def test_stale_sweep_refunds_once(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "transcribing")
+    before = datetime.now(UTC) + timedelta(hours=1)
+    err = SessionError(code="deadline_exceeded", step="transcribe")
+    assert fail_stale_session(repo, uid, sid, "transcribing", before, err, release_runs=True)
+    assert _used(repo, uid) == 0 and _charge_state(repo, uid, sid) == "refunded"
+    assert not fail_stale_session(repo, uid, sid, "transcribing", before, err, release_runs=True)
+    assert _used(repo, uid) == 0
+
+
+def test_stale_sweep_keeps_the_unit_when_a_run_is_done(repo):  # noqa: F811
+    from onolys_api.runs import docs as run_docs
+
+    uid = _uid()
+    sid = _charged(repo, uid, "running")
+    create_running_run(repo, uid, sid, "r1")
+    run_docs.update_run(repo, uid, sid, "r1", {"status": "done"})
+    before = datetime.now(UTC) + timedelta(hours=1)
+    err = SessionError(code="deadline_exceeded", step="run")
+    assert fail_stale_session(repo, uid, sid, "running", before, err, release_runs=True)
+    assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
+
+
+@pytest.mark.parametrize("state", ["validating", "running"])
+def test_cancel_never_refunds(repo, state):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, state)
+    if state == "running":
+        create_running_run(repo, uid, sid, "r1")
+    out = cancel_session(repo, uid, sid)
+    assert out == ("cancelled", True)
+    assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
+    assert cancel_session(repo, uid, sid) == ("cancelled", True)
+    assert _used(repo, uid) == 1
+
+
+def test_delete_after_submit_never_refunds(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "running")
+    create_running_run(repo, uid, sid, "r1")
+    assert delete_session_data(repo, repo.blobs, uid, sid)
+    assert _used(repo, uid) == 1

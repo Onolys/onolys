@@ -1,5 +1,5 @@
-"""The charging module (`should_refund`, `release_once`), `counted` on
-the failed session, interview sessions never counted.
+"""Run slot release: `release_run_slot` gives back only the `active_runs` slot, once, and
+never touches usage (refunds live on the session `charge`).
 
 Db-level tests run against the isolated local Firestore emulator.
 """
@@ -18,99 +18,58 @@ from pipeline.test_first_run import (
     user_counters,
 )
 
+from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.runs import docs as run_docs
-from onolys_api.usage import limits as caps
-from onolys_api.usage.charge import release_once, should_refund
+from onolys_api.usage.charge import release_run_slot
 
 pytestmark = pytest.mark.unit
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
 
 
-@pytest.mark.parametrize(
-    ("kind", "llm_started", "expected"),
-    [
-        ("transient", False, True),
-        ("transient", True, True),
-        ("permanent_internal", False, True),
-        ("permanent_internal", True, True),
-        ("user_file", False, True),
-        ("user_file", True, False),
-    ],
-)
-def test_should_refund_table(kind, llm_started, expected):
-    assert should_refund(kind, llm_started) is expected
-
-
-def _ready(repo, uid, **fields):  # noqa: F811
+def _start(repo, uid, **fields):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY, **fields)
     set_flags(repo, uid, sid, rating_submitted=True)
-    return sid
-
-
-def _start(repo, uid, **fields):  # noqa: F811
-    sid = _ready(repo, uid, **fields)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=3))
     (run,) = run_docs.list_runs(repo, uid, sid)
     return sid, run
 
 
-def test_release_with_refund_reports_unit_not_kept_and_refunds_once(repo):  # noqa: F811
-    uid, date = "uc" + uuid.uuid4().hex[:6], caps.utc_date()
+def test_start_takes_a_slot_and_no_usage(repo):  # noqa: F811
+    uid = "us" + uuid.uuid4().hex[:6]
+    _start(repo, uid)
+    assert user_counters(repo, uid) == (1, 0)
+
+
+def test_release_gives_back_the_slot_once_and_no_usage(repo):  # noqa: F811
+    uid = "uc" + uuid.uuid4().hex[:6]
     sid, run = _start(repo, uid)
-    assert user_counters(repo, uid, date) == (1, 1)
-    assert release_once(repo, uid, sid, run.run_id, True, date) is False  # not kept
-    assert run_docs.get_run(repo, uid, sid, run.run_id).unit_kept is False
-    assert user_counters(repo, uid, date) == (0, 0)
-    assert release_once(repo, uid, sid, run.run_id, True, date) is False  # double call: same answer
-    assert user_counters(repo, uid, date) == (0, 0)
+    assert release_run_slot(repo, uid, sid, run.run_id) is True
+    assert run_docs.get_run(repo, uid, sid, run.run_id).released is True
+    assert user_counters(repo, uid) == (0, 0)
+    assert release_run_slot(repo, uid, sid, run.run_id) is False  # second call: nothing changes
+    assert user_counters(repo, uid) == (0, 0)
 
 
-def test_double_release_refunds_once_with_another_run_counted(repo):  # noqa: F811
-    uid, date = "ud" + uuid.uuid4().hex[:6], caps.utc_date()
+def test_concurrent_release_frees_one_slot_once(repo):  # noqa: F811
+    uid = "ud" + uuid.uuid4().hex[:6]
     sid, run = _start(repo, uid)
     _start(repo, uid)
-    assert user_counters(repo, uid, date) == (2, 2)
+    assert user_counters(repo, uid) == (2, 0)
     barrier = threading.Barrier(2)
 
     def release(_):
         barrier.wait(timeout=30)
-        return release_once(repo, uid, sid, run.run_id, True, date)
+        return release_run_slot(repo, uid, sid, run.run_id)
 
     with ThreadPoolExecutor(2) as pool:
-        got = list(pool.map(release, range(2)))
-    assert got == [False, False]
-    assert user_counters(repo, uid, date) == (1, 1)
+        got = sorted(pool.map(release, range(2)))
+    assert got == [False, True]
+    assert user_counters(repo, uid) == (1, 0)
 
 
-def test_release_without_refund_keeps_the_unit(repo):  # noqa: F811
-    uid, date = "uk" + uuid.uuid4().hex[:6], caps.utc_date()
-    sid, run = _start(repo, uid)
-    assert release_once(repo, uid, sid, run.run_id, False, date) is True
-    assert run_docs.get_run(repo, uid, sid, run.run_id).unit_kept is True
-    assert user_counters(repo, uid, date) == (0, 1)
-    assert release_once(repo, uid, sid, run.run_id, True, date) is True  # stored answer, no refund
-    assert user_counters(repo, uid, date) == (0, 1)
-
-
-def test_release_of_a_vanished_run_is_none(repo):  # noqa: F811
+def test_release_of_a_vanished_run_raises_not_found(repo):  # noqa: F811
     uid = "uv" + uuid.uuid4().hex[:6]
-    sid = _ready(repo, uid)
-    assert release_once(repo, uid, sid, "nope", True, caps.utc_date()) is None
-
-
-@pytest.mark.parametrize("refund", [True, False])
-def test_interview_first_run_is_never_counted_nor_refunded(repo, refund):  # noqa: F811
-    uid, date = "ui" + uuid.uuid4().hex[:6], caps.utc_date()
-    sid, run = _start(repo, uid, interview_id="iv1")
-    assert run.counted is False
-    assert user_counters(repo, uid, date) == (1, 0)
-    assert release_once(repo, uid, sid, run.run_id, refund, date) is False
-    assert user_counters(repo, uid, date) == (0, 0)
-
-
-def test_non_interview_first_run_is_counted(repo):  # noqa: F811
-    uid, date = "un" + uuid.uuid4().hex[:6], caps.utc_date()
-    _, run = _start(repo, uid)
-    assert run.counted is True
-    assert user_counters(repo, uid, date) == (1, 1)
+    sid, _ = _start(repo, uid)
+    with pytest.raises(NotFoundError):
+        release_run_slot(repo, uid, sid, "nope")

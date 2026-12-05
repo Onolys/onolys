@@ -1,14 +1,13 @@
 """Cancel logging. Real stderr JSON lines, ids from the engine context."""
 
 import pytest
-from pipeline.test_first_run import new_session, repo  # noqa: F401  (fixture)
+from pipeline.test_first_run import charge_session, new_session, repo  # noqa: F401  (fixture)
 from routes.test_sessions_cancel import _hdr, _uid, mk
 from starlette.testclient import TestClient
 from tasks.test_worker import payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 from utils.test_log import stderr_lines  # noqa: F401  (fixture)
 
-from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.tasks.errors import Cancelled
 from onolys_api.utils.log import API_FIELDS
@@ -31,8 +30,8 @@ def test_cancel_logs_requested_and_cancelled_with_session_id(repo, stderr_lines,
     assert state in SEVEN
     uid = _uid()
     sid = new_session(repo, uid, state=state)
-    if state == "transcribing":
-        sessions_docs.update_session(repo, uid, sid, {"steps": {"transcribe": {"stt_operation": "op1"}}})
+    if counted:
+        charge_session(repo, uid, sid)
     with TestClient(mk(repo)) as c:
         r = c.post(f"/v1/sessions/{sid}/cancel", headers=_hdr(uid))
     assert r.status_code == 200 and r.json() == {"counted": counted}
@@ -80,7 +79,7 @@ def test_forced_txn_failure_logs_class_name_only(repo, stderr_lines, monkeypatch
 
 def test_worker_abort_logs_task_cancelled_with_step(worker_repo, stderr_lines):  # noqa: F811
     repo = worker_repo  # noqa: F811
-    sessions_lifecycle.cancel_session(repo, "u1", "s1", "2026-11-24", _defaults())
+    sessions_lifecycle.cancel_session(repo, "u1", "s1")
     stderr_lines()  # drop the cancel's own lines
 
     def abort(ctx):

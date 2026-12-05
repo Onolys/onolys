@@ -90,18 +90,14 @@ def test_decide_reserve_units_must_all_fit():
     assert decide_reserve(None, {"runs": 10}, "eval", d, 2) == "day_cap"  # default 1 unit
 
 
-def test_decide_start_units_exempt_and_active_limit():
+def test_decide_start_obeys_only_the_active_limit():
     from onolys_api.usage.limits import decide_start
 
-    d = _d()
-    assert decide_start(None, {"runs": 8}, d, 2, False, 3) == "day_cap"
-    assert decide_start(None, {"runs": 8}, d, 2, False, 2) == "ok"
-    assert decide_start(None, {"runs": 99}, d, 2, True, 5) == "ok"  # exempt
     # user=None means no active runs; a real user at the limit is refused
-    assert decide_start(None, None, d, 1, True) == "ok"
-    assert decide_start({"active_runs": 1}, None, d, 1, True) == "concurrent"
-    assert decide_start({"active_runs": 1, "max_active_runs": 5}, None, d, 1, False) == "ok"
-    assert decide_start({"active_runs": 0}, None, d, 0, True) == "concurrent"
+    assert decide_start(None, 1) == "ok"
+    assert decide_start({"active_runs": 1}, 1) == "concurrent"
+    assert decide_start({"active_runs": 1, "max_active_runs": 5}, 1) == "ok"
+    assert decide_start({"active_runs": 0}, 0) == "concurrent"
 
 
 def test_effective_cap_override_branches():

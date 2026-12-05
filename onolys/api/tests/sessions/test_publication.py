@@ -15,7 +15,6 @@ from onolys_api.sessions import state as m
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.errors import Cancelled, Superseded
 from onolys_api.tasks.runner import RunAttempt
-from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
@@ -80,7 +79,7 @@ def test_publish_is_one_unit_report_run_session_and_slot(repo):
 def test_publish_after_a_cancel_stores_nothing(repo):
     make(repo)
     run_doc(repo)
-    sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
+    sessions_lifecycle.cancel_session(repo, UID, SID)
     with pytest.raises(Cancelled):
         publish(repo)
     assert report_docs.list_reports(repo, UID, SID) == []

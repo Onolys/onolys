@@ -1,4 +1,4 @@
-"""Atomically reserve evaluations and re-enter failed pipeline steps."""
+"""Atomically reserve a run slot and re-enter failed pipeline steps."""
 
 from dataclasses import dataclass
 from typing import Literal
@@ -8,7 +8,7 @@ from onolys_api.external.firestore.store import Db, NotFoundError, in_transactio
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
 from onolys_api.sessions.state import entry_fields
-from onolys_api.usage.limits import LimitDefaults, decide_start
+from onolys_api.usage.limits import decide_start
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
@@ -18,7 +18,7 @@ from onolys_api.utils.constants import (
     SESSION_RUNNING,
 )
 
-StartOutcome = Literal["started", "not_ready", "already", "daily_cap", "concurrent"]
+StartOutcome = Literal["started", "not_ready", "already", "concurrent"]
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,7 @@ class StartPolicy:
     n_runs: int | None = None  # None: the session's
     preset: str | None = None  # None: the session's
     coded_span: dict | None = None  # a first run always takes the session's
-    retry_max: int | None = None  # set: this run is a retry and counts against the cap
+    retry_max: int | None = None  # set: this run is a retry (counted against the retry cap)
 
 
 FIRST_RUN = StartPolicy(first_run=True)
@@ -39,14 +39,14 @@ _READY_FIELDS = ("transcript_ready", "speaker_confirmed", "clinician_speaker")
 
 
 def start_run(
-    db: Db, uid: str, sid: str, run_id: str, date: str, defaults: LimitDefaults, max_active: int,
+    db: Db, uid: str, sid: str, run_id: str, max_active: int,
     code_version: str, start_progress: int, policy: StartPolicy,
 ) -> StartOutcome:  # fmt: skip
-    """The one transaction that reserves a run: checks, quota, run doc, `running` transition."""
+    """The one transaction that reserves a run: checks, `active_runs` slot, run doc, `running`
+    transition. It never touches usage: the upload unit is charged at submit."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    usage_ref = db.client.document(paths.usage(uid, date))
     user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
@@ -81,7 +81,6 @@ def start_run(
         status_snap = owned(stref, uid, missing_ok=True, transaction=txn)
         status = status_snap.to_dict() if status_snap else {}
         user = user_ref.get(transaction=txn).to_dict() or {}
-        usage = usage_ref.get(transaction=txn).to_dict() or {}
         latest = [s for s in newest.get(transaction=txn) if s.id != c.RATING_DRAFT_ID]
         # a rerun keeps the transcript the first run was reserved on
         first = (
@@ -96,30 +95,21 @@ def start_run(
         )
         if sess.get("first_run_id") and first.get("transcript_sha256") != transcript["sha256"]:
             return "not_ready"
-        # Try again after a failed free run stays free: the free rating is owed
-        exempt = (
-            bool(sess.get("interview_id"))
-            and (not sess.get("first_run_id")
-                 or (sess.get("state") == SESSION_FAILED and first.get("counted") is False))
-        )  # fmt: skip
         units = policy.n_runs or sess.get("n_runs", 1)
-        decided = decide_start(user, usage, defaults, max_active, exempt, units)
         now = utcnow()
-        if decided != "ok":
-            outcome: StartOutcome = c.START_OUTCOME[decided]  # type: ignore[assignment]
+        if decide_start(user, max_active) != "ok":
             if policy.first_run:  # feedback for the session the user is looking at
-                code = c.HELD_ERROR_CODE[outcome]
+                code = c.HELD_ERROR_CODE["concurrent"]
                 txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
                 txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
-            return outcome
+            return "concurrent"
         run = RunDoc(
             uid=uid, session_id=sid, run_id=run_id, n_runs=units,
             preset=policy.preset or sess.get("preset"), rating_id=latest[0].id if latest else None,
-            stt=sess.get("stt"), code_version=code_version, cap_date=date,
+            stt=sess.get("stt"), code_version=code_version,
             change_goal=sess.get("change_goal") or "",
             clinician_speaker=sess["clinician_speaker"],
             language=transcript["language"], transcript_sha256=transcript["sha256"],
-            counted=not exempt, units=units,
             coded_span=sess.get("coded_span") if policy.first_run else policy.coded_span,
         )  # fmt: skip
         progress = (
@@ -139,12 +129,6 @@ def start_run(
         if policy.retry_max is not None:
             fields["retry_count"] = sess.get("retry_count", 0) + 1
         txn.create(run_ref, run.to_store())
-        if not exempt:
-            txn.set(
-                usage_ref,
-                {"uid": uid, "date": date, "runs": usage.get("runs", 0) + units},
-                merge=True,
-            )
         txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
         txn.update(sref, fields)
         txn.set(

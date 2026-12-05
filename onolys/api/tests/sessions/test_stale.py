@@ -15,8 +15,7 @@ from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import STALE_MARGIN_S
 from onolys_api.usage import docs as usage_docs
-from onolys_api.usage.limits import reserve
-from onolys_api.utils.config import Settings
+from onolys_api.utils import paths
 from onolys_api.utils.constants import UPLOAD_URL_TTL_S
 
 pytestmark = pytest.mark.unit
@@ -145,14 +144,15 @@ async def test_worker_crash_refunds_the_unit(client, repo, clock, monkeypatch):
     """Owner decision: a system failure (worker crash) refunds, even after the LLM started."""
     seed(repo, state="running")
     run_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
-                                                status="running", cap_date="2026-01-01",
-                                                llm_started=True))  # fmt: skip
-    assert reserve(repo, Settings(env="test"), "alice", "eval", T0).date == "2026-01-01"
+                                                status="running", llm_started=True))  # fmt: skip
+    sessions_docs.update_session(repo, "alice", S1, {"charge": {"month": "2026-01", "units": 1, "state": "held"}})
+    repo.client.document(paths.usage_month("alice", "2026-01")).set({"uid": "alice", "month": "2026-01", "runs": 1})
     clock.now = T0 + timedelta(hours=1)
     await get(client)
     run = run_docs.get_run(repo, "alice", S1, "r1")
-    assert (run.released, run.unit_kept) == (True, False)  # refunded, in the failing transaction
-    assert usage_docs.get_usage(repo, "alice", "2026-01-01").runs == 0
+    assert run.released is True  # slot freed
+    assert usage_docs.get_usage_month(repo, "alice", "2026-01").runs == 0  # refunded in the failing txn
+    assert sessions_docs.get_session(repo, "alice", S1).charge.state == "refunded"
 
 
 async def test_later_writes_do_not_delay_the_stale_cutoff(client, repo, clock):

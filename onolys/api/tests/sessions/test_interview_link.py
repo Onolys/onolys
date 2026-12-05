@@ -298,9 +298,9 @@ async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
     sid = await upload(settings, repo, blobs, upload_s, iid)
     s, st = sessions_docs.get_session(repo, "alice", sid), sessions_docs.get_status(repo, "alice", sid)
     assert s.state == "failed" and s.warnings == []
-    assert (s.error.code, s.error.kind, s.error.counted) == ("internal_error", "permanent_internal", False)
+    assert (s.error.code, s.error.kind, s.error.counted) == ("internal_error", "permanent_internal", None)
     assert (st.error_code, st.error_kind, st.counted, st.retries_left) == (
-        "internal_error", "permanent_internal", False, 0,
+        "internal_error", "permanent_internal", None, 0,
     )  # fmt: skip
     assert blobs.list_keys(f"alice/{sid}/audio/")  # data kept (the audio passed validation)
     assert usage_docs.get_usage(repo, "alice", caps.utc_date()).runs == 0

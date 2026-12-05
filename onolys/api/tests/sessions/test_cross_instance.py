@@ -98,11 +98,10 @@ def _running_session(repo, uid, sid):
 def test_transition_session_cannot_overwrite_a_cancel_from_another_instance(repos):
     """The plan runs on the state read inside the transaction."""
     from onolys_api.sessions.state import transition_plan
-    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
-    assert sessions_lifecycle.cancel_session(repos[1], uid, sid, caps.utc_date(), LimitDefaults(10, 5))[0] == (
+    assert sessions_lifecycle.cancel_session(repos[1], uid, sid)[0] == (
         "cancelled"
     )
     with pytest.raises(ApiError) as e:
@@ -116,7 +115,6 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
     from onolys_api.sessions.state import transition_plan
     from onolys_api.tasks.errors import Cancelled
     from onolys_api.tasks.runner import RunAttempt
-    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
@@ -136,7 +134,7 @@ def test_publish_report_after_a_cancel_from_another_instance_stores_nothing(repo
             attempts=1,
         ),
     )
-    sessions_lifecycle.cancel_session(repos[1], uid, sid, caps.utc_date(), LimitDefaults(10, 5))
+    sessions_lifecycle.cancel_session(repos[1], uid, sid)
     with pytest.raises(Cancelled):
         sessions_publication.publish_report(
             RunAttempt(repos[0], uid, sid, "r1", 1),
@@ -181,6 +179,9 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     day = caps.utc_date()
     _running_session(repos[0], uid, sid)
+    from pipeline.test_first_run import charge_session
+
+    charge_session(repos[0], uid, sid, units=2)
     defaults = LimitDefaults(10, 5)
     for rid in ("r1", "r2"):
         assert usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9) == "ok"
@@ -196,7 +197,7 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     for rid in ("r1", "r2"):
         run = run_docs.get_run(repos[2], uid, sid, rid)
         assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
-    assert usage_docs.get_usage(repos[2], uid, day).runs == 0  # a crash refunds the units
+    assert usage_docs.get_usage_month(repos[2], uid, caps.utc_month()).runs == 0  # a crash refunds the units
 
     # a leak: the counter claims a slot no run holds any more
     usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9)

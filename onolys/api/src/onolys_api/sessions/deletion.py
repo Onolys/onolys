@@ -39,7 +39,7 @@ from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.usage.charge import release_once
+from onolys_api.usage.charge import release_run_slot
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import SESSION_CANCELLED, SESSION_DELETING
@@ -56,13 +56,14 @@ def session_prefixes(uid: str, sid: str) -> tuple[str, str]:
 
 
 def _release_run_slots(db: Db, uid: str, sid: str) -> None:
-    """Release quota slots held by unfinished jobs and refund queued jobs that never started."""
+    """Release the `active_runs` slot of unfinished jobs. A delete never refunds usage."""
     for run in run_docs.list_runs(db, uid, sid):
         if run.released or run.status not in ("pending", "running"):
             continue  # finished runs already gave their slot back
-        # a run that never started (no attempt) has not called the LLM: refund its daily count
-        never_started = run.status == "pending" and run.attempts == 0
-        release_once(db, uid, sid, run.run_id, never_started, run.cap_date)
+        try:
+            release_run_slot(db, uid, sid, run.run_id)
+        except NotFoundError:  # session deleted under the run: the delete already freed the slot
+            pass
 
 
 def delete_session_data(

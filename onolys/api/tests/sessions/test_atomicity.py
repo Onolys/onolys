@@ -16,7 +16,6 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
-from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
@@ -57,7 +56,7 @@ def test_advance_does_not_overwrite_a_cancel_that_lands_after_its_check(repo, mo
 
     def cancel():
         assert checked.wait(5)
-        outcome["cancel"] = sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
+        outcome["cancel"] = sessions_lifecycle.cancel_session(repo, UID, SID)
 
     t = threading.Thread(target=cancel)
     t.start()
@@ -92,7 +91,7 @@ def test_marking_deleting_twice_is_a_noop(repo):
 
 def test_delete_mark_after_cancel_is_allowed(repo):
     make(repo)
-    sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
+    sessions_lifecycle.cancel_session(repo, UID, SID)
     m.advance(repo, UID, SID, to="deleting")
     assert sessions_docs.get_status(repo, UID, SID).state == "deleting"
 
