@@ -24,7 +24,7 @@ pytestmark = pytest.mark.unit
 def test_first_run_doc_has_no_eval_key(repo):  # no `eval: null` on prod runs
     uid = f"u-first-{uuid4().hex}"
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
+    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
     queue = RecordingQueue()
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(), "direct-request")
     (run,) = run_docs.list_runs(repo, uid, sid)

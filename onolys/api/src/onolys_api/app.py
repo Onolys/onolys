@@ -77,7 +77,6 @@ _PUBLIC_ROUTERS = (
     (session_routes.router, True),
     (audio_routes.router, True),
     (rating_routes.router, True),
-    (transcript_routes.speakers_router, True),
     (transcript_routes.router, True),
     (run_routes.router, True),
     (run_routes.runs_router, False),

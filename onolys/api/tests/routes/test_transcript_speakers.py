@@ -1,11 +1,8 @@
-"""Request state."""
-
+"""The speaker picker endpoints are gone: the clinician is detected, never confirmed by hand."""
 
 import pytest
 from helpers import session_requests
-from helpers.session_requests import UID, alice_headers, new_session, put_txt
-
-from onolys_api.sessions import docs as sessions_docs
+from helpers.session_requests import alice_headers, new_session, put_txt
 
 api = session_requests.api
 
@@ -15,13 +12,10 @@ repo = session_requests.repo
 pytestmark = pytest.mark.unit
 
 
-async def test_confirm_speakers_refused_in_report_ready(api, repo):
+@pytest.mark.parametrize("method,path", [("get", ("speakers",)), ("post", ("speakers", "confirm"))])
+async def test_speaker_picker_endpoints_are_gone(api, method, path):
     sid = await new_session(api)
     assert (await put_txt(api, sid)).status_code == 202
-    sessions_docs.update_session(repo, UID, sid, {"state": "report_ready", "clinician_speaker": "Therapist"})
-    r = await api.post(
-        f"/v1/sessions/{sid}/speakers/confirm", headers=alice_headers(),
-        json={"clinician_speaker": "Client"},
-    )
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    assert sessions_docs.get_session(repo, UID, sid).clinician_speaker == "Therapist"
+    kwargs = {"json": {"clinician_speaker": "Therapist"}} if method == "post" else {}
+    r = await getattr(api, method)(f"/v1/sessions/{sid}/{'/'.join(path)}", headers=alice_headers(), **kwargs)
+    assert r.status_code in (404, 405)

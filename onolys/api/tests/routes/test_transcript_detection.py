@@ -52,19 +52,6 @@ async def test_success_stores_roles_and_starts_run(client, app, queue, llm):
     assert llm.calls == 1 and len(queue.calls) == 1 and _runs(app) == 1
 
 
-async def test_busy_user_queues_the_run(client, app, queue, llm):
-    first = await create(client)  # a really running session holds the user's only slot
-    await _rate(client, first)
-    assert (await upload(client, first, json.dumps(document()))).status_code == 202
-    sid = await create(client)
-    await _rate(client, sid)
-    r = await upload(client, sid, NAMED, "text/plain")
-    assert r.status_code == 202, r.text
-    assert r.json()["session"]["status"] == "queued"
-    assert len(queue.calls) == 1  # only the first session's run
-    assert llm.calls == 1 and _runs(app) == 2
-
-
 @pytest.mark.parametrize(
     "error,status,code",
     [

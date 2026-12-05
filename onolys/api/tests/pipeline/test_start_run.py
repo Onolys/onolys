@@ -28,7 +28,7 @@ from pipeline.test_first_run import (
 )
 
 pytestmark = pytest.mark.unit
-READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+READY = {"transcript_ready": True, "clinician_speaker": "S1"}
 
 
 def test_two_concurrent_first_starts_exactly_one_wins(repo):  # noqa: F811

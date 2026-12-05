@@ -8,7 +8,6 @@ from pydantic import ValidationError
 
 from onolys_api.utils.constants import (
     PRIMARY_TRANSCRIPT_LANGUAGES,
-    SAMPLES_PER_SPEAKER,
     TRANSCRIPT_LANGUAGE_RE,
     TRANSCRIPT_MAX_SPEAKERS,
     TRANSCRIPT_MIN_WORDS,
@@ -112,28 +111,6 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
             ) from None
         transcript = validate_transcript_input(value)
     return transcript, inferred_clinician_speaker(transcript)
-
-
-def speaker_samples(
-    transcript: Transcript,
-    *,
-    skip_unknown: bool,
-    max_chars: int | None,
-    per_speaker: int = SAMPLES_PER_SPEAKER,
-) -> list[dict]:
-    """Group turns by speaker in first-seen order: label, turn count and the first samples.
-
-    Callers choose whether unknown speakers are skipped and whether snippets are truncated.
-    """
-    out: dict[str, dict] = {}
-    for turn in transcript.turns:
-        if skip_unknown and turn.speaker == "unknown":
-            continue
-        info = out.setdefault(turn.speaker, dict(speaker=turn.speaker, turn_count=0, samples=[]))
-        info["turn_count"] += 1
-        if len(info["samples"]) < per_speaker:
-            info["samples"].append(turn.text if max_chars is None else turn.text[:max_chars])
-    return list(out.values())
 
 
 def inferred_clinician_speaker(transcript: Transcript) -> str | None:

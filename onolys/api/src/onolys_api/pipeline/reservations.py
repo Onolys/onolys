@@ -27,7 +27,6 @@ def _ready_to_start(session: SessionDoc) -> bool:
     return (
         session.state == c.SESSION_AWAITING_INPUT
         and session.transcript_ready
-        and session.speaker_confirmed
         and bool(session.clinician_speaker)
         and session.rating_submitted
     )

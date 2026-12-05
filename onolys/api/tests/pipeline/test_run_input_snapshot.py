@@ -36,7 +36,6 @@ def ready(repo):
         uid,
         state="awaiting_input",
         ready=True,
-        speaker_confirmed=True,
         clinician_speaker="S1",
         rating_submitted=True,
         change_goal="Walk daily",

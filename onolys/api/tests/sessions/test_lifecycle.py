@@ -16,12 +16,12 @@ from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 
 
-@pytest.mark.parametrize("operation", ["transition", "speaker", "publish", "cancel", "stale", "discard"])
+@pytest.mark.parametrize("operation", ["transition", "publish", "cancel", "stale", "discard"])
 def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation):
     repo = db_factory(blobs)
     db, uid, sid = repo, "owner", "session"
     now = datetime.now(UTC)
-    state = "awaiting_input" if operation == "speaker" else "running"
+    state = "running"
     sessions_docs.create_session(repo,
         uid, sid, SessionDoc(uid=uid, state=state, stage_started_at=now - timedelta(days=1)),
         SessionStatusDoc(uid=uid, state=state),
@@ -35,7 +35,6 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
 
     calls = {
         "transition": lambda: lifecycle.transition_session(db, uid, sid, plan),
-        "speaker": lambda: lifecycle.confirm_speaker(db, uid, sid, "A", (state,)),
         "publish": lambda: publication.publish_report(
             RunAttempt(db, uid, sid, "run", 1),
             ReportDoc(version=1, run_id="run", report={"text": "x" * 600_000}),

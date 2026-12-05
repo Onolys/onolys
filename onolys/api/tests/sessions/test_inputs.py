@@ -1,4 +1,4 @@
-"""Recording-independent transcript input uses the same storage and speaker gate."""
+"""Recording-independent transcript input uses the same storage and clinician gate."""
 
 import json
 
@@ -10,7 +10,6 @@ from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.inputs import (
-    confirm_speakers,
     persist_transcript,
     read_transcript,
     transcript_upload_session,

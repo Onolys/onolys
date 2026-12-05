@@ -18,7 +18,7 @@ def ready(repo):
     uid = "reservation-owner"
     sid = new_session(
         repo, uid, state="awaiting_input", ready=True,
-        speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True,
+        clinician_speaker="S1", rating_submitted=True,
     )
     return uid, sid
 

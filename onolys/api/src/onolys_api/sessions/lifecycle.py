@@ -37,7 +37,6 @@ from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     SESSION_CANCELLED,
     SESSION_DELETING,
-    SESSION_FAILED,
     SESSION_RUNNING,
 )
 from onolys_api.utils.error_codes import ErrorCode
@@ -123,37 +122,6 @@ def transition_session(
     return session
 
 
-def confirm_speaker(
-    db: Db, uid: str, sid: str, clinician: str, states: tuple[str, ...]
-) -> Literal["written", "same", "conflict"]:
-    """Select once in `states`, or accept an identical retry without writing.
-
-    Terminal failure/cancellation/deletion precedes idempotency. All checks and writes
-    share a transaction so concurrent selections cannot overwrite the chosen speaker.
-    """
-    # Read inside the txn only: a plain read can abort.
-    sref = db.client.document(paths.document(c.SESSIONS_COLLECTION, sid))
-    stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-
-    def txn_fn(txn) -> Literal["written", "same", "conflict"]:
-        snap = owned(sref, uid, transaction=txn)
-        cur = snap.to_dict() or {}
-        if cur.get("state") in (SESSION_FAILED, SESSION_CANCELLED, SESSION_DELETING):
-            return "conflict"
-        if cur.get("speaker_confirmed"):
-            return "same" if cur.get("clinician_speaker") == clinician else "conflict"
-        if cur.get("state") not in states:
-            return "conflict"
-        owned(stref, uid, missing_ok=True, transaction=txn)
-        now = utcnow()
-        txn.update(
-            sref,
-            {"clinician_speaker": clinician, "speaker_confirmed": True, "updated_at": now},
-        )
-        txn.set(stref, {"speaker_confirmed": True, "uid": uid, "updated_at": now}, merge=True)
-        return "written"
-
-    return in_transaction(db, txn_fn)
 
 
 def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
