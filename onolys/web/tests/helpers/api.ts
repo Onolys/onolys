@@ -29,7 +29,7 @@ export function uploadLimits(overrides: Partial<Schemas["UploadLimits"]> = {}): 
 }
 
 export function usage(overrides: Partial<Schemas["Usage"]> = {}): Schemas["Usage"] {
-  return { eval: { day: { used: 1, cap: 20, resets_at: AT } }, interview: { day: { used: 0, cap: 5, resets_at: AT } }, ...overrides };
+  return { eval: { month: { used: 1, cap: 20, resets_at: AT } }, interview: { month: { used: 0, cap: 5, resets_at: AT } }, ...overrides };
 }
 
 export function me(flags: Partial<Schemas["MeFlags"]> = {}): Schemas["Me"] {

@@ -58,14 +58,6 @@ const ROWS: Row[] = [
   ["awaiting_input: speaker missing", "awaiting_input", { ...T, ...R }, {}, "ddcpp", ["Confirm who the clinician is"]],
   ["awaiting_input: goal missing", "awaiting_input", { ...T, ...S }, {}, "dddpp", ["Waiting for your change goal"]],
   ["awaiting_input: all in, starting", "awaiting_input", { ...T, ...S, ...R }, {}, "dddpp", ["Starting the rating."]],
-  [
-    "awaiting_input: cap reached",
-    "awaiting_input",
-    { ...T, ...S, ...R },
-    { error_code: "daily_cap_reached" },
-    "dddpp",
-    ["You've reached today's limit. You can start the coding run after 9:00 AM."],
-  ],
   ["running, code", "running", { ...T, ...S, ...R }, { step: "code" }, "dddcp", ["Coding the session"]],
   ["running, tips", "running", { ...T, ...S, ...R }, { step: "tips" }, "dddcp", ["Writing tips"]],
   ["running, assemble", "running", { ...T, ...S, ...R }, { step: "assemble" }, "dddcp", ["Building the report"]],
@@ -130,7 +122,7 @@ const doc = (state: SessionState, flags: Partial<Flags>, extra: { step?: string 
 
 describe("deriveTimeline: table", () => {
   it.each(ROWS)("%s", (_name, state, flags, extra, statuses, lines) => {
-    const t = deriveTimeline(doc(state, flags, extra), { resetsAt: "9:00 AM" });
+    const t = deriveTimeline(doc(state, flags, extra));
     expect(t.steps.map((s) => s.key)).toEqual(KEYS);
     expect(t.steps.map((s) => s.label)).toEqual(LABELS);
     expect(t.steps.map((s) => s.status[0]).join("")).toBe(statuses);
@@ -151,7 +143,7 @@ describe("deriveTimeline: sub-labels", () => {
     ["awaiting_input", "transcribe", undefined],
     ["failed", "transcribe", undefined],
   ] as const)("%s puts %j sub-label on %s only", (state, key, sub) => {
-    const t = deriveTimeline(doc(state, { ...T }, {}), {});
+    const t = deriveTimeline(doc(state, { ...T }, {}));
     expect(t.steps.find((s) => s.key === key)?.subLabel).toBe(sub);
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(sub ? 1 : 0);
   });
@@ -227,23 +219,14 @@ describe("deriveTimeline: extras", () => {
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(1);
   });
 
-  it("flags the cap message with a Start action", () => {
-    const t = deriveTimeline({ ...base, state: "awaiting_input", error_code: "daily_cap_reached" });
-    expect(t.capReached).toBe(true);
-    expect(t.lines[0]).toBe("You've reached today's limit.");
-  });
-
-  it("a start held by an active run offers Start with the concurrent message, not the reset time", () => {
-    const t = deriveTimeline(
-      { ...base, state: "awaiting_input", error_code: "concurrent_runs" },
-      { resetsAt: "3:00 PM" },
-    );
+  it("a start held by an active run offers Start with the concurrent message", () => {
+    const t = deriveTimeline({ ...base, state: "awaiting_input", error_code: "concurrent_runs" });
     expect(t.capReached).toBe(true);
     expect(t.lines).toEqual(["You already have a coding run in progress. Wait for it to finish."]);
-    expect(t.lines.join(" ")).not.toMatch(/limit|3:00/i);
+    expect(t.lines.join(" ")).not.toMatch(/limit/i);
   });
 
-  it("does not offer Start for a cap code outside awaiting_input", () => {
-    expect(deriveTimeline({ ...base, state: "failed", error_code: "daily_cap_reached" }).capReached).toBe(false);
+  it("does not offer Start for a concurrent_runs code outside awaiting_input", () => {
+    expect(deriveTimeline({ ...base, state: "failed", error_code: "concurrent_runs" }).capReached).toBe(false);
   });
 });

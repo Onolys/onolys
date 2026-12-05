@@ -33,8 +33,8 @@ const MESSAGES = {
   transcription_failed: "Transcription didn't finish",
   rating_invalid: "Some of your rating needs a change. Check the highlighted fields.",
   upstream_unavailable: "A service we depend on is busy right now. Please try again in a minute.",
-  daily_cap_reached: "You've reached today's limit.",
-  interview_cap_reached: "You've reached your AI interview limit.",
+  monthly_cap_reached: "You've reached this month's limit.",
+  interview_cap_reached: "You've reached this month's AI interview limit.",
   concurrent_runs: "You already have a coding run in progress. Wait for it to finish.",
   email_unverified: "Verify your email address to continue. Open Verify email from the menu.",
   invalid_state: "That isn't possible at this stage of the session. Refresh and try again.",
@@ -82,7 +82,7 @@ export function isUploadLimitError(code: string | null | undefined): code is key
 }
 
 export interface MessageContext {
-  /** Reset time (a time of day) for the eval cap code, already formatted. */
+  /** Reset date for the monthly cap codes, already formatted. */
   resetsAt?: string;
   limits?: UploadLimits;
   /** Exact duration used for the current check. Other sessions can use another STT provider. */
@@ -92,8 +92,11 @@ export interface MessageContext {
 /** Choose local copy for the server code, using quota reset times or upload limits when available. */
 export function messageForCode(code: string | undefined, ctx: MessageContext = {}): string {
   if (!isKnown(code)) return GENERIC_MESSAGE;
-  if (code === "daily_cap_reached" && ctx.resetsAt) {
-    return `You've reached today's limit. You can start the coding run after ${ctx.resetsAt}.`;
+  if (code === "monthly_cap_reached" && ctx.resetsAt) {
+    return `You've reached this month's limit. It resets on ${ctx.resetsAt}.`;
+  }
+  if (code === "interview_cap_reached" && ctx.resetsAt) {
+    return `You've reached this month's AI interview limit. It resets on ${ctx.resetsAt}.`;
   }
   const { limits, audioDurationLimit } = ctx;
   if (code === "audio_too_long" && audioDurationLimit !== undefined) {

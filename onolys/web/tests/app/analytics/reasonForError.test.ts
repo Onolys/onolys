@@ -34,7 +34,7 @@ describe("analytics error reasons", () => {
   it.each([
     ["upstream_unavailable", "upstream"],
     ["email_unavailable", "upstream"],
-    ["daily_cap_reached", "cap_reached"],
+    ["monthly_cap_reached", "cap_reached"],
     ["interview_cap_reached", "cap_reached"],
     ["unsupported_audio", "invalid_file"],
     ["audio_too_large", "invalid_file"],

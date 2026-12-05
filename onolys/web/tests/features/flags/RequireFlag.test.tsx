@@ -24,7 +24,7 @@ function serve(flags: Partial<Schemas["MeFlags"]>, delayMs = 0) {
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
       return HttpResponse.json(me(flags));
     }),
-    respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: AT } } })),
+    respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: AT } } })),
     http.get(`${BASE}/scenarios`, () => HttpResponse.json(SCENARIOS)),
   );
 }

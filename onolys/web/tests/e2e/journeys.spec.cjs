@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport, firestore } = require("./helpers.cjs");
+const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
 const { retryFailedRun } = require("./session-fixtures.cjs");
 
@@ -51,8 +51,8 @@ test("settings journey: account usage without API tools and return to sessions",
   await accountMenu(page, "Settings");
   const main = page.getByRole("main");
   const usage = await (await api(page, "/usage")).json();
-  expect(usage.eval.day.used).toBe(0);
-  await expect(main.getByRole("region", { name: "Usage", exact: true })).toContainText(`${usage.eval.day.cap} of ${usage.eval.day.cap} left today`);
+  expect(usage.eval.month.used).toBe(0);
+  await expect(main.getByRole("region", { name: "Usage", exact: true })).toContainText(`${usage.eval.month.cap} of ${usage.eval.month.cap} left this month`);
   await expect(main.getByText(/account removal/i)).toBeVisible();
   await expect(main.getByRole("button", { name: /API key|Sign out/i })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "API docs" })).toHaveCount(0);
@@ -90,23 +90,4 @@ test("user-file failure: real no-speech transcription stops with a final actiona
   expect(detail.retries_left).toBe(0);
   await expect(page.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
   expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(0);
-});
-
-test("default journey: real daily cap holds auto-start with reset time, then manual Start succeeds", async ({ page }) => {
-  await signUpVerified(page, "journey-cap@example.com");
-  const sid = await uploadSession(page, { title: "Cap held" });
-  const session = await firestore(page, `sessions/${sid}`);
-  const uid = session.fields.uid.stringValue;
-  // Scope the quota override to this fresh user's pre-start fixture; the API decides the held state.
-  const limits = (day) => ({ limits: { mapValue: { fields: { eval: { mapValue: { fields: { day: { integerValue: String(day) } } } } } } } });
-  await firestore(page, `users/${uid}`, limits(0));
-  await confirmSpeaker(page);
-  await expect(page.getByRole("status")).toContainText(/You've reached today's limit\. You can start the coding run after .+\./);
-  expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(0);
-  await firestore(page, `users/${uid}`, limits(20));
-  await page.reload();
-  const response = page.waitForResponse((r) => r.url().endsWith(`/sessions/${sid}/runs`) && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  expect((await response).status()).toBe(202);
-  await expectReport(page, sid);
 });

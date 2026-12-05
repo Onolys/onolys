@@ -53,11 +53,15 @@ describe("messageForCode", () => {
     expect(messageForCode("transcription_failed")).toBe("Transcription didn't finish");
   });
 
-  it("mentions the reset time for daily_cap_reached when known", () => {
-    expect(messageForCode("daily_cap_reached", { resetsAt: "tomorrow 00:00" })).toContain(
-      "tomorrow 00:00",
+  it("says this month and gives the reset date for the monthly cap codes when known", () => {
+    expect(messageForCode("monthly_cap_reached", { resetsAt: "Dec 1, 2026" })).toBe(
+      "You've reached this month's limit. It resets on Dec 1, 2026.",
     );
-    expect(messageForCode("daily_cap_reached")).toContain("today's limit");
+    expect(messageForCode("interview_cap_reached", { resetsAt: "Dec 1, 2026" })).toBe(
+      "You've reached this month's AI interview limit. It resets on Dec 1, 2026.",
+    );
+    expect(messageForCode("monthly_cap_reached")).toContain("this month's limit");
+    expect(messageForCode("interview_cap_reached")).toContain("this month's AI interview limit");
   });
 
   it("uses served limits when known and actionable generic copy when unavailable", () => {
@@ -74,17 +78,12 @@ describe("messageForCode", () => {
     );
   });
 
-  it("has no monthly cap any more (unknown code -> generic)", () => {
-    expect(ERROR_CODES).not.toContain("monthly_cap_reached");
-    expect(messageForCode("monthly_cap_reached")).toBe(GENERIC_MESSAGE);
-  });
-
   it("feature_disabled has its own plain message that reads sensibly alone", () => {
     expect(messageForCode("feature_disabled")).toBe(FEATURE_DISABLED_MESSAGE);
   });
 
   it("has the interview cap copy", () => {
-    expect(messageForCode("interview_cap_reached")).toBe("You've reached your AI interview limit.");
+    expect(messageForCode("interview_cap_reached")).toBe("You've reached this month's AI interview limit.");
   });
 
   it("concurrent_runs: tells the user to wait for the running rating", () => {
@@ -215,13 +214,13 @@ describe("enum parity with the public schema", () => {
   const item = schema.properties.details.items.properties;
 
   it("includes the cap codes", () => {
-    for (const code of ["daily_cap_reached", "interview_cap_reached", "concurrent_runs", "email_unverified"]) {
+    for (const code of ["monthly_cap_reached", "interview_cap_reached", "concurrent_runs", "email_unverified"]) {
       expect(item.code.enum).toContain(code);
     }
   });
 
-  it("schema period is day only", () => {
-    expect(item.period.enum).toEqual(["day"]);
+  it("schema period is month only", () => {
+    expect(item.period.enum).toEqual(["month"]);
   });
 });
 

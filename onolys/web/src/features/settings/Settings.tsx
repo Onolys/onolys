@@ -1,9 +1,10 @@
-import { Button, H1, LINK, NOTE, formatResetTime } from "@ds";
+import { Button, H1, LINK, NOTE } from "@ds";
 import { setConsent, useConsent } from "../../app/analytics/consent";
 import { describeError } from "../../api/errors";
 import { CONTACT_EMAIL, gaMeasurementId } from "../../config";
 import { UsageLeft } from "../usage/UsageLeft";
 import { useUsage } from "../usage/useUsage";
+import { formatResetDate } from "../usage/usage";
 import { ErrorCard } from "../../api/ErrorCard";
 
 const H2 = "m-0 text-xl font-semibold";
@@ -27,13 +28,13 @@ export function Settings() {
         {usage.data ? (
           <>
             <p>
-              Coding runs: <UsageLeft kind="eval" period="day" />
-              {formatResetTime(usage.data.eval.day.resets_at)
-                ? `. Daily limit resets at ${formatResetTime(usage.data.eval.day.resets_at)}`
+              Coding runs: <UsageLeft kind="eval" />
+              {formatResetDate(usage.data.eval.month.resets_at)
+                ? `. Monthly limit resets on ${formatResetDate(usage.data.eval.month.resets_at)}`
                 : ""}
             </p>
             <p>
-              Interviews: <UsageLeft kind="interview" period="day" />
+              Interviews: <UsageLeft kind="interview" />
             </p>
           </>
         ) : usage.isError ? (

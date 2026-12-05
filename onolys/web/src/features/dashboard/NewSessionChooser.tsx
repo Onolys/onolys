@@ -69,7 +69,7 @@ export function NewSessionChooser() {
             <CardContent className="grid gap-3">
               {blocking ? (
                 <Notice>
-                  {messageForCode("daily_cap_reached", {
+                  {messageForCode("monthly_cap_reached", {
                     resetsAt: formatBlockingReset(blocking),
                   })}
                 </Notice>

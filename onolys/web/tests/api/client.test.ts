@@ -36,7 +36,7 @@ describe("bearer auth", () => {
     );
     const { client, getToken } = setup();
     const res = await client.GET("/usage");
-    expect(res.data?.eval.day.cap).toBe(20);
+    expect(res.data?.eval.month.cap).toBe(20);
     expect(auth).toBe("Bearer stale");
     expect(getToken).toHaveBeenCalledWith(false);
   });
@@ -63,12 +63,12 @@ describe("401 handling", () => {
         const a = request.headers.get("authorization");
         seen.push(a);
         if (a === "Bearer stale") return HttpResponse.json(errBody(401, "unauthenticated"), { status: 401 });
-        return HttpResponse.json(usage({ eval: { day: { used: 2, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } }));
+        return HttpResponse.json(usage({ eval: { month: { used: 2, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } }));
       }),
     );
     const { client, getToken, onSessionExpired } = setup();
     const res = await client.GET("/usage");
-    expect(res.data?.eval.day.used).toBe(2);
+    expect(res.data?.eval.month.used).toBe(2);
     expect(seen).toEqual(["Bearer stale", "Bearer fresh"]);
     expect(getToken.mock.calls).toEqual([[false], [true]]);
     expect(onSessionExpired).not.toHaveBeenCalled();
@@ -198,10 +198,10 @@ describe("Idempotency-Key", () => {
 describe("unwrap", () => {
   it("returns data on success", async () => {
     server.use(
-      respond.usage(usage({ eval: { day: { used: 3, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } }), { baseUrl: BASE }),
+      respond.usage(usage({ eval: { month: { used: 3, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } }), { baseUrl: BASE }),
     );
     const { client } = setup();
-    expect(unwrap(await client.GET("/usage")).eval.day.used).toBe(3);
+    expect(unwrap(await client.GET("/usage")).eval.month.used).toBe(3);
   });
 
   it("returns undefined for a 204", async () => {
@@ -213,7 +213,7 @@ describe("unwrap", () => {
   it("throws an ApiError carrying code, status and request id", async () => {
     server.use(
       http.post(`${BASE}/sessions/s1/runs`, () =>
-        HttpResponse.json(errBody(429, "daily_cap_reached"), { status: 429 }),
+        HttpResponse.json(errBody(429, "monthly_cap_reached"), { status: 429 }),
       ),
     );
     const { client } = setup();
@@ -223,7 +223,7 @@ describe("unwrap", () => {
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(ApiError);
-      expect((e as ApiError).code).toBe("daily_cap_reached");
+      expect((e as ApiError).code).toBe("monthly_cap_reached");
       expect((e as ApiError).status).toBe(429);
       expect((e as ApiError).requestId).toBe("req_9");
     }

@@ -36,10 +36,10 @@ describe("settings: usage failure (I2)", () => {
 
 describe("settings", () => {
   it("shows usage and account-removal information without sign out", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     await renderApp("/settings", { user: USER });
-    expect(await main().findByText("20 of 20 left today")).toBeInTheDocument();
-    expect(main().getByText("5 of 5 left today")).toBeInTheDocument();
+    expect(await main().findByText("20 of 20 left this month")).toBeInTheDocument();
+    expect(main().getByText("5 of 5 left this month")).toBeInTheDocument();
     expect(main().getByText(/account removal/i)).toBeInTheDocument();
     expect(main().getByRole("link", { name: "support@example.test" })).toHaveAttribute("href", "mailto:support@example.test");
     expect(main().getByText(/deleting a session removes/i)).toBeInTheDocument();
@@ -106,9 +106,9 @@ describe("settings", () => {
 
   it("keeps sign out in the avatar menu and clears the query cache", async () => {
     const user = userEvent.setup();
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { router, queryClient } = await renderApp("/settings", { user: USER });
-    await main().findByText("20 of 20 left today");
+    await main().findByText("20 of 20 left this month");
     expect(queryClient.getQueryCache().getAll().length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Account menu" }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));

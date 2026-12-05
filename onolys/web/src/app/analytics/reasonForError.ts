@@ -30,7 +30,7 @@ const reasonsByCode = new Map<string, Reason>([
   ["internal_error", "upstream"],
   ["output_invalid", "upstream"],
   ["run_failed", "upstream"],
-  ["daily_cap_reached", "cap_reached"],
+  ["monthly_cap_reached", "cap_reached"],
   ["interview_cap_reached", "cap_reached"],
   ["rate_limited", "cap_reached"],
   ["auth/too-many-requests", "cap_reached"],
