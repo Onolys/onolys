@@ -5,6 +5,7 @@ import httpx
 import pytest
 from helpers.auth import auth_emulator  # noqa: F401
 from helpers.firestore import db_factory, firestore_client, firestore_project  # noqa: F401, F811
+from helpers.flags import seed_all_flags
 
 from onolys_api.app import create_app
 from onolys_api.external.gcs.local import LocalBlobStore
@@ -51,7 +52,10 @@ def blobs(tmp_path):
 
 @pytest.fixture
 def app(settings, blobs, db_factory):  # noqa: F811
-    return create_app(settings, db=db_factory(blobs), blobs=blobs)
+    """The app with every flag on; override one per test with `put_flag(..., reset_cache=True)`."""
+    a = create_app(settings, db=db_factory(blobs), blobs=blobs)
+    seed_all_flags(a)
+    return a
 
 
 @pytest.fixture

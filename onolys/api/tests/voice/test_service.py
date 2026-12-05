@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 from helpers import voice as voice_helpers
+from helpers.flags import seed_all_flags
 from helpers.privacy import find_leaks, secret_strings
 from helpers.settings import settings_from_env
 from helpers.voice import NOW, SCENARIO, alice_headers
@@ -138,6 +139,7 @@ def sweep_app(tmp_path, repo):
     a.state.queue = RecordingQueue()
     a.state.runner.queue = a.state.queue
     a.state.queue.bind(lambda p, retry: a.state.runner.handle(p, retry).status_code)
+    seed_all_flags(a)
     return a
 
 
