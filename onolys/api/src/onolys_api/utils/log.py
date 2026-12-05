@@ -38,6 +38,7 @@ API_FIELDS = frozenset({
     "audio_ms", "stt_provider", "stt_model", "job_id",
     "voice_provider", "voice_model", "voice", "frames",
     "final", "issues", "no_rating",
+    "flag",
     # interview audio check and version fields
     "interview_id", "uploaded_s", "relay_s", "diff_s", "threshold_s", "result",
     "revision", "relay_version", "relay_revision", "web_version", "user_agent", "recorder_mime",
