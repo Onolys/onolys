@@ -369,7 +369,7 @@ export interface paths {
         put?: never;
         /**
          * Retry the step that failed (capped, one path for every step)
-         * @description Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, re-charging the month when a refund released the unit (429 `monthly_cap_reached` or `concurrent_runs`; a refused retry is not counted).
+         * @description Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, re-charging the month when a refund released the unit; when no run slot is free it queues instead (`status` `queued`, `run_id` null), paid and counted now (429 `monthly_cap_reached`: a refused retry is not counted).
          */
         post: operations["retrySession"];
         delete?: never;
@@ -1036,7 +1036,7 @@ export interface components {
         RetryStarted: {
             /**
              * Run Id
-             * @description The new run, when the failed step was `run`
+             * @description The new run; null when the failed step was not `run` or the retry queued
              */
             run_id?: string | null;
             session: components["schemas"]["SessionRef"];

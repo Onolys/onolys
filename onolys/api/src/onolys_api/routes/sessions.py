@@ -304,7 +304,9 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
 class RetryStarted(BaseModel):
     """The resumed processing state and the new job ID when coding restarts."""
     session: SessionRef
-    run_id: str | None = Field(None, description="The new run, when the failed step was `run`")
+    run_id: str | None = Field(
+        None, description="The new run; null when the failed step was not `run` or the retry queued"
+    )
 
 
 @router.post(
@@ -319,8 +321,9 @@ class RetryStarted(BaseModel):
         "One transaction counts the retry and moves the state: `validate` re-enters "
         "`validating` (409 if the staged upload is gone), `transcribe` re-enters "
         "`transcribing` with a fresh step record, `run` starts a new run with the failed run's "
-        "preset, n_runs and span, re-charging the month when a refund released the unit "
-        "(429 `monthly_cap_reached` or `concurrent_runs`; a refused retry is not counted)."
+        "preset, n_runs and span, re-charging the month when a refund released the unit; "
+        "when no run slot is free it queues instead (`status` `queued`, `run_id` null), paid "
+        "and counted now (429 `monthly_cap_reached`: a refused retry is not counted)."
     ),
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:

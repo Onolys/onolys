@@ -33,6 +33,7 @@ from onolys_api.utils.constants import (
     RUN_START_PROGRESS,
     SESSION_DELETING,
     SESSION_FAILED,
+    SESSION_QUEUED,
     SESSION_RUNNING,
     STATE_PROGRESS,
     SessionState,
@@ -84,7 +85,7 @@ def create_run(
     uid: str, id: str, *, n_runs: int | None = None, preset: str | None = None,
     coded_span: CodedSpan | None = None, override_coded_span: bool = False,
     retry_max: int | None = None, run_id: str | None = None, request_id: str | None = None,
-) -> str:  # fmt: skip
+) -> str | None:  # fmt: skip
     """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
     `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
     failed run's preset, n_runs and span) as a new run id; the db transaction counts the retry
@@ -141,6 +142,8 @@ def create_run(
         raise invalid_state()
     if outcome == "concurrent":
         raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
+    if outcome == "queued":  # a busy retry waits; it is already paid and counted
+        return None
     try:
         queue.enqueue(
             TaskPayload(
@@ -201,7 +204,7 @@ def retry_session(
     if step == c.TASK_RUN:
         run_id = create_run(db, queue, settings, presets, uid, id,
                             retry_max=cap, request_id=request_id)
-        return SESSION_RUNNING, run_id
+        return (SESSION_RUNNING if run_id else SESSION_QUEUED), run_id
     to = c.RETRY_STEP_STATES[step]
     check_transition(s.state, to)
     if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
