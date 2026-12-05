@@ -336,6 +336,12 @@ def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
     return RetryStarted(session=SessionRef(id=id, status=status), run_id=run_id)
 
 
+def _start_next(request: Request, uid: str) -> None:
+    """Start the user's oldest queued session now that a run slot may be free."""
+    s = request.app.state
+    pipeline_start.start_next_queued(s.db, s.queue, s.settings, uid)
+
+
 class CancelResult(BaseModel):
     """Whether stopping processing consumed a unit of the caller's monthly allowance."""
     counted: bool = Field(description="Did the session hold a unit of the monthly limit at cancel")
@@ -358,6 +364,7 @@ class CancelResult(BaseModel):
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
     """Stop processing and find out whether the session holds a unit of the monthly allowance."""
     counted = session_lifecycle.request_cancel(request.app.state.db, user.uid, id)
+    _start_next(request, user.uid)  # the cancel may have freed a run slot
     return CancelResult(counted=counted)
 
 
@@ -376,9 +383,12 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:
     """Permanently remove the session and its artifacts while retaining usage counters."""
-    request_delete(
-        request.app.state.db, request.app.state.db.blobs, user.uid, id,
-        request.app.state.queue, request.app.state.clock,
-        getattr(request.state, "request_id", None),
-    )
+    try:
+        request_delete(
+            request.app.state.db, request.app.state.db.blobs, user.uid, id,
+            request.app.state.queue, request.app.state.clock,
+            getattr(request.state, "request_id", None),
+        )
+    finally:
+        _start_next(request, user.uid)  # the delete frees the run slot before storage cleanup
     return Response(status_code=204)

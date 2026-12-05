@@ -1,8 +1,10 @@
 """Start evaluations after input arrives, by hand, or by retrying a failed step."""
 
+import logging
 from collections.abc import Callable
 from uuid import uuid4
 
+from google.cloud.firestore_v1 import FieldFilter
 from onolys_engine import CodedSpan
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
@@ -60,6 +62,15 @@ def maybe_start_first_run(
         if outcome == "queued":
             log.emit("first_run_queued", session_id=sid, request_id=request_id)
         return
+    if not _enqueue_run(db, queue, uid, sid, run_id, request_id):
+        start_next_queued(db, queue, settings, uid)  # the slot freed again
+
+
+def _enqueue_run(
+    db: Db, queue: TaskQueue, uid: str, sid: str, run_id: str, request_id: str | None
+) -> bool:
+    """Enqueue the run task of a started run. On failure the run is compensated and the session
+    fails through the normal writer (the SP04 refund applies); returns False then."""
     try:
         queue.enqueue(
             TaskPayload(kind=c.TASK_RUN, uid=uid, sid=sid, run_id=run_id, request_id=request_id)
@@ -78,6 +89,48 @@ def maybe_start_first_run(
                 kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
             ),
         )  # fmt: skip
+        return False
+    return True
+
+
+def oldest_queued(db: Db, uid: str) -> str | None:
+    """The id of the user's longest-waiting `queued` session (FIFO by `stage_started_at`)."""
+    docs = list(
+        db.client.collection(c.SESSIONS_COLLECTION)
+        .where(filter=FieldFilter("uid", "==", uid))
+        .where(filter=FieldFilter("state", "==", SESSION_QUEUED))
+        .order_by("stage_started_at")
+        .limit(1)
+        .stream()
+    )
+    return docs[0].id if docs else None
+
+
+def start_next_queued(
+    db: Db, queue: TaskQueue, settings: Settings, uid: str, request_id: str | None = None
+) -> None:
+    """After a run slot is released: start the user's oldest queued sessions while slots are
+    free. Each start is the one `start_run` transaction, so racing callers cannot double-start
+    or exceed `max_active_runs`. Stops when the oldest cannot start (slot busy, or stuck). An
+    enqueue failure fails that session (refund path) and the loop carries on. Never raises: the
+    sweep is the backup."""
+    try:
+        while (sid := oldest_queued(db, uid)) is not None:
+            run_id = uuid4().hex
+            outcome = start_with_repair(
+                db, uid,
+                lambda sid=sid, run_id=run_id: pipeline_reservations.start_run(db,
+                    uid, sid, run_id, settings.max_active_runs, settings.git_sha,
+                    RUN_START_PROGRESS,
+                    pipeline_reservations.StartPolicy(allowed_states=(SESSION_QUEUED,)),
+                ),
+            )  # fmt: skip
+            if outcome == "started":
+                _enqueue_run(db, queue, uid, sid, run_id, request_id)
+            elif outcome != "not_ready" or oldest_queued(db, uid) == sid:
+                return  # slot busy, or the oldest cannot start: leave it to the sweep
+    except Exception as e:  # noqa: BLE001 - a failed hand-off must not fail the release
+        log.emit("start_next_queued_failed", logging.WARNING, exc_class=type(e).__name__)
 
 
 def create_run(
@@ -144,27 +197,8 @@ def create_run(
         raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
     if outcome == "queued":  # a busy retry waits; it is already paid and counted
         return None
-    try:
-        queue.enqueue(
-            TaskPayload(
-                kind=c.TASK_RUN, uid=uid, sid=id, run_id=run_id,
-                request_id=request_id,
-            )
-        )  # fmt: skip
-    except Exception as e:
-        log.failed(
-            "run_failed", session_id=id, run_id=run_id, step=c.TASK_RUN,
-            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
-            request_id=request_id,
-        )  # fmt: skip
-        _compensate(db, uid, id, run_id)
-        advance(
-            db, uid, id, to=SESSION_FAILED, step=None,
-            error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
-            ),
-        )  # fmt: skip
+    if not _enqueue_run(db, queue, uid, id, run_id, request_id):
+        start_next_queued(db, queue, settings, uid)
         raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the run.") from None
     return run_id
 
@@ -247,6 +281,6 @@ def start_with_repair(db: Db, uid: str, start: Callable[[], str]) -> str:
     the user's `active_runs` against the runs that really hold a slot (a leaked slot would
     otherwise 429 the user forever) and try once more if that freed any."""
     outcome = start()
-    if outcome == "concurrent" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
+    if outcome in ("concurrent", "queued") and sessions_sweep.reconcile_active_runs(db, uid) > 0:
         outcome = start()
     return outcome

@@ -240,6 +240,7 @@ class TaskRunner:
         handlers: Mapping[c.TaskKind, TaskHandler],
         advance: Callable[..., None],
         fail_run: FailRun | None = None,
+        after_release: Callable[[str], None] | None = None,
     ) -> None:
         self.db = db
         self.queue = queue
@@ -247,6 +248,7 @@ class TaskRunner:
         self.handlers = dict(handlers)
         self.advance = advance
         self.fail_run = fail_run
+        self.after_release = after_release  # called with the uid once a run slot may be free
         self._deadline_s: float = TASK_DEADLINE_S
         if isinstance(queue, InProcessQueue):
             queue.bind(lambda p, retry: self.handle(p, retry).status_code)
@@ -265,7 +267,13 @@ class TaskRunner:
             request_id=payload.request_id,
             step=(handler.spec.step if handler else None) or payload.kind,
         ):
-            return self._handle(handler, payload, retry_count)
+            result = self._handle(handler, payload, retry_count)
+        if (
+            self.after_release and result.status_code == 200
+            and payload.kind in (c.TASK_RUN, c.TASK_DELETE)
+        ):
+            self.after_release(payload.uid)  # after the release committed (never raises)
+        return result
 
     def _handle(self, handler: TaskHandler | None, payload: TaskPayload, retry_count: int):
         """Resolve leases and duplicate deliveries before starting the handler with a deadline."""

@@ -62,7 +62,7 @@ def start_run(
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
     newest = ratings.order_by("created_at", direction="DESCENDING").limit(1)
     required = (*_READY_FIELDS, "rating_submitted") if policy.first_run else _READY_FIELDS
-    waiting = (
+    oldest = (
         db.client.collection(c.SESSIONS_COLLECTION)
         .where(filter=FieldFilter("uid", "==", uid))
         .where(filter=FieldFilter("state", "==", SESSION_QUEUED))
@@ -125,8 +125,11 @@ def start_run(
         )
         busy = decide_start(user, max_active) != "ok"
         queues = policy.first_run or policy.retry_max is not None
+        waiting = [w.id for w in oldest.get(transaction=txn)]
         if queues and not busy:  # FIFO: never jump an older waiting session
-            busy = any(True for _ in waiting.get(transaction=txn))
+            busy = bool(waiting)
+        if sess["state"] == SESSION_QUEUED and (busy or (waiting and waiting[0] != sid)):
+            return "queued"  # still waiting its turn: nothing to write
         if busy and queues:
             queued = {
                 "state": SESSION_QUEUED, "error": None, "updated_at": now, "stage_started_at": now,
