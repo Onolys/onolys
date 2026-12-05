@@ -45,7 +45,8 @@ def maybe_start_first_run(
     db: Db, queue: TaskQueue, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
-    """Queue the automatic evaluation when inputs are ready and quota permits it."""
+    """Start the automatic evaluation when inputs are ready, or park the session `queued` when a
+    run slot is not free."""
     run_id = uuid4().hex
     outcome = start_with_repair(
         db, uid,
@@ -55,13 +56,8 @@ def maybe_start_first_run(
         ),
     )  # fmt: skip
     if outcome != "started":
-        if outcome == "concurrent":
-            log.emit(
-                "first_run_held",
-                session_id=sid,
-                error_code=c.HELD_ERROR_CODE[outcome],
-                request_id=request_id,
-            )
+        if outcome == "queued":
+            log.emit("first_run_queued", session_id=sid, request_id=request_id)
         return
     try:
         queue.enqueue(

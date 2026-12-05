@@ -206,26 +206,40 @@ def test_second_call_is_a_noop(repo):
     assert user_counters(repo, uid) == (1, 0)
 
 
-@pytest.mark.parametrize(
-    ("kw", "code"),
-    [({"max_active_runs": 0}, "concurrent_runs")],
-)
-def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, kw, code):
+def test_busy_first_run_queues_without_error_or_charge(repo):
     uid, queue = "u5" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
     set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(**kw))
+    maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=0))
     sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "awaiting_input" and sess.first_run_id is None
-    assert sess.error is not None and sess.error.code == code
-    assert sessions_docs.get_status(repo, uid, sid).error_code == code
+    assert sess.state == "queued" and sess.first_run_id is None and sess.error is None
+    st = sessions_docs.get_status(repo, uid, sid)
+    assert st.state == "queued" and st.error_code is None
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid) == (0, 0)
-    # the cap clears: the next trigger starts the run and clears the code
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "running" and sess.error is None
-    assert sessions_docs.get_status(repo, uid, sid).error_code is None and len(queue.runs) == 1
+
+
+def test_second_submit_queues_behind_a_running_session(repo):
+    uid, queue = "uq" + uuid.uuid4().hex[:6], RecordingQueue()
+    first, second = _ready(repo, uid), _ready(repo, uid)
+    maybe_start_first_run(repo, queue, uid, first, mk_settings(max_active_runs=1))
+    maybe_start_first_run(repo, queue, uid, second, mk_settings(max_active_runs=1))
+    assert sessions_docs.get_session(repo, uid, first).state == "running"
+    sess = sessions_docs.get_session(repo, uid, second)
+    assert sess.state == "queued" and sess.error is None and sess.stage_started_at is not None
+    assert run_docs.list_runs(repo, uid, second) == [] and len(queue.runs) == 1
+    assert user_counters(repo, uid) == (1, 0)
+
+
+def test_new_session_cannot_jump_an_older_queued_one(repo):
+    uid, queue = "uj" + uuid.uuid4().hex[:6], RecordingQueue()
+    older, newer = _ready(repo, uid), _ready(repo, uid)
+    maybe_start_first_run(repo, queue, uid, older, mk_settings(max_active_runs=0))
+    assert sessions_docs.get_session(repo, uid, older).state == "queued"
+    # a slot is free now, but an older session is waiting
+    maybe_start_first_run(repo, queue, uid, newer, mk_settings(max_active_runs=1))
+    assert sessions_docs.get_session(repo, uid, newer).state == "queued"
+    assert queue.calls == [] and user_counters(repo, uid) == (0, 0)
 
 
 def _ready(repo, uid, **fields):
@@ -234,13 +248,12 @@ def _ready(repo, uid, **fields):
     return sid
 
 
-def test_linked_first_run_is_blocked_by_max_active_runs(repo):
+def test_linked_first_run_queues_at_max_active_runs(repo):
     uid, queue = "uy" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid, interview_id="iv1")
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=0))
     sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "awaiting_input" and sess.first_run_id is None
-    assert sess.error is not None and sess.error.code == "concurrent_runs"
+    assert sess.state == "queued" and sess.first_run_id is None and sess.error is None
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
     assert user_counters(repo, uid) == (0, 0)
 
@@ -310,7 +323,7 @@ def test_slot_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
     with ThreadPoolExecutor(2) as ex:
         list(ex.map(go, sids))
     states = sorted(sessions_docs.get_session(repo, uid, sid).state for sid in sids)
-    assert states == ["awaiting_input", "running"] and len(queue.runs) == 1
+    assert states == ["queued", "running"] and len(queue.runs) == 1
     assert user_counters(repo, uid) == (1, 0)
 
 

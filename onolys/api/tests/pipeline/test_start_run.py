@@ -152,23 +152,6 @@ def _linked_ready(repo, uid, **fields):  # noqa: F811
     return sid
 
 
-def test_linked_first_run_held_by_active_limit_starts_free_via_post_runs(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid, interview_id="iv1")
-    full = mk_settings()
-    held = mk_settings(max_active_runs=0)
-    maybe_start_first_run(repo, RecordingQueue(), uid, sid, held)  # held by MAX_ACTIVE_RUNS
-    assert sessions_docs.get_session(repo, uid, sid).first_run_id is None
-    queue = RecordingQueue()
-    r = _post_run(make_client(repo, full, queue), uid, sid)
-    assert r.status_code == 202, r.text
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "running" and sess.first_run_id == r.json()["run_id"]
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert len(queue.runs) == 1
-    assert user_counters(repo, uid) == (1, 0)  # a slot, but no usage
-
-
 def test_linked_post_runs_still_obeys_the_active_limit(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, interview_id="iv1")
@@ -352,16 +335,3 @@ def test_session_detail_exposes_free_run(repo):  # noqa: F811
     with TestClient(make_client(repo)) as c:
         got = [c.get(f"/v1/sessions/{s}", headers=h).json()["free_run"] for s in (free, plain)]
     assert got == [True, False]
-
-
-# ---- an auto-start held by an active run says so -------------------
-
-
-def test_auto_start_held_by_active_run_records_concurrent_runs(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid)
-    maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=0))
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.first_run_id is None and sess.state == "awaiting_input"
-    assert sess.error is not None and sess.error.code == "concurrent_runs"
-    assert sessions_docs.get_status(repo, uid, sid).error_code == "concurrent_runs"

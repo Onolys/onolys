@@ -128,8 +128,6 @@ _CANCEL_EARLY = frozenset({
 CANCELLABLE_STATES = _CANCEL_EARLY | {
     SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_QUEUED, SESSION_RUNNING,
 }
-# The session error code a held first run exposes.
-HELD_ERROR_CODE = {"concurrent": "concurrent_runs"}
 MONTHLY_MESSAGE = "Monthly run limit reached."
 CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_MONTHLY_MESSAGE = "AI interview limit reached for this month."

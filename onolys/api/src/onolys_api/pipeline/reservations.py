@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from google.cloud.firestore_v1 import FieldFilter
+
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.runs.docs import RunDoc
@@ -15,11 +17,12 @@ from onolys_api.utils import paths
 from onolys_api.utils.constants import (
     SESSION_AWAITING_INPUT,
     SESSION_FAILED,
+    SESSION_QUEUED,
     SESSION_REPORT_READY,
     SESSION_RUNNING,
 )
 
-StartOutcome = Literal["started", "not_ready", "already", "concurrent"]
+StartOutcome = Literal["started", "queued", "not_ready", "already", "concurrent"]
 
 
 @dataclass(frozen=True)
@@ -45,8 +48,10 @@ def start_run(
     code_version: str, start_progress: int, policy: StartPolicy,
 ) -> StartOutcome:  # fmt: skip
     """The one transaction that reserves a run: checks, `active_runs` slot, run doc, `running`
-    transition. The run's units are charged at submit; here a retry re-charges them when a refund
-    released them, and a run bigger than the held charge pays the difference (429
+    transition. A first run that cannot start (no free slot, or an older session of the user is
+    already `queued`) is written `queued` instead and returns "queued"; nothing is charged. The
+    run's units are charged at submit; here a retry re-charges them when a refund released them,
+    and a run bigger than the held charge pays the difference (429
     `monthly_cap_reached` writes nothing)."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
@@ -56,6 +61,13 @@ def start_run(
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
     newest = ratings.order_by("created_at", direction="DESCENDING").limit(1)
     required = (*_READY_FIELDS, "rating_submitted") if policy.first_run else _READY_FIELDS
+    waiting = (
+        db.client.collection(c.SESSIONS_COLLECTION)
+        .where(filter=FieldFilter("uid", "==", uid))
+        .where(filter=FieldFilter("state", "==", SESSION_QUEUED))
+        .order_by("stage_started_at")
+        .limit(1)
+    )
     month = utc_month()
 
     def txn_fn(txn) -> StartOutcome:
@@ -110,11 +122,24 @@ def start_run(
             usage_charge.read_charge_usage(db, txn, uid, usage_charge.charge_month(sess, month))
             if charged else (None, {})
         )
-        if decide_start(user, max_active) != "ok":
-            if policy.first_run:  # feedback for the session the user is looking at
-                code = c.HELD_ERROR_CODE["concurrent"]
-                txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
-                txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
+        busy = decide_start(user, max_active) != "ok"
+        if policy.first_run and not busy:  # FIFO: never jump an older waiting session
+            busy = any(True for _ in waiting.get(transaction=txn))
+        if busy and policy.first_run:
+            txn.update(sref, {
+                "state": SESSION_QUEUED, "error": None, "updated_at": now, "stage_started_at": now,
+            })  # fmt: skip
+            txn.set(
+                stref,
+                {"state": SESSION_QUEUED, "step": None, **error_status_fields(None, 0),
+                 "uid": uid, "updated_at": now,
+                 "progress": max(status.get("progress", 0), c.STATE_PROGRESS[SESSION_QUEUED]),
+                 **entry_fields(sess["state"], sess.get("stage_started_at"), status,
+                                SESSION_QUEUED, None, now)},
+                merge=True,
+            )  # fmt: skip
+            return "queued"
+        if busy:
             return "concurrent"
         if charged:
             usage_charge.charge_in_transaction(
