@@ -79,6 +79,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check YAML loader documentation
         run: python3 -m unittest discover -s scripts/ci/tests -p test_config_loader_docs.py
+      - name: Check local-dev launcher, docs and skill
+        run: python3 -m unittest discover -s scripts/ci/tests -p test_local_dev.py
       - name: Check offline links with Lychee v0.18.1
         shell: bash
         env:

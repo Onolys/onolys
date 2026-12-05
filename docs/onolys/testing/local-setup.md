@@ -38,4 +38,6 @@ Check the local API tools and port availability from the repository root.
 onolys/api/scripts/dev.sh --check
 ```
 
+To run the app and eval site with real keys, or to start each piece by hand, see [Run the app and eval on local code](../../local-run.md).
+
 For CI and owner-operated release checks, see [running the tests](running-tests.md) and the [pre-release checklist](pre-release-checklist.md).
