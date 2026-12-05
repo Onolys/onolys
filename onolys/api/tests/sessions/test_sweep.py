@@ -7,6 +7,7 @@ import pytest
 from helpers.auth import emulator_token
 from helpers.document_builders import take_slot
 from helpers.firestore import session_paths
+from pipeline.test_first_run import RecordingQueue
 
 from onolys_api.app import create_app
 from onolys_api.external.cloud_tasks.queue import TaskPayload
@@ -152,7 +153,7 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
                  at=LATE - timedelta(seconds=10))  # fmt: skip
     blobs.put_bytes(f"{UID}/{gone}/audio.wav", b"x", "audio/wav")
 
-    out = run_sweep(repo, blobs, settings, LATE)
+    out = run_sweep(repo, blobs, RecordingQueue(), settings, LATE)
 
     assert sessions_docs.get_session(repo, UID, stale).state == "failed"
     assert sessions_docs.get_session(repo, UID, fresh).state == "running"
@@ -165,21 +166,21 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
     assert sessions_docs.get_session(repo, UID, young).state == "deleting"  # inside the grace window
     assert (out.settled, out.deleted) == (1, 1) and out.repaired >= 1
 
-    again = run_sweep(repo, blobs, settings, LATE)  # idempotent
+    again = run_sweep(repo, blobs, RecordingQueue(), settings, LATE)  # idempotent
     assert (again.settled, again.deleted, again.repaired) == (0, 0, 0)
 
 
 def test_sweep_batch_is_bounded(repo, settings, blobs):
     for n in range(1, 6):
         seed(repo, settings, n=n, state="deleting", run_status=None)
-    assert run_sweep(repo, blobs, settings, LATE, batch=2).deleted == 2
-    assert run_sweep(repo, blobs, settings, LATE, batch=2).deleted == 2
-    assert run_sweep(repo, blobs, settings, LATE, batch=2).deleted == 1
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE, batch=2).deleted == 2
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE, batch=2).deleted == 2
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE, batch=2).deleted == 1
 
 
 def test_sweep_leaves_a_failed_upload_tombstone_alone(repo, settings, blobs):
     sid = seed(repo, settings, state="deleting", run_status=None, discard_code="audio_unreadable")
-    assert run_sweep(repo, blobs, settings, LATE).deleted == 0
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE).deleted == 0
     assert sessions_docs.get_session(repo, UID, sid).state == "deleting"
 
 
@@ -189,7 +190,7 @@ async def test_sweep_endpoint(settings, blobs, repo, client_for):
     app.state.clock = lambda: LATE
     r = await client.post("/tasks/sweep")
     assert r.status_code == 200 and r.json()["deleted"] == 1
-    assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0, "repaired": 0}
+    assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0, "repaired": 0, "started": 0}
     assert session_paths(repo, sid) == []  # nothing of it is left
 
 

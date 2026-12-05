@@ -175,7 +175,8 @@ def create_app(
             ),
         )
         app.state.run_sweep = lambda: run_sweep(
-            app.state.db, app.state.db.blobs, app.state.settings, app.state.clock()
+            app.state.db, app.state.db.blobs, app.state.queue, app.state.settings,
+            app.state.clock(),
         ).as_dict()
         if mode.run_tasks and settings.env not in LOCAL_ENVS:
             if settings.worker_url and settings.tasks_sa:

@@ -12,6 +12,7 @@ from typing import Any
 
 from google.api_core.exceptions import GoogleAPIError
 
+from onolys_api.external.cloud_tasks.queue import TaskQueue
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import (
     ASCENDING,
@@ -176,6 +177,7 @@ class SweepResult:
     settled: int = 0
     deleted: int = 0
     repaired: int = 0
+    started: int = 0
 
     def as_dict(self) -> dict[str, int]:
         """Expose recovery counters as structured log fields."""
@@ -234,10 +236,10 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
     return deleted
 
 
-def _repair_slots(db: Db, batch: int) -> int:
+def _repair_slots(db: Db, uids: list[str]) -> int:
     """Reconcile a bounded page of users and count the quota slots recovered."""
     repaired = 0
-    for uid in list_uids_with_active_runs(db, batch):
+    for uid in uids:
         try:
             repaired += reconcile_active_runs(db, uid)
         except Exception as e:  # noqa: BLE001
@@ -246,14 +248,38 @@ def _repair_slots(db: Db, batch: int) -> int:
     return repaired
 
 
+def _start_queued(
+    db: Db, queue: TaskQueue, settings: Settings, now: datetime, batch: int, active: list[str]
+) -> int:
+    """Backup for a crash or a stale settle that freed a slot without starting the queue: the
+    users from the active-runs scan plus the owners of the oldest queued sessions each get
+    `start_next_queued`. Counts the queued sessions that left `queued` (it never raises)."""
+    from onolys_api.pipeline.start import oldest_queued, start_next_queued  # noqa: PLC0415 - start imports sweep
+
+    waiting = [s.uid for s in list_sessions_stuck(db, c.SESSION_QUEUED, now, batch)]
+    started = 0
+    for uid in dict.fromkeys([*active, *waiting]):
+        head = oldest_queued(db, uid)
+        if head is None:
+            continue
+        start_next_queued(db, queue, settings, uid)
+        started += sessions_docs.get_session(db, uid, head).state == SESSION_RUNNING
+    return started
+
+
 def run_sweep(
-    db: Db, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
+    db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings, now: datetime,
+    batch: int = BATCH,
 ) -> SweepResult:
-    """Recover stalled work, resume deletions and repair leaked quota slots in bounded batches."""
+    """Recover stalled work, resume deletions, repair leaked quota slots and start queued
+    sessions a missed release left waiting, in bounded batches."""
+    settled = _settle_stale(db, settings, now, batch)
+    deleted = _resume_deletes(db, blobs, now, batch)
+    active = list_uids_with_active_runs(db, batch)
+    repaired = _repair_slots(db, active)
     result = SweepResult(
-        settled=_settle_stale(db, settings, now, batch),
-        deleted=_resume_deletes(db, blobs, now, batch),
-        repaired=_repair_slots(db, batch),
+        settled=settled, deleted=deleted, repaired=repaired,
+        started=_start_queued(db, queue, settings, now, batch, active),
     )
     log.emit("sweep_done", **result.as_dict())
     return result
