@@ -1,0 +1,32 @@
+# Cost report config: one source for env -> GCP project / billing dataset / provider ids.
+# Anthropic workspace ids filled from `--doctor`. OpenAI project ids likewise (Default project unmapped, excluded).
+# GCP project ids verified against onolys/infra/{prod,staging}/terraform.tfvars and
+# eval/infra/eval/terraform.tfvars (a test checks drift).
+# Admin keys live in Secret Manager project `onolys` (secret ids below).
+
+[envs.prod]
+gcp_project = "onolys"
+billing_dataset = "onolys_prod_billing"
+anthropic_workspace_ids = ["wrkspc_01Qbh167Ge1eQ5TCijLCs5qP"]  # onolys-prod, from --doctor
+openai_project_ids = ["proj_SbmebmrziaLclJvnJnXnOP3O"]  # onolys-prod, from --doctor
+anthropic_admin_key_secret = "anthropic-admin-api-key"
+openai_admin_key_secret = "openai-admin-api-key"
+secret_project = "onolys"
+
+[envs.staging]
+gcp_project = "onolys-staging"
+billing_dataset = "onolys_staging_billing"
+anthropic_workspace_ids = ["wrkspc_01565dm6WiwmgDdhWNQDuSPM"]  # onolys-staging, from --doctor
+openai_project_ids = ["proj_Hv6laYidL24qtEW2zJnVArPf"]  # onolys-staging, from --doctor
+anthropic_admin_key_secret = "anthropic-admin-api-key"
+openai_admin_key_secret = "openai-admin-api-key"
+secret_project = "onolys"
+
+[envs.eval]
+gcp_project = "onolys-eval"
+billing_dataset = "onolys_eval_billing"
+anthropic_workspace_ids = ["wrkspc_01FThKjSVuuozCxHzEJDAfza"]  # onolys-eval, from --doctor
+openai_project_ids = ["proj_r0B7oe1xJ9bMj5IIWDbhPIcQ"]  # onolys-eval, from --doctor
+anthropic_admin_key_secret = "anthropic-admin-api-key"
+openai_admin_key_secret = "openai-admin-api-key"
+secret_project = "onolys"

@@ -1,0 +1,41 @@
+# Ordered rules: first match wins. Unmatched rows -> `other`.
+# `service` / `sku` are case-insensitive regexes (re.search) on the billing export
+# `service.description` / `sku.description`; an omitted key matches anything.
+# INITIAL mapping: Speech-to-Text, Vertex Gemini Live and Gemini API SKU text is
+# unseen; refine from real export rows (PRD Manual step 5). The script warns when `other` > 2%.
+# Variable = llm + stt + voice. Fixed = compute, storage, database, logging, other.
+
+[[rule]]
+category = "stt"
+service = "speech-to-text|speech api"
+
+# Voice before llm: Live / audio SKUs of Vertex AI and Gemini API.
+[[rule]]
+category = "voice"
+service = "vertex ai|gemini api|generative language"
+sku = "live|audio|native.?audio|bidi"
+
+[[rule]]
+category = "llm"
+service = "vertex ai|gemini api|generative language"
+sku = "gemini|input|output|token|text|prediction"
+
+[[rule]]
+category = "llm"
+service = "anthropic|claude|openai"
+
+[[rule]]
+category = "compute"
+service = "cloud run"
+
+[[rule]]
+category = "database"
+service = "firestore|cloud datastore"
+
+[[rule]]
+category = "logging"
+service = "cloud logging|stackdriver logging|cloud monitoring"
+
+[[rule]]
+category = "storage"
+service = "cloud storage|artifact registry|secret manager|bigquery"

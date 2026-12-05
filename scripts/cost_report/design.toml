@@ -1,0 +1,26 @@
+# Design-estimate assumptions and fallback list prices. Every value carries source + date;
+# the report prints them beside the estimate. Caps must equal onolys_api config defaults
+# (a test reads onolys/api/src/onolys_api/utils/config.py with ast).
+
+[assumptions]
+audio_min_per_session = { value = 20, source = "PRD 01-cost-report Config", as_of = "2026-12-04" }
+input_tokens_per_run = { value = 40000, source = "PRD 01-cost-report Config (approx)", as_of = "2026-12-04" }
+output_tokens_per_run = { value = 4000, source = "PRD 01-cost-report Config (approx)", as_of = "2026-12-04" }
+interview_min = { value = 10, source = "PRD 01-cost-report Config", as_of = "2026-12-04" }
+
+[caps]
+session_cap_day = { value = 10, source = "onolys/api/src/onolys_api/utils/config.py session_cap_day default", as_of = "2026-12-04" }
+ai_cap_day = { value = 5, source = "onolys/api/src/onolys_api/utils/config.py ai_cap_day default", as_of = "2026-12-04" }
+
+# Fallback USD per million tokens, used only when no measured price exists.
+[prices.anthropic_sonnet]
+input_usd_per_million = 2
+output_usd_per_million = 10
+source = "onolys/infra/prices.yaml anthropic/claude-sonnet-5-5 (LiteLLM 1.110.2 bundled pricing)"
+as_of = "2026-11-23"
+
+[prices.openai_gpt_sol]
+input_usd_per_million = 2
+output_usd_per_million = 10
+source = "onolys/infra/prices.yaml openai/gpt-6.1-sol (developers.openai.com standard text rates)"
+as_of = "2026-11-25"
