@@ -17,6 +17,7 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.flags.deps import require_flag
 from onolys_api.pipeline.start import create_run
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
@@ -111,6 +112,7 @@ def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
 @router.post(
     "/runs",
     operation_id="startRun",
+    dependencies=[Depends(require_flag("coding_miti"))],
     status_code=202,
     response_model=RunStarted,
     summary="Start the first run by hand (held back by the cap)",
