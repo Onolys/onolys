@@ -15,6 +15,7 @@ EXTRA: dict[str, tuple[int, ...]] = {
     "requestAudioUpload": (409, 422),
     "completeAudioUpload": (409, 503),
     "confirmSpeakers": (409, 422),
+    "uploadTranscript": (502, 503),
     "putRating": (422,),
     "getTranscript": (409,),
     "getSpeakers": (409,),

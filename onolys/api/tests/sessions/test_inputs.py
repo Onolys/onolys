@@ -20,7 +20,7 @@ from onolys_api.tasks.handlers import task_name
 from onolys_api.utils.transcript_input import decode_transcript
 
 
-def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
+def test_unroled_upload_is_detected_and_roles_are_applied(db_factory, blobs, settings):
     repo = db_factory(blobs)
     queue = InProcessQueue(task_name_fn=task_name)
     now = utcnow()
@@ -30,17 +30,12 @@ def test_uploaded_roles_are_hidden_until_confirmed(db_factory, blobs, settings):
     )
     session = transcript_upload_session(repo, "owner", "session")
     transcript, clinician = decode_transcript(json.dumps(document(False)).encode(), "application/json")
+    assert clinician is None
     assert persist_transcript(
         repo, blobs, queue, settings, "owner", "session", session, transcript, clinician
     ) == "awaiting_input"
     read, selected = read_transcript(repo, "owner", "session")
-    assert selected is None
-    assert all(turn.role is None for turn in read.turns)
-    assert confirm_speakers(
-        repo, queue, settings, "owner", "session", "Therapist"
-    ) == "awaiting_input"
-    read, selected = read_transcript(repo, "owner", "session")
-    assert selected == "Therapist"
-    assert [turn.role for turn in read.turns] == ["clinician", "client"]
+    assert selected in ("Therapist", "Client")
+    assert {turn.role for turn in read.turns} == {"clinician", "client"}
     with pytest.raises(NotFoundError):
         read_transcript(repo, "stranger", "session")

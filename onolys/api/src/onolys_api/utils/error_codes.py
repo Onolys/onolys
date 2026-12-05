@@ -132,7 +132,7 @@ class ErrorCode(Enum):
         "provider_credits_exhausted", 503, _P, "Something went wrong on our side. Try again later.",
     )
     CLINICIAN_DETECTION_FAILED = (
-        "clinician_detection_failed", 500, _P, "Something went wrong on our side. Run again.",
+        "clinician_detection_failed", 502, _P, "Something went wrong on our side. Run again.",
     )
     EMAIL_UNCONFIGURED = ("email_unconfigured", 503, _P, "Email is not configured.")
     EMAIL_SEND_FAILED = ("email_send_failed", 503, _P, "The email could not be sent.")

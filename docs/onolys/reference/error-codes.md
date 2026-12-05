@@ -74,7 +74,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `feature_disabled` | 403 | `permanent_internal` | This feature is not available right now. | n.a. | The feature's flag is off for this account (`403`). |
 | `no_access` | 403 | `permanent_internal` | This account does not have access. | n.a. | A verified account that is not on the access list (`403`). |
 | `provider_credits_exhausted` | 503 | `permanent_internal` | Something went wrong on our side. Try again later. | Yes | The model provider is out of credit or quota. |
-| `clinician_detection_failed` | 500 | `permanent_internal` | Something went wrong on our side. Run again. | Yes | The classifier could not pick the clinician of the two speakers. |
+| `clinician_detection_failed` | 502 | `permanent_internal` | Something went wrong on our side. Run again. | Yes | The classifier could not pick the clinician of the two speakers. |
 | `email_unconfigured` | 503 | `permanent_internal` | Email is not configured. | n.a. | The mail provider key or the public web URL is missing. Logged by email delivery only; no response carries it. |
 | `email_send_failed` | 503 | `permanent_internal` | The email could not be sent. | n.a. | The mail provider rejected or did not answer a send. Logged by email delivery only; no response carries it. |
 | `auth_links_failed` | 503 | `permanent_internal` | The sign-in link could not be created. | n.a. | The sign-in provider could not create a verification or reset link. Logged by email delivery only; no response carries it. |
