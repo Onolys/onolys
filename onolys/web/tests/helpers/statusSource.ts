@@ -74,7 +74,6 @@ export function statusDoc(overrides: Partial<SessionStatusDoc> = {}): SessionSta
     progress_next: null,
     stage_expected_s: null,
     transcript_ready: false,
-    speaker_confirmed: false,
     rating_submitted: false,
     ...overrides,
   };

@@ -69,7 +69,6 @@ async function startSession(page, email, title) {
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/);
 }
-const gate = (page) => expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 45_000 });
 
 const SIGNED_OUT = {
   login: (p) => p.goto("/login"),
@@ -127,15 +126,12 @@ const SIGNED_IN = {
     await expect(p.getByRole("list", { name: "Progress" })).toBeVisible();
     await expect(p.getByRole("button", { name: "Delete session" })).toHaveCount(0);
   },
-  "session-speaker-gate": async (p) => { await startSession(p, "i@example.com"); await gate(p); },
   "session-failed": async (p) => {
     await startSession(p, "j@example.com", "[fail:no_speech]"); // Combined local pipeline fails with the real user-file error.
     await expect(p.getByRole("alert").first()).toBeVisible({ timeout: 45_000 });
   },
   report: async (p) => {
     await startSession(p, "k@example.com");
-    await gate(p);
-    await p.getByRole("button", { name: "This is the clinician" }).first().click();
     await expect(p).toHaveURL(/\/sessions\/[^/]+\/reports\/1$/, { timeout: 60_000 });
     await expect(p.getByRole("heading", { name: "At a glance" })).toBeVisible();
   },
@@ -171,8 +167,8 @@ for (const scheme of ["light", "dark"]) {
       });
     }
 
-    // Real upload, transcription and speaker-choice phases, including all progress controls.
-    test("processing screen: upload, background, waiting phases", async ({ page }) => {
+    // Real upload, transcription phases, including all progress controls.
+    test("processing screen: upload, background phases", async ({ page }) => {
       const csp = await watchCsp(page);
       const upload = await holdUpload(page);
       await verified(page, `p-${scheme}@example.com`);
@@ -200,8 +196,6 @@ for (const scheme of ["light", "dark"]) {
       await phase("upload", "Keep this tab open until upload finishes");
       await upload.release();
       await expect(page.getByRole("status")).toContainText("Transcribing the recording.");
-      await gate(page);
-      await phase("waiting", "We'll wait here for your choice");
       expect(await csp.all()).toEqual([]);
     });
 

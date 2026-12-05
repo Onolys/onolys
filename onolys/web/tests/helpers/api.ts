@@ -9,7 +9,7 @@ export function sessionDetail(overrides: Partial<Schemas["SessionDetail"]> = {})
   return {
     id: "s1", status: "created", created_at: AT, updated_at: AT,
     language: "auto", n_runs: 1, progress: 0, links: {}, warnings: [],
-    flags: { transcript_ready: false, speaker_confirmed: false, rating_submitted: false, has_rating: false },
+    flags: { transcript_ready: false, rating_submitted: false, has_rating: false },
     ...overrides,
   };
 }

@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
+const { signUpVerified, observeApi, api, uploadSession, expectReport } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
 
 test.beforeEach(({ page }) => observeApi(page));
@@ -10,7 +10,6 @@ test("default journey: signup, verify, goal and audio, clinician, one final repo
   await expect(page.getByRole("status")).toContainText("Transcribing the recording.", { timeout: 30000 });
   await expect(page.getByLabel("Cultivating Change Talk score")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /submit rating|no rating/i })).toHaveCount(0);
-  await confirmSpeaker(page);
   await expectReport(page, sid);
   const glance = page.getByRole("region", { name: "At a glance" });
   await expect(glance.getByText(/differs|Difference/)).toHaveCount(0);
@@ -24,7 +23,6 @@ test("default journey: signup, verify, goal and audio, clinician, one final repo
 test("default journey: system failure is final, offers a new session and no Retry", async ({ page }) => {
   await signUpVerified(page, "journey-failure@example.com");
   const sid = await uploadSession(page, { title: "Failure fixture [fail:code]" });
-  await confirmSpeaker(page);
   const card = page.getByRole("alert");
   await expect(card).toContainText(`Reference: ${sid}`, { timeout: 60_000 });
   await expect(card.getByRole("link", { name: "Start a new session", exact: true })).toBeVisible();
@@ -37,7 +35,6 @@ test("default journey: system failure is final, offers a new session and no Retr
 test("deletion journey: sessions to report to confirmed deletion persists after reload", async ({ page }) => {
   await signUpVerified(page, "journey-delete@example.com");
   const sid = await uploadSession(page, { title: "Doomed visit" });
-  await confirmSpeaker(page);
   await expectReport(page, sid);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sessions", exact: true }).click();
   await page.getByRole("link", { name: /Doomed visit/ }).click();

@@ -1,7 +1,7 @@
 /**
  * Session page: status timeline derived from the live status doc,
  * gate slots and error cards. Completed sessions open their report automatically.
- * The upload, change-goal recovery form and speaker gate mount in
+ * The upload and change-goal recovery form mount in
  * `slots.tsx`.
  */
 import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed } from "@ds";
@@ -22,7 +22,7 @@ import { CancelledView } from "./CancelledView";
 import { DeleteSession } from "./DeleteSession";
 import { ErrorCard } from "../../api/ErrorCard";
 import { UploadFailedView } from "./UploadFailedView";
-import { GoalSlot, SpeakerGateSlot, UploadSlot } from "./slots";
+import { GoalSlot, UploadSlot } from "./slots";
 import { deriveTimeline } from "./timeline";
 import { useProgress, useSessionStatus } from "./useSessionStatus";
 import { ROUTES, SESSION_GOAL_HEADING_CHARS, reportPath } from "../../constants";
@@ -222,9 +222,6 @@ function SessionView({ id }: { id: string }) {
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
           <GoalSlot sessionId={id} doc={doc} />
-          {doc.transcript_ready && !doc.speaker_confirmed && doc.state === "awaiting_input" ? (
-            <SpeakerGateSlot sessionId={id} doc={doc} />
-          ) : null}
 
           {cancel.error ? (
             <ErrorCard message={cancelErrorMessage(cancel.error)} code={undefined} reference={id} />

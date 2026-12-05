@@ -3,7 +3,7 @@ const {
   GA_ID, TAG_URL, analyticsBanner, analyticsCookies, analyticsScript, stubAnalytics,
 } = require("./analytics-helpers.cjs");
 const { watchCsp } = require("./csp-helpers.cjs");
-const { accountMenu, confirmSpeaker, expectReport, signUpVerified, uploadSession } = require("./helpers.cjs");
+const { accountMenu, expectReport, signUpVerified, uploadSession } = require("./helpers.cjs");
 
 test("acceptance survives reload and a real report sends only a templated location", async ({ page }) => {
   const csp = await watchCsp(page);
@@ -23,7 +23,6 @@ test("acceptance survives reload and a real report sends only a templated locati
 
   const title = "Synthetic private session title";
   const sid = await uploadSession(page, { title });
-  await confirmSpeaker(page);
   await expectReport(page, sid);
   await page.goto(`/sessions/${sid}/reports/1?next=${sid}&oobCode=synthetic-secret&utm_source=nightly&ref=fixture`);
   await expect(page.getByRole("region", { name: "At a glance" })).toContainText("Cultivating Change Talk");

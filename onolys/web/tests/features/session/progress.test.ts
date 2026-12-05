@@ -25,7 +25,6 @@ function doc(over: Partial<SessionStatusDoc>): SessionStatusDoc {
     progress_next: 40,
     stage_expected_s: 100,
     transcript_ready: false,
-    speaker_confirmed: false,
     rating_submitted: false,
     ...over,
   };

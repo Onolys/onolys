@@ -29,7 +29,6 @@ export interface SessionStatusDoc {
   /** Typical seconds the current stage takes; null when untimed. */
   stage_expected_s: number | null;
   transcript_ready: boolean;
-  speaker_confirmed: boolean;
   rating_submitted: boolean;
 }
 
@@ -73,7 +72,6 @@ export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc
     progress_next: numOrNull(d.progress_next),
     stage_expected_s: numOrNull(d.stage_expected_s),
     transcript_ready: d.transcript_ready === true,
-    speaker_confirmed: d.speaker_confirmed === true,
     rating_submitted: d.rating_submitted === true,
   };
 }

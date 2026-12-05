@@ -1,11 +1,11 @@
 /**
  * Session timeline derived from `state` + flags. There is no per-gate
- * state: the speaker and the change goal are flags, and `awaiting_input` is the one wait state.
+ * state: the change goal is a flag, and `awaiting_input` is the one wait state.
  */
 import { failsTranscription } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 
-export type StepKey = "upload" | "transcribe" | "speaker" | "run" | "report";
+export type StepKey = "upload" | "transcribe" | "run" | "report";
 export type StepStatus = "done" | "current" | "pending" | "failed";
 
 export interface TimelineStep {
@@ -25,13 +25,12 @@ export interface Timeline {
 
 export type TimelineInput = Pick<
   SessionStatusDoc,
-  "state" | "step" | "error_code" | "transcript_ready" | "speaker_confirmed" | "rating_submitted"
+  "state" | "step" | "error_code" | "transcript_ready" | "rating_submitted"
 >;
 
 const LABELS: Record<StepKey, string> = {
   upload: "Upload",
   transcribe: "Transcribe",
-  speaker: "Confirm speaker",
   run: "Onolys scoring",
   report: "Report",
 };
@@ -69,7 +68,7 @@ function hintFor(state: TimelineInput["state"]): string | null {
 
 /** Translate session state and completed inputs into step statuses, including where a run failed. */
 export function deriveTimeline(doc: TimelineInput): Timeline {
-  const { state, transcript_ready: tr, speaker_confirmed: sp, rating_submitted: rt } = doc;
+  const { state, transcript_ready: tr, rating_submitted: rt } = doc;
   const inputs = state === "awaiting_input";
   const afterTranscribe = inputs || state === "running" || state === "report_ready";
   const failedStep = state === "failed" ? failedAt(doc.error_code, tr) : null;
@@ -78,7 +77,6 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
   const status: Record<StepKey, StepStatus> = {
     upload: "pending",
     transcribe: "pending",
-    speaker: "pending",
     run: "pending",
     report: "pending",
   };
@@ -102,8 +100,6 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
       if (failedStep === "run") status.run = "failed";
     }
 
-    // Gates come from the flags alone.
-    status.speaker = sp || state === "report_ready" ? "done" : inputs ? "current" : "pending";
     if (state === "running") status.run = "current";
     if (state === "report_ready") {
       status.run = "done";
@@ -140,7 +136,6 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
       break;
     case "awaiting_input": {
       lines = [];
-      if (!sp) lines.push("Confirm who the clinician is");
       if (!rt) lines.push("Waiting for your change goal");
       if (lines.length === 0) lines.push("Starting the rating.");
       break;

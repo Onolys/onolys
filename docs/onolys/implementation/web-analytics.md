@@ -33,7 +33,7 @@ The catalogue defines the allowed names and parameter values. It includes these 
 | `ui_click` | `target` from `CLICK_TARGETS`, covering the new-session and interview actions, upload replacement, coded transcript, footer links and theme toggle |
 | `session_create` | `kind` (`recording`, `transcript`), `outcome`, and `reason` on error |
 | `transcript_submit`, `upload_transfer`, `upload_complete` | `outcome` and `reason` on error |
-| `session_cancel`, `session_delete`, `upload_retry`, `goal_save`, `interview_create`, `speaker_confirm` | `outcome` and `reason` on error |
+| `session_cancel`, `session_delete`, `upload_retry`, `goal_save`, `interview_create` | `outcome` and `reason` on error |
 | `upload_cancel` | `outcome` |
 | `report_section_view` | `section` (`glance`, `feedback`, `counts`, `transcript`) |
 | `interview_finish` | `action` (`evaluate`, `discard`), `outcome`, and `reason` on error |

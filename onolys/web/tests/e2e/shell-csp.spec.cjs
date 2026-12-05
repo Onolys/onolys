@@ -1,7 +1,7 @@
 // Built stack app under CSP: browser violations and an intentional enforcement control.
 const { test, expect, devices } = require("@playwright/test");
 const { spa, accountMenu } = require("./helpers.cjs");
-const { signUpVerified, observeApi, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
+const { signUpVerified, observeApi, uploadSession, expectReport } = require("./helpers.cjs");
 const { shotTo, watchCsp } = require("./csp-helpers.cjs");
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -77,7 +77,6 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
     const sid = await uploadSession(page);
     await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Delete session" })).toHaveCount(0);
-    await confirmSpeaker(page);
     await expectReport(page, sid);
     await page.getByRole("button", { name: "Delete session" }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();

@@ -36,7 +36,6 @@ const doc = (state: SessionStatusDoc["state"], updated_at = new Date().toISOStri
   stage_expected_s: null,
   updated_at,
   transcript_ready: false,
-  speaker_confirmed: false,
   rating_submitted: false,
 });
 const quiet = { current: false };
@@ -190,7 +189,7 @@ describe("useSessionStatus: updates held back while quiet (drop)", () => {
 });
 
 const detail = sessionDetail({ status: "awaiting_input", progress: 50,
-  flags: { transcript_ready: true, speaker_confirmed: false, rating_submitted: false, has_rating: false } });
+  flags: { transcript_ready: true, rating_submitted: false, has_rating: false } });
 const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 
 describe("useSessionStatus: listener drop", () => {

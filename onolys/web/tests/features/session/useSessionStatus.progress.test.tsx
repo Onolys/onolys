@@ -39,7 +39,6 @@ const docOf = (state: SessionStatusDoc["state"], over: Partial<SessionStatusDoc>
   progress_next: 40,
   stage_expected_s: 140,
   transcript_ready: false,
-  speaker_confirmed: false,
   rating_submitted: false,
   ...over,
 });
@@ -56,7 +55,7 @@ const detailOf = (d: SessionStatusDoc) => ({
   audio_s: d.audio_s,
   progress_next: d.progress_next,
   stage_expected_s: d.stage_expected_s,
-  flags: { transcript_ready: false, speaker_confirmed: false, rating_submitted: false, has_rating: false },
+  flags: { transcript_ready: false, rating_submitted: false, has_rating: false },
 });
 const docFrom = (v: StatusView) => {
   if (v.phase !== "live" && v.phase !== "fallback") throw new Error(`phase ${v.phase}`);
