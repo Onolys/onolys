@@ -73,3 +73,20 @@ describe("RequireFlag on /interviews/new", () => {
     expect(main().queryByText("private")).toBeNull();
   });
 });
+
+describe("RequireFlag on /sessions/new", () => {
+  it("renders the upload page when coding_miti is on", async () => {
+    serve({ coding_miti: true });
+    const { router } = await renderApp("/sessions/new", { user: USER });
+    expect(await main().findByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(here(router)).toBe("/sessions/new");
+  });
+
+  it("waits for /me, then redirects to /new when coding_miti is off", async () => {
+    serve({ coding_miti: false }, 50);
+    const { router } = await renderApp("/sessions/new", { user: USER });
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading…");
+    await waitFor(() => expect(here(router)).toBe("/new"));
+    expect(await main().findByRole("heading", { level: 1, name: /Welcome/ })).toBeInTheDocument();
+  });
+});

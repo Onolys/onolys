@@ -71,6 +71,14 @@ if ! curl -sf "http://$FIREBASE_AUTH_EMULATOR_HOST/" >/dev/null || ! curl -sf "h
   fi
 fi
 
+# Every flag is off unless its doc says otherwise, so switch all three on for everyone (idempotent).
+for flag in app_access coding_miti ai_interview; do
+  curl -sf -X PATCH -H "Content-Type: application/json" -H "Authorization: Bearer owner" \
+    -d '{"fields":{"enabled":{"booleanValue":true}}}' \
+    "http://$FIRESTORE_EMULATOR_HOST/v1/projects/$GCP_PROJECT/databases/(default)/documents/feature_flags/$flag" >/dev/null \
+    || { echo "could not seed feature flag '$flag' in the Firestore emulator" >&2; exit 1; }
+done
+
 cd "$ROOT"
 echo "onolys-api combined mode on http://127.0.0.1:$PORT/v1 (docs: /v1/docs)"
 echo "Auth emulator: http://$FIREBASE_AUTH_EMULATOR_HOST"

@@ -11,7 +11,7 @@ from helpers.auth import emulator_token
 pytestmark = pytest.mark.integration
 
 
-def test_combined_mode_serves_healthz(firestore_project):
+def test_combined_mode_serves_healthz(firestore_project, firestore_client):  # firestore_client seeds the flags
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

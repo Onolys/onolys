@@ -140,9 +140,8 @@ def create_app(
     app.state.presets = PresetResolver(settings)
     if settings.adapters == "real" and mode.load_presets is not None:
         mode.load_presets(app.state.presets)
-    app.state.auth = Authenticator(settings, app.state.db)
-    if not mode.relay:  # the relay never gates on a flag
-        app.state.flags = FlagService(app.state.db, clock=lambda: app.state.clock())
+    app.state.flags = FlagService(app.state.db, clock=lambda: app.state.clock())
+    app.state.auth = Authenticator(settings, app.state.db, app.state.flags)
     queue = build_queue(settings, task_name_fn=task_name)
     app.state.queue = queue
     if mode.run_tasks or (not mode.relay and isinstance(queue, InProcessQueue)):

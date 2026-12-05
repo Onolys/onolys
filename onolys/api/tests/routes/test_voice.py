@@ -6,7 +6,7 @@ import httpx
 import pytest
 from helpers import voice as voice_helpers
 from helpers.auth import email_for, emulator_token
-from helpers.flags import put_flag
+from helpers.flags import put_flag, reset_flag_cache
 from helpers.logging import render
 from helpers.privacy import find_leaks
 from helpers.session_requests import interview
@@ -361,14 +361,14 @@ async def test_flag_off_still_answers_401_first(api, app, repo):
     assert bad.status_code == 403 and bad.json()["details"][0]["code"] == "feature_disabled"
 
 
-async def test_users_on_entry_opens_the_gated_routes(api, app, repo):
-    put_flag(app, {"enabled": False, "users_on": [email_for("alice")]}, reset_cache=True)
+async def test_member_of_entry_opens_the_gated_routes(api, app, repo):
+    put_flag(app, {"enabled": True, "memberOf": [email_for("alice")]}, reset_cache=True)
     assert (await api.get("/v1/scenarios", headers=alice_headers())).status_code == 200
     assert (await create(api)).status_code == 201
     assert (await create(api, headers=bob_headers())).status_code == 403
 
 
-async def test_users_off_entry_closes_the_gated_routes(api, app, repo):
-    put_flag(app, {"users_off": [email_for("alice")]}, reset_cache=True)
+async def test_missing_flag_doc_closes_the_gated_routes(api, app, repo):
+    app.state.db.client.collection("feature_flags").document("ai_interview").delete()
+    reset_flag_cache(app)
     assert (await api.get("/v1/scenarios", headers=alice_headers())).status_code == 403
-    assert (await api.get("/v1/scenarios", headers=bob_headers())).status_code == 200

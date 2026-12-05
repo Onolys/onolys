@@ -4,30 +4,36 @@ import { describe, expect, it } from "vitest";
 import { renderPage } from "tests/helpers/renderPage";
 import { server } from "tests/helpers/server";
 import { me, respond } from "tests/helpers/api";
+import * as constants from "@/constants";
 import { useFlags } from "@/features/flags/useFlags";
-import { FLAG_DEFAULTS } from "@/constants";
 
 const USER = { email: "rater@clinic.org", verified: true };
 
 /** Prints what the hook returns so a test can read it off the page. */
 function Probe() {
   const { flags, isPending } = useFlags();
-  return <p>{isPending ? "pending" : `ai_interview=${flags.ai_interview}`}</p>;
+  return <p>{isPending ? "pending" : `ai_interview=${flags.ai_interview === true} app_access=${flags.app_access === true}`}</p>;
 }
 
 describe("useFlags", () => {
-  it("defaults every flag on", () => {
-    expect(FLAG_DEFAULTS).toEqual({ ai_interview: true });
+  it("has no code defaults", () => {
+    expect("FLAG_DEFAULTS" in constants).toBe(false);
   });
 
   it("returns the values from /me once it answers", async () => {
-    server.use(respond.me(me({ ai_interview: false })));
+    server.use(respond.me(me({ ai_interview: false, app_access: true })));
     await renderPage(<Probe />, "/probe", { user: USER });
     expect(screen.getByText("pending")).toBeInTheDocument();
-    expect(await screen.findByText("ai_interview=false")).toBeInTheDocument();
+    expect(await screen.findByText("ai_interview=false app_access=true")).toBeInTheDocument();
   });
 
-  it("falls back to the code defaults when /me fails, without retrying", async () => {
+  it("reads a flag /me does not return as off", async () => {
+    server.use(http.get("*/v1/me", () => HttpResponse.json({ flags: { ai_interview: true } })));
+    await renderPage(<Probe />, "/probe", { user: USER });
+    expect(await screen.findByText("ai_interview=true app_access=false")).toBeInTheDocument();
+  });
+
+  it("reads every flag as off when /me fails, without retrying", async () => {
     let calls = 0;
     server.use(
       http.get("*/v1/me", () => {
@@ -36,7 +42,7 @@ describe("useFlags", () => {
       }),
     );
     await renderPage(<Probe />, "/probe", { user: USER });
-    expect(await screen.findByText("ai_interview=true")).toBeInTheDocument();
+    expect(await screen.findByText("ai_interview=false app_access=false")).toBeInTheDocument();
     expect(calls).toBe(1);
   });
 });
