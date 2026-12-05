@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v30 — 2026-12-10
+- [Engine] `Engine.detect_clinician` picks the clinician of two speakers with one cheap classifier call on the first 10 turns of the two speakers with the most words (unknown speakers dropped), shown to the model as speakers A and B and mapped back by code. It returns the speaker, the answer about the first speaker and the probabilities, and raises `InputError` for fewer than two speakers. The stub client answers it too.
+- [Protocol] New `instructions/detect_clinician.md` prompt for clinician detection.
+
 ## engine-v29 — 2026-12-09
 - [Engine] New public `check_coded_span(span, audio_ms=None)` checks a coded span, and the recording it selects from, against the 25-minute limit without a transcript: `SessionTooLong` for an over-long time span or recording, `InvalidCodedSpan` for a time span that starts at or after the end of the recording. `Engine.check_input` measures the limit with the same function.
 

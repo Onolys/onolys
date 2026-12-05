@@ -7,11 +7,23 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from ..llm.types import MetricsCollector
+from ..llm.types import DecisionQuestion, DecisionRequest, LLMClient, MetricsCollector
 from ..scoring.provenance import RunUsage, usage_of
 from ..scoring.result import CodedSpan
 from ..steps.code.part_prompt import load_part_fewshot
-from ..utils.constants import DEFAULT_TIER, EVALUATIONS_DIR, PIPELINE_FILE, ROLE_OTHER
+from ..utils.constants import (
+    DEFAULT_TIER,
+    DETECT_CLINICIAN_PROMPT,
+    DETECT_CLINICIAN_QUESTION,
+    DETECT_CLINICIAN_TIER,
+    DETECT_CLINICIAN_TURN_CHARS,
+    DETECT_CLINICIAN_TURNS,
+    DETECT_CLINICIAN_UNIT,
+    EVALUATIONS_DIR,
+    PIPELINE_FILE,
+    ROLE_OTHER,
+    UNKNOWN_SPEAKER,
+)
 from ..utils.errors import ConfigError, InputError, OutputInvalid
 from ..utils.validate import build_feedback, validate_output
 from .allowed_pipelines import AllowedPipeline
@@ -31,6 +43,16 @@ class EngineRunInfo(BaseModel):
     engine: str
     usage: RunUsage
     validation: dict[str, int] | None = None
+
+
+class ClinicianDetection(BaseModel):
+    """Which speaker is the clinician: an existing label, the answer about the first speaker,
+    and the model's probabilities for `clinician` and `client`."""
+
+    speaker: str
+    first_speaker_is: str
+    probabilities: dict[str, float]
+    model: str
 
 
 class EngineResult(BaseModel):
@@ -133,6 +155,53 @@ class Engine:
             if isinstance(entry, StepCall) and entry.step.early:
                 state = entry.step.fn(state, **entry.with_)
         return [rt.turn for rt in state.turns]
+
+    async def detect_clinician(
+        self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str = DETECT_CLINICIAN_TIER,
+        metrics: MetricsCollector | None = None, deadline: float | None = None,
+    ) -> ClinicianDetection:
+        """Decide which of the two main speakers is the clinician with one classifier call.
+
+        Turns of unknown speakers are dropped; the two speakers with the most words are the
+        candidates; the model sees only their first turns, labeled A and B in order of first
+        appearance, and code maps its answer back to a real label. Fewer than two speakers
+        raises `InputError`."""
+        words: dict[str, int] = {}
+        for t in turns:
+            if t.speaker != UNKNOWN_SPEAKER:
+                words[t.speaker] = words.get(t.speaker, 0) + len(t.text.split())
+        if len(words) < 2:
+            raise InputError("clinician detection needs two distinct speakers")
+        pair = set(sorted(words, key=lambda s: -words[s])[:2])  # stable: ties by first seen
+        window = [t for t in turns if t.speaker in pair][:DETECT_CLINICIAN_TURNS]
+        names = list(dict.fromkeys(t.speaker for t in window))
+        if len(names) < 2:  # the other speaker first appears after the window: still B
+            names = [*names, *(s for s in pair if s not in names)]
+        letters = dict(zip(names, "AB", strict=False))
+        text = "\n".join(
+            f"{letters[t.speaker]}: " + " ".join(t.text.split())[:DETECT_CLINICIAN_TURN_CHARS]
+            for t in window
+        )
+        question = DecisionQuestion(
+            name=DETECT_CLINICIAN_QUESTION,
+            instructions=self.protocol().data["instructions"][DETECT_CLINICIAN_PROMPT].strip(),
+            choices=[
+                ("clinician", "Speaker A is the clinician and speaker B is the client."),
+                ("client", "Speaker A is the client and speaker B is the clinician."),
+            ],
+        )
+        request = DecisionRequest(
+            model=model, input=text, questions=[question],
+            unit=DETECT_CLINICIAN_UNIT, deadline=deadline,
+        )
+        result = await llm.decide(request, metrics)
+        answer = result.answers[DETECT_CLINICIAN_QUESTION]
+        return ClinicianDetection(
+            speaker=names[0] if answer.choice == "clinician" else names[1],
+            first_speaker_is=answer.choice,
+            probabilities=answer.probabilities,
+            model=result.model,
+        )
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:
         """Execute the evaluation within the caller's deadline when one is supplied."""
