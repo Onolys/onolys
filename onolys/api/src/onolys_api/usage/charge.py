@@ -88,6 +88,32 @@ def read_charge_usage(db: Db, txn, uid: str, month: str | None):
     return ref, ref.get(transaction=txn).to_dict() or {}
 
 
+def units_to_take(session: dict, month: str, units: int) -> tuple[str, int]:
+    """The month a charge lands on and the extra units it must take for `units`: the whole `units`
+    when nothing is held, else the difference to the held charge (0 or less: nothing to take)."""
+    held = session.get("charge") or {}
+    if held.get("state") == "held":
+        return held["month"], units - held.get("units", 1)
+    return month, units
+
+
+def precheck_cap(
+    db: Db, uid: str, session: dict, month: str, units: int, defaults: LimitDefaults
+) -> None:
+    """Read-only twin of `charge_in_transaction`'s cap rule (same `decide_charge`), for work done
+    before the charge (paid detection): raises 429 `monthly_cap_reached` when the units do not
+    fit. Never writes; the in-transaction check stays authoritative."""
+    if session.get("interview_id"):
+        return
+    month, extra = units_to_take(session, month, units)
+    if extra <= 0:
+        return
+    user = db.client.document(paths.document(c.USERS_COLLECTION, uid)).get().to_dict() or {}
+    usage = db.client.document(paths.usage_month(uid, month)).get().to_dict() or {}
+    if decide_charge(user, usage, "eval", defaults, extra) != "ok":
+        raise ApiError.of(429, "monthly_cap_reached", c.MONTHLY_MESSAGE, period="month")
+
+
 def charge_in_transaction(
     txn, session_ref, session: dict, usage_ref, usage: dict, user: dict, uid: str, month: str,
     units: int, defaults: LimitDefaults,
@@ -100,11 +126,7 @@ def charge_in_transaction(
     `monthly_cap_reached` when the units do not fit."""
     if session.get("interview_id"):
         return False
-    held = session.get("charge") or {}
-    if held.get("state") == "held":
-        month, extra = held["month"], units - held.get("units", 1)
-    else:
-        extra = units
+    month, extra = units_to_take(session, month, units)
     if extra <= 0:
         return False
     if decide_charge(user, usage, "eval", defaults, extra) != "ok":

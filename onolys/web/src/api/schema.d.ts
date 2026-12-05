@@ -3212,7 +3212,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `clinician_detection_failed`: the clinician could not be identified; nothing was charged */
+            /** @description `clinician_detection_failed`: something went wrong on our side; nothing was charged */
             502: {
                 headers: {
                     [name: string]: unknown;

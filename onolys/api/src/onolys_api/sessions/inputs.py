@@ -1,4 +1,4 @@
-"""Transcript input and the clinician selection gate for recorded sessions."""
+"""Transcript input for recorded sessions: validation, inline clinician detection, storage."""
 
 import time
 from collections.abc import Callable
@@ -18,8 +18,9 @@ from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.models import SessionDoc, TranscriptDoc
 from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.tasks.errors import PermanentError, classify
-from onolys_api.usage.limits import LimitDefaults
+from onolys_api.tasks.errors import PUBLIC_MESSAGES, PermanentError, classify
+from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.limits import LimitDefaults, utc_month
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
@@ -88,6 +89,11 @@ def _speakers_separated(transcript: Transcript) -> bool:
     return len({t.speaker for t in transcript.turns if t.speaker != "unknown"}) >= 2
 
 
+def _public(status: int, code: str) -> ApiError:
+    """The failure with its one public message (internal detail never reaches the user)."""
+    return ApiError.of(status, code, PUBLIC_MESSAGES[code])
+
+
 def _detect_before_charge(
     settings: Settings, session: SessionDoc, transcript: Transcript
 ) -> tuple[str, dict[str, Any]]:
@@ -102,21 +108,14 @@ def _detect_before_charge(
             metrics=metrics, deadline=time.monotonic() + DETECTION_DEADLINE_S,
         ))  # fmt: skip
     except PermanentError:
-        raise ApiError.of(
-            502, "clinician_detection_failed", "The clinician could not be identified."
-        ) from None
+        raise _public(502, "clinician_detection_failed") from None
     except Exception as exc:  # noqa: BLE001 - mapped to a stable public code
-        if classify(exc).code in (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED):
-            raise ApiError.of(
-                503, "upstream_unavailable", "Service temporarily unavailable."
-            ) from None
-        if classify(exc).code == ERROR_CREDITS_EXHAUSTED:  # SP06 code passes through unchanged
-            raise ApiError.of(
-                502, ERROR_CREDITS_EXHAUSTED, "Something went wrong on our side. Try again later."
-            ) from None
-        raise ApiError.of(
-            502, "clinician_detection_failed", "The clinician could not be identified."
-        ) from None
+        code = classify(exc).code
+        if code in (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED):
+            raise _public(503, ERROR_UPSTREAM_UNAVAILABLE) from None
+        if code == ERROR_CREDITS_EXHAUSTED:  # SP06 code passes through unchanged
+            raise _public(502, ERROR_CREDITS_EXHAUSTED) from None
+        raise _public(502, "clinician_detection_failed") from None
     return detection.speaker, {
         "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
     }
@@ -135,6 +134,10 @@ def persist_transcript(
         )
     detection = None
     if clinician is None:  # every turn already has a role: no model call
+        usage_charge.precheck_cap(  # over the cap: 429 before any paid model call
+            db, uid, session.model_dump(), utc_month(), session.n_runs,
+            LimitDefaults.from_settings(settings),
+        )
         clinician, detection = _detect_before_charge(settings, session, transcript)
     store_transcript(
         db, blobs, uid, sid, session, transcript, clinician,

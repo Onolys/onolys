@@ -120,3 +120,26 @@ async def test_upload_does_not_run_check_transcript(client, app, queue, llm, mon
     # tiny second speaker: check_transcript's 10% share rule would reject it
     body = f"Pat: {WORDS} {WORDS} {WORDS}\nSam: ok"
     assert (await upload(client, sid, body, "text/plain")).status_code == 202
+
+
+async def test_over_cap_upload_is_429_with_zero_llm_calls(client, app, queue, llm):
+    app.state.db.client.document(paths.document("users", UID)).set(
+        {"limits": {"eval": {"month": 1}}}, merge=True
+    )
+    first = await create(client)
+    assert (await upload(client, first, json.dumps(document()))).status_code == 202  # uses the 1
+    sid = await create(client)
+    for _ in range(2):  # repeated uploads never reach the model
+        r = await upload(client, sid, NAMED, "text/plain")
+        assert r.status_code == 429, r.text
+        assert r.json()["details"][0]["code"] == "monthly_cap_reached"
+    assert llm.calls == 0 and _runs(app) == 1
+
+
+async def test_detection_failure_shows_only_the_generic_message(client, app, queue, monkeypatch):
+    from onolys_api.tasks.errors import PUBLIC_MESSAGES
+
+    fake = CountingLLM(fail=LLMBadOutput("bad"))
+    monkeypatch.setattr(inputs, "detection_llm", lambda *a, **k: fake)
+    r = await upload(client, await create(client), NAMED, "text/plain")
+    assert r.json()["details"][0]["message"] == PUBLIC_MESSAGES["clinician_detection_failed"]
