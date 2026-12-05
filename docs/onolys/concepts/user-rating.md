@@ -2,9 +2,9 @@
 
 Audience: clinicians and contributors.
 
-For the walking example, enter “walk more during the working week” in **Change goal** on **New session**. Start the session, then confirm the clinician if Onolys asks. The saved example uses speaker `A` and leaves the coded portion blank. The report uses the goal and clinician selection when coding the transcript. [Walking report](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json).
+For the walking example, enter “walk more during the working week” in **Change goal** on **New session**. Start the session, and Onolys detects the clinician. The saved example uses speaker `A` and leaves the coded portion blank. The report uses the goal and clinician selection when coding the transcript. [Walking report](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json).
 
-The web app offers a change-goal field and speaker confirmation. The API also accepts a clinician rating card. The web app uses that API to save the goal as a final `no_rating` revision with no clinician scores. The coding run uses the saved goal, transcript, roles and coded portion. A clinician's ratings stay stored separately from the model's coding.
+The web app offers a change-goal field. The API also accepts a clinician rating card. The web app uses that API to save the goal as a final `no_rating` revision with no clinician scores. The coding run uses the saved goal, transcript, roles and coded portion. A clinician's ratings stay stored separately from the model's coding.
 
 | Input | What it does |
 |---|---|
