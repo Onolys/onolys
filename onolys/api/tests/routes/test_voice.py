@@ -13,8 +13,10 @@ from helpers.voice import NOW, SCENARIO, alice_headers
 
 from onolys_api.app import create_app
 from onolys_api.external.voice.provider import build_system_prompt
+from onolys_api.flags.service import FlagService
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import FEATURE_FLAGS_COLLECTION
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service as voice_service
 from onolys_api.voice.docs import InterviewDoc
@@ -322,3 +324,64 @@ async def test_no_leak_in_responses_or_logs(app, client, sample, caplog):
     texts.append("\n".join(render(r) for r in caplog.records))
     for t in texts:
         assert find_leaks(t, sample) == []
+
+
+# ---- feature flag gating ----
+
+
+def set_flag(app, repo, data):
+    """Store the `ai_interview` flag doc and start from an empty flag cache."""
+    repo.client.collection(FEATURE_FLAGS_COLLECTION).document("ai_interview").set(data)
+    app.state.flags = FlagService(repo, clock=lambda: app.state.clock())
+
+
+def alice_email():
+    import hashlib
+
+    return hashlib.sha256(b"alice").hexdigest() + "@example.org"
+
+
+async def test_flag_off_blocks_scenarios_and_create_only(interview_calls, api, app, repo):
+    iid = (await create(api)).json()["interview_id"]  # an interview that exists before the switch
+    interview_docs.update_interview(repo, "alice", iid, {"state": "live", "duration_s": 42.5})
+    creates, units = len(interview_calls), usage(repo)
+    set_flag(app, repo, {"enabled": False})
+
+    for r in (
+        await api.get("/v1/scenarios", headers=alice_headers()),
+        await create(api),
+    ):
+        assert r.status_code == 403
+        body = r.json()
+        assert body["details"][0]["code"] == "feature_disabled"
+        assert body["status"] == 403
+        assert "ai_interview" not in r.text and alice_email() not in r.text
+    assert len(interview_calls) == creates and usage(repo) == units  # nothing reserved
+
+    # the interview in progress still reads and ends
+    got = await api.get(f"/v1/interviews/{iid}", headers=alice_headers())
+    assert got.status_code == 200 and got.json()["state"] == "live"
+    ended = await api.post(f"/v1/interviews/{iid}/end", headers=alice_headers(), json={})
+    assert ended.status_code == 200 and ended.json()["state"] == "ended"
+
+
+async def test_flag_off_still_answers_401_first(api, app, repo):
+    set_flag(app, repo, {"enabled": False})
+    assert (await api.get("/v1/scenarios")).status_code == 401
+    assert (await api.post("/v1/interviews", json={"scenario_id": SCENARIO})).status_code == 401
+    # a validation error does not leak past the gate either
+    bad = await api.post("/v1/interviews", headers=alice_headers(), json={})
+    assert bad.status_code == 403 and bad.json()["details"][0]["code"] == "feature_disabled"
+
+
+async def test_users_on_entry_opens_the_gated_routes(api, app, repo):
+    set_flag(app, repo, {"enabled": False, "users_on": [alice_email()]})
+    assert (await api.get("/v1/scenarios", headers=alice_headers())).status_code == 200
+    assert (await create(api)).status_code == 201
+    assert (await create(api, headers=bob_headers())).status_code == 403
+
+
+async def test_users_off_entry_closes_the_gated_routes(api, app, repo):
+    set_flag(app, repo, {"users_off": [alice_email()]})
+    assert (await api.get("/v1/scenarios", headers=alice_headers())).status_code == 403
+    assert (await api.get("/v1/scenarios", headers=bob_headers())).status_code == 200

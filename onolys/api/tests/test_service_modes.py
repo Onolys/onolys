@@ -23,6 +23,7 @@ async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory)
     worker = mode in {"worker", "combined"}
     assert hasattr(app.state, "runner") == public
     assert hasattr(app.state, "auth_email") == public
+    assert hasattr(app.state, "flags") == public
     relay = mode in {"combined", "voice"}
     assert hasattr(app.state, "voice_adapter") == relay
     if mode == "combined":
@@ -42,7 +43,7 @@ async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory)
         for path in (
             "/sessions", "/sessions/s/audio", "/sessions/s/rating",
             "/sessions/s/speakers", "/sessions/s/transcript", "/sessions/s/runs",
-            "/runs/r", "/usage", "/upload-limits", "/scenarios", "/interviews/i",
+            "/runs/r", "/usage", "/me", "/upload-limits", "/scenarios", "/interviews/i",
         ):
             response = await client.get("/v1" + path)
             assert (response.status_code != 404) == public, (mode, path, response.text)

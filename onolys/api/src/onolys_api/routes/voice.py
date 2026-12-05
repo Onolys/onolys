@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request, WebSocket
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.flags.deps import require_flag
 from onolys_api.utils.constants import InterviewState
 from onolys_api.utils.errors import ERROR_RESPONSES, ApiError
 from onolys_api.utils.http import ClientInfo, client_info
@@ -39,6 +40,7 @@ class ScenarioList(BaseModel):
 
 @router.get(
     "", operation_id="listScenarios", response_model=ScenarioList,
+    dependencies=[Depends(require_flag("ai_interview"))],
     summary="Practice-client scenarios (public fields only)",
 )  # fmt: skip
 def list_scenarios(request: Request, user: User) -> ScenarioList:
@@ -109,6 +111,7 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
 
 @interviews_router.post(
     "", operation_id="createInterview", status_code=201, response_model=InterviewResponse,
+    dependencies=[Depends(require_flag("ai_interview"))],
     summary="Start a practice interview (counts one usage unit)",
     description=(
         "Reserves one interview unit first (429 `interview_cap_reached` with `period` when "

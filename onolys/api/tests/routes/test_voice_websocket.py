@@ -61,16 +61,16 @@ class SeqVoice:
         return await v.open(params)
 
 
-def _settings(**kw) -> Settings:
-    return Settings(env="test", service_mode="voice", cors_origins=(ORIGIN,), **kw)
+def _settings(service_mode="voice", **kw) -> Settings:
+    return Settings(env="test", service_mode=service_mode, cors_origins=(ORIGIN,), **kw)
 
 
 class Env:
-    def __init__(self, tmp_path, voice=None, *, db_factory, **settings):
+    def __init__(self, tmp_path, voice=None, *, db_factory, service_mode="voice", **settings):
         self.db = db_factory(LocalBlobStore(tmp_path / "b"))
         self.clock = ManualClock(T0)
         self.voice = voice or FixtureVoice([AudioOut(TONE), TurnComplete()])
-        self.app = create_app(_settings(**settings), db=self.db)
+        self.app = create_app(_settings(service_mode, **settings), db=self.db)
         self.app.state.voice_adapter = self.voice
         self.app.state.voice_clock = self.clock
 
@@ -209,6 +209,19 @@ async def test_not_live_states_rejected(tmp_path, state, *, db_factory):
         assert await c.recv_json() == {"type": "error", "code": "interview_not_live"}
         await expect_close(c, 4409)
     assert env.voice.opened == []
+
+
+async def test_flag_off_does_not_block_the_socket_of_an_existing_interview(
+    tmp_path, *, db_factory
+):
+    env = Env(tmp_path, db_factory=db_factory, service_mode="combined")
+    env.interview()
+    env.db.client.collection("feature_flags").document("ai_interview").set({"enabled": False})
+    async with serve(env.app) as base:
+        c = await connect(base)
+        await ready(c)
+        assert env.doc().state == "live"
+        await c.ws.close()
 
 
 # ---- audio ----
