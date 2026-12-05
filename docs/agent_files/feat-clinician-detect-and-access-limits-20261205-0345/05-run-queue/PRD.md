@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: New `queued` ("Waiting") state replaces the 429/Start-button hold; every run release auto-starts the user's oldest queued session via one start transaction; POST /sessions/{id}/runs and its web/dead code are deleted
 date: 2026-12-05
 ---
@@ -64,9 +64,9 @@ release (finish|fail|cancel|delete|stale|compensate): unchanged txn, active_runs
 | D7 | Endpoint | Delete, no deprecation | Keep as no-op | Breaking changes accepted |
 
 ## Risks / Open Questions
-- [OPEN] Post-04 `usage/limits.py` may still hold `decide_start`/concurrency helpers; delete whatever has no caller after R7 (grep at implementation).
-- [OPEN] Stale settle on read paths (`list_sessions`, `get_session`) has no queue; a run failed there frees a slot but the queued session waits for the sweep (<=15 min). Default: accept; alternative is plumbing `queue` into read routes.
-- [OPEN] `max_active_runs` is configurable (`utils/config.py:79`, default 1); loop starts as many queued sessions as slots allow.
+- [RESOLVED: verify during implementation (grep); default - delete whatever in post-04 `usage/limits.py` (`decide_start`/concurrency helpers) has no caller after R7]
+- [RESOLVED: default - accept] Stale settle on read paths (`list_sessions`, `get_session`) has no queue; a run failed there frees a slot but the queued session waits for the sweep (<=15 min).
+- [RESOLVED: default - `max_active_runs` stays configurable (`utils/config.py:79`, default 1); the loop starts as many queued sessions as slots allow]
 - [RESOLVED: double start] Serialised by the user-doc read-modify-write in `start_run`.
 - [RESOLVED: cancel while queued] No run exists; no slot or charge change (SP04: cancel never refunds).
 - [DEFERRED] Showing a queue position.

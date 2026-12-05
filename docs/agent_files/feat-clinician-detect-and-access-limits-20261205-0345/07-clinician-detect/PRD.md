@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: One cheap classifier call on the first 10 turns picks the clinician before the transcript is stored; speaker picker, endpoints and `speaker_confirmed` deleted
 date: 2026-12-05
 ---
@@ -10,6 +10,7 @@ date: 2026-12-05
 **Owns:**
 - Engine: `onolys/engine/src/onolys_engine/config/protocols/miti-4.2.1/instructions/detect_clinician.md` (new), `implementation/core/engine.py` (new method), `implementation/core/fixtures.py` + fixture data (stub reply), `public.py` export, `CHANGELOG.md`.
 - API: `transcription/transcribe.py`, `sessions/{inputs,lifecycle,models,state}.py`, `routes/{transcript,sessions}.py`, `pipeline/{start,reservations,engine}.py`, `utils/{constants,transcript_input,errors}.py`, `tasks/errors.py`, `app.py`, `tools/gen_contracts.py`, `utils/api_docs.py`.
+- Infra: `infra/modules/environment/alerts.tf`: one line adding `clinician_detection_failed` to SP06's `immediate_alert_codes` list (SP06 owns the list; add to the `infra.md` alert note and tftest filter assertion).
 - Web: delete `features/speakers/`; `features/session/{SessionPage.tsx,slots.tsx,timeline.ts}`, `api/statusListener.ts`, `api/errors.ts`.
 - Generated: `onolys/api/openapi.json`, `docs/contracts/public/` (delete `transcript/{speakers-view,confirm-request,confirm-response}.schema.json`, edit `session-detail`, `transcript-view`, error enum), `web/src/api/schema.d.ts`.
 - Docs: `docs/README.md` (step 3), `docs/onolys/reference/public-api.md`, session-lifecycle/data-model concepts.
@@ -78,9 +79,10 @@ Cost: the `MetricsCollector` snapshot (same shape as `run_info.metrics`) is stor
 | 7 | Stored | `clinician_detection {speaker, model, metrics}` | Speaker only | Spot-check + cost (#29) |
 
 ## Risks / Open Questions
-- [OPEN] Do real labels (`Counselor`, `Dr X`) improve accuracy enough to show them? Default: A/B; SP08 can compare via the same function.
-- [OPEN] Uploads with <2 speakers get 422 `speakers_not_separated`; confirm vs running full `check_transcript` on uploads (default: only the 2-speaker rule).
-- [OPEN] `PUT /transcript` latency now includes one LLM call (~1-3 s); acceptable? Default yes, deadline 30 s.
+- [RESOLVED: default - neutral A/B labels; real-label comparison deferred to SP08 via the same function]
+- [RESOLVED: default - uploads run only the 2-speaker rule (422 `speakers_not_separated`), not full `check_transcript`]
+- [RESOLVED: one LLM call (~1-3 s) on `PUT /transcript` accepted, 30 s deadline (owner)]
+- [RESOLVED: `clinician_detection_failed` is added to the immediate-alert code list in `alerts.tf` by one line here; SP06 owns the list (owner)]
 - [RESOLVED: decide() retries bad output once and transient errors within route limits; handler adds no extra retry]
 - [DEFERRED] `scripts/cost_report` reading `clinician_detection.metrics`.
 - Risk: wrong detection on diarization noise -> wrong report. Mitigation: SP08 measures; owner removes feature if it fails (#2).
@@ -92,5 +94,6 @@ Cost: the `MetricsCollector` snapshot (same shape as `run_info.metrics`) is stor
 - Transcribe test: unlabelled transcript -> one write sets `clinician_speaker`, `clinician_detection`, `awaiting_input`; run starts (or `queued` when another run is active); fully-roled transcript makes zero LLM calls; redelivery after `awaiting_input` makes zero LLM calls and one `first_run_hook`.
 - Failure tests: transient -> retried, exhausted -> `upstream_unavailable` failed; `LLMBadOutput` -> `clinician_detection_failed`, no transcript stored, SP04 refund applied; cancel during detection leaves `cancelled`.
 - Upload tests: detection failure writes/charges nothing; success stores roles and starts the run (or queues it when busy).
+- `terraform test`: the immediate-alert filter lists both `provider_credits_exhausted` and `clinician_detection_failed`.
 - Grep checks return 0 matches outside history docs: `speaker_confirmed`, `SpeakerGate`, `speakers/confirm`, `getSpeakers`, `confirmSpeakers`, `speaker_samples`, "Confirm speaker".
 - `openapi.json`, `docs/contracts/public`, `schema.d.ts` regenerated; contract tests pass; web timeline shows no speaker step; eval tests unchanged and green.

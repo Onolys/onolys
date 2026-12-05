@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Eval gets a clinician-detection run kind on the existing launch/cell/History machinery; each cell calls Engine.detect_clinician on a role-blind transcript and is scored against the pinned clinician speaker; own detection report, no coding metrics touched
 date: 2026-12-05
 ---
@@ -64,15 +64,15 @@ Storage is the existing eval Firestore `eval_runs`/cells collections and blob st
 | 3 | Gold source | Pinned `session.clinician_speaker` (from `clinician_labels`) | Re-read manifest per cell | Already hashed into run identity; one source of truth |
 | 4 | Metric unit | Session (repeats averaged) | Per repeat | Matches coding metrics' equal-session weight |
 | 5 | Report location | Own `detection.yaml` | New tab in `miti.yaml` | Independent of coding; coding tabs never show detection |
-| 6 | Prompt variants | Single prompt (A/B) | Matrix with real labels | Not trivial; SP07 [OPEN] noted, function stays reusable |
+| 6 | Prompt variants | Single prompt (A/B) | Matrix with real labels | Not trivial; SP07 real-label comparison deferred, function stays reusable |
 | 7 | Jev | Same `decide` path, `typesafe/jev-1.14.0/none` combo | Special classifier branch | SP07 R1 builds the call for both |
 
 ## Risks / Open Questions
-- [OPEN] Jev route: does the existing Jev deployment accept an arbitrary prompt with choices clinician/client (brief #6 says yes, "verified by Claude")? Check with one real call before building the UI; this PRD did not call it.
-- [OPEN] Cell/run docs: adding `task` to `EvalCell.engine: Literal[*Engine.evaluations()]` and the run identity/dup-check touches `eval_group.py`/`duplicate_runs`; exact shape to settle in tasks (default: `engine="clinician-detect"` as a reserved value outside `Engine.evaluations()`, `task` derived from it).
-- [OPEN] Compare loader is coding-shaped (`compare/loader.py` verifies tips, gold lines); size of the kind-aware split not measured. Default: detection uses a thin separate loader.
-- [OPEN] Dataset speaker naming: some datasets may have one name for both roles or role-only labels; sessions with fewer than 2 speakers are n/a (SP07 raises `InputError`).
-- [OPEN] Several `clinician_labels` per session exist in the manifest; the pinned session keeps one speaker. Default: correct iff equals it.
+- [RESOLVED: verify during implementation with one real call before building the UI; default - Jev accepts the arbitrary prompt with choices clinician/client (brief #6)]
+- [RESOLVED: default - `engine="clinician-detect"` is a reserved value outside `Engine.evaluations()`, `task` derived from it; exact dup-check shape settled in tasks (`eval_group.py`/`duplicate_runs`)]
+- [RESOLVED: default - detection uses a thin separate loader, not the coding-shaped `compare/loader.py`]
+- [RESOLVED: default - sessions with fewer than 2 speakers (one name for both roles, role-only labels) are n/a (SP07 raises `InputError`)]
+- [RESOLVED: default - several `clinician_labels` per session exist; the pinned session keeps one speaker; correct iff equals it]
 - [DEFERRED] A/B vs real-label comparison; calibration from `probabilities`.
 - [RESOLVED: eval ignores rare races; no concurrency handling beyond existing cell leases]
 - Risk: dataset transcripts are cleaner than real diarized audio, so accuracy overstates prod. Mitigation: SP07's spot-check of `clinician_detection` on real sessions (brief risks).

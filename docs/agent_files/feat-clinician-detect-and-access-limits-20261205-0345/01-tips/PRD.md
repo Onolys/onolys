@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Engine keeps up to 7 tips (keep 5 to 7); new pipeline.yaml setting show 3; the product API trims tips to the first `show` at serve time, eval untouched
 date: 2026-12-05
 ---
@@ -75,8 +75,8 @@ eval backend: reads stored report/artifacts directly --> all 7
 - [RESOLVED: serve-time trim; eval never calls `getReport`] Eval isolation.
 - [RESOLVED: verified `_degraded` path + `publish_report` call] Tips failure does not block the report; no refund change.
 - [RESOLVED: grep, no PDF/export/other report reader] Only `getReport` serves reports to the product.
-- [OPEN] Cleanest hook for `show`: step-signature param (ignored by step body, read via `Engine`) vs loader-level extraction before binding. Default: signature param plus load-time check. dev-code may pick the smaller diff; either satisfies the contract.
-- [OPEN] "Best-first" is a prompt instruction only. Default: accept; SP08 eval already shows all kept tips, so quality of order can be eyeballed there.
+- [RESOLVED: default - signature param (ignored by step body, read via `Engine`) plus load-time check; dev-code may pick the smaller diff, either satisfies the contract]
+- [RESOLVED: default - accept] "Best-first" is a prompt instruction only; SP08 eval already shows all kept tips, so order quality can be eyeballed there.
 - [DEFERRED] Showing all tips behind a flag or "show more" in web.
 
 ## Acceptance Criteria

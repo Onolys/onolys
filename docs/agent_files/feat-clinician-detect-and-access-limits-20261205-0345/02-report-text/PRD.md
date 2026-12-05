@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 summary: Delete the "N utterances, M from the practitioner. Each code shows the reason it was given." line from the report section and the coded-transcript dialog (keep the open button); delete the practitioner count and props that only fed it
 date: 2026-12-05
 ---
@@ -57,11 +57,11 @@ No new structure. `ReportView` builds `rows` once and passes them to `CodedTrans
 | # | Decision | Choice | Alternatives | Why |
 |---|---|---|---|---|
 | 1 | Count helper | Delete | Keep for later use | No dead code (brief) |
-| 2 | Dialog description | See [OPEN] 1 | Keep an empty `DialogDescription` | Avoid empty element |
+| 2 | Dialog description | `aria-describedby={undefined}` (Risks) | Keep an empty `DialogDescription` | Avoid empty element |
 | 3 | Section state when ready | Button only | Replace with new text | #19 says remove, not replace |
 
 ## Risks / Open Questions
-- [OPEN] Radix `Dialog` logs a dev warning when no `Description` and no `aria-describedby`. Default: pass `aria-describedby={undefined}` on `DialogContent` (Radix's documented opt-out). Check the test run for the warning; if none appears in the project's setup, omit.
+- [RESOLVED: verify during implementation; default - pass `aria-describedby={undefined}` on `DialogContent` (Radix's documented opt-out) since Radix `Dialog` warns without a `Description`; omit if the test run shows no warning]
 - [RESOLVED: grep, 0 hits] No docs/i18n/e2e references to the line.
 - [RESOLVED: verified] Eval is unaffected.
 
