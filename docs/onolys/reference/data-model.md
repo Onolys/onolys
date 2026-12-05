@@ -66,7 +66,7 @@ Emails are compared lowercased and stripped of spaces, on both sides. A field of
 
 Per-user lists only apply to callers whose sign-in token says the email is verified. An unverified caller gets the global value or the default.
 
-Clients have no access to this collection. The Firestore rules deny everything except `session_status`, so only the API (Admin SDK) reads it. To edit a flag, open the Firebase console for the environment, go to Firestore Database, and create or edit `feature_flags/{name}`. Changes show up within about a minute (see [configuration](configuration.md#feature-flags)).
+Clients have no access to this collection. The Firestore rules deny everything except `session_status`, so only the API (Admin SDK) reads it. To edit a flag, open the Firebase console for the environment, go to Firestore Database, and create or edit `feature_flags/{name}`. Changes show up within a couple of minutes (see [configuration](configuration.md#feature-flags)).
 
 Sources: [flag document](../../../onolys/api/src/onolys_api/flags/docs.py), [evaluation](../../../onolys/api/src/onolys_api/flags/service.py), [names and defaults](../../../onolys/api/src/onolys_api/utils/constants.py), [Firestore rules](../../../onolys/firebase/firestore.rules).
 

@@ -2,27 +2,16 @@
 
 import logging
 
-from helpers.auth import bearer, emulator_token
+from helpers.auth import bearer, email_for, emulator_token
+from helpers.flags import put_flag, reset_flag_cache
 
 from onolys_api.flags import service as flag_service
-from onolys_api.utils.constants import FEATURE_FLAGS_COLLECTION
 
 PATH = "/v1/me"
 
 
-def put_flag(app, data, name="ai_interview"):
-    """Write the flag doc before the app's first read (each test builds a fresh app)."""
-    app.state.db.client.collection(FEATURE_FLAGS_COLLECTION).document(name).set(data)
-
-
 def alice_headers():
     return bearer(emulator_token("alice"))
-
-
-def alice_email():
-    import hashlib
-
-    return hashlib.sha256(b"alice").hexdigest() + "@example.org"
 
 
 async def test_requires_auth(client):
@@ -43,7 +32,7 @@ async def test_reflects_global_off(app, client):
 
 
 async def test_users_on_entry_beats_global_off(app, client):
-    put_flag(app, {"enabled": False, "users_on": [alice_email().upper()]})
+    put_flag(app, {"enabled": False, "users_on": [email_for("alice").upper()]})
     assert (await client.get(PATH, headers=alice_headers())).json()["flags"] == {
         "ai_interview": True
     }
@@ -54,7 +43,7 @@ async def test_users_on_entry_beats_global_off(app, client):
 
 
 async def test_users_off_entry_beats_global_on(app, client):
-    put_flag(app, {"enabled": True, "users_off": [alice_email()]})
+    put_flag(app, {"enabled": True, "users_off": [email_for("alice")]})
     assert (await client.get(PATH, headers=alice_headers())).json()["flags"] == {
         "ai_interview": False
     }
@@ -70,7 +59,7 @@ async def test_unverified_user_gets_global_only_never_an_override(app, client, a
     assert r.status_code == 200  # accepted, unlike the gated routes
     assert r.json() == {"flags": {"ai_interview": False}}  # the users_on entry is ignored
     put_flag(app, {"enabled": True, "users_off": [auth_emulator.email("u1")]})
-    app.state.flags = flag_service.FlagService(app.state.db)  # drop the cached doc
+    reset_flag_cache(app)  # drop the cached doc
     assert (await client.get(PATH, headers=unverified)).json() == {"flags": {"ai_interview": True}}
 
 
@@ -83,7 +72,7 @@ async def test_unreadable_flag_is_the_default_not_a_5xx(app, client, monkeypatch
     r = await client.get(PATH, headers=alice_headers())
     assert r.status_code == 200
     assert r.json() == {"flags": {"ai_interview": True}}
-    assert alice_email() not in caplog.text
+    assert email_for("alice") not in caplog.text
 
 
 async def test_response_lists_every_registered_flag(client):
