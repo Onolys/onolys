@@ -881,6 +881,10 @@ export interface components {
         MeFlags: {
             /** Ai Interview */
             ai_interview: boolean;
+            /** App Access */
+            app_access: boolean;
+            /** Coding Miti */
+            coding_miti: boolean;
         };
         /**
          * OutputValidation
