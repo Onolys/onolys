@@ -11,10 +11,6 @@
           "title": "Rating Submitted",
           "type": "boolean"
         },
-        "speaker_confirmed": {
-          "title": "Speaker Confirmed",
-          "type": "boolean"
-        },
         "transcript_ready": {
           "title": "Transcript Ready",
           "type": "boolean"
@@ -22,7 +18,6 @@
       },
       "required": [
         "transcript_ready",
-        "speaker_confirmed",
         "rating_submitted",
         "has_rating"
       ],

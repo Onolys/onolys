@@ -132,7 +132,7 @@ def start_retry_run(
     if has_final_report(db, uid, id, s.state):
         raise rating_final()
     if s.state != SESSION_FAILED or not (
-        s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
+        s.transcript_ready and s.clinician_speaker
     ):
         raise invalid_state()
     preset, n_runs, span = s.preset, None, s.coded_span

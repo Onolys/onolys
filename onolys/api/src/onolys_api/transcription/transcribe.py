@@ -14,20 +14,24 @@ step as `stt_limit_s`. The next poll is queued BEFORE the provider is asked, so 
 Cloud Tasks retries it; terminal `transcription_failed` on the last attempt). A chain that still
 stops is failed lazily on read (`sessions/sweep.py`).
 
-A finished transcript is checked (`no_speech`, `speakers_not_separated`), stored (pointer when
-over 500 KB, by the db), and the session moves to `awaiting_input` with `transcript_ready`.
+A finished transcript is checked (`no_speech`, `speakers_not_separated`), then one cheap model
+call detects the clinician (skipped when every turn already has a role). The transcript is stored
+(pointer when over 500 KB, by the db), and ONE transaction moves the session to `awaiting_input`
+with `transcript_ready`, `clinician_speaker` and `clinician_detection`; only after that commit
+does the first-run hook start (or queue) the run.
 Logs carry codes and ids only, never transcript text.
 """
 
 import asyncio
 import json
 import threading
+import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from onolys_engine import CodedSpan, Transcript
+from onolys_engine import CodedSpan, MetricsCollector, Transcript
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.doc import utcnow
@@ -36,8 +40,9 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
+from onolys_api.pipeline.engine import detect_clinician
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions.models import RecordingDoc, StepRecord
+from onolys_api.sessions.models import RecordingDoc, SessionDoc, StepRecord
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
@@ -49,16 +54,23 @@ from onolys_api.utils.constants import (
     RETRYABLE_CODES,
     SESSION_AWAITING_INPUT,
     SESSION_CANCELLED,
+    SESSION_QUEUED,
+    SESSION_RUNNING,
     SESSION_TRANSCRIBING,
     STT_MIN_SECOND_SPEAKER_SHARE,
     STT_POLL_INTERVAL_S,
     STUB_HINT_KEY,
+    TASK_DEADLINE_S,
     TASK_DONE,
     TASK_TRANSCRIBE,
     TRANSCRIPT_ID,
     TRANSCRIPT_MIN_WORDS,
 )
-from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.errors import AdapterError, ApiError
+from onolys_api.utils.transcript_input import inferred_clinician_speaker
+
+# states a redelivery can find after the one write: roles are set, no model call is repeated
+AFTER_TRANSCRIBE = (SESSION_AWAITING_INPUT, SESSION_QUEUED, SESSION_RUNNING)
 
 FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
 
@@ -176,6 +188,7 @@ def make_transcribe_handler(
     coded_input_error: Callable[[Transcript, CodedSpan | None], str | None],
     ensure_active: Callable,
     advance: Callable,
+    llm_factory: Callable[[SessionDoc], Any],
 ) -> Handler:
     """The chain's submission lease guards the job, and the step record is finished here.
     The caller supplies lifecycle
@@ -199,7 +212,7 @@ def make_transcribe_handler(
         rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
         if rec.status in ("done", "failed"):
             return
-        if session.state == SESSION_AWAITING_INPUT:  # advanced earlier, crashed before the rest
+        if session.state in AFTER_TRANSCRIBE:  # advanced earlier, crashed before the rest
             finish(ctx)
             first_run_hook(ctx.db, ctx.queue, uid, sid)
             return
@@ -290,9 +303,33 @@ def make_transcribe_handler(
         ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: discard the result
         if code := coded_input_error(transcript, session.coded_span):
             raise PermanentError(code)
+        clinician = inferred_clinician_speaker(transcript)  # None unless every turn has a role
+        stored: dict[str, Any] = {"clinician_speaker": clinician}
+        if clinician is None:
+            metrics = MetricsCollector()
+            detection = run_sync(detect_clinician(
+                transcript.turns, llm=llm_factory(session), metrics=metrics,
+                deadline=time.monotonic() + TASK_DEADLINE_S,
+            ))  # fmt: skip
+            ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: store nothing
+            stored = {
+                "clinician_speaker": detection.speaker,
+                "clinician_detection": {
+                    "speaker": detection.speaker, "model": detection.model,
+                    "metrics": metrics.snapshot(),
+                },
+            }
         sessions_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
-        advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
-                flags={"transcript_ready": True})  # fmt: skip
+        try:  # the one write: roles, detection and `awaiting_input` commit together
+            advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
+                    flags={"transcript_ready": True},
+                    only_from=(SESSION_TRANSCRIBING,), extra_fields=stored)  # fmt: skip
+        except ApiError:
+            ensure_active(ctx.db, blobs, uid, sid)  # cancelled between check and write: stays so
+            if sessions_docs.get_session(ctx.db, uid, sid).state not in AFTER_TRANSCRIBE:
+                raise
+            # a concurrent delivery of the same job (an earlier poll still running when a later
+            # one was queued) committed the write first: finish like a redelivery
         finish(ctx)
         first_run_hook(ctx.db, ctx.queue, uid, sid)
 

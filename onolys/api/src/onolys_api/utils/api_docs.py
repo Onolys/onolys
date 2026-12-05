@@ -21,10 +21,9 @@ EXTRA: dict[str, tuple[int, ...]] = {
     "deleteSession": (503,),
     "requestAudioUpload": (409, 422),
     "completeAudioUpload": (409, 503),
-    "confirmSpeakers": (409, 422),
+    "uploadTranscript": (502, 503),
     "putRating": (422,),
     "getTranscript": (409,),
-    "getSpeakers": (409,),
     "createInterview": (422,),
 }
 _REF = {"$ref": "#/components/schemas/ErrorResponse"}

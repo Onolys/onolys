@@ -78,7 +78,7 @@ EXTRA = {
     "deleteSession": ["503"],
     "requestAudioUpload": ["409", "422"],
     "completeAudioUpload": ["409", "503"],
-    "confirmSpeakers": ["409", "422"],
+    "uploadTranscript": ["422", "502", "503"],
     "putRating": ["422"],
 }
 

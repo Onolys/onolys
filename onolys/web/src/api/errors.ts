@@ -51,6 +51,8 @@ const MESSAGES = {
   output_invalid: GENERIC_MESSAGE,
   deadline_exceeded: GENERIC_MESSAGE,
   run_failed: GENERIC_MESSAGE,
+  provider_credits_exhausted: GENERIC_MESSAGE,
+  clinician_detection_failed: GENERIC_MESSAGE,
 } as const satisfies Record<string, string>;
 
 export type ErrorCode = keyof typeof MESSAGES;

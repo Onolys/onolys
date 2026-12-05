@@ -70,7 +70,6 @@ describe("firestore status listener (emulator)", () => {
     error_code: null,
     latest_report_version: null,
     transcript_ready: false,
-    speaker_confirmed: false,
     rating_submitted: false,
     updated_at: "2026-01-02T03:04:05.000Z",
   };
@@ -176,7 +175,6 @@ describe("firestore status listener (emulator)", () => {
         started_at: ts("2026-01-02T03:00:00.000Z"),
         stage_started_at: ts("2026-01-02T03:04:00.000Z"),
         transcript_ready: true,
-        speaker_confirmed: true,
         rating_submitted: true,
       },
       expected: {
@@ -195,7 +193,6 @@ describe("firestore status listener (emulator)", () => {
         progress_next: 99,
         stage_expected_s: 40,
         transcript_ready: true,
-        speaker_confirmed: true,
         rating_submitted: true,
       },
     },
@@ -253,7 +250,6 @@ describe("firestore status listener (emulator)", () => {
       stage_expected_s: raw.stage_expected_s,
       flags: {
         transcript_ready: raw.transcript_ready,
-        speaker_confirmed: raw.speaker_confirmed,
         rating_submitted: raw.rating_submitted,
       },
     } as unknown as Parameters<typeof detailToDoc>[0]);

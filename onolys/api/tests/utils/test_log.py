@@ -233,9 +233,6 @@ async def test_no_sentinel_in_logs_over_full_flow(env, caplog, capsys, monkeypat
     caplog.set_level(logging.DEBUG)
     sentinels = ["SENTINEL-TITLE", "SENTINEL-NOTES", "sk-ant-SENTINEL-LLM-KEY"]
     sid = await env.new_session("SENTINEL-TITLE")
-    await env.c.post(
-        f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h
-    )
     card = {**CARD, "notes": "SENTINEL-NOTES"}
     await env.c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=env.h)
     env.drain()

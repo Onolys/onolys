@@ -185,6 +185,8 @@ def advance(
     flags: dict[str, bool] | None = None,
     stage_done: str | None = None,
     latest_report_version: int | None | Any = _KEEP,
+    only_from: tuple[str, ...] | None = None,
+    extra_fields: dict[str, Any] | None = None,
 ) -> None:
     """Apply one change to the session and mirror it to `session_status` in ONE db transaction
     (`transition_session`): the state check and the write see the same state, so a concurrent
@@ -193,7 +195,9 @@ def advance(
     `to`: validated against TRANSITIONS (409 invalid_state). `step`: the stage label.
     `error`: the error (session.error + status.error_code); entering a non-failed state clears
     it unless given; `failed` requires one. `stage_done`: a stage finished or failed, adds its
-    weight. Raises NotFoundError for another user's session.
+    weight. `only_from`: the session must be in one of these states (else 409 invalid_state).
+    `extra_fields`: more session-only fields, written in the same transaction.
+    Raises NotFoundError for another user's session.
     """
     from onolys_api.sessions import lifecycle
 
@@ -201,7 +205,8 @@ def advance(
         uid, sid,
         transition_plan(
             to=to, step=step, error=error, flags=flags, stage_done=stage_done,
-            latest_report_version=latest_report_version,
+            latest_report_version=latest_report_version, only_from=only_from,
+            extra_fields=extra_fields,
         ),
     )  # fmt: skip
 

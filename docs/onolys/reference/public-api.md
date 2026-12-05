@@ -2,7 +2,7 @@
 
 **Audience:** API clients and web contributors.
 
-A recording session starts with `POST /v1/sessions`. Request an audio upload target, send the bytes to its signed URL with the returned headers, then call the audio completion endpoint. For a prepared transcript, send it directly to the transcript endpoint. Save the change goal and confirm the clinician when needed. Read the session status until the report is ready.
+A recording session starts with `POST /v1/sessions`. Request an audio upload target, send the bytes to its signed URL with the returned headers, then call the audio completion endpoint. For a prepared transcript, send it directly to the transcript endpoint. Save the change goal; Onolys detects the clinician itself. Read the session status until the report is ready.
 
 ## Endpoints
 
@@ -13,7 +13,7 @@ A recording session starts with `POST /v1/sessions`. Request an audio upload tar
 | Account email | `POST /v1/auth/email/verification`, `POST /v1/auth/email/password-reset` |
 | Sessions | `GET /v1/sessions`, `POST /v1/sessions`, `GET /v1/sessions/{id}`, `DELETE /v1/sessions/{id}` |
 | Recording | `GET /v1/sessions/{id}/audio`, `POST /v1/sessions/{id}/audio`, `POST /v1/sessions/{id}/audio/complete` |
-| Transcript and speaker | `GET /v1/sessions/{id}/transcript`, `PUT /v1/sessions/{id}/transcript`, `GET /v1/sessions/{id}/speakers`, `POST /v1/sessions/{id}/speakers/confirm` |
+| Transcript | `GET /v1/sessions/{id}/transcript`, `PUT /v1/sessions/{id}/transcript` |
 | Change goal and rating card | `GET /v1/sessions/{id}/rating`, `PUT /v1/sessions/{id}/rating` |
 | Runs and session controls | `GET /v1/sessions/{id}/runs`, `GET /v1/runs/{run_id}`, `POST /v1/sessions/{id}/retry`, `POST /v1/sessions/{id}/cancel` |
 | Reports | `GET /v1/sessions/{id}/reports`, `GET /v1/sessions/{id}/reports/{version}` |

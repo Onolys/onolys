@@ -28,7 +28,7 @@ def bob_headers():
 
 STATUS_KEYS = {
     "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left", "counted",
-    "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
+    "latest_report_version", "updated_at", "expire_at", "transcript_ready", "rating_submitted", "has_rating",
     "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
 }  # fmt: skip
 
@@ -269,7 +269,7 @@ async def test_get_session_snapshot(client, repo):
     d = r.json()
     assert r.status_code == 200
     assert (d["status"], d["progress"], d["n_runs"], d["title"]) == ("awaiting_input", 40, 3, "T")
-    assert d["flags"] == {"transcript_ready": True, "speaker_confirmed": False,
+    assert d["flags"] == {"transcript_ready": True,
                           "rating_submitted": False, "has_rating": False}  # fmt: skip
     assert d["error"] is None and d["warnings"] == [] and d["latest_report_version"] is None
     assert d["links"]["self"] == f"/v1/sessions/{sid}" and "transcript" in d["links"]

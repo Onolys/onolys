@@ -34,8 +34,10 @@ async def test_upload_gate_and_normalized_storage(client, app, queue, kind):
     assert r.json()["session"]["status"] == "awaiting_input"
     s = sessions_docs.get_session(app.state.db, "upload-user", sid)
     assert s.transcript_ready
-    assert s.speaker_confirmed == (kind in ("json", "tc"))
-    assert s.clinician_speaker == ({"json": "Therapist", "tc": "T"}.get(kind))
+    if kind in ("json", "tc"):
+        assert s.clinician_speaker == {"json": "Therapist", "tc": "T"}[kind]
+    else:  # detected inline before the charge
+        assert s.clinician_speaker in ("Therapist", "Client")
     assert s.stt is None
     assert s.language == "auto"
     t = sessions_docs.get_transcript(app.state.db, "upload-user", sid, "current").transcript
@@ -92,22 +94,6 @@ async def test_first_run_accounts_exact_n_runs(client, app, queue, before):
     again = await upload(client, sid, json.dumps(document()))
     assert again.status_code == 409
     assert usage_docs.get_usage_month(app.state.db, "upload-user", caps.utc_month()).runs == 3
-
-
-async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
-    sid = await create(client)
-    await client.put(
-        f"/v1/sessions/{sid}/rating", headers=auth_headers(), json={"final": True, "card": valid_card()}
-    )
-    assert (
-        await upload(client, sid, f"Pat: {WORDS}\nSam: {WORDS}", "text/plain")
-    ).status_code == 202
-    assert not queue.calls
-    r = await client.post(
-        f"/v1/sessions/{sid}/speakers/confirm", headers=auth_headers(), json={"clinician_speaker": "Pat"}
-    )
-    assert r.status_code == 202 and r.json()["session"]["status"] == "running"
-    assert usage_docs.get_usage_month(app.state.db, "upload-user", caps.utc_month()).runs == 1
 
 
 @pytest.mark.parametrize(

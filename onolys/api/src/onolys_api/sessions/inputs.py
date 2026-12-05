@@ -1,38 +1,41 @@
-"""Transcript input and the clinician selection gate for recorded sessions."""
+"""Transcript input for recorded sessions: validation, inline clinician detection, storage."""
 
+import time
 from collections.abc import Callable
+from typing import Any
 from uuid import uuid4
 
-from onolys_engine import Transcript
+from onolys_engine import MetricsCollector, Transcript
 
 from onolys_api.external.cloud_tasks.queue import TaskQueue
 from onolys_api.external.firestore.store import Db
 from onolys_api.external.gcs import blobs as large
 from onolys_api.external.gcs.blobs import BlobStore
-from onolys_api.pipeline.engine import validate_coded_input
+from onolys_api.pipeline.engine import detect_clinician, detection_llm, validate_coded_input
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.models import SessionDoc, TranscriptDoc
 from onolys_api.sessions.state import invalid_state, transition_plan
-from onolys_api.usage.limits import LimitDefaults
+from onolys_api.tasks.errors import PUBLIC_MESSAGES, PermanentError, classify
+from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.limits import LimitDefaults, utc_month
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
-    SAMPLE_MAX_CHARS,
-    SAMPLES_PER_SPEAKER,
+    DETECTION_DEADLINE_S,
+    ERROR_CREDITS_EXHAUSTED,
+    ERROR_DEADLINE_EXCEEDED,
+    ERROR_UPSTREAM_UNAVAILABLE,
     SESSION_AWAITING_INPUT,
-    SESSION_CANCELLED,
     SESSION_CREATED,
-    SESSION_FAILED,
-    SPEAKER_CONFIRM_STATES,
     TRANSCRIPT_ID,
     TRANSCRIPTS_COLLECTION,
     SessionState,
 )
 from onolys_api.utils.errors import ApiError
-from onolys_api.utils.transcript_input import session_language, speaker_samples
+from onolys_api.utils.transcript_input import session_language
 
 
 def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
@@ -45,8 +48,8 @@ def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
 
 def store_transcript(
     db, blobs, uid: str, sid: str, session: SessionDoc, transcript: Transcript,
-    clinician: str | None, *, transition_plan: Callable, transition_session: Callable,
-    charge: LimitDefaults | None = None,
+    clinician: str, *, transition_plan: Callable, transition_session: Callable,
+    charge: LimitDefaults | None = None, detection: dict[str, Any] | None = None,
 ) -> None:  # fmt: skip
     """Synchronous storage/Firestore sequence; call from a worker thread when on the event loop."""
     # ONE transaction: the `created` check, the transcript doc and the move to
@@ -63,10 +66,11 @@ def store_transcript(
             uid, sid,
             transition_plan(
                 to=SESSION_AWAITING_INPUT, step=None, only_from=(SESSION_CREATED,),
-                flags={"transcript_ready": True, "speaker_confirmed": clinician is not None},
+                flags={"transcript_ready": True},
                 extra_fields={
                     "clinician_speaker": clinician, "stt": None,
                     "language": language,
+                    **({"clinician_detection": detection} if detection is not None else {}),
                 },
             ),
             children=((
@@ -80,17 +84,65 @@ def store_transcript(
         raise
 
 
+def _speakers_separated(transcript: Transcript) -> bool:
+    """At least two distinct named speakers (the upload path's only separation rule)."""
+    return len({t.speaker for t in transcript.turns if t.speaker != "unknown"}) >= 2
+
+
+def _public(status: int, code: str) -> ApiError:
+    """The failure with its one public message (internal detail never reaches the user)."""
+    return ApiError.of(status, code, PUBLIC_MESSAGES[code])
+
+
+def _detect_before_charge(
+    settings: Settings, session: SessionDoc, transcript: Transcript
+) -> tuple[str, dict[str, Any]]:
+    """Detect the clinician with a 30 s deadline; nothing is written or charged yet."""
+    # lazy: transcription imports the session modules
+    from onolys_api.transcription.transcribe import run_sync
+
+    metrics = MetricsCollector()
+    try:
+        detection = run_sync(detect_clinician(
+            transcript.turns, llm=detection_llm(settings, session.preset, session.title),
+            metrics=metrics, deadline=time.monotonic() + DETECTION_DEADLINE_S,
+        ))  # fmt: skip
+    except PermanentError:
+        raise _public(502, "clinician_detection_failed") from None
+    except Exception as exc:  # noqa: BLE001 - mapped to a stable public code
+        code = classify(exc).code
+        if code in (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED):
+            raise _public(503, ERROR_UPSTREAM_UNAVAILABLE) from None
+        if code == ERROR_CREDITS_EXHAUSTED:  # SP06 code passes through unchanged
+            raise _public(502, ERROR_CREDITS_EXHAUSTED) from None
+        raise _public(502, "clinician_detection_failed") from None
+    return detection.speaker, {
+        "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
+    }
+
+
 def persist_transcript(
     db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
     uid: str, sid: str, session: SessionDoc, transcript: Transcript, clinician: str | None,
     request_id: str | None = None,
 ) -> SessionState:
-    """Validate the coded selection, store once, and reconsider the first-run gate."""
+    """Validate, detect the clinician (before any write or charge), store once, start the run."""
     validate_coded_input(transcript, session.coded_span)
+    if not _speakers_separated(transcript):
+        raise ApiError.of(
+            422, "speakers_not_separated", "The transcript must contain at least two speakers."
+        )
+    detection = None
+    if clinician is None:  # every turn already has a role: no model call
+        usage_charge.precheck_cap(  # over the cap: 429 before any paid model call
+            db, uid, session.model_dump(), utc_month(), session.n_runs,
+            LimitDefaults.from_settings(settings),
+        )
+        clinician, detection = _detect_before_charge(settings, session, transcript)
     store_transcript(
         db, blobs, uid, sid, session, transcript, clinician,
         transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session,
-        charge=LimitDefaults.from_settings(settings),
+        charge=LimitDefaults.from_settings(settings), detection=detection,
     )
     maybe_start_first_run(db, queue, uid, sid, settings, request_id)
     return sessions_docs.get_session(db, uid, sid).state
@@ -111,47 +163,11 @@ def _transcript(db: Db, uid: str, sid: str) -> Transcript:
     return tdoc.transcript
 
 
-def _speakers(transcript: Transcript) -> list[dict]:
-    """Gather short excerpts for known labels so the caller can identify the clinician."""
-    return speaker_samples(
-        transcript, skip_unknown=True, max_chars=SAMPLE_MAX_CHARS, per_speaker=SAMPLES_PER_SPEAKER
-    )
-
-
-def get_speakers(db: Db, uid: str, sid: str) -> tuple[list[dict], str | None]:
-    """Read speaker samples and the clinician label already saved on the session, if any."""
-    session = _ready_session(db, uid, sid)
-    return _speakers(_transcript(db, uid, sid)), session.clinician_speaker
-
-
-def confirm_speakers(
-    db: Db, queue: TaskQueue, settings: Settings, uid: str, sid: str,
-    clinician: str, request_id: str | None = None,
-) -> SessionState:
-    """Accept one clinician selection, including identical retries after work starts."""
-    session = _ready_session(db, uid, sid)
-    if session.state in (SESSION_FAILED, SESSION_CANCELLED):
-        raise invalid_state()
-    if session.speaker_confirmed:
-        if session.clinician_speaker != clinician:
-            raise invalid_state()
-    else:
-        if session.state not in SPEAKER_CONFIRM_STATES:
-            raise invalid_state()
-        if clinician not in {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}:
-            raise ApiError.of(422, "invalid_parameters", "clinician_speaker: unknown speaker")
-    outcome = sessions_lifecycle.confirm_speaker(db, uid, sid, clinician, SPEAKER_CONFIRM_STATES)
-    if outcome == "conflict":
-        raise invalid_state()
-    maybe_start_first_run(db, queue, uid, sid, settings, request_id)
-    return sessions_docs.get_session(db, uid, sid).state
-
-
 def read_transcript(db: Db, uid: str, sid: str) -> tuple[Transcript, str | None]:
-    """Project roles from the confirmed selection without changing the stored transcript."""
+    """Project roles from the stored clinician speaker, leaving the stored transcript as is."""
     session = _ready_session(db, uid, sid)
     transcript = _transcript(db, uid, sid)
-    who = session.clinician_speaker if session.speaker_confirmed else None
+    who = session.clinician_speaker
     return transcript.model_copy(update={
         "turns": [
             turn.model_copy(update={

@@ -8,7 +8,7 @@ React 19 + Vite + TypeScript. From `onolys/web/`, run `npm run dev:local`, `npm 
 src/   main.tsx  constants.ts  config.ts
   app/       shell, route table (routes.tsx), error boundaries, query client, createAuthService
   api/       typed client, errors, status listeners, schema.d.ts / report.d.ts (generated: `npm run gen:api`)
-  features/  one folder per screen: dashboard interview legal rating report session settings speakers upload usage
+  features/  one folder per screen: dashboard interview legal rating report session settings upload usage
 tests/ mirrors src/ (app/ api/ features/<x>/); helpers/ (setup, renderApp, csp); e2e/ (Playwright)
 ```
 

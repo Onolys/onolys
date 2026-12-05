@@ -6,10 +6,14 @@ from functools import cache
 from typing import Any, Protocol
 
 from onolys_engine import (
+    ClinicianDetection,
     CodedSpan,
     Engine,
+    InputError,
     InvalidCodedSpan,
     LLMConfig,
+    LLMCreditsExhausted,
+    LLMError,
     MetricsCollector,
     ProgressCb,
     RunOptions,
@@ -17,12 +21,15 @@ from onolys_engine import (
     SessionTooLong,
     SttRun,
     Transcript,
+    TranscriptTurn,
     fixture_client,
+    is_transient,
     make_client,
 )
 from pydantic import BaseModel, Field
 
-from onolys_api.tasks.errors import PUBLIC_MESSAGES
+from onolys_api.external.stt.providers import stub_hint
+from onolys_api.tasks.errors import PUBLIC_MESSAGES, PermanentError
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
 from onolys_api.utils.errors import ApiError
@@ -75,9 +82,40 @@ def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None
         raise ApiError.of(422, code, PUBLIC_MESSAGES[code])
 
 
+async def detect_clinician(
+    turns: list[TranscriptTurn],
+    *,
+    llm: Any,
+    model: str = "cheap",
+    metrics: MetricsCollector | None = None,
+    deadline: float | None = None,
+) -> ClinicianDetection:
+    """Detect the clinician speaker and map failures (no retry here). Transient provider errors
+    and exhausted credits propagate for `classify`; every other failure becomes
+    `PermanentError("clinician_detection_failed")`."""
+    try:
+        return await miti_engine().detect_clinician(
+            turns, llm=llm, model=model, metrics=metrics, deadline=deadline
+        )
+    except LLMCreditsExhausted:
+        raise
+    except (LLMError, InputError) as exc:
+        if is_transient(exc):
+            raise
+        raise PermanentError("clinician_detection_failed") from exc
+
+
 def _llm_from_preset(preset: str | None) -> Any:
     """Build the engine's model client using the selected routing configuration."""
     return make_client(LLMConfig(preset=preset))
+
+
+def detection_llm(settings: Settings, preset: str | None, title: str | None) -> Any:
+    """The model client for clinician detection: the offline fixture in stub mode (steered by the
+    session title, like STT), else the session preset's routing."""
+    if settings.adapters == "stub":
+        return fixture_client(MITI_EVALUATION, stub_hint(title))
+    return _llm_from_preset(preset)
 
 
 class RealEvaluation:

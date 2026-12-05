@@ -29,7 +29,7 @@ from pipeline.test_first_run import (
 )
 
 pytestmark = pytest.mark.unit
-READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+READY = {"transcript_ready": True, "clinician_speaker": "S1"}
 
 
 def _post(app, h, sid, barrier):

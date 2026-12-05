@@ -79,7 +79,7 @@ def test_first_run_doc_has_no_eval_key(repo):
 
     uid = f"u-first-{uuid4().hex}"
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
+    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
     from onolys_api.pipeline.start import maybe_start_first_run
 
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())

@@ -20,6 +20,7 @@ from onolys_engine import (
     EngineError,
     InputError,
     InvalidCodedSpan,
+    LLMCreditsExhausted,
     LLMError,
     OutputInvalid,
     RunAborted,
@@ -29,6 +30,7 @@ from onolys_engine import (
 
 from onolys_api.external.stt.google_chirp import SttProviderError
 from onolys_api.utils.constants import (
+    ERROR_CREDITS_EXHAUSTED,
     ERROR_DEADLINE_EXCEEDED,
     ERROR_INTERNAL,
     ERROR_TRANSCRIPTION_FAILED,
@@ -95,7 +97,9 @@ PUBLIC_MESSAGES = {
     "no_speech": "No usable speech was found in the recording.",
     "speakers_not_separated": "The speakers could not be told apart in the recording.",
     "rate_limited": "Too many requests. Try again shortly.",
+    ERROR_CREDITS_EXHAUSTED: "Something went wrong on our side. Run again later.",
     ERROR_INTERNAL: "Something went wrong on our side. Run again.",
+    "clinician_detection_failed": "Something went wrong on our side. Run again.",
 }
 
 # public code -> kind (one table; fills `SessionError.kind` at every write site)
@@ -104,6 +108,8 @@ KIND_BY_CODE: dict[str, FailureKind] = {
     ERROR_DEADLINE_EXCEEDED: FAILURE_TRANSIENT,
     "rate_limited": FAILURE_TRANSIENT,
     ERROR_INTERNAL: FAILURE_PERMANENT,
+    ERROR_CREDITS_EXHAUSTED: FAILURE_PERMANENT,
+    "clinician_detection_failed": FAILURE_PERMANENT,
     "output_invalid": FAILURE_PERMANENT,
     "invalid_coded_span": FAILURE_USER_FILE,
     "session_too_long": FAILURE_USER_FILE,
@@ -206,6 +212,9 @@ def _llm_cause(exc: BaseException) -> LLMError | None:
 
 
 def _classify_llm(exc: LLMError) -> Failure:
-    """Map transient model errors to upstream unavailability and all others to an internal error."""
+    """Map transient model errors to upstream unavailability, exhausted credits to their own
+    permanent code, and all others to an internal error."""
+    if isinstance(exc, LLMCreditsExhausted):
+        return _failure(ERROR_CREDITS_EXHAUSTED)
     # status/type rules live in the engine `is_transient`; FixtureMiss/LLMBadOutput are permanent
     return _failure(ERROR_UPSTREAM_UNAVAILABLE if is_transient(exc) else ERROR_INTERNAL)

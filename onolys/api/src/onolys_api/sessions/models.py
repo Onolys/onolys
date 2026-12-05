@@ -119,7 +119,6 @@ class SessionDoc(Doc):
     preset: str | None = None
     clinician_speaker: str | None = None
     transcript_ready: bool = False
-    speaker_confirmed: bool = False
     rating_submitted: bool = False
     has_rating: bool = False
     first_run_id: str | None = None
@@ -161,7 +160,6 @@ class SessionStatusDoc(Doc):
     progress_next: int | None = None  # base % of the next stage (99 on the last)
     stage_expected_s: int | None = None  # typical duration of the current stage
     transcript_ready: bool = False
-    speaker_confirmed: bool = False
     rating_submitted: bool = False
     has_rating: bool = False
 

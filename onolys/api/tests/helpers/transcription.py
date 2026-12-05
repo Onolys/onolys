@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from onolys_engine import Transcript
+from onolys_engine import Transcript, fixture_client
 
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.external.stt.providers import FixtureStt, uri_hash
@@ -22,6 +22,7 @@ from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MITI_EVALUATION
 from onolys_api.utils.errors import AdapterError
 from onolys_api.utils.paths import canonical_key
 
@@ -83,8 +84,30 @@ def words(counts: dict[str, int]) -> list[Word]:
     return out
 
 
+class CountingLLM:
+    """The offline fixture client, counting calls; `fail` is raised by every call, `on_call`
+    runs first (e.g. to cancel the session mid-detection)."""
+
+    def __init__(self, fail: BaseException | None = None, on_call=None) -> None:
+        self.inner = fixture_client(MITI_EVALUATION, "ok")
+        self.calls = 0
+        self.fail = fail
+        self.on_call = on_call
+
+    async def decide(self, request, metrics=None):
+        self.calls += 1
+        if self.on_call is not None:
+            self.on_call()
+        if self.fail is not None:
+            raise self.fail
+        return await self.inner.decide(request, metrics)
+
+
 class Env:
-    def __init__(self, blobs, stt, title=None, *, db_factory, settings=None, advance_hook=None) -> None:
+    def __init__(self, blobs, stt, title=None, *, db_factory, settings=None, advance_hook=None,
+                 llm=None) -> None:
+        self.llm = llm or CountingLLM()
+        self.start_hook = None
         self.clock = Clock()
         self.db = db_factory(blobs)
         self.blobs = blobs
@@ -107,6 +130,7 @@ class Env:
                         coded_input_error=coded_input_error,
                         ensure_active=ensure_active,
                         advance=advance_hook or advance,
+                        llm_factory=lambda session: self.llm,
                     ),
                 ),
             },
@@ -126,6 +150,8 @@ class Env:
 
     def hook(self, repo, queue, uid, sid) -> None:
         self.hook_calls.append((uid, sid))
+        if self.start_hook is not None:  # e.g. the real `maybe_start_first_run`
+            self.start_hook(repo, queue, uid, sid)
 
     def start(self, retry: int = 0):
         return self.runner.handle(TaskPayload(kind="transcribe", uid=UID, sid=SID), retry)
@@ -156,13 +182,14 @@ def fixture_stt(blobs, counts, **kw) -> FixtureStt:
 
 @pytest.fixture
 def make_env(blobs, *, db_factory):
-    def make(counts=None, stt=None, title=None, advance_hook=None) -> Env:
+    def make(counts=None, stt=None, title=None, advance_hook=None, llm=None) -> Env:
         return Env(
             blobs,
             stt or fixture_stt(blobs, {"A": 60, "B": 60} if counts is None else counts),
             title,
             db_factory=db_factory,
             advance_hook=advance_hook,
+            llm=llm,
         )
 
     return make

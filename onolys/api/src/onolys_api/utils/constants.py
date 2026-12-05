@@ -116,6 +116,7 @@ ERROR_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
 ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
 ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
 ERROR_INTERNAL = "internal_error"
+ERROR_CREDITS_EXHAUSTED = "provider_credits_exhausted"
 RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
 
 # Usage quotas and their refusal states.
@@ -277,7 +278,7 @@ assert set(TRANSITIONS) == set(STATES) and all(
     SESSION_DELETING in TRANSITIONS[s] for s in _NOT_DELETING
 )
 
-FLAGS = ("transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating")
+FLAGS = ("transcript_ready", "rating_submitted", "has_rating")
 
 # progress table
 STATE_PROGRESS: dict[str, int] = {
@@ -330,6 +331,7 @@ DISPATCH_DEADLINE_S = 600
 
 # Recovery limits shared by workers and session sweeps.
 MAX_ATTEMPTS = 2  # the Cloud Tasks queue's one automatic retry
+DETECTION_DEADLINE_S = 30  # upload-path clinician detection budget
 TASK_DEADLINE_S = 8 * 60  # handler and evaluation budget, before lease grace
 LEASE_GRACE_S = 60
 UPLOAD_URL_TTL_S = 900
@@ -373,9 +375,6 @@ SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 
 # Direct transcript upload and speaker selection.
 MAX_TRANSCRIPT_BYTES = 1024 * 1024
-SAMPLES_PER_SPEAKER = 3
-SAMPLE_MAX_CHARS = 300
-SPEAKER_CONFIRM_STATES = (SESSION_AWAITING_INPUT,)
 
 # Voice relay handshake and frame limits.
 RELAY_SUBPROTOCOL = "onolys-voice"

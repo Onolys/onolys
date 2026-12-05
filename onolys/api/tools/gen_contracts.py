@@ -25,12 +25,7 @@ from onolys_api.routes.runs import (
     RunView,
 )
 from onolys_api.routes.sessions import CreateSessionRequest, SessionDetail, SessionList
-from onolys_api.routes.transcript import (
-    ConfirmRequest,
-    ConfirmResponse,
-    SpeakersView,
-    TranscriptView,
-)
+from onolys_api.routes.transcript import TranscriptView
 from onolys_api.sessions.creation import CreateSessionResponse
 from onolys_api.utils.config import Settings
 
@@ -48,9 +43,6 @@ MODELS: dict[str, type[BaseModel]] = {
     "rating/rating-request": RatingRequest,
     "rating/rating-saved": RatingSaved,
     "rating/rating-view": RatingView,
-    "transcript/speakers-view": SpeakersView,
-    "transcript/confirm-request": ConfirmRequest,
-    "transcript/confirm-response": ConfirmResponse,
     "transcript/transcript-view": TranscriptView,
     "runs/run-view": RunView,
     "runs/run-list": RunList,

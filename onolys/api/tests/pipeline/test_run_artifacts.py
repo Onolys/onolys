@@ -61,9 +61,7 @@ class Env:
         self.app.state.queue.drain()
         # Install the fixture before acceptance freezes transcript and speaker inputs.
         sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
-        await self.c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
-        )
+        sessions_docs.update_session(self.db, self.uid, sid, {"clinician_speaker": "A"})  # the fixture
         if rating is not None:
             r = await self.c.put(
                 f"/v1/sessions/{sid}/rating", json={"final": True, "card": rating}, headers=self.h

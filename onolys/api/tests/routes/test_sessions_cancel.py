@@ -117,9 +117,6 @@ def test_writes_409_on_cancelled_reads_work(repo):  # noqa: F811
             c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=h),
             c.put(f"/v1/sessions/{sid}/rating", json={"final": False, "card": CARD}, headers=h),
             c.post(
-                f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=h
-            ),
-            c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/wav", "size_bytes": 100},
                 headers=h,

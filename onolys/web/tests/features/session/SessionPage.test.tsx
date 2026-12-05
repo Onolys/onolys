@@ -29,30 +29,20 @@ const awaiting = (patch: Partial<SessionStatusDoc> = {}) => snapshot({ state: "a
 const finalRating = (goal: string): Schemas["RatingView"] => ({
   final: { card: { change_goal: goal }, no_rating: true, rating_id: "rating1" },
 });
-const speakerView: Schemas["SpeakersView"] = {
-  clinician_speaker: null,
-  speakers: [
-    { speaker: "spk_0", turn_count: 1, samples: ["Let's talk about walking."] },
-    { speaker: "spk_1", turn_count: 1, samples: ["I want to walk more."] },
-  ],
-};
 /** Register literal read responses; status changes are always supplied by each case. */
 const session = (options: {
   doc?: SessionStatusDoc;
   detail?: Partial<Schemas["SessionDetail"]>;
   rating?: Schemas["RatingView"];
-  speakers?: Schemas["SpeakersView"];
 } = {}) => {
   const doc = options.doc ?? snapshot();
   const detail = sessionDetail({ id: SID, status: doc.state === "upload_failed" ? "failed" : doc.state,
-    flags: { transcript_ready: doc.transcript_ready, speaker_confirmed: doc.speaker_confirmed,
-      rating_submitted: doc.rating_submitted, has_rating: false }, ...options.detail });
+    flags: { transcript_ready: doc.transcript_ready, rating_submitted: doc.rating_submitted, has_rating: false }, ...options.detail });
   server.use(
     respond.sessionDetail(SID, detail),
     http.get(endpoint("/rating"), () => HttpResponse.json(options.rating ?? {} satisfies Schemas["RatingView"])),
     respond.uploadLimits(uploadLimits({ max_duration_s: 1200 })),
   );
-  if (options.speakers) server.use(http.get(endpoint("/speakers"), () => HttpResponse.json(options.speakers)));
   statusSource.emit(SID, doc);
   return SID;
 };
@@ -147,7 +137,6 @@ const failedDoc = (sid: string, code: string): SessionStatusDoc => ({
   stage_expected_s: null,
   updated_at: new Date().toISOString(),
   transcript_ready: true,
-  speaker_confirmed: true,
   rating_submitted: true,
 });
 
@@ -165,7 +154,7 @@ describe("session page: navigation and heading", () => {
   });
 
   it("opens an existing completed session directly as its report", async () => {
-    const sid = session({ doc: awaiting({ state: "report_ready", speaker_confirmed: true, rating_submitted: true, latest_report_version: 1 }),
+    const sid = session({ doc: awaiting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }),
       detail: { latest_report_version: 1 }, rating: finalRating("g") });
     report();
     const { router } = await open(sid);
@@ -174,7 +163,7 @@ describe("session page: navigation and heading", () => {
   });
 
   it("uses the completed detail response when the status listener has not answered", async () => {
-    const sid = session({ doc: awaiting({ state: "report_ready", speaker_confirmed: true, rating_submitted: true, latest_report_version: 1 }),
+    const sid = session({ doc: awaiting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }),
       detail: { latest_report_version: 1 }, rating: finalRating("g") });
     report();
     setStatusListener({ subscribe: () => () => {} });
@@ -215,30 +204,27 @@ describe("session page: status listener", () => {
     expect(getCalls).toContain(`/v1/sessions/${sid}`);
   });
 
-  it("names what is missing in awaiting_input: both, then each one", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+  it("names what is missing in awaiting_input: the goal, then none", async () => {
+    const sid = session({ doc: awaiting() });
     await open(sid);
     const status = await ready();
-    await waitFor(() => {
-      expect(status).toHaveTextContent("Confirm who the clinician is");
-      expect(status).toHaveTextContent("Waiting for your change goal");
-    });
-    emit(awaiting({ speaker_confirmed: true }));
-    await waitFor(() => expect(status).not.toHaveTextContent("Confirm who the clinician is"));
-    expect(status).toHaveTextContent("Waiting for your change goal");
+    await waitFor(() => expect(status).toHaveTextContent("Waiting for your change goal"));
+    expect(status).not.toHaveTextContent(/clinician|speaker/i);
+    emit(awaiting({ rating_submitted: true }));
+    await waitFor(() => expect(status).toHaveTextContent("Starting the rating."));
   });
 
   it("shows run sub-labels and elapsed time, then links the report", async () => {
-    const sid = session({ doc: awaiting({ speaker_confirmed: true }) });
+    const sid = session({ doc: awaiting({}) });
     await open(sid);
     await ready();
-    emit(awaiting({ state: "running", step: "code", speaker_confirmed: true, rating_submitted: true }));
+    emit(awaiting({ state: "running", step: "code", rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"));
     expect(screen.getByText(/Elapsed \d+:\d\d/)).toBeInTheDocument();
-    emit(awaiting({ state: "running", step: "tips", speaker_confirmed: true, rating_submitted: true }));
+    emit(awaiting({ state: "running", step: "tips", rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Writing tips"));
     report();
-    emit(awaiting({ state: "report_ready", speaker_confirmed: true, rating_submitted: true, latest_report_version: 1 }));
+    emit(awaiting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }));
     await screen.findByRole("heading", { level: 1, name: "Report" });
     // flag off: no card, no fallback (submitted); no submit buttons, no Run again
     expect(screen.queryByRole("textbox", { name: "Change goal" })).not.toBeInTheDocument();
@@ -248,14 +234,14 @@ describe("session page: status listener", () => {
   });
 
   it("does not poll GET /sessions/{id} while a session runs", async () => {
-    const sid = session({ doc: awaiting({ state: "running", step: "code", speaker_confirmed: true, rating_submitted: true }), rating: finalRating("g") });
+    const sid = session({ doc: awaiting({ state: "running", step: "code", rating_submitted: true }), rating: finalRating("g") });
     await open(sid);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"));
     vi.useFakeTimers();
     try {
       for (const step of ["code", "tips", "tips"]) {
         await act(async () => {
-          statusSource.emit(sid, awaiting({ state: "running", step, speaker_confirmed: true, rating_submitted: true }));
+          statusSource.emit(sid, awaiting({ state: "running", step, rating_submitted: true }));
           await vi.advanceTimersByTimeAsync(1000);
         });
         expect(screen.getByRole("status")).toHaveTextContent(step === "code" ? "Coding the session" : "Writing tips");
@@ -267,16 +253,16 @@ describe("session page: status listener", () => {
   });
 
   it("on a listener error polls the detail and resubscribes; no stopped notice until retries run out", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+    const sid = session({ doc: awaiting() });
     await open(sid);
     await ready();
     act(() => statusSource.emitError(sid, new Error("permission-denied")));
     await waitFor(() => expect(getCalls).toHaveLength(1));
-    expect(screen.getByRole("status")).toHaveTextContent("Confirm who the clinician is");
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for your change goal");
     expect(screen.queryByText(/live updates stopped/i)).not.toBeInTheDocument();
     // the listener resubscribes (1 s backoff) and live updates resume
-    emit(awaiting({ speaker_confirmed: true }));
-    await waitFor(() => expect(screen.getByRole("status")).not.toHaveTextContent("Confirm who the clinician is"), { timeout: 3000 });
+    emit(awaiting({ rating_submitted: true }));
+    await waitFor(() => expect(screen.getByRole("status")).not.toHaveTextContent("Waiting for your change goal"), { timeout: 3000 });
   });
 
   it("shows a friendly not-found card when the fallback GET is a 404", async () => {
@@ -345,18 +331,15 @@ describe("session page: status listener", () => {
 });
 
 describe("session page: slots", () => {
-  it("renders the upload slot while uploading and the speaker gate when needed, no rating card", async () => {
+  it("renders the upload slot while uploading and none once the transcript is ready", async () => {
     const sid = session();
     await open(sid);
     await ready();
     expect(document.querySelector('[data-slot="upload"]')).not.toBeNull();
-    expect(document.querySelector('[data-slot="speaker-gate"]')).toBeNull();
-    server.use(http.get(endpoint("/speakers"), () => HttpResponse.json(speakerView)));
     emit(awaiting());
-    await waitFor(() => expect(document.querySelector('[data-slot="speaker-gate"]')).not.toBeNull());
-    expect(document.querySelector('[data-slot="upload"]')).toBeNull();
-    emit(awaiting({ speaker_confirmed: true }));
-    await waitFor(() => expect(document.querySelector('[data-slot="speaker-gate"]')).toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-slot="upload"]')).toBeNull());
+    expect(document.querySelector('[data-slot="speaker-gate"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: /clinician/i })).not.toBeInTheDocument();
   });
 });
 
@@ -423,7 +406,7 @@ describe("session page: change goal recovery", () => {
   });
 
   it("does not show the fallback once submitted", async () => {
-    const sid = session({ doc: awaiting({ rating_submitted: true }), rating: finalRating("g"), speakers: speakerView });
+    const sid = session({ doc: awaiting({ rating_submitted: true }), rating: finalRating("g") });
     await open(sid);
     await ready();
     expect(document.querySelector('[data-slot="rating-fallback"]')).toBeNull();
@@ -437,7 +420,6 @@ describe("session page: upload incomplete", () => {
     state: "upload_incomplete",
     error_code: null,
     transcript_ready: false,
-    speaker_confirmed: false,
     rating_submitted: false,
     progress: 5,
   });
@@ -536,7 +518,7 @@ describe("session page: failure cards", () => {
   });
 
   it("the in-progress steps view never offers Delete", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+    const sid = session({ doc: awaiting() });
     await open(sid);
     await ready();
     for (const state of ["created", "validating", "transcribing", "awaiting_input", "running"] as const) {
@@ -708,10 +690,10 @@ describe("session page: failure cards", () => {
 
 describe("session page: queued run", () => {
   it("shows Waiting with no Start button, and a Cancel link", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+    const sid = session({ doc: awaiting() });
     await open(sid);
     await ready();
-    act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state: "queued", error_code: null, progress: 60, transcript_ready: true, speaker_confirmed: true, rating_submitted: true }));
+    act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state: "queued", error_code: null, progress: 60, transcript_ready: true, rating_submitted: true }));
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent("Waiting for your other session to finish. It starts by itself."),
     );
@@ -743,30 +725,9 @@ describe("session page: queued run", () => {
   });
 });
 
-describe("transcript speaker gate", () => {
-  it.each([false, true])("shows detected labels only when roles are missing (confirmed=%s)", async (confirmed) => {
-    const sid = session({ doc: awaiting({ speaker_confirmed: confirmed }), speakers: {
-      clinician_speaker: confirmed ? "Alex" : null,
-      speakers: [
-        { speaker: "Alex", turn_count: 1, samples: ["Let's talk about walking."] },
-        { speaker: "Sam", turn_count: 1, samples: ["I want to walk more."] },
-      ],
-    } });
-    await open(sid);
-    await ready();
-    if (confirmed) {
-      expect(screen.queryByRole("heading", { name: "Who is the clinician?" })).toBeNull();
-    } else {
-      expect(await screen.findByRole("heading", { name: "Speaker Alex" })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Speaker Sam" })).toBeInTheDocument();
-      expect(screen.getByText("Let's talk about walking.")).toBeInTheDocument();
-    }
-  });
-});
-
 describe("session page: upload failed", () => {
   const stub = (code: string): SessionStatusDoc =>
-    ({ ...failedDoc("x", code), state: "upload_failed", progress: 0, transcript_ready: false, speaker_confirmed: false, rating_submitted: false });
+    ({ ...failedDoc("x", code), state: "upload_failed", progress: 0, transcript_ready: false, rating_submitted: false });
 
   it("shows UploadFailedView (reason, way back, Reference) when the status is upload_failed", async () => {
     const sid = session();
@@ -864,7 +825,7 @@ describe("session page: cancel", () => {
   });
 
   it("a counted cancel says so, and a reload shows the persisted message", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+    const sid = session({ doc: awaiting() });
     await open(sid);
     await ready();
     cancelResponse(true);
@@ -876,8 +837,8 @@ describe("session page: cancel", () => {
     expect(await screen.findByText("Session cancelled. This counted toward your limit.")).toBeInTheDocument();
   });
 
-  it("the cancelled view offers Delete, and no rating, speaker gate, retry or cancel link", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+  it("the cancelled view offers Delete, and no rating, retry or cancel link", async () => {
+    const sid = session({ doc: awaiting() });
     await open(sid);
     await ready();
     cancelResponse(true);
@@ -887,13 +848,13 @@ describe("session page: cancel", () => {
     for (const name of [/cancel session/i, /start/i, /retry/i, /submit/i, /confirm/i]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
-    expect(screen.queryByRole("heading", { name: /rating|speaker/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /rating/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Progress" })).not.toBeInTheDocument();
     expect(screen.queryByText(/retry/i)).not.toBeInTheDocument();
   });
 
   it("deleting a cancelled session confirms, calls DELETE and returns to the list", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+    const sid = session({ doc: awaiting() });
     const { router } = await open(sid);
     await ready();
     cancelResponse(true);
@@ -1023,7 +984,7 @@ describe("session page: processing screen", () => {
     const sid = session();
     await open(sid);
     await ready();
-    emit(sid, { state: "transcribing", progress: 20, transcript_ready: false, speaker_confirmed: false, rating_submitted: false });
+    emit(sid, { state: "transcribing", progress: 20, transcript_ready: false, rating_submitted: false });
     await waitFor(() => expect(stepItem("Transcribe")).toHaveAttribute("data-status", "current"));
     const cur = stepItem("Transcribe");
     expect(within(cur).getByText("In progress")).toBeVisible();
@@ -1090,12 +1051,12 @@ describe("session page: processing screen", () => {
 });
 
 describe("session page: input locks", () => {
-  it.each(["running", "failed", "report_ready"] as const)("hides the goal form and the unconfirmed speaker gate in %s", async (state) => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
+  it.each(["running", "failed", "report_ready"] as const)("hides the goal form in %s", async (state) => {
+    const sid = session({ doc: awaiting() });
     await open(sid);
-    await screen.findByRole("list", { name: "Speakers" });
-    act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state, speaker_confirmed: false, rating_submitted: false }));
-    await waitFor(() => expect(document.querySelector('[data-slot="speaker-gate"]')).toBeNull());
+    await ready();
+    act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state, rating_submitted: false }));
+    await waitFor(() => expect(document.querySelector('[data-slot="rating-fallback"]')).toBeNull());
     expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
   });
 });
