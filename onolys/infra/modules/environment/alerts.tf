@@ -46,7 +46,7 @@ resource "google_monitoring_alert_policy" "failed" {
 
 # Error codes that email the owner at once (in addition to the generic failed alert). Add a code here to alert on it.
 locals {
-  immediate_alert_codes = ["provider_credits_exhausted"]
+  immediate_alert_codes = ["provider_credits_exhausted", "clinician_detection_failed"]
 }
 
 resource "google_monitoring_alert_policy" "immediate" {

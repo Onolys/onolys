@@ -183,7 +183,7 @@ Each project has its own Identity Platform user list, so a prod account does not
 | Alert | Fires when |
 | --- | --- |
 | Failed step or run | An api or worker log line has `status="failed"`. |
-| Immediate action | A failed log line carries an `error_code` in `immediate_alert_codes` (today `provider_credits_exhausted`: LLM provider out of credits). Emails the owner at once; add a code with one line in `alerts.tf`. Sits beside the Failed step or run alert, so both email. |
+| Immediate action | A failed log line carries an `error_code` in `immediate_alert_codes` (today `provider_credits_exhausted`: LLM provider out of credits; `clinician_detection_failed`: clinician detection failed). Emails the owner at once; add a code with one line in `alerts.tf`. Sits beside the Failed step or run alert, so both email. |
 | API errors | More than 5 api responses with status 500 or above in 5 minutes. |
 
 The variable `alerts_enabled` switches the alerts on (prod true, staging false). Alerts email the channel defined in [`monitoring.tf`](../../../onolys/infra/monitoring.tf), which Terraform creates for prod only. The channel needs a one-time verification click in the mailbox.
