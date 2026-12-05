@@ -29,7 +29,7 @@ from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled
 from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date
+from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -57,11 +57,17 @@ def write_session_in_transaction(txn, sref, stref, uid, fields, status_fields, n
 
 
 def transition_session(
-    db: Db, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
+    db: Db, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = (),
+    charge: LimitDefaults | None = None,
 ) -> SessionDoc | None:
-    """Apply the plan and return the prior session from the transaction that committed it."""
+    """Apply the plan and return the prior session from the transaction that committed it.
+
+    `charge` (the configured defaults): a submit. In the same transaction the session's `n_runs`
+    are charged to the current month (`charge_in_transaction`: cap check, usage increment,
+    `charge=held`); over the cap raises 429 `monthly_cap_reached` and nothing is written."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
+    month = utc_month()
     refs = []
     for rel, data, exclusive in children:
         coll, doc_id = rel.split("/")
@@ -74,9 +80,19 @@ def transition_session(
             if exclusive and ref.get(transaction=txn).exists:
                 raise ConflictError()
         session = _load(SessionDoc, snap)
+        if charge is not None:  # every read precedes the first write
+            user = db.client.document(paths.document(c.USERS_COLLECTION, uid)).get(
+                transaction=txn
+            ).to_dict() or {}
+            usage_ref, usage = usage_charge.read_charge_usage(db, txn, uid, month)
         result = plan(session, _load(SessionStatusDoc, stsnap))
         if result is None:
             return None
+        if charge is not None:
+            usage_charge.charge_in_transaction(
+                txn, sref, snap.to_dict() or {}, usage_ref, usage, user, uid, month,
+                session.n_runs, charge,
+            )
         s_fields, st_fields = result
         now = utcnow()
         write_session_in_transaction(txn, sref, stref, uid, s_fields, st_fields, now)
