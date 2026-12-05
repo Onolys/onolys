@@ -5,7 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .calls import send_cached, send_json
-from .errors import FixtureMiss, LLMBadOutput, LLMError, LLMRateLimited, LLMTimeout, LLMUnavailable
+from .errors import (
+    FixtureMiss,
+    LLMBadOutput,
+    LLMCreditsExhausted,
+    LLMError,
+    LLMRateLimited,
+    LLMTimeout,
+    LLMUnavailable,
+)
 from .fixture_client import FixtureClient
 from .litellm_client import LiteLLMClient
 from .routes import check_api_keys
@@ -48,6 +56,7 @@ __all__ = [
     "LLMBadOutput",
     "LLMClient",
     "LLMError",
+    "LLMCreditsExhausted",
     "LLMRateLimited",
     "LLMRequest",
     "LLMResult",

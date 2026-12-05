@@ -57,6 +57,7 @@ ERROR_CODES = (
     "interview_too_long",
     "email_unavailable",
     "feature_disabled",
+    "provider_credits_exhausted",
 )
 ErrorCode = Literal[ERROR_CODES]  # type: ignore[valid-type]
 
