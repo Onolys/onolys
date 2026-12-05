@@ -37,3 +37,13 @@ The web build reads public Firebase identifiers and `VITE_API_BASE_URL`. Hosted 
 ### Web analytics
 
 `VITE_GA_MEASUREMENT_ID` is an optional public build setting for Google Analytics 4. A valid ID starts with `G-` followed by at least six uppercase letters or digits. An empty or invalid value disables collection and hides the consent controls. The production web build reads this setting from the optional GitHub repository variable `PROD_VITE_GA_MEASUREMENT_ID`. Staging and eval deploys leave analytics off. [Web configuration code](../../../onolys/web/src/config.ts) · [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Web analytics guide](../implementation/web-analytics.md)
+
+## Feature flags
+
+Feature flags are not environment variables. They live in Firestore, in the `feature_flags` collection, so the owner can change them without a deploy. The [data model](data-model.md#feature-flags) describes the document and the precedence rules. The code default for `ai_interview` is on, so with no document everything works.
+
+To turn `ai_interview` off for everyone, open the staging or production Firebase console, go to Firestore Database, and create the document `feature_flags/ai_interview` with a boolean field `enabled` set to `false`. Delete the document, or set `enabled` to `true`, to turn it back on.
+
+For single users, add lowercase emails to a list field: `users_on` to switch the flag on for them, `users_off` to switch it off. Off wins if an email is in both.
+
+Changes are not instant. Each API instance caches a flag for about 60 seconds, and the web app refetches `/v1/me` with a 60 second stale time, so allow a couple of minutes. [Cache settings](../../../onolys/api/src/onolys_api/utils/constants.py) · [Web refetch](../../../onolys/web/src/features/flags/useFlags.ts)

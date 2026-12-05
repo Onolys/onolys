@@ -29,12 +29,46 @@ session_status/s1                    small progress record the browser listens t
 | `sessions/{sid}/reports/{run_id}` | The final output of that run, with a `version` number that counts up per session. |
 | `session_status/{sid}` | A small mirror of progress with no transcript or report text. The browser listens to it. |
 | `interviews/{id}` | A practice interview: scenario, voice, state, duration. |
+| `feature_flags/{name}` | One feature flag, edited by hand in the Firebase console. See [Feature flags](#feature-flags). |
 | `idempotency/{hash}` | The first response to a session-creation request, so a retry with the same `Idempotency-Key` returns the same session. The id is a SHA-256 of the user and the key. Code ignores entries older than 24 hours. |
 | `_maintenance/sweep_active_runs` | The sweep's bookmark, so the next tick continues where the last one stopped. |
 
 `transcripts/current` has a fixed id because a session has only one transcript. A new upload replaces it. It is its own document, not a field on the session, because transcripts are large and the session document is updated often. The `session_status` document gets a Firestore time-to-live (`expire_at`) only for the short record left by a discarded upload, which Firestore deletes after 7 days. Other status documents have no expiry.
 
 Sources: [names and ids](../../../onolys/api/src/onolys_api/utils/constants.py), [paths](../../../onolys/api/src/onolys_api/utils/paths.py), [session and status models](../../../onolys/api/src/onolys_api/sessions/models.py), [user and usage models](../../../onolys/api/src/onolys_api/usage/docs.py), [run model](../../../onolys/api/src/onolys_api/runs/docs.py), [rating drafts](../../../onolys/api/src/onolys_api/rating/docs.py), [report publication](../../../onolys/api/src/onolys_api/sessions/publication.py), [interviews](../../../onolys/api/src/onolys_api/voice/docs.py), [sweep](../../../onolys/api/src/onolys_api/sessions/sweep.py) and [status expiry](../../../onolys/infra/modules/runtime-core/main.tf).
+
+## Feature flags
+
+A feature flag is an on/off switch the owner flips without a deploy. Each flag is one document, `feature_flags/{name}`. The only registered flag is `ai_interview`, which gates the practice interview. Here is a document that turns the flag off for everyone except one person:
+
+```text
+feature_flags/ai_interview
+  enabled:   false
+  users_on:  ["tester@example.com"]
+```
+
+All three fields are optional:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `enabled` | boolean | The global switch. |
+| `users_on` | list of emails | These users get the flag on. |
+| `users_off` | list of emails | These users get the flag off. |
+
+Rules the API applies, first match wins:
+
+1. The caller's email is in `users_off`: off. Off wins if the email is also in `users_on`.
+2. The caller's email is in `users_on`: on.
+3. `enabled` is set: its value.
+4. Otherwise the code default (`ai_interview` is on).
+
+Emails are compared lowercased and stripped of spaces, on both sides. A field of the wrong type (for example `enabled: "false"` as text) counts as unset, so a typo falls through to the next step. A missing document means the code default applies.
+
+Per-user lists only apply to callers whose sign-in token says the email is verified. An unverified caller gets the global value or the default.
+
+Clients have no access to this collection. The Firestore rules deny everything except `session_status`, so only the API (Admin SDK) reads it. To edit a flag, open the Firebase console for the environment, go to Firestore Database, and create or edit `feature_flags/{name}`. Changes show up within about a minute (see [configuration](configuration.md#feature-flags)).
+
+Sources: [flag document](../../../onolys/api/src/onolys_api/flags/docs.py), [evaluation](../../../onolys/api/src/onolys_api/flags/service.py), [names and defaults](../../../onolys/api/src/onolys_api/utils/constants.py), [Firestore rules](../../../onolys/firebase/firestore.rules).
 
 ## The 500 KB rule
 
