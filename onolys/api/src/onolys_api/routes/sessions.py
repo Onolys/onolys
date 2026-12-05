@@ -330,7 +330,7 @@ def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
     """Resume processing from the failed step if the session can still be retried."""
     status, run_id = pipeline_start.retry_session(
         request.app.state.db, request.app.state.db.blobs, request.app.state.queue,
-        request.app.state.settings, request.app.state.presets, user.uid, id,
+        request.app.state.settings, user.uid, id,
         getattr(request.state, "request_id", None),
     )
     return RetryStarted(session=SessionRef(id=id, status=status), run_id=run_id)

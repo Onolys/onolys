@@ -11,7 +11,7 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
 from onolys_api.sessions.state import entry_fields
 from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, decide_start, utc_month
+from onolys_api.usage.limits import LimitDefaults, at_active_limit, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
@@ -22,12 +22,12 @@ from onolys_api.utils.constants import (
     SESSION_RUNNING,
 )
 
-StartOutcome = Literal["started", "queued", "not_ready", "already", "concurrent"]
+StartOutcome = Literal["started", "queued", "not_ready", "already"]
 
 
 @dataclass(frozen=True)
 class StartPolicy:
-    """What differs between the automatic first run and a manual rerun or retry."""
+    """What differs between the automatic first run, a queued start and a retry."""
 
     first_run: bool = False  # the session's first run: needs a submitted rating, records a hold
     allowed_states: tuple[str, ...] = (SESSION_AWAITING_INPUT,)
@@ -51,9 +51,8 @@ def start_run(
     transition. A first run or retry that cannot start (no free slot, or an older session of the
     user is already `queued`) is written `queued` and returns "queued"; a first run is not
     charged, a retry is charged and counted then (and keeps its run inputs on the session). The
-    run's units are charged at submit; here a retry re-charges them when a refund released them,
-    and a run bigger than the held charge pays the difference (429
-    `monthly_cap_reached` writes nothing)."""
+    run's units are charged at submit; here a retry re-charges them when a refund released them
+    (429 `monthly_cap_reached` writes nothing)."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
@@ -115,22 +114,18 @@ def start_run(
             return "not_ready"
         units = policy.n_runs or sess.get("n_runs", 1)
         now = utcnow()
-        # a retry re-charges a refunded run; a manual run only tops up a held charge
-        charged = policy.charge and (
-            policy.retry_max is not None or usage_charge.charge_counted(sess.get("charge"))
-        )
+        charged = policy.charge and policy.retry_max is not None  # a retry re-charges a refund
         usage_ref, usage = (
             usage_charge.read_charge_usage(db, txn, uid, usage_charge.charge_month(sess, month))
             if charged else (None, {})
         )
-        busy = decide_start(user, max_active) != "ok"
-        queues = policy.first_run or policy.retry_max is not None
+        busy = at_active_limit(user, max_active)
         waiting = [w.id for w in oldest.get(transaction=txn)]
-        if queues and not busy:  # FIFO: never jump an older waiting session
+        if sess["state"] != SESSION_QUEUED and not busy:  # FIFO: never jump an older waiting one
             busy = bool(waiting)
         if sess["state"] == SESSION_QUEUED and (busy or (waiting and waiting[0] != sid)):
             return "queued"  # still waiting its turn: nothing to write
-        if busy and queues:
+        if busy:
             queued = {
                 "state": SESSION_QUEUED, "error": None, "updated_at": now, "stage_started_at": now,
             }
@@ -155,8 +150,6 @@ def start_run(
                 merge=True,
             )  # fmt: skip
             return "queued"
-        if busy:
-            return "concurrent"
         if charged:
             usage_charge.charge_in_transaction(
                 txn, sref, sess, usage_ref, usage, user, uid, month, units, policy.charge

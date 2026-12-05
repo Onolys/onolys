@@ -60,7 +60,11 @@ async def test_rating_ignored(env):  # noqa: F811
     rated = await env.finished("same")
     with_card = dict(cap.seen)
     unrated = await env.start("same", rate=False)
-    assert (await env.c.post(f"/v1/sessions/{unrated}/runs", json={}, headers=env.h)).status_code == 202
+    r = await env.c.put(
+        f"/v1/sessions/{unrated}/rating",
+        json={"final": True, "no_rating": True, "card": {"change_goal": with_card["params"]["change_goal"]}}, headers=env.h,
+    )
+    assert r.status_code in (200, 202), r.text
     env.drain()
     assert "rating" not in with_card["params"] and "rating" not in cap.seen["params"]
 

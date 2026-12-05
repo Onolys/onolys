@@ -71,8 +71,12 @@ class Env:
             assert r.status_code in (200, 202), r.text
         else:  # awaiting input: start the run without a rating (the session still has a goal)
             sessions_docs.update_session(self.db, self.uid, sid, {"change_goal": "Reduce evening drinking"})
-            r = await self.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=self.h)
-            assert r.status_code == 202, r.text
+            r = await self.c.put(
+                f"/v1/sessions/{sid}/rating",
+                json={"final": True, "no_rating": True, "card": {"change_goal": "Reduce evening drinking"}},
+                headers=self.h,
+            )
+            assert r.status_code in (200, 202), r.text
         self.app.state.queue.drain()
         return sid
 

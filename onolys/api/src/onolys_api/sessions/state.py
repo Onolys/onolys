@@ -5,7 +5,7 @@ through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE db 
 (`lifecycle.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
-The first-run gate and manual starts use pipeline reservation transactions because they
+The first-run gate, queued starts and retries use pipeline reservation transactions because they
 also reserve usage.
 """
 

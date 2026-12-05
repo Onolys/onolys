@@ -16,7 +16,6 @@ from tasks.test_worker import SID, UID, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload
-from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import retry_session
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
@@ -329,21 +328,6 @@ def test_transcribe_retry_enqueue_failure_fails_the_session_again(repo):  # noqa
     )
 
 
-# ---- POST /runs on a failed session ----
-
-
-@pytest.mark.parametrize("code", [TRANSIENT, "internal_error", "no_speech"])
-def test_post_runs_on_a_failed_session_is_409(repo, code):  # noqa: F811
-    uid = _uid()
-    queue = RecordingQueue()
-    sid = failed(repo, uid, step="run", code=code)
-    with TestClient(mk(repo, queue)) as c:
-        r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=_hdr(uid))
-    assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert run_docs.list_runs(repo, uid, sid) == [] and not queue.calls
-    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
-
-
 # ---- the silent worker retry never touches the counter ----
 
 
@@ -365,7 +349,7 @@ def test_validate_retry_uses_existing_original_after_staging_is_gone(repo, uploa
         sessions_docs.update_session(repo, uid, sid, {"upload": None})
     repo.blobs.put_bytes(original_key(uid, sid, "mp3"), b"original")
     assert retry_session(
-        repo, repo.blobs, queue, settings, PresetResolver(settings), uid, sid, "direct-retry",
+        repo, repo.blobs, queue, settings, uid, sid, "direct-retry",
     ) == ("validating", None)
     session = sessions_docs.get_session(repo, uid, sid)
     assert session.state == "validating" and session.retry_count == 1

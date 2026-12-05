@@ -117,27 +117,27 @@ def test_reconcile_frees_a_leaked_slot_but_keeps_a_live_run(repo, settings):
     assert sessions_sweep.reconcile_active_runs(repo, UID) == 0  # idempotent
 
 
-def test_a_refused_start_reconciles_and_retries_once(repo, settings):
+def test_a_queued_start_reconciles_and_retries_once(repo, settings):
     leak(repo, settings)
     calls = []
 
     def start():
         calls.append(1)
-        return "concurrent" if active(repo) >= 1 else "started"
+        return "queued" if active(repo) >= 1 else "started"
 
     assert pipeline_start.start_with_repair(repo, UID, start) == "started"
     assert len(calls) == 2
 
 
-def test_a_refused_start_with_a_live_run_stays_refused(repo, settings):
+def test_a_queued_start_with_a_live_run_stays_queued(repo, settings):
     seed(repo, settings)
     calls = []
 
     def start():
         calls.append(1)
-        return "concurrent"
+        return "queued"
 
-    assert pipeline_start.start_with_repair(repo, UID, start) == "concurrent"
+    assert pipeline_start.start_with_repair(repo, UID, start) == "queued"
     assert len(calls) == 1 and active(repo) == 1
 
 

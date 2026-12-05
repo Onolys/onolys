@@ -8,10 +8,8 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
-import httpx
 import pytest
 from helpers import document_builders
-from helpers.auth import emulator_token
 from helpers.document_builders import T_OLD, seed_state
 from pipeline.test_first_run import RecordingQueue, make_client, mk_settings, new_session, set_flags
 from pipeline.test_start_run import READY
@@ -134,12 +132,9 @@ async def test_compensate_write_site_persists_transient(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     set_flags(repo, uid, sid, rating_submitted=True)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
-        r = await c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={"Authorization": "Bearer " + emulator_token(uid)}
-        )
-    assert r.status_code == 503
+    from onolys_api.pipeline.start import maybe_start_first_run
+
+    maybe_start_first_run(repo, queue, uid, sid, app.state.settings)
     s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     assert (s.state, s.error.code, s.error.kind) == ("failed", "upstream_unavailable", "transient")
     assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES)

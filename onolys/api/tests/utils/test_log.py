@@ -185,14 +185,14 @@ class ExplodingEval(RecordingEvaluation):
 async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
     test_run.swap_eval(env, ExplodingEval())
     sid = await env.start(rate=False)
-    env.drain()  # the first run fails
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await env.c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={**env.h, "X-Request-ID": "rid-run"}
+        r = await env.c.put(
+            f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD},
+            headers={**env.h, "X-Request-ID": "rid-run"},
         )
-        assert r.status_code == 202
-        run_id = r.json()["run_id"]
+        assert r.status_code in (200, 202), r.text
+        run_id = sessions_docs.get_session(env.db, env.uid, sid).first_run_id
         env.drain()
     (f,) = failed(caplog)
     assert REQUIRED_FAILED <= set(f)
@@ -204,7 +204,7 @@ async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
 
 
 async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
-    sid = await env.start(rate=False)  # a first run held back: the only manual start left
+    sid = await env.start(rate=False)  # awaiting the rating that starts the first run
 
     class Down:
         def enqueue(self, payload, delay_s=0.0):
@@ -213,10 +213,10 @@ async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
     env.app.state.queue = Down()
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await env.c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={**env.h, "X-Request-ID": "rid-q"}
+        await env.c.put(
+            f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD},
+            headers={**env.h, "X-Request-ID": "rid-q"},
         )
-    assert r.status_code == 503
     (f,) = failed(caplog)
     assert REQUIRED_FAILED <= set(f)
     assert (f["exc_class"], f["error_code"], f["request_id"]) == (

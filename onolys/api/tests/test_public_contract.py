@@ -80,7 +80,6 @@ EXTRA = {
     "completeAudioUpload": ["409", "503"],
     "confirmSpeakers": ["409", "422"],
     "putRating": ["422"],
-    "startRun": ["409", "422", "429", "503"],
 }
 
 

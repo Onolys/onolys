@@ -1,53 +1,28 @@
-"""Runs and reports.
+"""Runs and reports (read-only).
 
-`POST /sessions/{id}/runs` starts a run by hand: the first run when auto-start was held back by
-the cap (same transcript, stored final rating, current speaker choice). A failed session is not
-re-run here: `POST /sessions/{id}/retry` is the one capped retry path, and
-re-enters the run through the pipeline start feature. A rating is final once its report is ready:
-409 `rating_final`. It takes a run slot (429 `concurrent_runs`), creates the run, moves the
-session to `running` (clears the cap error) and enqueues the `run` task; the worker does the rest.
-`preset` changes LLM routes only: the transcript and its STT are reused.
+Runs start from the rating (or the queue, or `POST /sessions/{id}/retry`), never by hand. A run
+is read here with its stage and diagnostics; a report is one stored result version.
 """
 
 from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Request, Response
-from onolys_engine import CodedSpan
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.pipeline.start import create_run
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import OutputValidation, RunDoc
-from onolys_api.sessions.creation import SessionRef
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.models import SessionDoc, SttInfo
-from onolys_api.utils.constants import MAX_REPORT_VERSION, SESSION_RUNNING
+from onolys_api.utils.constants import MAX_REPORT_VERSION
 from onolys_api.utils.errors import ERROR_RESPONSES
 from onolys_api.utils.ids import ResourceId
 
 router = APIRouter(prefix="/sessions/{id}", tags=["runs"], responses=ERROR_RESPONSES)
 runs_router = APIRouter(tags=["runs"], responses=ERROR_RESPONSES)
 User = Annotated[AuthUser, Depends(current_user)]
-
-
-class RunRequest(BaseModel):
-    """Optional overrides for a coding job that reuses the session's transcript."""
-    model_config = ConfigDict(extra="forbid")
-
-    coded_span: CodedSpan | None = Field(
-        None, description="Half-open milliseconds or zero-based turn range; null codes all turns."
-    )
-    n_runs: int | None = Field(None, ge=1, le=5, description="Default: the session's")
-    preset: str | None = Field(None, max_length=64, description="Allowlisted; LLM routes only")
-
-
-class RunStarted(BaseModel):
-    """Acknowledgement with the identifier clients can use to follow the queued job."""
-    run_id: str
-    session: SessionRef
 
 
 class RunView(BaseModel):
@@ -106,39 +81,6 @@ def _view(r: RunDoc) -> RunView:
 def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
     """Require that the caller owns the parent session and it is still accessible."""
     return owned_open(request.app.state.db, user.uid, id)
-
-
-@router.post(
-    "/runs",
-    operation_id="startRun",
-    status_code=202,
-    response_model=RunStarted,
-    summary="Start the first run by hand (held back by the cap)",
-    description=(
-        "Needs the transcript and the confirmed speaker; uses the stored final rating revision "
-        "or runs as no-rating. `preset` changes LLM routes only (the transcript is reused). "
-        "A run costs `n_runs` units of the monthly allowance: a bigger `n_runs` than the submit "
-        "charges the difference, 429 `monthly_cap_reached` at the cap (nothing is written). "
-        "429 `concurrent_runs` while "
-        "another run is in progress. 409 `rating_final` once a report exists (the rating is "
-        "final: no re-run, interview sessions included). 409 `invalid_state` while a run "
-        "is in progress, before the inputs exist, or on a failed session (use "
-        "`POST /sessions/{id}/retry`)."
-    ),
-)
-def start_run(
-    id: ResourceId, request: Request, user: User, body: RunRequest | None = None
-) -> RunStarted:
-    """Queue the first coding job once a transcript and confirmed clinician are available."""
-    body = body or RunRequest()
-    run_id = create_run(
-        request.app.state.db, request.app.state.queue,
-        request.app.state.settings, request.app.state.presets, user.uid, id,
-        n_runs=body.n_runs, preset=body.preset, coded_span=body.coded_span,
-        override_coded_span="coded_span" in body.model_fields_set,
-        request_id=getattr(request.state, "request_id", None),
-    )
-    return RunStarted(run_id=run_id, session=SessionRef(id=id, status=SESSION_RUNNING))
 
 
 @router.get(

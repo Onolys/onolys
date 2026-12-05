@@ -25,7 +25,6 @@ def test_schema_enum_matches_codes_and_has_public_codes(schema):
         "rating_invalid",
         "monthly_cap_reached",
         "interview_cap_reached",
-        "concurrent_runs",
         "email_unverified",
         "conflict",
         "interview_too_long",
