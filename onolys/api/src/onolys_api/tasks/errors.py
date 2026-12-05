@@ -98,10 +98,8 @@ PUBLIC_MESSAGES = {
     "speakers_not_separated": "The speakers could not be told apart in the recording.",
     "rate_limited": "Too many requests. Try again shortly.",
     ERROR_CREDITS_EXHAUSTED: "Something went wrong on our side. Run again later.",
-    "clinician_detection_failed": (
-        "We could not tell who spoke as the clinician. Upload again."
-    ),
     ERROR_INTERNAL: "Something went wrong on our side. Run again.",
+    "clinician_detection_failed": "Something went wrong on our side. Run again.",
 }
 
 # public code -> kind (one table; fills `SessionError.kind` at every write site)

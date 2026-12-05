@@ -23,6 +23,7 @@ from onolys_api.tasks.errors import (
     kind_for_code,
 )
 from onolys_api.usage.charge import refund_applies
+from onolys_api.utils.constants import ERROR_INTERNAL
 from onolys_api.utils.errors import ERROR_CODES
 
 CODE = "clinician_detection_failed"
@@ -92,7 +93,7 @@ async def test_credits_exhausted_passes_through():
 
 def test_code_is_public_permanent_and_not_user_file():
     assert CODE in ERROR_CODES
-    assert PUBLIC_MESSAGES[CODE] == "We could not tell who spoke as the clinician. Upload again."
+    assert PUBLIC_MESSAGES[CODE] == PUBLIC_MESSAGES[ERROR_INTERNAL]
     assert KIND_BY_CODE[CODE] == "permanent_internal"
     assert kind_for_code(CODE) != "user_file"
 
