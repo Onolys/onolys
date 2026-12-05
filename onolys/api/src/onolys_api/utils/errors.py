@@ -158,12 +158,14 @@ STATUS_TEXT = {
     ),
     422: (
         "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, "
-        "`audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+        "`audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or "
+        "`speakers_not_separated` (an uploaded transcript with under two speakers)"
     ),
     429: (
         "`monthly_cap_reached` (monthly cap) or `rate_limited`"
     ),
     500: "`internal_error`",
+    502: "`clinician_detection_failed`: the clinician could not be identified; nothing was charged",
     503: "`upstream_unavailable`: retry shortly",
 }
 

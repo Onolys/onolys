@@ -331,6 +331,7 @@ DISPATCH_DEADLINE_S = 600
 
 # Recovery limits shared by workers and session sweeps.
 MAX_ATTEMPTS = 2  # the Cloud Tasks queue's one automatic retry
+DETECTION_DEADLINE_S = 30  # upload-path clinician detection budget
 TASK_DEADLINE_S = 8 * 60  # handler and evaluation budget, before lease grace
 LEASE_GRACE_S = 60
 UPLOAD_URL_TTL_S = 900

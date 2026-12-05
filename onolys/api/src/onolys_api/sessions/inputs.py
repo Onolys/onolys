@@ -1,25 +1,31 @@
 """Transcript input and the clinician selection gate for recorded sessions."""
 
+import time
 from collections.abc import Callable
+from typing import Any
 from uuid import uuid4
 
-from onolys_engine import Transcript
+from onolys_engine import MetricsCollector, Transcript
 
 from onolys_api.external.cloud_tasks.queue import TaskQueue
 from onolys_api.external.firestore.store import Db
 from onolys_api.external.gcs import blobs as large
 from onolys_api.external.gcs.blobs import BlobStore
-from onolys_api.pipeline.engine import validate_coded_input
+from onolys_api.pipeline.engine import detect_clinician, detection_llm, validate_coded_input
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.models import SessionDoc, TranscriptDoc
 from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.tasks.errors import PermanentError, classify
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
+    DETECTION_DEADLINE_S,
+    ERROR_DEADLINE_EXCEEDED,
+    ERROR_UPSTREAM_UNAVAILABLE,
     SAMPLE_MAX_CHARS,
     SAMPLES_PER_SPEAKER,
     SESSION_AWAITING_INPUT,
@@ -45,8 +51,8 @@ def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
 
 def store_transcript(
     db, blobs, uid: str, sid: str, session: SessionDoc, transcript: Transcript,
-    clinician: str | None, *, transition_plan: Callable, transition_session: Callable,
-    charge: LimitDefaults | None = None,
+    clinician: str, *, transition_plan: Callable, transition_session: Callable,
+    charge: LimitDefaults | None = None, detection: dict[str, Any] | None = None,
 ) -> None:  # fmt: skip
     """Synchronous storage/Firestore sequence; call from a worker thread when on the event loop."""
     # ONE transaction: the `created` check, the transcript doc and the move to
@@ -63,10 +69,12 @@ def store_transcript(
             uid, sid,
             transition_plan(
                 to=SESSION_AWAITING_INPUT, step=None, only_from=(SESSION_CREATED,),
-                flags={"transcript_ready": True, "speaker_confirmed": clinician is not None},
+                # interim: SP05 start readiness still requires `speaker_confirmed` (Task 5 drops it)
+                flags={"transcript_ready": True, "speaker_confirmed": True},
                 extra_fields={
                     "clinician_speaker": clinician, "stt": None,
                     "language": language,
+                    **({"clinician_detection": detection} if detection is not None else {}),
                 },
             ),
             children=((
@@ -80,17 +88,59 @@ def store_transcript(
         raise
 
 
+def _speakers_separated(transcript: Transcript) -> bool:
+    """At least two distinct named speakers (the upload path's only separation rule)."""
+    return len({t.speaker for t in transcript.turns if t.speaker != "unknown"}) >= 2
+
+
+def _detect_before_charge(
+    settings: Settings, session: SessionDoc, transcript: Transcript
+) -> tuple[str, dict[str, Any]]:
+    """Detect the clinician with a 30 s deadline; nothing is written or charged yet."""
+    # lazy: transcription imports the session modules
+    from onolys_api.transcription.transcribe import run_sync
+
+    metrics = MetricsCollector()
+    try:
+        detection = run_sync(detect_clinician(
+            transcript.turns, llm=detection_llm(settings, session.preset, session.title),
+            metrics=metrics, deadline=time.monotonic() + DETECTION_DEADLINE_S,
+        ))  # fmt: skip
+    except PermanentError:
+        raise ApiError.of(
+            502, "clinician_detection_failed", "The clinician could not be identified."
+        ) from None
+    except Exception as exc:  # noqa: BLE001 - mapped to a stable public code
+        if classify(exc).code in (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED):
+            raise ApiError.of(
+                503, "upstream_unavailable", "Service temporarily unavailable."
+            ) from None
+        raise ApiError.of(
+            502, "clinician_detection_failed", "The clinician could not be identified."
+        ) from None
+    return detection.speaker, {
+        "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
+    }
+
+
 def persist_transcript(
     db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
     uid: str, sid: str, session: SessionDoc, transcript: Transcript, clinician: str | None,
     request_id: str | None = None,
 ) -> SessionState:
-    """Validate the coded selection, store once, and reconsider the first-run gate."""
+    """Validate, detect the clinician (before any write or charge), store once, start the run."""
     validate_coded_input(transcript, session.coded_span)
+    if not _speakers_separated(transcript):
+        raise ApiError.of(
+            422, "speakers_not_separated", "The transcript must contain at least two speakers."
+        )
+    detection = None
+    if clinician is None:  # every turn already has a role: no model call
+        clinician, detection = _detect_before_charge(settings, session, transcript)
     store_transcript(
         db, blobs, uid, sid, session, transcript, clinician,
         transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session,
-        charge=LimitDefaults.from_settings(settings),
+        charge=LimitDefaults.from_settings(settings), detection=detection,
     )
     maybe_start_first_run(db, queue, uid, sid, settings, request_id)
     return sessions_docs.get_session(db, uid, sid).state

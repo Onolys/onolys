@@ -2434,7 +2434,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -2533,7 +2533,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -2649,7 +2649,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -2815,7 +2815,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -2990,7 +2990,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3107,7 +3107,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3199,7 +3199,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3306,7 +3306,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3405,7 +3405,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3522,7 +3522,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3635,7 +3635,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3744,7 +3744,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3843,7 +3843,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -3950,7 +3950,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4049,7 +4049,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4159,7 +4159,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4258,7 +4258,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4357,7 +4357,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4466,7 +4466,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4585,7 +4585,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4694,7 +4694,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4728,7 +4728,7 @@
         ]
       },
       "put": {
-        "description": "Created sessions only. Maximum 1 MiB. May start the first run.",
+        "description": "Created sessions only. Maximum 1 MiB. Needs at least two speakers (422 `speakers_not_separated`). A transcript without full roles has its clinician detected before anything is charged or stored: 503 `upstream_unavailable` (retry) or 502 `clinician_detection_failed` cost nothing. May start the first run.",
         "operationId": "uploadTranscript",
         "parameters": [
           {
@@ -4806,7 +4806,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
+            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers)"
           },
           "429": {
             "content": {
@@ -4827,6 +4827,26 @@
               }
             },
             "description": "`internal_error`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`clinician_detection_failed`: the clinician could not be identified; nothing was charged"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "`upstream_unavailable`: retry shortly"
           }
         },
         "security": [
