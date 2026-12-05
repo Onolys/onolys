@@ -21,7 +21,7 @@ export interface Timeline {
   lines: string[];
   /** One-line leave/stay hint for the phase; null in terminal states. */
   hint: string | null;
-  /** `awaiting_input` stopped by the daily cap: offer Start. */
+  /** `awaiting_input` held by another running rating: offer Start. */
   capReached: boolean;
 }
 
@@ -71,13 +71,8 @@ function hintFor(state: TimelineInput["state"]): string | null {
   }
 }
 
-export interface TimelineOptions {
-  /** Reset time for the cap message, already formatted for display. */
-  resetsAt?: string;
-}
-
 /** Translate session state and completed inputs into step statuses, including where a run failed. */
-export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): Timeline {
+export function deriveTimeline(doc: TimelineInput): Timeline {
   const { state, transcript_ready: tr, speaker_confirmed: sp, rating_submitted: rt } = doc;
   const inputs = state === "awaiting_input";
   const afterTranscribe = inputs || state === "running" || state === "report_ready";
@@ -153,11 +148,6 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
         // held by another running rating: Start is offered, and no reset time applies
         capReached = true;
         lines = [messageForCode(doc.error_code)];
-        break;
-      }
-      if (doc.error_code === "daily_cap_reached") {
-        capReached = true;
-        lines = [messageForCode(doc.error_code, { resetsAt: opts.resetsAt })];
         break;
       }
       lines = [];

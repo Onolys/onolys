@@ -9,8 +9,8 @@ output_tokens_per_run = { value = 4000, source = "PRD 01-cost-report Config (app
 interview_min = { value = 10, source = "PRD 01-cost-report Config", as_of = "2026-12-04" }
 
 [caps]
-session_cap_day = { value = 10, source = "onolys/api/src/onolys_api/utils/config.py session_cap_day default", as_of = "2026-12-04" }
-ai_cap_day = { value = 5, source = "onolys/api/src/onolys_api/utils/config.py ai_cap_day default", as_of = "2026-12-04" }
+session_cap_month = { value = 10, source = "onolys/api/src/onolys_api/utils/config.py session_cap_month default", as_of = "2026-12-04" }
+ai_cap_month = { value = 5, source = "onolys/api/src/onolys_api/utils/config.py ai_cap_month default", as_of = "2026-12-04" }
 
 # Fallback USD per million tokens, used only when no measured price exists.
 [prices.anthropic_sonnet]

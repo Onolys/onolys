@@ -18,9 +18,9 @@ from pipeline.test_run import BigEval, Env, swap_eval
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
+from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
-from onolys_api.usage import charge as usage_charge
 
 pytestmark = pytest.mark.integration
 env = test_run.env  # the emulator stub-flow fixture
@@ -241,27 +241,27 @@ async def test_stuck_cleanup_survives_both_attempts_failing_without_leaking_slot
 
 def count_releases(monkeypatch, env: Env) -> list:
     calls: list = []
-    orig = usage_charge.release_run_slot
+    orig = sessions_deletion.release_run_slot
 
-    def release_run_slot(db, uid, sid, run_id, refund, date):
-        released = orig(db, uid, sid, run_id, refund, date)
+    def release_run_slot(db, uid, sid, run_id):
+        released = orig(db, uid, sid, run_id)
         if released:  # only a real release counts: a repeat is a no-op
-            calls.append(refund)
+            calls.append(True)
         return released
 
-    monkeypatch.setattr(usage_charge, "release_run_slot", release_run_slot)
+    monkeypatch.setattr(sessions_deletion, "release_run_slot", release_run_slot)
     return calls
 
 
-async def test_delete_with_a_queued_run_releases_its_slot_once_and_refunds(monkeypatch, env):
+async def test_delete_with_a_queued_run_releases_its_slot_once_and_never_refunds(monkeypatch, env):
     calls = count_releases(monkeypatch, env)
     sid = await env.start()  # first run reserved + enqueued, not delivered
     assert env.counters() == (1, 1)
     assert (await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)).status_code == 204
-    assert calls == [True]  # never reached the LLM: refunded
-    assert env.counters() == (0, 0)
+    assert calls == [True]  # the slot is released
+    assert env.counters() == (0, 1)  # a delete after submit never refunds
     env.drain()  # the run task finds nothing and must not release again
-    assert calls == [True] and env.counters() == (0, 0)
+    assert calls == [True] and env.counters() == (0, 1)
     assert remaining_docs(env, sid) == []
 
 
@@ -280,7 +280,7 @@ async def test_delete_mid_run_releases_once_and_usage_counters_stay(monkeypatch,
     sid = holder["sid"] = await env.start()
     env.drain()
     assert sid
-    assert calls == [False]  # released by the delete (run was running: spent), not again
+    assert calls == [True]  # released once by the delete, not again
     assert env.counters() == (0, 1)  # usage count kept: it is per user, not per session
 
 

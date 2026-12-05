@@ -27,17 +27,16 @@ from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.integration
-D = LimitDefaults(eval_day=10, interview_day=5)
+D = LimitDefaults(eval_month=10, interview_month=5)
 SID = "s1"
 
 
 def cancel(repo, uid, sid):
-    return sessions_lifecycle.cancel_session(repo, uid, sid, caps.utc_date(), D)
+    return sessions_lifecycle.cancel_session(repo, uid, sid)
 
 
 # ---- ensure_active / runner ----

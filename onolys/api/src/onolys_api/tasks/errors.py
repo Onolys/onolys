@@ -108,7 +108,7 @@ KIND_BY_CODE: dict[str, FailureKind] = {
     "invalid_coded_span": FAILURE_USER_FILE,
     "session_too_long": FAILURE_USER_FILE,
     "invalid_parameters": FAILURE_USER_FILE,
-    ERROR_TRANSCRIPTION_FAILED: FAILURE_USER_FILE,
+    ERROR_TRANSCRIPTION_FAILED: FAILURE_PERMANENT,  # STT provider failed: a system failure
     "no_speech": FAILURE_USER_FILE,
     "speakers_not_separated": FAILURE_USER_FILE,
 }

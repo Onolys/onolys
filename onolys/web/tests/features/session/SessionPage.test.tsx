@@ -654,10 +654,35 @@ describe("session page: failure cards", () => {
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });
 
+  it("a Retry refused at the monthly cap shows the reset date", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.use(
+        http.post(endpoint("/retry"), () =>
+          HttpResponse.json(
+            { schema_version: "0.0.1", status: 429, message: "x", details: [{ code: "monthly_cap_reached", message: "x", period: "month" }], request_id: "req_cap" } satisfies Schemas["ErrorResponse"],
+            { status: 429 },
+          ),
+        ),
+        respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2026-12-01T00:00:00.000Z" } } })),
+      );
+      const { card } = await show({ error_kind: "transient", retries_left: 1 });
+      await act(async () => void vi.advanceTimersByTime(5000));
+      await act(async () => within(card).getByRole("button", { name: "Retry" }).click());
+      await waitFor(() => {
+        const text = screen.getAllByRole("alert").map((a) => a.textContent).join(" ");
+        expect(text).toMatch(/this month's limit\. It resets on .+2026/);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the API's message when Retry itself fails", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       server.use(
+        respond.usage(usage()),
         http.post(endpoint("/retry"), async ({ request }) => {
           expect(await request.text()).toBe("");
           return HttpResponse.json(
@@ -681,31 +706,23 @@ describe("session page: failure cards", () => {
   });
 });
 
-describe("session page: interview-linked first run (free, works at a full eval cap)", () => {
-  const heldAtCap = (linked: boolean) => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 0, resets_at: now() } } })));
-    return session({
-      doc: awaiting({ speaker_confirmed: true, rating_submitted: true, error_code: "daily_cap_reached" }),
-      detail: { interview_id: linked ? "iv1" : null, free_run: linked }, rating: finalRating("g"),
-    });
+describe("session page: starting a run", () => {
+  const held = () => {
+    const sid = session({ doc: awaiting(), speakers: speakerView });
+    return sid;
   };
-
-  it("keeps Start enabled at a full eval cap for an interview-linked session", async () => {
-    const sid = heldAtCap(true);
-    await open(sid);
-    await ready();
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(getCalls.length).toBeGreaterThan(0)); // the detail (interview_id) loads
-    await waitFor(() => expect(start).toBeEnabled());
-  });
+  const emitHeld = (sid: string) =>
+    act(() => statusSource.emit(sid, { ...failedDoc(sid, "concurrent_runs"), state: "awaiting_input", progress: 20 }));
 
   it.each(["success", "error"] as const)("tracks the coding start %s", async (outcome) => {
-    const sid = heldAtCap(true);
+    const sid = held();
+    server.use(respond.usage(usage()));
     server.use(http.post(endpoint("/runs"), () => outcome === "success"
       ? HttpResponse.json({ session: { id: sid, status: "running" }, run_id: "private-run" } satisfies Schemas["RunStarted"], { status: 202 })
       : new HttpResponse(null, { status: 500 })));
     await open(sid);
     await ready();
+    emitHeld(sid);
     const start = await screen.findByRole("button", { name: "Start" });
     await waitFor(() => expect(start).toBeEnabled());
     await userEvent.click(start);
@@ -714,52 +731,30 @@ describe("session page: interview-linked first run (free, works at a full eval c
     ));
   });
 
-  it("still disables Start at a full eval cap for a normal session", async () => {
-    const sid = heldAtCap(false);
+  it("a 429 monthly cap at submit shows the error with the reset date and leaves the session state unchanged", async () => {
+    const sid = held();
+    server.use(
+      http.post(endpoint("/runs"), () =>
+        HttpResponse.json(
+          { schema_version: "0.0.1", status: 429, message: "x", details: [{ code: "monthly_cap_reached", message: "x", period: "month" }], request_id: "req_1" },
+          { status: 429 },
+        ),
+      ),
+      respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2026-12-01T00:00:00.000Z" } } })),
+    );
     await open(sid);
     await ready();
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(start).toBeDisabled());
-  });
-});
-
-describe("session page: free_run gates Start (review round 2)", () => {
-
-  it("a free interview session held by concurrent_runs keeps Start enabled while cached usage is at the cap", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
-    server.use(respond.sessionDetail(sid, sessionDetail({ id: sid, interview_id: "iv1", free_run: true })));
-    const { queryClient } = await open(sid);
-    const cappedUsage = usage({ eval: { day: { used: 0, cap: 0, resets_at: now() } } });
-    server.use(respond.usage(cappedUsage));
-    queryClient.setQueryData(["usage"], cappedUsage);
-    await ready();
-    act(() =>
-      statusSource.emit(sid, { ...failedDoc(sid, "concurrent_runs"), state: "awaiting_input", progress: 20 }),
-    );
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(getCalls.length).toBeGreaterThan(0)); // the detail (free_run) loads
-    await waitFor(() => expect(start).toBeEnabled());
-  });
-
-  it("a voided interview session (free_run false) held at the daily cap keeps Start disabled", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
-    server.use(respond.sessionDetail(sid, sessionDetail({ id: sid, interview_id: "iv1", free_run: false })));
-    const { queryClient } = await open(sid);
-    const cappedUsage = usage({ eval: { day: { used: 0, cap: 0, resets_at: now() } } });
-    server.use(respond.usage(cappedUsage));
-    queryClient.setQueryData(["usage"], cappedUsage);
-    await ready();
-    act(() =>
-      statusSource.emit(sid, { ...failedDoc(sid, "daily_cap_reached"), state: "awaiting_input", progress: 20 }),
-    );
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(getCalls.length).toBeGreaterThan(0));
-    await waitFor(() => expect(start).toBeDisabled());
+    emitHeld(sid);
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    const card = await screen.findByRole("alert");
+    await waitFor(() => expect(card).toHaveTextContent(/this month's limit\. It resets on .+2026/));
+    expect(screen.getByRole("status")).toHaveTextContent("You already have a coding run in progress.");
+    expect(screen.queryByRole("heading", { name: "Cancelled" })).toBeNull();
   });
 });
 
 describe("session page: start held by an active run", () => {
-  it("shows the concurrent message with Start enabled, not the daily limit or reset time", async () => {
+  it("shows the concurrent message with Start enabled, not a limit or reset date", async () => {
     const sid = session({ doc: awaiting(), speakers: speakerView });
     await open(sid);
     await ready();
@@ -775,7 +770,7 @@ describe("session page: start held by an active run", () => {
         "You already have a coding run in progress. Wait for it to finish.",
       ),
     );
-    expect(screen.getByRole("status")).not.toHaveTextContent(/limit|start the coding run after/i);
+    expect(screen.getByRole("status")).not.toHaveTextContent(/limit|resets on/i);
     expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
   });
 });
@@ -864,17 +859,17 @@ describe("session page: cancel", () => {
     }
   });
 
-  it("variant A copy before transcription, variant B once it started", async () => {
-    const sid = session({ doc: snapshot({ state: "validating", progress: 10 }) });
+  it("variant A copy before validation, variant B from validating onward", async () => {
+    const sid = session({ doc: snapshot({ state: "uploading", progress: 5 }) });
     await open(sid);
     await ready();
     let dlg = await confirm();
     expect(dlg).toHaveTextContent("Your upload stays until you delete the session. This won't count toward your limit.");
     await userEvent.click(within(dlg).getByRole("button", { name: "Keep processing" }));
-    emit(snapshot({ state: "transcribing", progress: 20 }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Transcribing the recording."));
+    emit(snapshot({ state: "validating", progress: 10 }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Checking your audio."));
     dlg = await confirm();
-    expect(dlg).toHaveTextContent("Transcription has started, so this counts toward your daily limit.");
+    expect(dlg).toHaveTextContent("This counts toward this month's limit.");
   });
 
   it("confirm shows Cancelling… with a spinner, then the not-counted message", async () => {

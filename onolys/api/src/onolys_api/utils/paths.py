@@ -35,9 +35,9 @@ def relative_child(name: str, doc_id: str) -> str:
     return document(name, doc_id)
 
 
-def usage(uid: str, date: str) -> str:
-    """Address the Firestore counter record shared by one user's activity on a date."""
-    return document(c.USAGE_COLLECTION, f"{uid}_{date}")
+def usage_month(uid: str, month: str) -> str:
+    """Address the Firestore counter record shared by one user's activity in a UTC month."""
+    return document(c.USAGE_COLLECTION, f"{uid}_{month}")
 
 
 def idempotency(uid: str, key: str) -> str:

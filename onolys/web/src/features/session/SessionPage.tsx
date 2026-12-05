@@ -4,7 +4,7 @@
  * The upload, change-goal recovery form and speaker gate mount in
  * `slots.tsx`.
  */
-import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed, formatResetTime } from "@ds";
+import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed } from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -15,7 +15,7 @@ import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
 import { reasonForError, track } from "../../app/analytics";
 import { codePointLength, sliceCodePoints } from "../report/codepoints";
-import { blockingPeriod, formatBlockingReset } from "../usage/usage";
+import { formatResetDate } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";
 import { CancelLink, isCancellable } from "./CancelLink";
 import { CancelledView } from "./CancelledView";
@@ -58,20 +58,6 @@ function SessionView({ id }: { id: string }) {
   const progress = useProgress(doc, uploadFraction);
   const limits = useUploadLimits(isUploadLimitError(doc?.error_code));
 
-  const needsUsage =
-    doc !== null && doc.error_code === "daily_cap_reached";
-  const usage = useUsage({ enabled: needsUsage });
-  const blocking = blockingPeriod(usage.data, "eval");
-  const atCap = blocking !== null;
-  // A held start (not a real cap) still shows when the day resets.
-  const resetsAt = formatBlockingReset(blocking) ?? formatResetTime(usage.data?.eval.day.resets_at);
-
-  // An interview-linked session's first run is free, so a held first start is not blocked by
-  // the eval cap. The status doc is PHI-free; session detail supplies the free-run flag.
-  const firstStartHeld =
-    doc !== null &&
-    doc.state === "awaiting_input" &&
-    (doc.error_code === "daily_cap_reached" || doc.error_code === "concurrent_runs");
   const detail = useQuery({
     queryKey: ["session-detail", id],
     // The status document omits session names; load private metadata through the API.
@@ -87,7 +73,6 @@ function SessionView({ id }: { id: string }) {
   const goal = typeof savedGoal === "string" ? savedGoal.trim() : "";
   const label = detail.data?.title?.trim() || (goal ? `${sliceCodePoints(goal, 0, SESSION_GOAL_HEADING_CHARS)}${codePointLength(goal) > SESSION_GOAL_HEADING_CHARS ? "…" : ""}` : "");
   const heading = label ? `Session - ${label}` : "Session";
-  const freeFirstRun = firstStartHeld && Boolean(detail.data?.free_run);
 
   // Cancel: idempotent, so a failed POST is safe to retry.
   const cancel = useMutation({
@@ -110,13 +95,14 @@ function SessionView({ id }: { id: string }) {
       void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
     },
   });
-
   // Retry of a failed step.
   const retry = useMutation({
     mutationFn: async () => unwrap(await client.POST("/sessions/{id}/retry", { params: { path: { id } } })),
     onSuccess: () => track("coding_retry", { outcome: "success" }),
     onError: (error) => track("coding_retry", { outcome: "error", reason: reasonForError(error) }),
   });
+  // Only a refused start or retry needs the reset date, for the cap error copy.
+  const usage = useUsage({ enabled: run.isError || retry.isError });
 
   // A successful POST keeps the buttons locked until the status doc moves on (else a second POST races it).
   const { reset: resetRun } = run;
@@ -166,10 +152,12 @@ function SessionView({ id }: { id: string }) {
 
   const cancelled = doc?.state === "cancelled" || cancel.isSuccess;
   const cancelledCounted = doc?.state === "cancelled" ? doc.counted : cancel.data?.counted;
-  const timeline = doc ? deriveTimeline(doc, { resetsAt }) : null;
+  const timeline = doc ? deriveTimeline(doc) : null;
   const failure = doc?.state === "failed" ? failureView(doc, { limits }) : null;
+  // A 429 at submit leaves the session as it was and shows the cap error with its reset date.
+  const resetsAt = formatResetDate(usage.data?.eval.month.resets_at);
   const runError = run.error ? describeError(run.error, { resetsAt }) : null;
-  const retryError = retry.error ? describeError(retry.error) : null;
+  const retryError = retry.error ? describeError(retry.error, { resetsAt }) : null;
 
   return (
     <div className={PAGE}>
@@ -257,7 +245,7 @@ function SessionView({ id }: { id: string }) {
             <div>
               <Button
                 type="button"
-                disabled={run.isPending || run.isSuccess || (atCap && !freeFirstRun)}
+                disabled={run.isPending || run.isSuccess}
                 onClick={() => run.mutate()}
               >
                 Start
@@ -282,7 +270,7 @@ function SessionView({ id }: { id: string }) {
           ) : null}
           {failure ? <DeleteSession id={id} onBusyChange={(busy) => { quiet.current = busy; }} /> : null}
 
-          {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} /> : null}
+          {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} resetsAt={resetsAt} /> : null}
           {runError ? <ErrorCard code={runError.code} reference={runError.requestId} resetsAt={resetsAt} /> : null}
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}

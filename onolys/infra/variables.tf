@@ -127,8 +127,8 @@ variable "default_preset" {
   default = "default"
 }
 
-variable "session_cap_day" {
-  description = "Override of the app's SESSION_CAP_DAY default; null omits the env var."
+variable "session_cap_month" {
+  description = "Override of the app's SESSION_CAP_MONTH default; null omits the env var."
   type        = number
   default     = null
 }

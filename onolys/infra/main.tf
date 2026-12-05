@@ -46,7 +46,7 @@ module "environment" {
   worker_max_instances     = var.worker_max_instances
   api_min_instances        = var.api_min_instances
   api_max_instances        = var.api_max_instances
-  session_cap_day          = var.session_cap_day
+  session_cap_month        = var.session_cap_month
   llm_secrets              = var.llm_secrets
   stt_secrets              = var.stt_secrets
   placeholder_image        = var.placeholder_image

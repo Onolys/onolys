@@ -79,7 +79,7 @@ class Env:
             uid, iid,
             InterviewDoc(
                 uid=uid, scenario_id=SCENARIO, voice="Kore", state=state, created_at=T0,
-                reservation_date="2026-11-21", **kw,
+                reservation_month="2026-11", **kw,
             ),
         )  # fmt: skip
 
@@ -812,7 +812,7 @@ async def test_relay_finish_atomically_guards_duration_and_lease(tmp_path, db_fa
     doc = env.doc()
     if lease == "new-owner":
         assert (doc.state, doc.duration_s, doc.seen_at) == ("live", 10, T0)
-        assert usage_docs.get_usage(env.db, "alice", "2026-11-21").interview_refunds == 0
+        assert usage_docs.get_usage_month(env.db, "alice", "2026-11").interviews == 0
     else:
         assert (doc.state, doc.duration_s, doc.seen_at, doc.refunded) == (
             "ended",

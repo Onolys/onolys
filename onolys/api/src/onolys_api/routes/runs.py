@@ -4,7 +4,7 @@
 the cap (same transcript, stored final rating, current speaker choice). A failed session is not
 re-run here: `POST /sessions/{id}/retry` is the one capped retry path, and
 re-enters the run through the pipeline start feature. A rating is final once its report is ready:
-409 `rating_final`. It reserves a cap slot (429 `daily_cap_reached`), creates the run, moves the
+409 `rating_final`. It takes a run slot (429 `concurrent_runs`), creates the run, moves the
 session to `running` (clears the cap error) and enqueues the `run` task; the worker does the rest.
 `preset` changes LLM routes only: the transcript and its STT are reused.
 """
@@ -117,7 +117,9 @@ def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
     description=(
         "Needs the transcript and the confirmed speaker; uses the stored final rating revision "
         "or runs as no-rating. `preset` changes LLM routes only (the transcript is reused). "
-        "Counts against the daily cap: 429 `daily_cap_reached`; 429 `concurrent_runs` while "
+        "A run costs `n_runs` units of the monthly allowance: a bigger `n_runs` than the submit "
+        "charges the difference, 429 `monthly_cap_reached` at the cap (nothing is written). "
+        "429 `concurrent_runs` while "
         "another run is in progress. 409 `rating_final` once a report exists (the rating is "
         "final: no re-run, interview sessions included). 409 `invalid_state` while a run "
         "is in progress, before the inputs exist, or on a failed session (use "

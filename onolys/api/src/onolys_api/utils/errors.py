@@ -49,7 +49,7 @@ ERROR_CODES = (
     "speakers_not_separated",
     "transcription_failed",
     "rating_invalid",
-    "daily_cap_reached",
+    "monthly_cap_reached",
     "interview_cap_reached",
     "concurrent_runs",
     "email_unverified",
@@ -67,7 +67,7 @@ class ErrorDetail(TypedDict):
     message: str
     field: NotRequired[str]
     issue: NotRequired[str]
-    period: NotRequired[Literal["day"]]
+    period: NotRequired[Literal["month"]]
 
 
 class ErrorDetailModel(BaseModel):
@@ -98,11 +98,11 @@ class ErrorDetailModel(BaseModel):
     ) = Field(
         None, description="What is wrong at `field`. Set on rating or transcript upload errors."
     )
-    period: Literal["day"] | None = Field(
+    period: Literal["month"] | None = Field(
         None,
         description=(
-            "Which usage period was exhausted. Set on `daily_cap_reached` and "
-            "`interview_cap_reached`."
+            "Which usage period was exhausted. Set on "
+            "`monthly_cap_reached` and `interview_cap_reached`."
         ),
     )
 
@@ -135,7 +135,7 @@ class ApiError(Exception):
 
     @classmethod
     def of(
-        cls, status: int, code: str, message: str, period: Literal["day"] | None = None
+        cls, status: int, code: str, message: str, period: Literal["month"] | None = None
     ) -> "ApiError":
         """Build a failure with one reason and an optional usage period."""
         detail: ErrorDetail = {"code": code, "message": message}
@@ -160,7 +160,7 @@ STATUS_TEXT = {
         "`audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
     ),
     429: (
-        "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) "
+        "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) "
         "or `rate_limited`"
     ),
     500: "`internal_error`",

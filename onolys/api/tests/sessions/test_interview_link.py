@@ -44,7 +44,7 @@ def interview(repo, iid="iv1", uid="alice", state="ended", **kw):
         iid,
         InterviewDoc(
             uid=uid, scenario_id=SCENARIO, voice="Kore", state=state,
-            reservation_date="2026-11-21", **kw,
+            reservation_month="2026-11", **kw,
         ),
     )  # fmt: skip
     return iid
@@ -303,5 +303,5 @@ async def test_linked_upload_beyond_the_threshold_stops_as_our_error(
         "internal_error", "permanent_internal", False, 0,
     )  # fmt: skip
     assert blobs.list_keys(f"alice/{sid}/audio/")  # data kept (the audio passed validation)
-    assert usage_docs.get_usage(repo, "alice", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage_month(repo, "alice", caps.utc_month()).runs == 0
     assert (usage_docs.get_user(repo, "alice") is None) or usage_docs.get_user(repo, "alice").active_runs == 0

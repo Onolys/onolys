@@ -39,7 +39,7 @@ The billing export has its own first and last full day. The script clamps the wi
 
 | Layer | Name | What it holds |
 | --- | --- | --- |
-| 1 | Usage | Users, sessions started, completed and failed, runs, interviews, audio and interview minutes, tokens by provider and model. Also a counter check: `counter_runs` and `counter_interviews` (sum of the `runs` and `interviews` fields of the `usage/{uid}_{date}` day counters for the window days) against `run_units` and `interview_units` (the same quantity rebuilt from the docs still in Firestore). `runs_missing` and `interviews_missing` are the differences, usage whose docs are gone (mostly deleted sessions). See [Counter check](#counter-check). |
+| 1 | Usage | Users, sessions started, completed and failed, runs, interviews, audio and interview minutes, tokens by provider and model. Also a counter check: `counter_runs` and `counter_interviews` (sum of the `runs` and `interviews` fields of the `usage/{uid}_{YYYY-MM}` month counters for the window months) against `run_units` and `interview_units` (the same quantity rebuilt from the docs still in Firestore). `runs_missing` and `interviews_missing` are the differences, usage whose docs are gone (mostly deleted sessions). See [Counter check](#counter-check). |
 | 2 | Raw bill | Billing rows by service with gross, credits and net, grouped into categories. Tax, adjustments and rounding errors are listed apart. |
 | 3 | Unit costs | Dollars per audio minute, interview minute, million tokens, run and interview. |
 | 4 | Per session | Averages per completed and per attempted session, variable cost alone and with a share of fixed cost. |
@@ -53,11 +53,11 @@ Billing categories come from [`categories.toml`](../../../scripts/cost_report/ca
 
 ## Counter check
 
-Layer 1 compares each day counter with what the Firestore docs still show, day by day over the window (UTC days), in the same unit.
+Layer 1 compares the month counters with what the Firestore docs still show, in the same unit. The monthly counters cannot be split by day, so the check runs only when the window is whole UTC calendar months; any other window leaves the four counter-check numbers empty.
 
-- Runs: `run_units` is the sum of `units` over runs with `counted` true and `unit_kept` not false, grouped by the run's `cap_date` (the UTC day its slot was reserved; the session's created day when absent). A run with `n_runs` 3 is 3 units. Exempt interview runs (`counted` false) and refunded runs add nothing, as in the counter. Runs are read from every fetched session (updated since the window start), not only sessions created in the window, because a run reserved in the window on an older session counts in the counter too.
-- Interviews: `interview_units` is the number of interviews with `reservation_date` in the window that are not `refunded`.
-- Gap: `runs_missing = counter_runs - run_units` and `interviews_missing = counter_interviews - interview_units`. A positive gap is usage whose docs are gone (deleted sessions or interviews). It is an approximation: it assumes a reservation updates the session's `updated_at`, and a day counter edited by hand shows up as a gap.
+- Runs: `run_units` is the sum of `charge.units` over sessions whose `charge.state` is `held` and whose `charge.month` is in the window. Refunded sessions add nothing, as in the counter. Sessions are read when updated since the window start, not only created in the window, because a session charged in the window may be older.
+- Interviews: `interview_units` is the number of interviews with `reservation_month` in the window that are not `refunded`.
+- Gap: `runs_missing = counter_runs - run_units` and `interviews_missing = counter_interviews - interview_units`. A positive gap is usage whose docs are gone (deleted sessions or interviews). It is an approximation: it assumes a charge updates the session's `updated_at`, and a month counter edited by hand shows up as a gap.
 
 [Code](../../../scripts/cost_report/pipeline.py)
 
@@ -90,7 +90,7 @@ Layer 3 to 5 spread the billed variable dollars onto sessions so the attributed 
 | `audio_min` | Minutes per uploaded session. Default from `design.toml`. |
 | `interview_min` | Minutes per interview. Default from `design.toml`. |
 
-Numbers must be zero or more, and a key may appear once. A bad scenario is rejected before anything is fetched. Unit costs use the measured value when there is one, else the design estimate (LLM only), else count as 0 and are labelled `unpriced`. Each row also shows a worst case: every day a user hits both daily caps, so `session_cap_day` uploads (audio minutes and a run each) plus `ai_cap_day` interviews (interview minutes and a run each). The caps come from [`design.toml`](../../../scripts/cost_report/design.toml), which must equal the API defaults. [Scenario code](../../../scripts/cost_report/scenario.py)
+Numbers must be zero or more, and a key may appear once. A bad scenario is rejected before anything is fetched. Unit costs use the measured value when there is one, else the design estimate (LLM only), else count as 0 and are labelled `unpriced`. Each row also shows a worst case: every month a user hits both monthly caps, so `session_cap_month` uploads (audio minutes and a run each) plus `ai_cap_month` interviews (interview minutes and a run each). The caps come from [`design.toml`](../../../scripts/cost_report/design.toml), which must equal the API defaults. [Scenario code](../../../scripts/cost_report/scenario.py)
 
 ## Config
 
@@ -98,7 +98,7 @@ Numbers must be zero or more, and a key may appear once. A bad scenario is rejec
 | --- | --- |
 | [`config.toml`](../../../scripts/cost_report/config.toml) | Per environment: GCP project, billing dataset, Anthropic workspace ids, OpenAI project ids, admin key secret ids, secret project. |
 | [`categories.toml`](../../../scripts/cost_report/categories.toml) | Category rules for billing rows. |
-| [`design.toml`](../../../scripts/cost_report/design.toml) | Design assumptions, daily caps and fallback list prices, each with a source and date. |
+| [`design.toml`](../../../scripts/cost_report/design.toml) | Design assumptions, monthly caps and fallback list prices, each with a source and date. |
 
 The workspace and project id lists start empty. Run `--doctor`, then copy the ids it prints into `config.toml`. Until then, provider cost that maps to no environment appears as `unassigned` with a note.
 
@@ -116,7 +116,7 @@ Source: [cost_report.py](../../../scripts/cost_report/cost_report.py), [billing 
 
 - **Billing.** The standard `gcp_billing_export_v1_*` table in the environment's dataset, filtered to the environment's project, days in UTC.
 - **Providers.** Anthropic `cost_report` and `usage_report/messages` and OpenAI `organization/costs`, daily buckets. Their cost is added to the `llm` category and mapped to environments by the workspace and project ids in `config.toml`.
-- **Firestore.** Prod and staging read sessions, runs, recordings, interviews, daily usage counters and user counts with field lists. Eval reads `eval_cells`; the number of eval runs is the count of distinct run ids on those cells.
+- **Firestore.** Prod and staging read sessions, runs, recordings, interviews, monthly usage counters and user counts with field lists. Eval reads `eval_cells`; the number of eval runs is the count of distinct run ids on those cells.
 
 ## Credentials
 

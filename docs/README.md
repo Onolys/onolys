@@ -11,7 +11,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 1. Enter a change goal and upload a recording or prepared transcript, or complete an AI practice interview.
 2. Onolys validates and transcribes recordings. With a prepared transcript, it can use the supplied speaker labels directly.
 3. Confirm which speaker is the clinician if Onolys asks.
-4. Once the transcript, clinician selection, and saved goal are ready, the API queues the first coding run if quota allows. If quota holds the run, select **Start** when quota is available. [First-run queueing](../onolys/api/src/onolys_api/pipeline/start.py) · [Session page](../onolys/web/src/features/session/SessionPage.tsx)
+4. Once the transcript, clinician selection, and saved goal are ready, the API queues the first coding run. The monthly allowance was charged when the recording or transcript was submitted. [First-run queueing](../onolys/api/src/onolys_api/pipeline/start.py) · [Session page](../onolys/web/src/features/session/SessionPage.tsx)
 5. The worker runs the MITI engine to prepare and segment the transcript, assign codes and ratings, compute scores, and assemble the report with tips.
 6. The worker publishes the report, and the web app opens it when it is ready.
 

@@ -20,8 +20,6 @@ from starlette.testclient import TestClient
 from onolys_api.app import create_app
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.gcs.local import LocalBlobStore
-from onolys_api.pipeline import reservations as pipeline_reservations
-from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.cards import save_rating
 from onolys_api.reports import docs as report_docs
@@ -31,6 +29,8 @@ from onolys_api.sessions.models import SttInfo
 from onolys_api.sessions.state import advance
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.usage.charge import release_run_slot
+from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
@@ -105,9 +105,32 @@ def set_flags(repo, uid, sid, **flags):
     sessions_docs.update_session(repo, uid, sid, dict(flags), status=dict(flags))
 
 
-def user_counters(repo, uid, date):
+def user_counters(repo, uid):
+    """`(active_runs, upload units charged this month)`."""
     u = usage_docs.get_user(repo, uid)
-    return (u.active_runs if u else 0), usage_docs.get_usage(repo, uid, date).runs
+    return (u.active_runs if u else 0), usage_docs.get_usage_month(repo, uid, caps.utc_month()).runs
+
+
+def charge_session(repo, uid, sid, units=1):
+    """Give the session a held charge on the current month, as a submit would."""
+    from onolys_api.external.firestore.store import in_transaction
+    from onolys_api.usage.charge import charge_in_transaction, read_charge_usage
+    from onolys_api.usage.limits import LimitDefaults
+
+    ref = repo.client.document(paths.session(sid))
+    user_ref = repo.client.document(paths.document("users", uid))
+    month = caps.utc_month()
+    defaults = LimitDefaults(eval_month=99, interview_month=99)
+
+    def fn(txn):
+        sess = ref.get(transaction=txn).to_dict() or {}
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        usage_ref, usage = read_charge_usage(repo, txn, uid, month)
+        return charge_in_transaction(
+            txn, ref, sess, usage_ref, usage, user, uid, month, units, defaults
+        )
+
+    assert in_transaction(repo, fn) is True
 
 
 def make_client(repo, settings=None, queue=None):
@@ -146,7 +169,7 @@ def test_starts_run_when_all_three_inputs_present(repo):
     assert [(c.kind, c.run_id, c.uid, c.sid) for c in queue.calls] == [
         ("run", run.run_id, uid, sid)
     ]
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
+    assert user_counters(repo, uid) == (1, 0)
 
 
 @pytest.mark.parametrize("missing", ["transcript_ready", "speaker_confirmed", "rating_submitted"])
@@ -161,7 +184,7 @@ def test_nothing_starts_while_an_input_is_missing(repo, missing):
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert sessions_docs.get_session(repo, uid, sid).state == "awaiting_input"
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
+    assert user_counters(repo, uid) == (0, 0)
 
 
 def test_no_rating_revision_still_starts_with_null_rating_id(repo):
@@ -180,12 +203,12 @@ def test_second_call_is_a_noop(repo):
     for _ in range(3):
         maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert len(run_docs.list_runs(repo, uid, sid)) == 1 and len(queue.runs) == 1
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
+    assert user_counters(repo, uid) == (1, 0)
 
 
 @pytest.mark.parametrize(
     ("kw", "code"),
-    [({"session_cap_day": 0}, "daily_cap_reached"), ({"max_active_runs": 0}, "concurrent_runs")],
+    [({"max_active_runs": 0}, "concurrent_runs")],
 )
 def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, kw, code):
     uid, queue = "u5" + uuid.uuid4().hex[:6], RecordingQueue()
@@ -197,7 +220,7 @@ def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, k
     assert sess.error is not None and sess.error.code == code
     assert sessions_docs.get_status(repo, uid, sid).error_code == code
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
+    assert user_counters(repo, uid) == (0, 0)
     # the cap clears: the next trigger starts the run and clears the code
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     sess = sessions_docs.get_session(repo, uid, sid)
@@ -211,18 +234,6 @@ def _ready(repo, uid, **fields):
     return sid
 
 
-def test_linked_first_run_is_free_and_works_at_a_full_cap(repo):
-    uid, queue = "ux" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = _ready(repo, uid, interview_id="iv1")
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(session_cap_day=0))
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "running" and sess.first_run_id and sess.error is None
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.counted is False and len(queue.runs) == 1
-    # usage unchanged, but it holds an active slot
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 0)
-
-
 def test_linked_first_run_is_blocked_by_max_active_runs(repo):
     uid, queue = "uy" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid, interview_id="iv1")
@@ -231,120 +242,58 @@ def test_linked_first_run_is_blocked_by_max_active_runs(repo):
     assert sess.state == "awaiting_input" and sess.first_run_id is None
     assert sess.error is not None and sess.error.code == "concurrent_runs"
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
+    assert user_counters(repo, uid) == (0, 0)
 
 
-def test_unlinked_first_run_counts_one_day(repo):
+def test_first_run_takes_one_slot_and_charges_nothing(repo):
     uid, queue = "uz" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.counted is True
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
-
-
-@pytest.mark.parametrize(
-    "kw,code",
-    [
-        ({"session_cap_day": 0}, "daily_cap_reached"),
-    ],
-)
-def test_auto_start_at_cap_holds_with_the_matching_error_code(repo, kw, code):
-    uid, queue = "uw" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = _ready(repo, uid)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(**kw))
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "awaiting_input" and sess.error.code == code
-    assert sessions_docs.get_status(repo, uid, sid).error_code == code
-    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
-
-
-def test_exempt_release_frees_the_slot_but_never_refunds(repo):
-    from onolys_api.usage.charge import release_once
-
-    uid, queue = "uv" + uuid.uuid4().hex[:6], RecordingQueue()
-    reservation = caps.reserve(repo, mk_settings(), uid, "eval")
-    date = reservation.date
-    caps.release(repo, uid, reservation, refund=False)  # the completed run consumed one unit
-    sid = _ready(repo, uid, interview_id="iv1")
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    assert user_counters(repo, uid, date) == (1, 1)
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    release_once(repo, uid, sid, run.run_id, True, date)  # asks for a refund; exempt: none
-    assert user_counters(repo, uid, date) == (0, 1)
-    release_once(repo, uid, sid, run.run_id, True, date)  # exactly once
-    assert user_counters(repo, uid, date) == (0, 1)
+    assert run.status == "pending"
+    assert user_counters(repo, uid) == (1, 0)
 
 
 def _counted_run(repo, uid, queue):
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=2))
     (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.counted and not run.released
+    assert not run.released
     return sid, run
 
 
 def test_release_persists_the_flag_and_releases_exactly_once(repo):
-    from onolys_api.usage.charge import release_once
 
     uid, queue = "ur" + uuid.uuid4().hex[:6], RecordingQueue()
-    date = caps.utc_date()
     sid, run = _counted_run(repo, uid, queue)
     _counted_run(repo, uid, queue)  # a second run: a stray second release would eat its slot
-    assert user_counters(repo, uid, date) == (2, 2)
-    release_once(repo, uid, sid, run.run_id, True, date)
+    assert user_counters(repo, uid) == (2, 0)
+    release_run_slot(repo, uid, sid, run.run_id)
     assert run_docs.get_run(repo, uid, sid, run.run_id).released is True
-    assert user_counters(repo, uid, date) == (1, 1)
-    release_once(repo, uid, sid, run.run_id, True, date)
-    assert user_counters(repo, uid, date) == (1, 1)
+    assert user_counters(repo, uid) == (1, 0)
+    release_run_slot(repo, uid, sid, run.run_id)
+    assert user_counters(repo, uid) == (1, 0)
 
 
 def test_concurrent_release_hands_the_slot_back_once(repo):
-    from onolys_api.usage.charge import release_once
 
     uid, queue = "uc" + uuid.uuid4().hex[:6], RecordingQueue()
-    date = caps.utc_date()
     sid, run = _counted_run(repo, uid, queue)
     _counted_run(repo, uid, queue)
     barrier = threading.Barrier(2)
 
     def release(_):
         barrier.wait(timeout=30)
-        return release_once(repo, uid, sid, run.run_id, True, date)
+        return release_run_slot(repo, uid, sid, run.run_id)
 
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(release, range(2)))
-    assert user_counters(repo, uid, date) == (1, 1)
+    assert user_counters(repo, uid) == (1, 0)
 
 
-def test_later_post_runs_style_start_counts_one_after_a_free_first_run(repo):
-    from onolys_api.usage.limits import LimitDefaults
-
-    uid, queue = "ut" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings(session_cap_day=1)
-    sid = _ready(repo, uid, interview_id="iv1")
-    maybe_start_first_run(repo, queue, uid, sid, s)
-    (first,) = run_docs.list_runs(repo, uid, sid)
-    sessions_docs.update_session(repo, uid, sid, {"state": "report_ready", "clinician_speaker": "S1"})
-    from onolys_api.usage.charge import release_once
-
-    release_once(repo, uid, sid, first.run_id, False, caps.utc_date())
-    d = LimitDefaults.from_settings(s)
-    out = pipeline_reservations.start_run(repo,
-        uid, sid, "r2", caps.utc_date(), d, 5, "sha", 45, StartPolicy(allowed_states=("report_ready",))
-    )
-    assert out == "started"
-    assert run_docs.get_run(repo, uid, sid, "r2").counted is True
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
-    # now the day cap (1) is spent for real
-    out = pipeline_reservations.start_run(repo, uid, sid, "r3", caps.utc_date(), d, 5, "sha", 45, StartPolicy(allowed_states=("running",)))
-    assert out == "daily_cap"
-
-
-def test_cap_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
+def test_slot_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
     uid, queue = "u6" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings(session_cap_day=1)
+    s = mk_settings(max_active_runs=1)
     sids = []
     for _ in range(2):
         sid = new_session(repo, uid, state="awaiting_input", ready=True)
@@ -362,7 +311,7 @@ def test_cap_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
         list(ex.map(go, sids))
     states = sorted(sessions_docs.get_session(repo, uid, sid).state for sid in sids)
     assert states == ["awaiting_input", "running"] and len(queue.runs) == 1
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
+    assert user_counters(repo, uid) == (1, 0)
 
 
 def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
@@ -375,7 +324,7 @@ def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
     assert sess.error.code == "upstream_unavailable"
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.status == "failed"
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
+    assert user_counters(repo, uid) == (0, 0)
 
 
 # ---------------------------------------------------------------- the race
@@ -402,7 +351,7 @@ def _assert_one_run(repo, queue, uid, sid):
     assert len(runs) == 1 and len(queue.runs) == 1
     assert sess.first_run_id == runs[0].run_id == queue.runs[0].run_id
     assert sess.state == "running"
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 1)
+    assert user_counters(repo, uid) == (1, 0)
 
 
 @pytest.mark.parametrize("order", ORDERS, ids=["-".join(o) for o in ORDERS])

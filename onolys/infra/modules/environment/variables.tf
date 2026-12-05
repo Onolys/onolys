@@ -63,13 +63,13 @@ variable "api_max_instances" {
   default = 3
 }
 
-variable "session_cap_day" {
+variable "session_cap_month" {
   description = "Override of the app default (Settings); null omits the env var."
   type        = number
   default     = null
 }
 
-variable "ai_cap_day" {
+variable "ai_cap_month" {
   description = "Override of the app default (Settings); null omits the env var."
   type        = number
   default     = null

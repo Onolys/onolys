@@ -23,8 +23,7 @@ from onolys_api.sessions.state import (
     rating_final,
 )
 from onolys_api.tasks.errors import kind_for_code
-from onolys_api.usage import limits as caps
-from onolys_api.usage.charge import release_once
+from onolys_api.usage.charge import release_run_slot
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
@@ -48,17 +47,15 @@ def maybe_start_first_run(
 ) -> None:  # fmt: skip
     """Queue the automatic evaluation when inputs are ready and quota permits it."""
     run_id = uuid4().hex
-    date = caps.utc_date()
     outcome = start_with_repair(
         db, uid,
         lambda: pipeline_reservations.start_run(db,
-            uid, sid, run_id, date, LimitDefaults.from_settings(settings),
-            settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
+            uid, sid, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
             pipeline_reservations.FIRST_RUN,
         ),
     )  # fmt: skip
     if outcome != "started":
-        if outcome in ("daily_cap", "concurrent"):
+        if outcome == "concurrent":
             log.emit(
                 "first_run_held",
                 session_id=sid,
@@ -76,15 +73,12 @@ def maybe_start_first_run(
             error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
             request_id=request_id,
         )  # fmt: skip
-        run_docs.update_run(
-            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
-        )
-        counted = release_once(db, uid, sid, run_id, True, date)  # refunds unless it was free
-        advance(
+        _compensate(db, uid, sid, run_id)
+        advance(  # the failure hook refunds the session's charge in this transaction
             db, uid, sid, to=SESSION_FAILED, step=None,
             error=SessionError(
                 code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE), counted=counted,
+                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
             ),
         )  # fmt: skip
 
@@ -97,8 +91,8 @@ def create_run(
 ) -> str:  # fmt: skip
     """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
     `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
-    failed run's preset, n_runs and span) as a new run id; it reserves a unit like a fresh start
-    (429 at a cap), and the db transaction counts the retry only when the run starts.
+    failed run's preset, n_runs and span) as a new run id; the db transaction counts the retry
+    only when the run starts, and re-charges the month when a refund released the unit.
     A supplied span replaces the saved span only when override_coded_span is set, including
     when the caller explicitly cleared the span. If no run id is given, generate a new one.
     """
@@ -133,25 +127,22 @@ def create_run(
         raise invalid_state()
     validate_coded_input(transcript, span)
     run_id = run_id or uuid4().hex
-    date = caps.utc_date()
-    # One transaction: state check, cap reservation, run creation, first_run_id and `running`.
+    # One transaction: state check, slot reservation, run creation, first_run_id and `running`.
     # The loser of a race gets 409 and holds no slot.
     outcome = start_with_repair(
         db, uid,
         lambda: pipeline_reservations.start_run(db,
-            uid, id, run_id, date, LimitDefaults.from_settings(settings),
-            settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
+            uid, id, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
             pipeline_reservations.StartPolicy(
                 allowed_states=allowed, n_runs=n_runs, preset=preset,
                 coded_span=span.model_dump(exclude_none=True) if span else None,
                 retry_max=retry_max,
+                charge=LimitDefaults.from_settings(settings),
             ),
         ),
     )  # fmt: skip
     if outcome == "not_ready":
         raise invalid_state()
-    if outcome == "daily_cap":
-        raise ApiError.of(429, "daily_cap_reached", c.DAILY_MESSAGE, period="day")
     if outcome == "concurrent":
         raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
     try:
@@ -167,7 +158,7 @@ def create_run(
             error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
             request_id=request_id,
         )  # fmt: skip
-        _compensate(db, uid, id, run_id, date)
+        _compensate(db, uid, id, run_id)
         advance(
             db, uid, id, to=SESSION_FAILED, step=None,
             error=SessionError(
@@ -179,15 +170,19 @@ def create_run(
     return run_id
 
 
-def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
-    """The run never started: mark it failed and give the slot (and the day's count) back."""
+def _compensate(db, uid: str, sid: str, run_id: str) -> None:
+    """The run never started: mark it failed and give its `active_runs` slot back. The upload
+    unit is refunded by the failure hook of the `advance(FAILED)` that follows."""
     try:
         run_docs.update_run(
             db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
     except NotFoundError:
         pass
-    release_once(db, uid, sid, run_id, True, date)
+    try:
+        release_run_slot(db, uid, sid, run_id)
+    except NotFoundError:
+        pass
 
 
 def retry_session(
@@ -215,7 +210,9 @@ def retry_session(
     check_transition(s.state, to)
     if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
         raise invalid_state()
-    if not pipeline_reservations.retry_step(db, uid, id, step, to, cap, STATE_PROGRESS[to]):
+    if not pipeline_reservations.retry_step(
+        db, uid, id, step, to, cap, STATE_PROGRESS[to], LimitDefaults.from_settings(settings)
+    ):
         raise invalid_state()  # lost a race: another retry won, or the session moved on
     # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
     # an earlier task name and Cloud Tasks would drop the retry

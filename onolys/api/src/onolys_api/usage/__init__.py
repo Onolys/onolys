@@ -1,1 +1,1 @@
-"""User quotas and daily usage."""
+"""User quotas and monthly usage."""

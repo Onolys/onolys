@@ -149,8 +149,6 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         llm=None, metrics=None, request_id=ctx.request_id or "",
         deadline=time.monotonic() + max(0.0, ctx.remaining_s()),
     )  # fmt: skip
-    # Survives retries: a unit is spent.
-    claim.update(llm_started=True)
     # Preserve call accounting before the worker maps the original engine exception.
     try:
         out = run_sync(
@@ -210,12 +208,16 @@ def fail_run_attempt(
     def fail(txn, session, run_snap) -> None:
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
-        user_ref, user, day_ref, day = usage_charge.read_run_usage(db, txn, uid, run)
-        refund = usage_charge.should_refund(kind, run.get("llm_started", False))
-        error = SessionError(
-            code=code, step=label, kind=kind,
-            counted=usage_charge.run_unit_kept(run, day_ref is not None, refund),
-        )  # fmt: skip
+        sess = session.to_dict() or {}
+        user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+        user = user_ref.get(transaction=txn).to_dict() or {}
+        usage_ref, usage = usage_charge.read_failure_charge(db, txn, uid, sess)
+        error = SessionError(code=code, step=label, kind=kind)
+        counted = usage_charge.settle_failure_charge(
+            txn, session.reference, sess, usage_ref, usage, error,
+            refundable=run.get("status") != c.TASK_DONE,
+        )
+        error = error.model_copy(update={"counted": counted})
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
@@ -226,9 +228,7 @@ def fail_run_attempt(
                 run_fields["run_info"] = {
                     **(run.get("run_info") or {}), "usage": cause.usage.model_dump(mode="json"),
                 }
-        usage_charge.release_run_in_transaction(
-            txn, run_snap.reference, run, user_ref, user, day_ref, day, refund,
-        )
+        usage_charge.release_run_in_transaction(txn, run_snap.reference, run, user_ref, user)
         txn.update(run_snap.reference, run_fields)
         write_session_in_transaction(txn, session.reference, stref, uid, fields, status_fields, now)
 

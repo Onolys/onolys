@@ -163,7 +163,6 @@ def test_waited_ms_accumulates_only_while_awaiting_input(repo, clock):
 
 def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     """the first-run reservation bypasses `advance`: it must leave `awaiting_input` the same way."""
-    from onolys_api.usage.limits import LimitDefaults
 
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     sessions_docs.update_session(repo,
@@ -179,13 +178,10 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
         UID,
         SID,
         "r1",
-        "2026-01-01",
-        LimitDefaults(eval_day=50, interview_day=5),
         5,
         "v",
         p.RUN_START_PROGRESS,
-        pipeline_reservations.FIRST_RUN,
-    )
+        pipeline_reservations.FIRST_RUN)
     assert out == "started"
     s = st(repo)
     assert s.waited_ms >= 0 and s.stage_started_at > wait_start - timedelta(seconds=1)
@@ -194,10 +190,9 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
 
 
 def test_cancel_clears_the_stage_numbers(repo):
-    from onolys_api.usage.limits import LimitDefaults
 
     walk(repo, "uploading")
-    sessions_lifecycle.cancel_session(repo, UID, SID, "2026-01-01", LimitDefaults(eval_day=50, interview_day=5))
+    sessions_lifecycle.cancel_session(repo, UID, SID)
     s = st(repo)
     assert s.state == "cancelled" and (s.progress_next, s.stage_expected_s) == (None, None)
     assert s.stage_started_at is not None

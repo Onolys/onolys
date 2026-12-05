@@ -6,7 +6,7 @@
 import hashlib
 import json
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field
@@ -97,6 +97,14 @@ class SessionCancel(BaseModel):
     at: datetime
 
 
+class SessionCharge(BaseModel):
+    """The upload unit taken at submit: `state` is the idempotency key of charge and refund."""
+
+    month: str  # UTC `YYYY-MM` of the usage doc that was charged (a refund decrements this one)
+    units: int
+    state: Literal["held", "refunded"]
+
+
 class SessionDoc(Doc):
     """Private record of a session's inputs and processing state from upload to report."""
     uid: str
@@ -123,6 +131,7 @@ class SessionDoc(Doc):
     warnings: list[str] = Field(default_factory=list)
     error: SessionError | None = None
     cancel: SessionCancel | None = None
+    charge: SessionCharge | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
     stage_started_at: datetime | None = None  # entered this state; other writes never bump it

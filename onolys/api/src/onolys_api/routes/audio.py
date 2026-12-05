@@ -88,6 +88,7 @@ def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, S
         request.app.state.db, request.app.state.db.blobs,
         request.app.state.queue, user.uid, id,
         getattr(request.state, "request_id", None),
+        settings=request.app.state.settings,
     )
     return {"session": SessionRef(id=id, status=SESSION_VALIDATING)}
 

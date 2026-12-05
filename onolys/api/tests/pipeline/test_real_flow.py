@@ -27,6 +27,7 @@ from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.usage import docs as usage_docs
+from onolys_api.usage.limits import utc_month
 from onolys_api.utils.constants import TRANSCRIPT_ID
 
 pytestmark = pytest.mark.integration
@@ -248,7 +249,7 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
     assert run.status == "failed" and run.error == "output_invalid"
     assert run.released and sessions_docs.get_session(env.db, env.uid, sid).error.counted is False
     assert usage_docs.get_user(env.db, env.uid).active_runs == 0
-    assert usage_docs.get_usage(env.db, env.uid, run.cap_date).runs == 0
+    assert usage_docs.get_usage_month(env.db, env.uid, utc_month()).runs == 0
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1
     assert all(set(issue) == {"path", "message"} for issue in detail["validation"]["first_issues"])

@@ -16,7 +16,6 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import state as m
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
-from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
@@ -24,7 +23,7 @@ from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"
-D = LimitDefaults(eval_day=10, interview_day=5)
+D = LimitDefaults(eval_month=10, interview_month=5)
 
 
 @pytest.fixture
@@ -57,7 +56,7 @@ def test_advance_does_not_overwrite_a_cancel_that_lands_after_its_check(repo, mo
 
     def cancel():
         assert checked.wait(5)
-        outcome["cancel"] = sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
+        outcome["cancel"] = sessions_lifecycle.cancel_session(repo, UID, SID)
 
     t = threading.Thread(target=cancel)
     t.start()
@@ -92,7 +91,7 @@ def test_marking_deleting_twice_is_a_noop(repo):
 
 def test_delete_mark_after_cancel_is_allowed(repo):
     make(repo)
-    sessions_lifecycle.cancel_session(repo, UID, SID, caps.utc_date(), D)
+    sessions_lifecycle.cancel_session(repo, UID, SID)
     m.advance(repo, UID, SID, to="deleting")
     assert sessions_docs.get_status(repo, UID, SID).state == "deleting"
 
@@ -105,7 +104,7 @@ def test_discard_unlinks_the_interview_so_it_can_link_again(repo):
     iid = uuid.uuid4().hex
     interview_docs.create_interview(repo,
         UID, iid,
-        InterviewDoc(uid=UID, scenario_id="s", voice="v", state="uploaded", reservation_date="d",
+        InterviewDoc(uid=UID, scenario_id="s", voice="v", state="uploaded", reservation_month="m",
                      session_id=SID, ended_at=now),
     )  # fmt: skip
     make(repo, state="validating", interview_id=iid)

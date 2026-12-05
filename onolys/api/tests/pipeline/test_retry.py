@@ -26,12 +26,13 @@ from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
 from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import limits as caps
-from onolys_api.utils import constants
+from onolys_api.utils import constants, paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_SESSION_RETRIES
 from onolys_api.utils.paths import original_key, staging_key
 from pipeline.test_first_run import (
     RecordingQueue,
+    charge_session,
     make_client,
     mk_settings,
     new_session,
@@ -290,32 +291,22 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
                    transcript_sha256=sessions_docs.get_transcript(repo, uid, sid, "current").sha256,
                    uid=uid, session_id=sid, run_id="old", preset="p-old", n_runs=2,
                    status="failed", coded_span={"start_ms": 1000, "end_ms": 5000},
-                   rating_id=rid, counted=True, released=True)  # fmt: skip
+                   rating_id=rid, released=True)  # fmt: skip
     run_docs.create_run(repo, uid, sid, "old", prior)
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 202, r.text
     new_id = r.json()["run_id"]
     assert new_id != "old" and r.json()["session"] == {"id": sid, "status": "running"}
     run = run_docs.get_run(repo, uid, sid, new_id)
-    assert (run.preset, run.n_runs, run.units, run.rating_id) == ("p-old", 2, 2, rid)
+    assert (run.preset, run.n_runs, run.rating_id) == ("p-old", 2, rid)
     assert run.coded_span is not None and run.coded_span.start_ms == 1000
     s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("running", 1, None)
     assert [(c.kind, c.run_id) for c in queue.calls] == [("run", new_id)]
-    assert user_counters(repo, uid, caps.utc_date()) == (1, 2)  # reserved like a fresh start
+    assert user_counters(repo, uid) == (1, 2)  # a slot, and the run's 2 units charged (no held charge)
+    assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 2, "state": "held"}
     st = sessions_docs.get_status(repo, uid, sid)
     assert (st.state, st.error_code, st.error_kind, st.retries_left) == ("running", None, None, 0)
-
-
-def test_run_retry_at_the_day_cap_shows_daily_cap_reached_and_counts_nothing(repo):  # noqa: F811
-    uid = _uid()
-    queue = RecordingQueue()
-    sid = failed(repo, uid, step="run")
-    r = retry(mk(repo, queue, session_cap_day=0), uid, sid)
-    assert r.status_code == 429 and code_of(r) == "daily_cap_reached", r.text
-    s = sessions_docs.get_session(repo, uid, sid)
-    assert (s.state, s.retry_count) == ("failed", 0)
-    assert not queue.calls and run_docs.list_runs(repo, uid, sid) == []
 
 
 def test_run_retry_enqueue_failure_gives_the_slot_back_and_fails_again(repo):  # noqa: F811
@@ -324,7 +315,7 @@ def test_run_retry_enqueue_failure_gives_the_slot_back_and_fails_again(repo):  #
     r = retry(mk(repo, RecordingQueue(fail=True)), uid, sid)
     assert r.status_code == 503, r.text
     assert sessions_docs.get_session(repo, uid, sid).state == "failed"
-    assert user_counters(repo, uid, caps.utc_date()) == (0, 0)
+    assert user_counters(repo, uid) == (0, 0)
 
 
 def test_transcribe_retry_enqueue_failure_fails_the_session_again(repo):  # noqa: F811
@@ -381,3 +372,78 @@ def test_validate_retry_uses_existing_original_after_staging_is_gone(repo, uploa
     assert [(task.kind, task.retry, task.request_id) for task in queue.calls] == [
         ("validate", 1, "direct-retry"),
     ]
+
+
+# ---- monthly charge on retry ----
+
+
+def _refunded(repo, uid, sid, step):  # noqa: F811
+    """A session that held a charge and was refunded when it failed at `step`."""
+    charge_session(repo, uid, sid)
+    sessions_docs.update_session(repo, uid, sid, {"state": "running" if step == "run" else "transcribing"})
+    refail(repo, uid, sid, step=step)  # the failure hook refunds the held charge
+    sessions_docs.update_session(repo, uid, sid, {"retry_count": 0})
+    assert sessions_docs.get_session(repo, uid, sid).charge.state == "refunded"
+    assert user_counters(repo, uid) == (0, 0)
+
+
+def _fill_month(repo, uid):  # noqa: F811
+    repo.client.document(paths.usage_month(uid, caps.utc_month())).set(
+        {"uid": uid, "month": caps.utc_month(), "runs": 10}
+    )
+
+
+@pytest.mark.parametrize("step", ["transcribe", "run"])
+def test_refunded_session_is_charged_again_on_retry(repo, step):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step=step)
+    _refunded(repo, uid, sid, step)
+    r = retry(mk(repo, RecordingQueue()), uid, sid)
+    assert r.status_code == 202, r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 1, "state": "held"}
+    assert s.retry_count == 1
+    assert user_counters(repo, uid)[1] == 1
+
+
+@pytest.mark.parametrize("step", ["transcribe", "run"])
+def test_retry_at_the_monthly_cap_is_429_and_not_counted(repo, step):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step=step)
+    _refunded(repo, uid, sid, step)
+    _fill_month(repo, uid)
+    queue = RecordingQueue()
+    r = retry(mk(repo, queue), uid, sid)
+    assert r.status_code == 429 and code_of(r) == "monthly_cap_reached", r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.state, s.retry_count, s.charge.state) == ("failed", 0, "refunded")
+    assert user_counters(repo, uid) == (0, 10) and not queue.calls
+
+
+@pytest.mark.parametrize("step", ["transcribe", "run"])
+def test_retry_with_a_held_charge_does_not_charge_twice(repo, step):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step=step)
+    charge_session(repo, uid, sid)  # a kept-unit failure: the charge stays held
+    assert user_counters(repo, uid) == (0, 1)
+    r = retry(mk(repo, RecordingQueue()), uid, sid)
+    assert r.status_code == 202, r.text
+    assert sessions_docs.get_session(repo, uid, sid).charge.state == "held"
+    assert user_counters(repo, uid)[1] == 1
+
+
+def test_run_retry_of_a_refunded_five_unit_run_charges_five(repo):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step="run")
+    rid = rate(repo, uid, sid)
+    sha = sessions_docs.get_transcript(repo, uid, sid, "current").sha256
+    run_docs.create_run(repo, uid, sid, "old", RunDoc(
+        change_goal="", clinician_speaker="S1", language="en", transcript_sha256=sha, uid=uid,
+        session_id=sid, run_id="old", preset="p-old", n_runs=5, status="failed", rating_id=rid,
+        released=True))  # fmt: skip
+    _refunded(repo, uid, sid, "run")  # the session itself was a 1-unit submit
+    r = retry(mk(repo, RecordingQueue()), uid, sid)
+    assert r.status_code == 202, r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 5, "state": "held"}
+    assert user_counters(repo, uid) == (1, 5)

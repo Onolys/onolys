@@ -12,7 +12,7 @@ locals {
   ]
   # App tuning values: null leaves the value to the app's Settings default (single home for defaults).
   interview_env = [for e in [
-    { name = "AI_CAP_DAY", value = tostring(var.ai_cap_day) },
+    { name = "AI_CAP_MONTH", value = tostring(var.ai_cap_month) },
     { name = "AI_MAX_SECONDS", value = tostring(var.ai_max_seconds) },
     { name = "AI_WARN_SECONDS", value = tostring(var.ai_warn_seconds) },
     { name = "AI_MIN_SECONDS", value = tostring(var.ai_min_seconds) },
@@ -24,7 +24,7 @@ locals {
     { name = "AI_MIC_GATE", value = tostring(var.ai_mic_gate) },
   ] : e if e.value != null]
   session_env = [for e in [
-    { name = "SESSION_CAP_DAY", value = tostring(var.session_cap_day) },
+    { name = "SESSION_CAP_MONTH", value = tostring(var.session_cap_month) },
   ] : e if e.value != null]
   platform_env = concat(local.interview_env, local.session_env, [
     { name = "ENV", value = var.env },

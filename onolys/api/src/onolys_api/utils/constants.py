@@ -124,15 +124,11 @@ _CANCEL_EARLY = frozenset({
     SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
 })
 CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
-# Run-start refusals and the session error code held first runs expose.
-START_OUTCOME = {"day_cap": "daily_cap", "concurrent": "concurrent"}
-HELD_ERROR_CODE = {
-    "daily_cap": "daily_cap_reached",
-    "concurrent": "concurrent_runs",
-}
-DAILY_MESSAGE = "Daily run limit reached."
+# The session error code a held first run exposes.
+HELD_ERROR_CODE = {"concurrent": "concurrent_runs"}
+MONTHLY_MESSAGE = "Monthly run limit reached."
 CONCURRENT_MESSAGE = "Too many runs in progress."
-INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
+INTERVIEW_MONTHLY_MESSAGE = "AI interview limit reached for this month."
 
 AUTH_CLOCK_SKEW_S = 10
 # Users whose user doc a process already ensured: bound and refresh interval.

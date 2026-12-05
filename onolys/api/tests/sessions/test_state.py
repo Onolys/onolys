@@ -97,7 +97,7 @@ def test_failed_keeps_last_progress_and_needs_an_error(repo):
     st = sessions_docs.get_status(repo, UID, SID)
     assert (st.state, st.progress, st.error_code) == ("failed", 10, "audio_unreadable")
     assert sessions_docs.get_session(repo, UID, SID).error == SessionError(
-        code="audio_unreadable", step="validate"
+        code="audio_unreadable", step="validate", counted=False
     )
 
 
@@ -141,11 +141,11 @@ def test_progress_never_decreases_on_repeated_or_lower_updates(repo):
 def test_flags_and_error_code_mirror_to_status_doc(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     m.advance(repo, UID, SID, flags={"transcript_ready": True, "speaker_confirmed": True})
-    m.advance(repo, UID, SID, error=SessionError(code="daily_cap_reached"))
+    m.advance(repo, UID, SID, error=SessionError(code="concurrent_runs"))
     st, s = sessions_docs.get_status(repo, UID, SID), sessions_docs.get_session(repo, UID, SID)
     assert st.transcript_ready and st.speaker_confirmed and not st.rating_submitted
     assert s.transcript_ready and s.speaker_confirmed
-    assert st.state == "awaiting_input" and st.error_code == "daily_cap_reached"
+    assert st.state == "awaiting_input" and st.error_code == "concurrent_runs"
     with pytest.raises(ValueError):
         m.advance(repo, UID, SID, flags={"bogus": True})
 

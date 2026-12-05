@@ -1,4 +1,4 @@
-"""`GET /v1/usage`: eval + interview used/cap/resets_at for the UTC day."""
+"""`GET /v1/usage`: eval + interview used/cap/resets_at for the UTC month."""
 
 from datetime import datetime
 from typing import Annotated
@@ -22,21 +22,21 @@ class Period(BaseModel):
 
 
 class KindUsage(BaseModel):
-    """The daily quota snapshot for one metered activity."""
-    day: Period
+    """The monthly quota snapshot for one metered activity."""
+    month: Period
 
 
 class Usage(BaseModel):
-    """The caller's separate daily allowances for coding and practice interviews."""
+    """The caller's separate monthly allowances for coding and practice interviews."""
     eval: KindUsage
     interview: KindUsage
 
 
-@router.get("", operation_id="getUsage", response_model=Usage, summary="Usage and caps (UTC day)")
+@router.get("", operation_id="getUsage", response_model=Usage, summary="Usage and caps (UTC month)")
 def get_usage(request: Request, user: User) -> Usage:
-    """Check your daily allowance, amount used and reset time for each metered activity."""
+    """Check your monthly allowance, amount used and reset time for each metered activity."""
     usage = caps.usage_view(request.app.state.db, request.app.state.settings, user.uid)
     return Usage(
-        eval=KindUsage(day=Period.model_validate(usage.eval, from_attributes=True)),
-        interview=KindUsage(day=Period.model_validate(usage.interview, from_attributes=True)),
+        eval=KindUsage(month=Period.model_validate(usage.eval, from_attributes=True)),
+        interview=KindUsage(month=Period.model_validate(usage.interview, from_attributes=True)),
     )

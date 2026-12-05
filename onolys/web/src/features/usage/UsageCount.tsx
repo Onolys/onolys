@@ -2,7 +2,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ds";
 import { useUsage } from "./useUsage";
 import { remaining, usageLeftText, type Period, type UsageKind } from "./usage";
 
-/** Colour by remaining share of the daily cap: <25% destructive, 25% to <50% warning, else success. */
+/** Colour by remaining share of the monthly cap: <25% destructive, 25% to <50% warning, else success. */
 export function usageTone(left: number, cap: number): string {
   const pct = cap > 0 ? left / cap : 0;
   if (pct < 0.25) return "text-destructive";
@@ -10,7 +10,7 @@ export function usageTone(left: number, cap: number): string {
   return "text-success";
 }
 
-/** Compact "x/y" (remaining / daily limit), plain text (not a button: it is data) with a tooltip on hover. */
+/** Compact "x/y" (remaining / monthly limit), plain text (not a button: it is data) with a tooltip on hover. */
 export function UsageCountView({ period }: { period: Period }) {
   const left = remaining(period);
   const text = usageLeftText(period);
@@ -30,8 +30,8 @@ export function UsageCountView({ period }: { period: Period }) {
   );
 }
 
-/** Remaining daily allowance for one kind; nothing until usage loads. */
+/** Remaining monthly allowance for one kind; nothing until usage loads. */
 export function UsageCount({ kind }: { kind: UsageKind }) {
   const { data } = useUsage();
-  return data ? <UsageCountView period={data[kind].day} /> : null;
+  return data ? <UsageCountView period={data[kind].month} /> : null;
 }

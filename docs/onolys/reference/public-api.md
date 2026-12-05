@@ -19,6 +19,12 @@ A recording session starts with `POST /v1/sessions`. Request an audio upload tar
 | Reports | `GET /v1/sessions/{id}/reports`, `GET /v1/sessions/{id}/reports/{version}` |
 | Practice interview | `GET /v1/scenarios`, `POST /v1/interviews`, `GET /v1/interviews/{id}`, `POST /v1/interviews/{id}/end` |
 
+## Monthly allowance
+
+Coding sessions and practice interviews have separate monthly allowances, counted per UTC calendar month and reset on the 1st. Defaults are `SESSION_CAP_MONTH` and `AI_CAP_MONTH`; a user document can override them with `limits.<kind>.month`. `GET /v1/usage` (`getUsage`) returns `{ "eval": { "month": Period }, "interview": { "month": Period } }`, where a `Period` has `used`, `cap` and `resets_at`.
+
+A coding session is charged when its input is submitted: `POST /v1/sessions/{id}/audio/complete` or `PUT /v1/sessions/{id}/transcript`. At the cap the request answers `429 monthly_cap_reached` with the period `month` and the reset date. A practice interview is charged when it is created; at the cap `POST /v1/interviews` answers `429 interview_cap_reached`. The charge is given back when the session fails for a system reason, when an upload file check rejects the file (`audio_unreadable`, `unsupported_audio`, `audio_too_large`, `audio_too_long`), when queueing fails, and when the stale-session sweep fails it. It is not given back for `no_speech`, cancel, delete, or a report that was published while its tips failed. A run costs its `n_runs` units: `POST /v1/sessions/{id}/runs` with a bigger `n_runs` than the submit charges the difference and answers 429 `monthly_cap_reached` at the cap, writing nothing. `POST /v1/sessions/{id}/retry` charges a refunded session again for the units of the run it re-runs; at the cap it answers 429 and the session stays failed. An interview that ends or is abandoned under `AI_ABANDON_COUNT_SECONDS` is refunded. [Usage route](../../../onolys/api/src/onolys_api/routes/usage.py) · [Charge code](../../../onolys/api/src/onolys_api/usage/charge.py)
+
 ## Feature flags
 
 `GET /v1/me` (`getMe`) returns which optional features are on for the caller:

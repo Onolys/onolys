@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.auth import emulator_token
+from helpers.document_builders import take_slot
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
@@ -19,13 +20,11 @@ from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
-from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
 pytestmark = pytest.mark.unit
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 LATE = T0 + timedelta(days=2)
-DATE = "2026-01-01"
 UID = "alice"
 def alice_headers():
     return {"Authorization": "Bearer " + emulator_token(UID)}
@@ -52,11 +51,10 @@ def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot
     )  # fmt: skip
     if run_status:
         if slot:
-            ok = usage_charge.reserve_usage(repo, UID, "eval", DATE, LimitDefaults.from_settings(settings), 9)
-            assert ok == "ok"
+            take_slot(repo, UID)
         run_docs.create_run(repo,
             UID, sid, f"run{n}",
-            RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=UID, session_id=sid, run_id=f"run{n}", status=run_status, cap_date=DATE),
+            RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=UID, session_id=sid, run_id=f"run{n}", status=run_status),
         )  # fmt: skip
     return sid
 

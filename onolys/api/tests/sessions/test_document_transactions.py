@@ -131,12 +131,10 @@ def test_discard_failed_upload_leaves_only_a_data_free_stub(repo):
 def test_discard_failed_upload_refuses_a_cancelled_session(repo):
     """Cancel deletes nothing; a late file-check discard must not wipe it."""
     from onolys_api.external.firestore.store import ConflictError
-    from onolys_api.usage import limits as caps
-    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = seed(repo)
     sessions_docs.add_recording(repo, uid, sid, "original", RecordingDoc(gcs_uri="gs://b/x"))
-    sessions_lifecycle.cancel_session(repo, uid, sid, caps.utc_date(), LimitDefaults(eval_day=10, interview_day=5))
+    sessions_lifecycle.cancel_session(repo, uid, sid)
     with pytest.raises(ConflictError):
         sessions_deletion.discard_failed_upload(repo, uid, sid, "audio_unreadable")
     assert sessions_docs.get_session(repo, uid, sid).state == "cancelled"

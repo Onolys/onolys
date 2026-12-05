@@ -9,6 +9,7 @@ import pytest
 from helpers.auth import emulator_token
 from pipeline.test_first_run import (
     RecordingQueue,
+    charge_session,
     make_client,
     mk_settings,
     new_session,
@@ -21,7 +22,6 @@ from starlette.testclient import TestClient
 from test_isolation import CARD
 
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.usage import limits as caps
 
 pytestmark = pytest.mark.unit
 
@@ -83,24 +83,15 @@ def test_deleting_foreign_unknown_404(repo):  # noqa: F811
 def test_second_cancel_same_counted_usage_unchanged(repo):  # noqa: F811
     uid = _uid()
     sid = new_session(repo, uid, state="awaiting_input", ready=True)
+    charge_session(repo, uid, sid)
     app = mk(repo)
     first = cancel(app, uid, sid)
-    used = user_counters(repo, uid, caps.utc_date())
+    used = user_counters(repo, uid)
     second = cancel(app, uid, sid)
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json() == {"counted": True}
-    assert user_counters(repo, uid, caps.utc_date()) == used
+    assert user_counters(repo, uid) == used
     assert used[1] == 1
-
-
-def test_cancel_at_cap_succeeds(repo):  # noqa: F811
-    uid = _uid()
-    app = mk(repo, session_cap_day=1)
-    for _ in range(2):  # the second one is over the cap and still succeeds
-        sid = new_session(repo, uid, state="awaiting_input", ready=True)
-        r = cancel(app, uid, sid)
-        assert r.status_code == 200 and r.json() == {"counted": True}
-    assert user_counters(repo, uid, caps.utc_date())[1] == 2
 
 
 def test_cancel_does_not_settle_stale(repo, monkeypatch):  # noqa: F811

@@ -8,10 +8,10 @@ export function isCancellable(state: string | null | undefined): boolean {
   return state != null && CANCELLABLE.has(state);
 }
 
-// Variant A: nothing was spent yet. Variant B: transcription has started.
-const EARLY = new Set(["created", "uploading", "upload_incomplete", "validating"]);
+// Variant A: nothing was spent yet. Variant B: validation has started.
+const EARLY = new Set(["created", "uploading", "upload_incomplete"]);
 const COPY_A = "Processing stops. Your upload stays until you delete the session. This won't count toward your limit.";
-const COPY_B = "Processing stops. Transcription has started, so this counts toward your daily limit.";
+const COPY_B = "Processing stops. This counts toward this month's limit.";
 
 /**
  * Red link that opens the confirm dialog. After confirming the dialog closes and the

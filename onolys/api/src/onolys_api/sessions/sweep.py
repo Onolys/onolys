@@ -269,7 +269,7 @@ def fail_stale_session(
     to: str = SESSION_FAILED,
     release_runs: bool = False,
 ) -> bool:
-    """Recheck age and state atomically before settling stuck work and optional run charges."""
+    """Recheck age and state atomically before settling stuck work, run slots and the charge."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
@@ -282,37 +282,32 @@ def fail_stale_session(
             return False
         owned(stref, uid, missing_ok=True, transaction=txn)
         now = utcnow()
-        # all reads before any write: the unreleased runs, the user, each run's cap day
-        runs: list[tuple[Any, dict, Any, dict]] = []
+        # all reads before any write: the unreleased runs, the user, the charge's usage doc
+        runs: list[tuple[Any, dict]] = []
         user: dict[str, Any] = {}
+        run_done = False
         if release_runs:
             user = user_ref.get(transaction=txn).to_dict() or {}
-            days: dict[str, tuple[Any, dict]] = {}
             for rs in db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream(
                 transaction=txn
             ):
                 rd = rs.to_dict() or {}
-                if rd.get("released"):
-                    continue
-                key = rd.get("cap_date")
-                if key and key not in days:
-                    dref = db.client.document(paths.usage(uid, key))
-                    days[key] = (dref, dref.get(transaction=txn).to_dict() or {})
-                dref, day = days.get(key, (None, {}))
-                runs.append((rs.reference, rd, dref, day))
-        for rref, rd, dref, day in runs:
+                run_done = run_done or rd.get("status") == c.TASK_DONE
+                if not rd.get("released"):
+                    runs.append((rs.reference, rd))
+        usage_ref, usage = usage_charge.read_failure_charge(db, txn, uid, sess)
+        for rref, rd in runs:
             if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
                 txn.update(rref, {"status": c.TASK_FAILED, "ended": now, "error": "run_failed"})
-            refund = rd.get("status") != c.TASK_DONE  # a crash refunds; a finished run keeps it
-            if usage_charge.release_run_in_transaction(
-                txn, rref, rd, user_ref, user, dref, day, refund
-            ):
-                if dref is not None:  # keep the shared docs current for the next run
-                    user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
-                    if refund and rd.get("counted", True):
-                        f = c.KIND_FIELD["eval"]
-                        day[f] = max(0, day.get(f, 0) - rd.get("units", 1))
-        fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
+            if usage_charge.release_run_in_transaction(txn, rref, rd, user_ref, user):
+                user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
+        stored = error
+        if to == c.SESSION_FAILED and error is not None:  # a finished run keeps its unit
+            counted = usage_charge.settle_failure_charge(
+                txn, sref, sess, usage_ref, usage, error, refundable=not run_done
+            )
+            stored = error.model_copy(update={"counted": counted})
+        fields: dict[str, Any] = {"state": to, "error": stored.model_dump() if stored else None,
                                   "updated_at": now}  # fmt: skip
         if error and error.step and error.step in (sess.get("steps") or {}):
             fields[f"steps.{error.step}.status"] = c.TASK_FAILED
@@ -323,7 +318,7 @@ def fail_stale_session(
             stref,
             {
                 "state": to,
-                **error_status_fields(error, sess.get("retry_count", 0)),
+                **error_status_fields(stored, sess.get("retry_count", 0)),
                 "uid": uid,
                 "updated_at": now,
             },  # fmt: skip
@@ -361,8 +356,8 @@ def reconcile_active_runs(db: Db, uid: str) -> int:
                 live += 1  # a delete in progress releases its own runs
             else:
                 leaked.append((ref, d))
-        for ref, d in leaked:
-            txn.update(ref, {"released": True, "unit_kept": d.get("counted", True)})
+        for ref, _ in leaked:
+            txn.update(ref, {"released": True})
         if held > live:
             txn.set(user_ref, {"active_runs": live}, merge=True)
         return max(0, held - live)

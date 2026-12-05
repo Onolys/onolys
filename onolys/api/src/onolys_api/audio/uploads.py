@@ -11,7 +11,9 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
+from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     CANONICAL_TYPES,
     INTERVIEW_ENDED,
@@ -64,7 +66,7 @@ def request_upload(
 
 def complete_upload(
     db: Db, blobs: BlobStore, queue: TaskQueue, uid: str, id: str,
-    request_id: str | None = None,
+    request_id: str | None = None, *, settings: Settings,
 ) -> None:
     """Verify the staged object and queue validation, allowing a repeat after a queue error."""
     try:
@@ -91,6 +93,7 @@ def complete_upload(
         sessions_lifecycle.transition_session(db,
             uid, id,
             transition_plan(to=SESSION_VALIDATING, step="validate", guard=still_that_upload),
+            charge=LimitDefaults.from_settings(settings),
         )
     try:
         queue.enqueue(

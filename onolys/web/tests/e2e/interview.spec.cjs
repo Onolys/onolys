@@ -60,7 +60,7 @@ test("real voice relay authenticates, records and links a charged practice sessi
   await signUpVerified(page, "voice@example.com");
   const before = await (await initialUsage).json();
   await page.getByRole("link", { name: "Start AI Interview", exact: true }).click();
-  expect(before.interview.day.used).toBe(0);
+  expect(before.interview.month.used).toBe(0);
   await expect(page.getByRole("heading", { name: "AI interview", exact: true })).toBeVisible();
   const scenario = page.getByRole("radio").first();
   await scenario.check();
@@ -139,10 +139,10 @@ test("real voice relay authenticates, records and links a charged practice sessi
   const finalUsage = page.waitForResponse((r) => r.url().endsWith("/v1/usage") && r.ok());
   await accountMenu(page, "Settings");
   const after = await (await finalUsage).json();
-  expect(after.interview.day.used).toBe(before.interview.day.used + 1);
-  expect(after.eval.day.used).toBe(before.eval.day.used);
+  expect(after.interview.month.used).toBe(before.interview.month.used + 1);
+  expect(after.eval.month.used).toBe(before.eval.month.used);
   await expect(page.getByRole("region", { name: "Usage", exact: true })).toContainText(
-    `Interviews: ${after.interview.day.cap - 1} of ${after.interview.day.cap} left today`,
+    `Interviews: ${after.interview.month.cap - 1} of ${after.interview.month.cap} left this month`,
   );
   expect(errors).toEqual([]);
   expect(await csp.all()).toEqual([]);
