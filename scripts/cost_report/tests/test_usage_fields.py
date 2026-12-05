@@ -20,8 +20,6 @@ class FieldSelectionTests(unittest.TestCase):
 
     def test_expected_fields_present(self):
         self.assertIn("run_info.usage", usage.RUN_FIELDS)
-        for f in ("counted", "units", "unit_kept", "cap_date"):
-            self.assertNotIn(f, usage.RUN_FIELDS)
         for f in ("charge.month", "charge.state", "charge.units"):
             self.assertIn(f, usage.SESSION_FIELDS)
         self.assertIn("reservation_month", usage.INTERVIEW_FIELDS)

@@ -49,5 +49,5 @@ export { Disclosure, type DisclosureProps } from "./components/disclosure";
 export { type Cell, type SortDir } from "./lib/use-table-state";
 export { ConfirmDialog } from "./components/confirm-dialog";
 export { CopyButton } from "./components/copy-button";
-export { formatDate, formatElapsed, formatResetTime } from "./lib/format";
+export { formatDate, formatElapsed } from "./lib/format";
 export { ACTIONS, H1, LINK, LINK_BTN, NAV_LINK, NOTE, PAGE } from "./constants";

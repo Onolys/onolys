@@ -206,7 +206,7 @@ async def test_lazy_abandon_does_not_touch_other_users_or_settled(api, repo):
     assert (usage(repo), usage(repo, "bob")) == (1, 1)  # the settled one was not refunded again
 
 
-async def test_short_interview_refunds_have_no_per_day_cap(api, repo):
+async def test_short_interview_refund_has_no_cap(api, repo):
     """Every short (<30 s) interview gets its unit back, however many there are."""
     for _ in range(5):
         iid = (await create(api)).json()["interview_id"]

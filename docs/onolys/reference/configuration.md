@@ -13,6 +13,8 @@ Start with the [API environment example](../../../onolys/api/.env.example) and [
 | `SESSION_BUCKET`, `TASKS_QUEUE`, `TASKS_SA`, `WORKER_URL` | Blob storage and task dispatch settings for deployed API and worker roles. |
 | `CORS_ORIGINS`, `VOICE_URL` | Allowed browser origins and the base URL for the interview relay. Deployed relay URLs use `wss://`. |
 | `APP_BASE_URL`, `EMAIL_FROM`, `RESEND_API_KEY` | Settings for verification and password-reset email. |
+| `SESSION_CAP_MONTH`, `AI_CAP_MONTH` | Monthly allowance per user for coding sessions (default 10) and practice interviews (default 5), counted per UTC month. A user document can override each with `limits.<kind>.month`. |
+| `AI_ABANDON_COUNT_SECONDS` | An interview that ends or is abandoned in fewer seconds than this is refunded (default 30). |
 | `UID_HMAC_KEY` | Secret key that pseudonymizes user identifiers in logs. Required in staging and production. |
 
 ## Where config lives

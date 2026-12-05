@@ -805,7 +805,7 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
     assert interview_docs.list_open_interviews(repo, bob) == []
 
 
-def test_short_interview_refunds_have_no_cap(repo):
+def test_short_interview_refund_has_no_cap(repo):
     alice = f"alice-{uuid.uuid4().hex[:8]}"
     for _ in range(5):
         iid = uuid.uuid4().hex

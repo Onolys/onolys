@@ -6,16 +6,14 @@ In the shipped walking-session fixture, speaker A is the clinician and the chang
 
 ## Product
 
-A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. When the transcript, clinician selection and change goal are ready, the API queues the first run if quota allows. If quota holds the run, the user can select **Start** when quota is available. The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
+A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. When the transcript, clinician selection and change goal are ready, the API queues the first run. The monthly allowance is charged earlier, when the recording upload is completed or the transcript is submitted; at the cap that request fails with `429 monthly_cap_reached`. The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
 
 ```mermaid
 flowchart TD
     Recording["Upload recording"] -->|"audio file"| Audio["Validate and transcribe recording"]
     Audio -->|"transcript"| Inputs["Confirm clinician and change goal"]
     Transcript["Upload prepared transcript"] -->|"transcript with speaker labels"| Inputs
-    Inputs -->|"Quota available"| Queue["Queue coding run"]
-    Inputs -->|"Quota limit reached"| Held["First run on hold"]
-    Held -->|"Select Start when quota is available"| Queue
+    Inputs -->|"Inputs ready"| Queue["Queue coding run"]
     Queue -->|"worker starts the engine"| Prepare["Prepare and segment transcript"]
     Prepare -->|"volleys"| Code["Code, rate and score"]
     Code -->|"codes, ratings, scores"| Assemble["Generate tips and build report"]
@@ -34,7 +32,7 @@ The engine marks roles (`prepare.mark_roles`), selects the coded span (`prepare.
 
 The API and eval backend share service adapters for Firestore, Cloud Storage, Firebase Authentication, Cloud Tasks and speech-to-text. The API also uses adapters for transactional email and Gemini Live. [Service adapters](../onolys/api/src/onolys_api/external/)
 
-The sessions feature owns Firestore records for sessions, recordings, transcripts and idempotency. The usage feature owns user quota and daily usage records. [Session documents](../onolys/api/src/onolys_api/sessions/docs.py) · [Usage documents](../onolys/api/src/onolys_api/usage/docs.py)
+The sessions feature owns Firestore records for sessions, recordings, transcripts and idempotency. The usage feature owns user quota and monthly usage records. [Session documents](../onolys/api/src/onolys_api/sessions/docs.py) · [Usage documents](../onolys/api/src/onolys_api/usage/docs.py)
 
 ## Eval
 
