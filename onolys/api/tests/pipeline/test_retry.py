@@ -25,12 +25,14 @@ from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import TRANSITIONS, advance
 from onolys_api.tasks.errors import RetryableError, kind_for_code
 from onolys_api.tasks.handlers import task_name
-from onolys_api.utils import constants
+from onolys_api.usage import limits as caps
+from onolys_api.utils import constants, paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_SESSION_RETRIES
 from onolys_api.utils.paths import original_key, staging_key
 from pipeline.test_first_run import (
     RecordingQueue,
+    charge_session,
     make_client,
     mk_settings,
     new_session,
@@ -301,7 +303,8 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
     s = sessions_docs.get_session(repo, uid, sid)
     assert (s.state, s.retry_count, s.error) == ("running", 1, None)
     assert [(c.kind, c.run_id) for c in queue.calls] == [("run", new_id)]
-    assert user_counters(repo, uid) == (1, 0)  # a slot only; the retry's charge is the retry task's
+    assert user_counters(repo, uid) == (1, 1)  # a slot, and the unit charged again (no held charge)
+    assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 1, "state": "held"}
     st = sessions_docs.get_status(repo, uid, sid)
     assert (st.state, st.error_code, st.error_kind, st.retries_left) == ("running", None, None, 0)
 
@@ -369,3 +372,61 @@ def test_validate_retry_uses_existing_original_after_staging_is_gone(repo, uploa
     assert [(task.kind, task.retry, task.request_id) for task in queue.calls] == [
         ("validate", 1, "direct-retry"),
     ]
+
+
+# ---- monthly charge on retry ----
+
+
+def _refunded(repo, uid, sid, step):  # noqa: F811
+    """A session that held a charge and was refunded when it failed at `step`."""
+    charge_session(repo, uid, sid)
+    sessions_docs.update_session(repo, uid, sid, {"state": "running" if step == "run" else "transcribing"})
+    refail(repo, uid, sid, step=step)  # the failure hook refunds the held charge
+    sessions_docs.update_session(repo, uid, sid, {"retry_count": 0})
+    assert sessions_docs.get_session(repo, uid, sid).charge.state == "refunded"
+    assert user_counters(repo, uid) == (0, 0)
+
+
+def _fill_month(repo, uid):  # noqa: F811
+    repo.client.document(paths.usage_month(uid, caps.utc_month())).set(
+        {"uid": uid, "month": caps.utc_month(), "runs": 10}
+    )
+
+
+@pytest.mark.parametrize("step", ["transcribe", "run"])
+def test_refunded_session_is_charged_again_on_retry(repo, step):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step=step)
+    _refunded(repo, uid, sid, step)
+    r = retry(mk(repo, RecordingQueue()), uid, sid)
+    assert r.status_code == 202, r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 1, "state": "held"}
+    assert s.retry_count == 1
+    assert user_counters(repo, uid)[1] == 1
+
+
+@pytest.mark.parametrize("step", ["transcribe", "run"])
+def test_retry_at_the_monthly_cap_is_429_and_not_counted(repo, step):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step=step)
+    _refunded(repo, uid, sid, step)
+    _fill_month(repo, uid)
+    queue = RecordingQueue()
+    r = retry(mk(repo, queue), uid, sid)
+    assert r.status_code == 429 and code_of(r) == "monthly_cap_reached", r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.state, s.retry_count, s.charge.state) == ("failed", 0, "refunded")
+    assert user_counters(repo, uid) == (0, 10) and not queue.calls
+
+
+@pytest.mark.parametrize("step", ["transcribe", "run"])
+def test_retry_with_a_held_charge_does_not_charge_twice(repo, step):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step=step)
+    charge_session(repo, uid, sid)  # a kept-unit failure: the charge stays held
+    assert user_counters(repo, uid) == (0, 1)
+    r = retry(mk(repo, RecordingQueue()), uid, sid)
+    assert r.status_code == 202, r.text
+    assert sessions_docs.get_session(repo, uid, sid).charge.state == "held"
+    assert user_counters(repo, uid)[1] == 1

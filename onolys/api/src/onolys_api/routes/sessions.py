@@ -319,8 +319,8 @@ class RetryStarted(BaseModel):
         "One transaction counts the retry and moves the state: `validate` re-enters "
         "`validating` (409 if the staged upload is gone), `transcribe` re-enters "
         "`transcribing` with a fresh step record, `run` starts a new run with the failed run's "
-        "preset, n_runs and span, reserving a unit like a fresh start (429 `daily_cap_reached` "
-        "or `concurrent_runs`; a refused retry is not counted)."
+        "preset, n_runs and span, re-charging the month when a refund released the unit "
+        "(429 `monthly_cap_reached` or `concurrent_runs`; a refused retry is not counted)."
     ),
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:

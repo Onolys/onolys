@@ -8,7 +8,8 @@ from onolys_api.external.firestore.store import Db, NotFoundError, in_transactio
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
 from onolys_api.sessions.state import entry_fields
-from onolys_api.usage.limits import decide_start
+from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.limits import LimitDefaults, decide_start, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
@@ -31,6 +32,7 @@ class StartPolicy:
     preset: str | None = None  # None: the session's
     coded_span: dict | None = None  # a first run always takes the session's
     retry_max: int | None = None  # set: this run is a retry (counted against the retry cap)
+    charge: LimitDefaults | None = None  # set: re-charge the month in this transaction (a retry)
 
 
 FIRST_RUN = StartPolicy(first_run=True)
@@ -43,7 +45,8 @@ def start_run(
     code_version: str, start_progress: int, policy: StartPolicy,
 ) -> StartOutcome:  # fmt: skip
     """The one transaction that reserves a run: checks, `active_runs` slot, run doc, `running`
-    transition. It never touches usage: the upload unit is charged at submit."""
+    transition. The upload unit is charged at submit; a retry (`policy.charge`) re-charges it
+    here when a refund released it (429 `monthly_cap_reached` writes nothing)."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
@@ -52,6 +55,7 @@ def start_run(
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
     newest = ratings.order_by("created_at", direction="DESCENDING").limit(1)
     required = (*_READY_FIELDS, "rating_submitted") if policy.first_run else _READY_FIELDS
+    month = utc_month()
 
     def txn_fn(txn) -> StartOutcome:
         snap = sref.get(transaction=txn)
@@ -97,12 +101,20 @@ def start_run(
             return "not_ready"
         units = policy.n_runs or sess.get("n_runs", 1)
         now = utcnow()
+        usage_ref, usage = (
+            usage_charge.read_charge_usage(db, txn, uid, month) if policy.charge else (None, {})
+        )
         if decide_start(user, max_active) != "ok":
             if policy.first_run:  # feedback for the session the user is looking at
                 code = c.HELD_ERROR_CODE["concurrent"]
                 txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
                 txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
             return "concurrent"
+        if policy.charge:
+            usage_charge.charge_in_transaction(
+                txn, sref, sess, usage_ref, usage, user, uid, month, sess.get("n_runs", 1),
+                policy.charge,
+            )
         run = RunDoc(
             uid=uid, session_id=sid, run_id=run_id, n_runs=units,
             preset=policy.preset or sess.get("preset"), rating_id=latest[0].id if latest else None,
@@ -145,12 +157,17 @@ def start_run(
 
 
 def retry_step(
-    db: Db, uid: str, sid: str, step: str, to: str, max_retries: int, progress: int
+    db: Db, uid: str, sid: str, step: str, to: str, max_retries: int, progress: int,
+    charge: LimitDefaults | None = None,
 ) -> bool:
-    """Reset the failed stage and increment the retry count if the session still qualifies."""
+    """Reset the failed stage and increment the retry count if the session still qualifies.
+    `charge` re-charges the month in the same transaction (a refunded failure); over the cap
+    raises 429 `monthly_cap_reached` and writes nothing."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
+    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
+    month = utc_month()
 
     def txn_fn(txn) -> bool:
         snap = sref.get(transaction=txn)
@@ -161,6 +178,12 @@ def retry_step(
             return False
         status_snap = owned(stref, uid, missing_ok=True, transaction=txn)
         status = status_snap.to_dict() if status_snap else {}
+        if charge:
+            user = user_ref.get(transaction=txn).to_dict() or {}
+            usage_ref, usage = usage_charge.read_charge_usage(db, txn, uid, month)
+            usage_charge.charge_in_transaction(
+                txn, sref, sess, usage_ref, usage, user, uid, month, sess.get("n_runs", 1), charge
+            )
         now = utcnow()
         txn.update(sref, {
             "state": to, "step": step, "error": None,

@@ -290,7 +290,7 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)
     assert r.status_code == 202
     assert sessions_docs.get_session(env.db, env.uid, sid).retry_count == 1
-    assert env.counters() == (1, 0)  # the retry holds a slot; its re-charge is the retry task's
+    assert env.counters() == (1, 1)  # the retry holds a slot and charged the refunded unit again
     assert sessions_docs.get_status(env.db, env.uid, sid).progress == 45  # a retry restarts at 45
     env.drain()
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
@@ -301,7 +301,7 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     assert (run.preset, run.n_runs) == (first.preset, first.n_runs)
     rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert rep["header"]["preset"] == first.preset != "fast"
-    assert env.counters() == (0, 0)  # the failed run was refunded at failure
+    assert env.counters() == (0, 1)  # refunded at failure, charged on retry: one unit per report
 
 
 async def test_tips_failure_ships_report_with_warning(env):

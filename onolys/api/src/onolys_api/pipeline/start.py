@@ -24,6 +24,7 @@ from onolys_api.sessions.state import (
 )
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage.charge import release_run_slot
+from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
@@ -91,7 +92,7 @@ def create_run(
     """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
     `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
     failed run's preset, n_runs and span) as a new run id; the db transaction counts the retry
-    only when the run starts.
+    only when the run starts, and re-charges the month when a refund released the unit.
     A supplied span replaces the saved span only when override_coded_span is set, including
     when the caller explicitly cleared the span. If no run id is given, generate a new one.
     """
@@ -136,6 +137,7 @@ def create_run(
                 allowed_states=allowed, n_runs=n_runs, preset=preset,
                 coded_span=span.model_dump(exclude_none=True) if span else None,
                 retry_max=retry_max,
+                charge=LimitDefaults.from_settings(settings) if retry else None,
             ),
         ),
     )  # fmt: skip
@@ -208,7 +210,9 @@ def retry_session(
     check_transition(s.state, to)
     if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
         raise invalid_state()
-    if not pipeline_reservations.retry_step(db, uid, id, step, to, cap, STATE_PROGRESS[to]):
+    if not pipeline_reservations.retry_step(
+        db, uid, id, step, to, cap, STATE_PROGRESS[to], LimitDefaults.from_settings(settings)
+    ):
         raise invalid_state()  # lost a race: another retry won, or the session moved on
     # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
     # an earlier task name and Cloud Tasks would drop the retry

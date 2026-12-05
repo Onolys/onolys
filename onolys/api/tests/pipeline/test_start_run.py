@@ -64,7 +64,7 @@ def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F8
     assert len(run_docs.list_runs(repo, uid, sid)) == 1
     assert len(queue.runs) == 1
     assert sessions_docs.get_session(repo, uid, sid).state == "running"
-    assert user_counters(repo, uid) == (1, 0)  # the loser holds no slot
+    assert user_counters(repo, uid) == (1, 1 if state == "failed" else 0)  # the loser holds no slot; a retry charges once
 
 
 def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
