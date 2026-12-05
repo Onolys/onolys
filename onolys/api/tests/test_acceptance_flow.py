@@ -89,7 +89,7 @@ async def flow(settings, blobs, tmp_path, *, db_factory):
 
 
 async def test_complete_flow_over_http_both_rating_orders(flow):
-    # Order 1: the card is final BEFORE transcription finishes; speaker confirm starts the run.
+    # Order 1: the card is final BEFORE transcription finishes; detection then starts the run.
     s1 = await flow.create("rating first")
     s = await flow.get(f"/sessions/{s1}")
     assert s["status"] == "created" and s["flags"]["rating_submitted"] is False
@@ -98,20 +98,12 @@ async def test_complete_flow_over_http_both_rating_orders(flow):
     assert (await flow.get(f"/sessions/{s1}"))["status"] == "validating"
     flow.drain()
     s = await flow.get(f"/sessions/{s1}")
-    assert s["status"] == "awaiting_input"
-    assert s["flags"] == {"transcript_ready": True, "speaker_confirmed": False,
-                          "rating_submitted": True, "has_rating": True}  # fmt: skip
-    await flow.confirm(s1)
-    assert (await flow.get(f"/sessions/{s1}"))["status"] == "running"
-    flow.drain()
-    s = await flow.get(f"/sessions/{s1}")
     assert (s["status"], s["progress"], s["latest_report_version"]) == ("report_ready", 100, 1)
 
     # Order 2: the card is final AFTER transcription; the final PUT starts the run.
     s2 = await flow.create("rating last")
     await flow.upload(s2)
     flow.drain()
-    await flow.confirm(s2)
     assert (await flow.get(f"/sessions/{s2}"))["status"] == "awaiting_input"
     await flow.rate(s2)
     assert (await flow.get(f"/sessions/{s2}"))["status"] == "running"

@@ -148,10 +148,10 @@ def confirm_speakers(
 
 
 def read_transcript(db: Db, uid: str, sid: str) -> tuple[Transcript, str | None]:
-    """Project roles from the confirmed selection without changing the stored transcript."""
+    """Project roles from the stored clinician speaker, leaving the stored transcript as is."""
     session = _ready_session(db, uid, sid)
     transcript = _transcript(db, uid, sid)
-    who = session.clinician_speaker if session.speaker_confirmed else None
+    who = session.clinician_speaker
     return transcript.model_copy(update={
         "turns": [
             turn.model_copy(update={

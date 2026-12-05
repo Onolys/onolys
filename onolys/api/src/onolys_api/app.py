@@ -28,7 +28,7 @@ from onolys_api.external.voice.provider import (
 )
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.flags.service import FlagService
-from onolys_api.pipeline.engine import coded_input_error
+from onolys_api.pipeline.engine import coded_input_error, detection_llm
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
 from onolys_api.pipeline.start import maybe_start_first_run, start_next_queued
@@ -165,6 +165,7 @@ def create_app(
                     partial(maybe_start_first_run, settings=settings),
                     settings=settings, coded_input_error=coded_input_error,
                     ensure_active=ensure_active, advance=advance,
+                    llm_factory=lambda s: detection_llm(settings, s.preset, s.title),
                 ),
                 run=make_run_handler(
                     lambda: app.state.adapters.evaluation, settings,
