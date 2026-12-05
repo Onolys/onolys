@@ -81,6 +81,7 @@
               "feature_disabled",
               "no_access",
               "provider_credits_exhausted",
+              "clinician_detection_failed",
               "email_unconfigured",
               "email_send_failed",
               "auth_links_failed",

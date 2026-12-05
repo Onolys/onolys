@@ -6,10 +6,14 @@ from functools import cache
 from typing import Any, Protocol
 
 from onolys_engine import (
+    ClinicianDetection,
     CodedSpan,
     Engine,
+    InputError,
     InvalidCodedSpan,
     LLMConfig,
+    LLMCreditsExhausted,
+    LLMError,
     MetricsCollector,
     ProgressCb,
     RunOptions,
@@ -17,12 +21,15 @@ from onolys_engine import (
     SessionTooLong,
     SttRun,
     Transcript,
+    TranscriptTurn,
     check_coded_span,
     fixture_client,
+    is_transient,
     make_client,
 )
 from pydantic import BaseModel, Field
 
+from onolys_api.tasks.errors import PermanentError
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     MITI_EVALUATION,
@@ -92,6 +99,29 @@ def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None
     """Raise a public 422 when the requested transcript selection cannot be scored."""
     if code := coded_input_error(transcript, span):
         raise ApiError(code)
+
+
+async def detect_clinician(
+    turns: list[TranscriptTurn],
+    *,
+    llm: Any,
+    model: str = "cheap",
+    metrics: MetricsCollector | None = None,
+    deadline: float | None = None,
+) -> ClinicianDetection:
+    """Detect the clinician speaker and map failures (no retry here). Transient provider errors
+    and exhausted credits propagate for `classify`; every other failure becomes
+    `PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED)`."""
+    try:
+        return await miti_engine().detect_clinician(
+            turns, llm=llm, model=model, metrics=metrics, deadline=deadline
+        )
+    except LLMCreditsExhausted:
+        raise
+    except (LLMError, InputError) as exc:
+        if is_transient(exc):
+            raise
+        raise PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED, exc=exc) from exc
 
 
 def _llm_from_preset(preset: str | None) -> Any:
