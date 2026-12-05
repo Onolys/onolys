@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.document_builders import take_slot
 
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
@@ -10,13 +11,10 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.sessions.sweep import run_sweep
-from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
-from onolys_api.usage.limits import LimitDefaults
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)
 OLD = NOW - timedelta(days=1)
-DATE = "2026-01-03"
 pytestmark = pytest.mark.unit
 
 
@@ -34,7 +32,7 @@ def session(repo, uid, sid, state, *, at=NOW, discard_code=None):
 
 
 def reserve(repo, settings, uid):
-    assert usage_charge.reserve_usage(repo, uid, "eval", DATE, LimitDefaults.from_settings(settings), 100) == "ok"
+    take_slot(repo, uid)
 
 
 def test_discard_tombstone_page_does_not_starve_ordinary_deletes(pair, settings, blobs):
@@ -67,7 +65,6 @@ def test_active_users_cannot_starve_later_leaked_user_across_instances(pair, set
                 session_id=uid,
                 run_id="run",
                 status="running" if uid != "z-leak" else "failed",
-                cap_date=DATE,
             ),
         )
     assert run_sweep(first, blobs, settings, NOW, batch=1).repaired == 0

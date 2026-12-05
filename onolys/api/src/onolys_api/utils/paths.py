@@ -40,11 +40,6 @@ def usage_month(uid: str, month: str) -> str:
     return document(c.USAGE_COLLECTION, f"{uid}_{month}")
 
 
-def usage(uid: str, date: str) -> str:
-    """Address the Firestore counter record shared by one user's activity on a date."""
-    return document(c.USAGE_COLLECTION, f"{uid}_{date}")
-
-
 def idempotency(uid: str, key: str) -> str:
     """Hash the user and request key together for a per-user deduplication record."""
     digest = hashlib.sha256(f"{uid}\0{key}".encode()).hexdigest()

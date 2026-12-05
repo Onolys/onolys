@@ -77,7 +77,7 @@ def test_worker_fail_persists_kind(worker_repo, exc, code, kind):  # noqa: F811
     s, st = _fail_via_worker(worker_repo, exc)
     assert (s.error.code, s.error.kind) == (code, kind)
     assert (st.error_code, st.error_kind) == (code, kind)
-    assert st.retries_left == 0 and st.counted is None
+    assert st.retries_left == 0 and st.counted is False
 
 
 def test_worker_fail_transient_has_retries_left(worker_repo):  # noqa: F811
@@ -155,9 +155,9 @@ def test_non_failed_status_has_no_error_kind(repo):  # noqa: F811
 def test_advance_failed_then_clear_resets_status_error_fields(repo):  # noqa: F811
     uid, sid = seed_state(repo, "transcribing", T_OLD)
     m.advance(repo, uid, sid, to="failed", step="transcribe",
-              error=SessionError(code="no_speech", step="transcribe", kind="user_file", counted=True))  # fmt: skip
+              error=SessionError(code="no_speech", step="transcribe", kind="user_file"))  # fmt: skip
     st = sessions_docs.get_status(repo, uid, sid)
-    assert (st.error_kind, st.counted) == ("user_file", True)
+    assert (st.error_kind, st.counted) == ("user_file", False)  # derived: no held charge
     m.advance(repo, uid, sid, to="running", step=None)
     st = sessions_docs.get_status(repo, uid, sid)
     assert (st.error_code, st.error_kind, st.counted) == (None, None, None)

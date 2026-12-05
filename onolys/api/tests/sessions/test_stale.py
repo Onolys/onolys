@@ -132,7 +132,7 @@ async def test_stuck_running_is_failed_and_releases_the_slot(client, repo, clock
     """A crashed worker leaves `running` + an unreleased run: fail it, hand the slot back."""
     seed(repo, state="running")
     run_docs.create_run(repo, "alice", S1, "r1", RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid="alice", session_id=S1, run_id="r1",
-                                                status="running", cap_date="2026-01-01"))  # fmt: skip
+                                                status="running"))  # fmt: skip
     clock.now = T0 + timedelta(hours=1)
     body = (await get(client)).json()
     assert body["status"] == "failed" and body["error"] == {"code": "deadline_exceeded"}

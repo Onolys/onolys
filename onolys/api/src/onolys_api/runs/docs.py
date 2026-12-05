@@ -61,12 +61,8 @@ class RunDoc(Doc):
     run_info: dict[str, Any] | None = None
     validation: OutputValidation | None = None
     artifacts_prefix: str | None = None
-    cap_date: str | None = None  # UTC day the cap slot was reserved on
-    counted: bool = True  # False: run did not consume an eval slot (exempt first run)
-    units: int = 1  # usage units charged when `counted` (= n_runs); a refund gives all back
-    released: bool = False  # the cap slot was handed back: guards double release
+    released: bool = False  # the run slot was handed back: guards double release
     llm_started: bool = False  # the evaluation was called on some attempt: a unit is spent
-    unit_kept: bool | None = None  # set on release: a unit of the limit stays spent (None: open)
 
 
 def create_run(db: Db, uid: str, sid: str, run_id: str, run: RunDoc) -> None:

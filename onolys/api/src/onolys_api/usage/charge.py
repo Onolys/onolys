@@ -9,13 +9,7 @@ from pydantic import ValidationError
 
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.tasks.errors import kind_for_code
-from onolys_api.usage.limits import (
-    Kind,
-    LimitDefaults,
-    ReserveUsageOutcome,
-    decide_charge,
-    decide_reserve,
-)
+from onolys_api.usage.limits import LimitDefaults, decide_charge
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.errors import ApiError
@@ -28,28 +22,6 @@ def invalid_run_snapshot(exc: ValidationError) -> bool:
     return exc.title == "RunDoc" and bool(errors) and all(
         error["loc"] and error["loc"][0] in fields for error in errors
     )
-
-
-def reserve_usage(
-    db: Db, uid: str, kind: Kind, date: str, defaults: LimitDefaults, max_active: int
-) -> ReserveUsageOutcome:
-    """Atomically reserve one daily unit and an eval active slot when both fit."""
-    day_ref = db.client.document(paths.usage(uid, date))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-    field = c.KIND_FIELD[kind]
-
-    def txn_fn(txn) -> ReserveUsageOutcome:
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        day = day_ref.get(transaction=txn).to_dict() or {}
-        outcome = decide_reserve(user, day, kind, defaults, max_active)
-        if outcome != "ok":
-            return outcome
-        txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
-        if kind == "eval":
-            txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
-        return "ok"
-
-    return in_transaction(db, txn_fn)
 
 
 def release_run_in_transaction(txn, run_ref, run: dict, user_ref, user: dict) -> bool:
@@ -84,6 +56,12 @@ def release_run_slot(db: Db, uid: str, sid: str, run_id: str) -> bool:
 
 
 # --- Monthly charge on the session doc (`session.charge = {month, units, state}`) ---
+
+
+def charge_counted(charge: dict | None) -> bool:
+    """Whether the session still holds a unit of the month's allowance: the one derivation of
+    every `counted` (status doc, `SessionError`, cancel result). `refunded` and no charge: False."""
+    return (charge or {}).get("state") == "held"
 
 
 def refund_applies(failure) -> bool:
@@ -148,13 +126,11 @@ def read_failure_charge(db: Db, txn, uid: str, session: dict):
 
 def settle_failure_charge(
     txn, session_ref, session: dict, usage_ref, usage: dict, error, refundable: bool = True
-) -> bool | None:
+) -> bool:
     """The one refund hook of the failure writers, run in the transaction that writes `failed`
     (reads from `read_failure_charge` done). Refunds a `held` charge when the failure's rule
     says so (`refund_applies`) and `refundable`. Returns whether the failure still counts
-    against the month: True while the charge is held, False once refunded, None when the
-    session never held a charge."""
-    state = (session.get("charge") or {}).get("state")
-    if state == "held" and refundable and refund_applies(error):
+    against the month: True while the charge is held, False once refunded or never held."""
+    if charge_counted(session.get("charge")) and refundable and refund_applies(error):
         return not refund_in_transaction(txn, session_ref, session, usage_ref, usage)
-    return {"held": True, "refunded": False}.get(state)
+    return charge_counted(session.get("charge"))

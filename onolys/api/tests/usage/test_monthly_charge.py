@@ -24,7 +24,7 @@ from onolys_api.utils import paths
 from onolys_api.utils.errors import ApiError
 
 pytestmark = pytest.mark.unit
-DEFAULTS = LimitDefaults(eval_day=99, interview_day=99, eval_month=10, interview_month=5)
+DEFAULTS = LimitDefaults(eval_month=10, interview_month=5)
 
 
 @pytest.mark.parametrize(

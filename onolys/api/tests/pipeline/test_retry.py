@@ -291,7 +291,7 @@ def test_run_re_enters_running_with_the_same_submission(repo):  # noqa: F811
                    transcript_sha256=sessions_docs.get_transcript(repo, uid, sid, "current").sha256,
                    uid=uid, session_id=sid, run_id="old", preset="p-old", n_runs=2,
                    status="failed", coded_span={"start_ms": 1000, "end_ms": 5000},
-                   rating_id=rid, counted=True, released=True)  # fmt: skip
+                   rating_id=rid, released=True)  # fmt: skip
     run_docs.create_run(repo, uid, sid, "old", prior)
     r = retry(mk(repo, queue), uid, sid)
     assert r.status_code == 202, r.text

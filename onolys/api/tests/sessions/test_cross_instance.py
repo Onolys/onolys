@@ -21,17 +21,14 @@ from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks import runner as tasks_runner
-from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
-from onolys_api.utils.config import Settings
 from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.integration
 
-NOON = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 LEASE = 540.0
 
 
@@ -63,28 +60,6 @@ def test_cross_instance_concurrent_claims_one_wins(repos):
     with ThreadPoolExecutor(len(repos)) as ex:
         outs = list(ex.map(claim, repos))
     assert outs.count("claimed") == 1 and outs.count("busy") == len(repos) - 1
-
-
-def test_cross_instance_concurrent_reservations_never_exceed_the_cap(repos):
-    u = f"u-{uuid.uuid4().hex[:10]}"
-    s = Settings(env="test", session_cap_day=1, max_active_runs=1000)
-
-    for r in repos:  # warm each client's gRPC channel
-        usage_docs.get_usage(r, u, "2026-11-20")
-    barrier = threading.Barrier(len(repos))
-
-    def attempt(repo):
-        barrier.wait(timeout=30)
-        try:
-            caps.reserve(repo, s, u, "eval", NOON)
-            return "ok"
-        except ApiError as e:
-            return e.details[0]["code"]
-
-    with ThreadPoolExecutor(len(repos)) as ex:
-        outs = list(ex.map(attempt, repos))
-    assert outs.count("ok") == 1 and outs.count("daily_cap_reached") == len(repos) - 1
-    assert usage_docs.get_usage(repos[0], u, "2026-11-20").runs == 1
 
 
 def _running_session(repo, uid, sid):
@@ -174,20 +149,17 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     from datetime import timedelta
 
     from onolys_api.sessions.models import SessionError
-    from onolys_api.usage.limits import LimitDefaults
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
-    day = caps.utc_date()
     _running_session(repos[0], uid, sid)
+    from helpers.document_builders import take_slot
     from pipeline.test_first_run import charge_session
 
     charge_session(repos[0], uid, sid, units=2)
-    defaults = LimitDefaults(10, 5)
     for rid in ("r1", "r2"):
-        assert usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9) == "ok"
+        take_slot(repos[0], uid)
         run_docs.create_run(repos[0],
-            uid, sid, rid, RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=rid, status="running",
-                                  cap_date=day),
+            uid, sid, rid, RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=rid, status="running"),
         )  # fmt: skip
     err = SessionError(code="deadline_exceeded", step="run", kind="transient")
     future = datetime.now(UTC) + timedelta(days=1)
@@ -200,7 +172,7 @@ def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos)
     assert usage_docs.get_usage_month(repos[2], uid, caps.utc_month()).runs == 0  # a crash refunds the units
 
     # a leak: the counter claims a slot no run holds any more
-    usage_charge.reserve_usage(repos[0], uid, "eval", day, defaults, 9)
+    take_slot(repos[0], uid)
     assert usage_docs.get_user(repos[0], uid).active_runs == 1
     assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 1
     assert usage_docs.get_user(repos[2], uid).active_runs == 0

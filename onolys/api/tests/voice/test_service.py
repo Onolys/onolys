@@ -93,7 +93,7 @@ def _charged(repo, uid, seeded, **kw):
     repo.client.document(f"usage/{uid}_2026-11").set({"uid": uid, "month": "2026-11", "interviews": seeded})
     doc = _iv(uid, **kw)
     out = voice_service.create_interview_reserved(
-        repo, uid, "i1", doc, caps.LimitDefaults(10, 5, 10, 99)
+        repo, uid, "i1", doc, caps.LimitDefaults(10, 99)
     )
     assert out == "ok"
     return usage_docs.get_usage_month(repo, uid, "2026-11").interviews
@@ -148,7 +148,7 @@ def test_create_enqueue_failure_refunds_once(repo):
 
 def test_sixth_interview_of_the_month_is_refused(repo):
     uid = f"a-{uuid.uuid4().hex[:8]}"
-    d = caps.LimitDefaults(10, 5, 10, 5)
+    d = caps.LimitDefaults(10, 5)
     for n in range(5):
         iid = f"i{n}"
         assert voice_service.create_interview_reserved(repo, uid, iid, _iv(uid), d) == "ok"
@@ -784,7 +784,7 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
     from onolys_api.usage.limits import LimitDefaults
 
     alice = f"alice-{uuid.uuid4().hex[:8]}"
-    d = LimitDefaults(10, 5, 10, 5)
+    d = LimitDefaults(10, 5)
 
     barrier = threading.Barrier(2)
 
@@ -801,7 +801,7 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
     # a capped user: nothing written
     bob = f"bob-{uuid.uuid4().hex[:8]}"
     assert voice_service.create_interview_reserved(repo, bob, uuid.uuid4().hex, _iv(bob),
-                                          LimitDefaults(10, 5, 10, 0)) == "month_cap"  # fmt: skip
+                                          LimitDefaults(10, 0)) == "month_cap"  # fmt: skip
     assert interview_docs.list_open_interviews(repo, bob) == []
 
 

@@ -64,13 +64,13 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
     settings, repo, blobs, name
 ):
     data, tools, size, code = CASES[name]
-    before = usage_docs.get_usage(repo, "alice", "2026-01-01")
+    before = usage_docs.get_usage_month(repo, "alice", "2026-01")
     if code == "audio_too_large":  # the staged object is over the limit (never uploaded for real)
         real_size = blobs.size
         blobs.size = lambda k: MAX_UPLOAD_BYTES + 1 if k.startswith("uploads/") else real_size(k)  # type: ignore[method-assign]
     app, sid = await run_validate(settings, repo, blobs, data, tools, size=size)
     assert_discarded(repo, blobs, sid, code)
-    assert usage_docs.get_usage(repo, "alice", "2026-01-01") == before  # nothing counted
+    assert usage_docs.get_usage_month(repo, "alice", "2026-01") == before  # nothing counted
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 404
         listed = (await c.get("/v1/sessions", headers=alice_headers())).json()

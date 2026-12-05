@@ -19,7 +19,7 @@ from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"
-D = LimitDefaults(eval_day=10, interview_day=5)
+D = LimitDefaults()
 
 
 @pytest.fixture
@@ -48,7 +48,6 @@ def run_doc(repo, run_id="r1"):
             uid=UID,
             run_id=run_id,
             session_id=SID,
-            cap_date="2026-11-20",
             status="running",
             attempts=1,
         ),

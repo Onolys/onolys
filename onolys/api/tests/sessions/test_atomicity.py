@@ -23,7 +23,7 @@ from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.unit
 UID, SID = "u1", "s1"
-D = LimitDefaults(eval_day=10, interview_day=5)
+D = LimitDefaults()
 
 
 @pytest.fixture

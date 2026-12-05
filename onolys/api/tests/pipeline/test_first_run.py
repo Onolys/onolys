@@ -120,7 +120,7 @@ def charge_session(repo, uid, sid, units=1):
     ref = repo.client.document(paths.session(sid))
     user_ref = repo.client.document(paths.document("users", uid))
     month = caps.utc_month()
-    defaults = LimitDefaults(eval_day=99, interview_day=99, eval_month=99, interview_month=99)
+    defaults = LimitDefaults(eval_month=99, interview_month=99)
 
     def fn(txn):
         sess = ref.get(transaction=txn).to_dict() or {}
@@ -245,35 +245,20 @@ def test_linked_first_run_is_blocked_by_max_active_runs(repo):
     assert user_counters(repo, uid) == (0, 0)
 
 
-def test_unlinked_first_run_counts_one_day(repo):
+def test_first_run_takes_one_slot_and_charges_nothing(repo):
     uid, queue = "uz" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.counted is True
+    assert run.status == "pending"
     assert user_counters(repo, uid) == (1, 0)
-
-
-def test_exempt_release_frees_the_slot_but_never_refunds(repo):
-
-    uid, queue = "uv" + uuid.uuid4().hex[:6], RecordingQueue()
-    caps.reserve(repo, mk_settings(), uid, "eval")
-    repo.client.collection("users").document(uid).set({"active_runs": 0}, merge=True)  # run done: unit kept, slot freed
-    sid = _ready(repo, uid, interview_id="iv1")
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    assert user_counters(repo, uid) == (1, 0)
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    release_run_slot(repo, uid, sid, run.run_id)  # asks for a refund; exempt: none
-    assert user_counters(repo, uid) == (0, 0)
-    release_run_slot(repo, uid, sid, run.run_id)  # exactly once
-    assert user_counters(repo, uid) == (0, 0)
 
 
 def _counted_run(repo, uid, queue):
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=2))
     (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.counted and not run.released
+    assert not run.released
     return sid, run
 
 
@@ -306,9 +291,9 @@ def test_concurrent_release_hands_the_slot_back_once(repo):
     assert user_counters(repo, uid) == (1, 0)
 
 
-def test_cap_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
+def test_slot_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
     uid, queue = "u6" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings(session_cap_day=1)
+    s = mk_settings(max_active_runs=1)
     sids = []
     for _ in range(2):
         sid = new_session(repo, uid, state="awaiting_input", ready=True)

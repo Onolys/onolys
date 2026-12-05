@@ -113,7 +113,7 @@ def test_two_concurrent_submits_at_nine_of_ten_charge_one(repo, blobs):
             repo, UID, sid, SessionDoc(uid=UID, created_at=utcnow(), updated_at=utcnow()),
             SessionStatusDoc(uid=UID, updated_at=utcnow()),
         )
-    defaults = LimitDefaults(eval_day=99, interview_day=99, eval_month=10, interview_month=5)
+    defaults = LimitDefaults(eval_month=10, interview_month=5)
 
     def submit(sid):
         try:

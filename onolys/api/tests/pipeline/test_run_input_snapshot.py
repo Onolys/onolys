@@ -19,7 +19,7 @@ from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
 from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
 
-D = LimitDefaults(eval_day=20, interview_day=5)
+D = LimitDefaults(eval_month=20)
 DATE = "2026-11-24"
 
 

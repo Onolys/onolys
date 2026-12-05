@@ -105,9 +105,8 @@ def transition_session(
                 txn, sref, session_data, fail_ref, fail_usage,
                 SessionError.model_validate(s_fields["error"]),
             )
-            if counted is not None:
-                s_fields = {**s_fields, "error": {**s_fields["error"], "counted": counted}}
-                st_fields = {**st_fields, "counted": counted}
+            s_fields = {**s_fields, "error": {**s_fields["error"], "counted": counted}}
+            st_fields = {**st_fields, "counted": counted}
         now = utcnow()
         write_session_in_transaction(txn, sref, stref, uid, s_fields, st_fields, now)
         for ref, data, _ in refs:
@@ -186,7 +185,7 @@ def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
         if state == SESSION_RUNNING:
             run_ref, run = _unreleased_run(db, sid, txn)
         charge = sess.get("charge") or {}
-        held = charge.get("state") == "held"
+        held = usage_charge.charge_counted(charge)
         units = charge.get("units", 0) if held else 0
         now = utcnow()
         if run is not None and run_ref is not None:

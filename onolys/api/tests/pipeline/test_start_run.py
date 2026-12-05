@@ -150,8 +150,8 @@ def _linked_ready(repo, uid, **fields):  # noqa: F811
 def test_linked_first_run_held_by_active_limit_starts_free_via_post_runs(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, interview_id="iv1")
-    full = mk_settings(session_cap_day=0)
-    held = mk_settings(session_cap_day=0, max_active_runs=0)
+    full = mk_settings()
+    held = mk_settings(max_active_runs=0)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, held)  # held by MAX_ACTIVE_RUNS
     assert sessions_docs.get_session(repo, uid, sid).first_run_id is None
     queue = RecordingQueue()
@@ -182,7 +182,7 @@ def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: 
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, **fields)
-    app = make_client(repo, mk_settings(session_cap_day=5), RecordingQueue())
+    app = make_client(repo, mk_settings(), RecordingQueue())
     assert _post_run(app, uid, sid).status_code == 202
     (run,) = run_docs.list_runs(repo, uid, sid)
     release_run_slot(repo, uid, sid, run.run_id)  # the run finished
@@ -257,7 +257,7 @@ def test_n_runs_start_takes_one_slot_and_no_usage(repo):  # noqa: F811
 
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid)
-    app = make_client(repo, mk_settings(session_cap_day=5), RecordingQueue())
+    app = make_client(repo, mk_settings(), RecordingQueue())
     with TestClient(app) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={"n_runs": 3},
                    headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
@@ -302,7 +302,7 @@ def test_session_detail_exposes_free_run(repo):  # noqa: F811
     assert got == [True, False]
 
 
-# ---- an auto-start held by an active run says so, not "daily cap" -------------------
+# ---- an auto-start held by an active run says so -------------------
 
 
 def test_auto_start_held_by_active_run_records_concurrent_runs(repo):  # noqa: F811

@@ -107,7 +107,7 @@ def test_a_released_run_cannot_write_to_a_running_session(repo):
     # A free run still owns a slot until it is settled.
     tasks_runner.RunAttempt(repo, uid, sid, "current", 1).update(llm_started=True)
     current = run_docs.get_run(repo, uid, sid, "current")
-    assert current.llm_started and not current.counted and not current.released
+    assert current.llm_started and not current.released
 
 
 def test_claim_is_uid_scoped(repo):

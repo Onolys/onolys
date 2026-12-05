@@ -1,4 +1,4 @@
-"""User quota and daily usage documents and their operations."""
+"""User quota and monthly usage documents and their operations."""
 
 from datetime import datetime
 from typing import Any
@@ -21,18 +21,17 @@ class UserDoc(Doc):
     """Account-level quota overrides and the count of occupied evaluation slots."""
     created_at: datetime = Field(default_factory=utcnow)
     # Raw console values: any shape loads (never a 500); `effective_cap` validates.
-    limits: Any = None  # {eval|interview: {day|month: int}}
+    limits: Any = None  # {eval|interview: {month: int}}
     max_active_runs: int | None = None  # per-user override of MAX_ACTIVE_RUNS
     active_runs: int = 0  # runs reserved and not yet released (concurrent-run limit)
 
 
 class UsageDoc(Doc):
-    """Per-owner UTC-day counters for coding, interviews and short-interview refunds."""
+    """Per-owner UTC-month counters for coding and interviews."""
     uid: str = ""
-    date: str = ""  # UTC day key (old day-cap code, deleted in Task 8)
     month: str = ""  # UTC month key `YYYY-MM` of the monthly doc
     runs: int = 0  # eval count (the stored field name)
-    interviews: int = 0  # absent until the first interview of the day (eval writes create the doc)
+    interviews: int = 0  # absent until the first interview of the month
 
 
 def get_user(db: Db, uid: str) -> UserDoc | None:
@@ -48,11 +47,6 @@ def ensure_user(db: Db, uid: str) -> UserDoc:
         return doc
     except ConflictError:
         return get_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
-
-
-def get_usage(db: Db, uid: str, date: str) -> UsageDoc:
-    """Read the owner's counters for that UTC day, falling back to zero before the first charge."""
-    return optional_doc(db, paths.usage(uid, date), UsageDoc, uid) or UsageDoc(uid=uid, date=date)
 
 
 def get_usage_month(db: Db, uid: str, month: str) -> UsageDoc:

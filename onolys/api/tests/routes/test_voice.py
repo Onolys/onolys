@@ -228,7 +228,7 @@ async def test_second_create_while_one_is_open_is_a_conflict_not_a_second_unit(a
         uid="alice", scenario_id=SCENARIO, voice="Kore", reservation_month="2026-11"
     )
     out = voice_service.create_interview_reserved(
-        repo, "alice", "b" * 32, doc, LimitDefaults(10, 5, 10, 5)
+        repo, "alice", "b" * 32, doc, LimitDefaults(10, 5)
     )
     assert out == "open_exists"
     assert usage(repo) == 1

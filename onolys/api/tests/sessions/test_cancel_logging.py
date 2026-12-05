@@ -96,4 +96,4 @@ def test_worker_abort_logs_task_cancelled_with_step(worker_repo, stderr_lines): 
 def _defaults():
     from onolys_api.usage.limits import LimitDefaults
 
-    return LimitDefaults(eval_day=10, interview_day=5)
+    return LimitDefaults()

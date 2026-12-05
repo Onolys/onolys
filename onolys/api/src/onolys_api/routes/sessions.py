@@ -73,7 +73,7 @@ class SessionListItem(BaseModel):
     error_code: str | None = None
     interview_id: str | None = Field(None, description="Set for sessions made from an AI interview")
     counted: bool | None = Field(
-        None, description="Did the session end (cancelled or failed) having used a unit; null n/a"
+        None, description="Did the session end (cancelled or failed) still holding a unit; null n/a"
     )
 
 
@@ -124,7 +124,7 @@ class SessionDetail(BaseModel):
         None, description="Set once cancelled: whether it used a unit, how many, and when"
     )
     counted: bool | None = Field(
-        None, description="Did the session end (cancelled or failed) having used a unit; null n/a"
+        None, description="Did the session end (cancelled or failed) still holding a unit; null n/a"
     )
     started_at: datetime | None = Field(
         None, description="First entry to uploading (a re-run: its start); null before"
@@ -142,7 +142,7 @@ class SessionDetail(BaseModel):
         default=False,
         description=(
             "True for an interview session whose free run stands: its run, and Try again after a "
-            "failed free run, cost nothing against the daily evaluation cap."
+            "failed free run, cost nothing against the monthly evaluation cap."
         ),
     )
     created_at: datetime
@@ -151,7 +151,7 @@ class SessionDetail(BaseModel):
 
 
 def _counted(s: SessionDoc) -> bool | None:
-    """Read whether cancellation or failure used a daily unit, if either occurred."""
+    """Read whether the session still holds a monthly unit after cancel or failure, if either."""
     if s.cancel is not None:
         return s.cancel.counted
     return s.error.counted if s.error else None
@@ -334,8 +334,8 @@ def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
 
 
 class CancelResult(BaseModel):
-    """Whether stopping processing consumed a unit of the caller's daily allowance."""
-    counted: bool = Field(description="Did the cancel use a unit of the daily limit")
+    """Whether stopping processing consumed a unit of the caller's monthly allowance."""
+    counted: bool = Field(description="Did the session hold a unit of the monthly limit at cancel")
 
 
 @router.post(
@@ -346,14 +346,14 @@ class CancelResult(BaseModel):
     description=(
         "Moves a session in any in-progress state (`created` ... `running`) to the terminal "
         "`cancelled` state in one transaction; workers stop at their next check and nothing is "
-        "deleted. `counted` says whether a unit was used: transcription had started and no run "
-        "was reserved (interview sessions never count). Repeating it answers 200 with the same "
-        "`counted` and charges nothing more. Never 429, even over the cap. `report_ready` and "
+        "deleted. `counted` says whether the session holds a charged unit (a refunded one, or an "
+        "interview session, never counts); a cancel itself charges and refunds nothing. Repeating "
+        "it answers 200 with the same `counted`. Never 429, even over the cap. `report_ready` and "
         "`failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404."
     ),
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
-    """Stop processing and find out whether it used a unit of the daily allowance."""
+    """Stop processing and find out whether the session holds a unit of the monthly allowance."""
     counted = session_lifecycle.request_cancel(request.app.state.db, user.uid, id)
     return CancelResult(counted=counted)
 

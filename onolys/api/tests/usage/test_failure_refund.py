@@ -37,7 +37,7 @@ from onolys_api.utils import paths
 from onolys_api.utils.constants import SESSION_FAILED
 
 pytestmark = pytest.mark.unit
-DEFAULTS = LimitDefaults(eval_day=99, interview_day=99, eval_month=10, interview_month=5)
+DEFAULTS = LimitDefaults(eval_month=10, interview_month=5)
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
 
 
