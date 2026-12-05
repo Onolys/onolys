@@ -16,6 +16,7 @@ export const STATUS_CHIP: Record<State, ChipSpec> = {
   validating: { text: "Checking audio", tone: "progress" },
   transcribing: { text: "Transcribing", tone: "progress" },
   awaiting_input: { text: "Needs your input", tone: "wait" },
+  queued: { text: "Waiting", tone: "wait" },
   running: { text: "Coding", tone: "progress" },
   report_ready: { text: "Report ready", tone: "done" },
   failed: { text: "Failed", tone: "failed" },

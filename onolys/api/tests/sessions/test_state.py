@@ -31,7 +31,8 @@ def walk(repo, *states):
 def test_states_match_the_prd_enum():
     assert set(c.STATES) == {
         "created", "uploading", "validating", "transcribing", "awaiting_input",
-        "running", "report_ready", "failed", "deleting", "upload_incomplete", "cancelled",
+        "queued", "running", "report_ready", "failed", "deleting", "upload_incomplete",
+        "cancelled",
     }  # fmt: skip
     assert set(m.TRANSITIONS) == set(c.STATES)
 
@@ -161,3 +162,12 @@ def test_every_transition_mirrors_status(repo):
     for state in ("uploading", "validating"):
         m.advance(repo, UID, SID, to=state)
         assert sessions_docs.get_status(repo, UID, SID).state == sessions_docs.get_session(repo, UID, SID).state == state
+
+
+def test_queued_transitions_progress_and_next_state():
+    assert m.TRANSITIONS["queued"] == frozenset({"running", "cancelled", "deleting"})
+    assert "queued" in m.TRANSITIONS["awaiting_input"] and "queued" in m.TRANSITIONS["failed"]
+    assert "queued" in c.CANCELLABLE_STATES
+    assert c.STATE_PROGRESS["queued"] == 40 and c.NEXT_STATE["queued"] == "running"
+    assert "queued" not in c.FAILURES and "queued" not in c.STALE_STATES
+    assert "queued" in c._NOT_DELETING

@@ -11,7 +11,7 @@ from onolys_api.utils import constants as c
 
 CANCELLABLE = (
     "created", "uploading", "upload_incomplete", "validating", "transcribing",
-    "awaiting_input", "running",
+    "awaiting_input", "queued", "running",
 )  # fmt: skip
 
 

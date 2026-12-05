@@ -80,6 +80,7 @@ SessionState = Literal[
     "validating",
     "transcribing",
     "awaiting_input",
+    "queued",
     "running",
     "report_ready",
     "failed",
@@ -96,6 +97,7 @@ STATES: tuple[str, ...] = get_args(SessionState)
     SESSION_VALIDATING,
     SESSION_TRANSCRIBING,
     SESSION_AWAITING_INPUT,
+    SESSION_QUEUED,
     SESSION_RUNNING,
     SESSION_REPORT_READY,
     SESSION_FAILED,
@@ -123,7 +125,9 @@ KIND_FIELD = {"eval": "runs", "interview": "interviews"}
 _CANCEL_EARLY = frozenset({
     SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
 })
-CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
+CANCELLABLE_STATES = _CANCEL_EARLY | {
+    SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_QUEUED, SESSION_RUNNING,
+}
 # The session error code a held first run exposes.
 HELD_ERROR_CODE = {"concurrent": "concurrent_runs"}
 MONTHLY_MESSAGE = "Monthly run limit reached."
@@ -215,6 +219,7 @@ _NOT_DELETING = (
     SESSION_VALIDATING,
     SESSION_TRANSCRIBING,
     SESSION_AWAITING_INPUT,
+    SESSION_QUEUED,
     SESSION_RUNNING,
     SESSION_REPORT_READY,
     SESSION_FAILED,
@@ -252,14 +257,21 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     SESSION_TRANSCRIBING: frozenset(
         {SESSION_AWAITING_INPUT, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
-    SESSION_AWAITING_INPUT: frozenset({SESSION_RUNNING, SESSION_DELETING, SESSION_CANCELLED}),
+    SESSION_AWAITING_INPUT: frozenset(
+        {SESSION_QUEUED, SESSION_RUNNING, SESSION_DELETING, SESSION_CANCELLED}
+    ),
+    # waiting for a free run slot: never stale; Cancel and Delete leave it
+    SESSION_QUEUED: frozenset({SESSION_RUNNING, SESSION_DELETING, SESSION_CANCELLED}),
     SESSION_RUNNING: frozenset(
         {SESSION_REPORT_READY, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
     SESSION_REPORT_READY: frozenset({SESSION_RUNNING, SESSION_DELETING}),  # re-run
     # one retry path: re-enter the step that failed (`POST /sessions/{id}/retry`)
     SESSION_FAILED: frozenset(
-        {SESSION_RUNNING, SESSION_VALIDATING, SESSION_TRANSCRIBING, SESSION_DELETING}
+        {
+            SESSION_QUEUED, SESSION_RUNNING, SESSION_VALIDATING, SESSION_TRANSCRIBING,
+            SESSION_DELETING,
+        }
     ),
     SESSION_CANCELLED: frozenset({SESSION_DELETING}),  # terminal: only Delete leaves it
     SESSION_DELETING: frozenset(),
@@ -277,6 +289,7 @@ STATE_PROGRESS: dict[str, int] = {
     SESSION_VALIDATING: 10,
     SESSION_TRANSCRIBING: 20,
     SESSION_AWAITING_INPUT: 40,
+    SESSION_QUEUED: 40,
     SESSION_RUNNING: 45,
     SESSION_REPORT_READY: 100,
 }
@@ -292,6 +305,7 @@ NEXT_STATE = {
     SESSION_VALIDATING: SESSION_TRANSCRIBING,
     SESSION_TRANSCRIBING: SESSION_AWAITING_INPUT,
     SESSION_AWAITING_INPUT: SESSION_RUNNING,
+    SESSION_QUEUED: SESSION_RUNNING,
 }
 
 # the one server table of typical stage durations (seconds), shown to users as expected waits;

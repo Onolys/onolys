@@ -156,6 +156,9 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
       if (lines.length === 0) lines.push("Starting the rating.");
       break;
     }
+    case "queued":
+      lines = ["Waiting for a free run slot."];
+      break;
     case "running":
       lines = [runLabel!];
       break;

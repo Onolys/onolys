@@ -223,3 +223,16 @@ async def test_a_second_failed_delete_enqueues_a_new_task(settings, blobs, repo,
     app.state.clock = lambda: T0 + timedelta(minutes=20)
     assert (await client.delete(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 503
     assert len({task_name(p) for p in app.state.queue.pending}) == 2
+
+
+def test_queued_never_goes_stale_and_cancels_and_deletes_without_refund(repo, settings):
+    sid = seed(repo, settings, state="queued", run_status=None, charge={"month": "2026-01", "units": 1, "state": "held"})
+    assert settle_if_stale(repo, sessions_docs.get_session(repo, UID, sid), LATE, settings).state == "queued"
+    from onolys_api.sessions import lifecycle
+    assert lifecycle.cancel_session(repo, UID, sid) == ("cancelled", True)
+    sess = sessions_docs.get_session(repo, UID, sid)
+    assert sess.state == "cancelled" and sess.charge.state == "held"
+    sid2 = seed(repo, settings, n=2, state="queued", run_status=None)
+    from onolys_api.sessions import state as st
+    st.advance(repo, UID, sid2, to="deleting")
+    assert sessions_docs.get_session(repo, UID, sid2).state == "deleting"
