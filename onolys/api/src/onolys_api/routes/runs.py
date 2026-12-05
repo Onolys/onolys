@@ -91,7 +91,7 @@ class ReportList(BaseModel):
 class ReportView(ReportListItem):
     """A stored result with its version information and the original typed report body."""
     report_schema_version: str
-    report: dict[str, Any] = Field(description="The typed report JSON, stored verbatim")
+    report: dict[str, Any] = Field(description="The typed report JSON. `tips` is trimmed to the first `show` tips set in the pipeline config; the rest is stored but not served")
 
 
 def _view(r: RunDoc) -> RunView:
