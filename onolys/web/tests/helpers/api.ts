@@ -32,6 +32,10 @@ export function usage(overrides: Partial<Schemas["Usage"]> = {}): Schemas["Usage
   return { eval: { day: { used: 1, cap: 20, resets_at: AT } }, interview: { day: { used: 0, cap: 5, resets_at: AT } }, ...overrides };
 }
 
+export function me(flags: Partial<Schemas["MeFlags"]> = {}): Schemas["Me"] {
+  return { flags: { ai_interview: true, ...flags } };
+}
+
 type ResponseOptions = { baseUrl?: string; once?: boolean };
 const url = (path: string, options: ResponseOptions) => `${(options.baseUrl ?? apiBaseUrl()).replace(/\/$/, "")}${path}`;
 
@@ -39,6 +43,9 @@ const url = (path: string, options: ResponseOptions) => `${(options.baseUrl ?? a
 export const respond = {
   usage(body: Schemas["Usage"], options: ResponseOptions = {}) {
     return http.get(url("/usage", options), () => HttpResponse.json(body), { once: options.once });
+  },
+  me(body: Schemas["Me"], options: ResponseOptions = {}) {
+    return http.get(url("/me", options), () => HttpResponse.json(body), { once: options.once });
   },
   sessionDetail(id: string, body: Schemas["SessionDetail"], options: ResponseOptions = {}) {
     return http.get(url(`/sessions/${encodeURIComponent(id)}`, options), () => HttpResponse.json(body), { once: options.once });

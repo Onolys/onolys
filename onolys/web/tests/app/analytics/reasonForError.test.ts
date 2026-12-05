@@ -56,6 +56,7 @@ describe("analytics error reasons", () => {
     ["unauthenticated", "not_allowed"],
     ["forbidden", "not_allowed"],
     ["email_unverified", "not_allowed"],
+    ["feature_disabled", "not_allowed"],
     ["not_found", "invalid_state"],
     ["invalid_state", "invalid_state"],
     ["conflict", "invalid_state"],

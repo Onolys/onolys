@@ -1,5 +1,6 @@
 import { generatePath } from "react-router";
 import type { SessionStatusDoc } from "./api/statusListener";
+import type { Schemas } from "./api/types";
 
 /** Fixed values with no environment dependence. Per-environment values live in `config.ts`. */
 
@@ -97,6 +98,12 @@ export const INTERVIEW_TOKEN_WAIT_MS = 10_000;
 export const INTERVIEW_RECONNECT_WINDOW_MS = 60_000;
 export const INTERVIEW_RETRY_DELAY_MS = 1000;
 export const INTERVIEW_END_WAIT_MS = 3000;
+/** A feature the API can switch off per account (the names `GET /v1/me` returns). */
+export type FlagName = keyof Schemas["MeFlags"];
+/** What the UI assumes until `/v1/me` answers, and when it fails: every feature on. The API is the enforcer. */
+export const FLAG_DEFAULTS: Record<FlagName, boolean> = { ai_interview: true };
+/** `/v1/me` stays fresh for one minute. */
+export const ME_STALE_TIME_MS = 60_000;
 export const QUERY_MAX_RETRIES = 1;
 export const QUERY_GC_TIME_MS = 2 * 60 * 1000;
 export const QUERY_STALE_TIME_MS = 0;
