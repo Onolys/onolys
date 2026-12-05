@@ -34,6 +34,16 @@ def _unauthenticated() -> ApiError:
 class AuthUser:
     """Identity from a verified bearer token, used to scope access to stored data."""
     uid: str
+    # Normalised address, set only when Firebase reports it verified (else None). Never log it.
+    email: str | None = None
+
+
+def _verified_email(claims: dict) -> str | None:
+    """Return the normalised email claim only if Firebase marks the address verified."""
+    email = claims.get("email")
+    if claims.get("email_verified") is not True or not isinstance(email, str):
+        return None
+    return email.strip().lower() or None
 
 
 class Authenticator:
@@ -62,15 +72,16 @@ class Authenticator:
         if not bearer:
             raise _unauthenticated()
         try:
-            uid = self._verifier.verify(bearer, allow_unverified=allow_unverified)
+            claims = self._verifier.verify_claims(bearer, allow_unverified=allow_unverified)
         except EmailNotVerified:
             raise ApiError.of(
                 403, "email_unverified", "Verify your email address to continue."
             ) from None
         except InvalidToken:
             raise _unauthenticated() from None
+        uid = claims["sub"]
         self._ensure_user(uid)
-        return AuthUser(uid)
+        return AuthUser(uid, _verified_email(claims))
 
 
 def current_user(
