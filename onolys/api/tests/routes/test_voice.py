@@ -6,7 +6,7 @@ import httpx
 import pytest
 from helpers import voice as voice_helpers
 from helpers.auth import email_for, emulator_token
-from helpers.flags import put_flag, reset_flag_cache, seed_all_flags
+from helpers.flags import put_flag, reset_flag_cache
 from helpers.logging import render
 from helpers.privacy import find_leaks
 from helpers.session_requests import interview
@@ -44,7 +44,6 @@ def app(tmp_path, repo):
         blobs=repo.blobs,
     )
     a.state.clock = lambda: NOW
-    seed_all_flags(a)
     return a
 
 

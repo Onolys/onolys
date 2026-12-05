@@ -9,6 +9,7 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
 from onolys_api.external.firestore.store import Db
+from onolys_api.utils.constants import FEATURE_FLAGS_COLLECTION, FLAG_NAMES
 
 
 @pytest.fixture
@@ -30,6 +31,8 @@ def firestore_project():
 @pytest.fixture
 def firestore_client(firestore_project, monkeypatch):
     client = firestore.Client(project=firestore_project, credentials=AnonymousCredentials())
+    for name in FLAG_NAMES:  # every flag on for everyone; tests override or delete one as needed
+        client.collection(FEATURE_FLAGS_COLLECTION).document(name).set({"enabled": True})
     # App factories share the same isolated client.
     monkeypatch.setattr("onolys_api.external.firestore.store.make_firestore_client", lambda settings: client)
     yield client

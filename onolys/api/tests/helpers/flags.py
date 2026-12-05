@@ -1,7 +1,7 @@
 """Feature flag helpers for API tests."""
 
 from onolys_api.flags.service import FlagService
-from onolys_api.utils.constants import FEATURE_FLAGS_COLLECTION, FLAG_NAMES
+from onolys_api.utils.constants import FEATURE_FLAGS_COLLECTION
 
 
 def reset_flag_cache(app):
@@ -17,9 +17,3 @@ def put_flag(app, data, name="ai_interview", *, reset_cache=False):
     app.state.db.client.collection(FEATURE_FLAGS_COLLECTION).document(name).set(data)
     if reset_cache:
         reset_flag_cache(app)
-
-
-def seed_all_flags(app):
-    """Switch every registered flag on for everyone, as local stacks do."""
-    for name in FLAG_NAMES:
-        put_flag(app, {"enabled": True}, name)

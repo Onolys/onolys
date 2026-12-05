@@ -6,8 +6,10 @@ import uuid
 import pytest
 from firebase_admin import auth as firebase_auth
 from helpers.auth import emulator_token
+from helpers.flags import put_flag, reset_flag_cache
 
 from onolys_api.usage import docs as usage_docs
+from onolys_api.utils.errors import ApiError
 
 
 async def test_healthz_needs_no_auth(client):
@@ -31,16 +33,16 @@ def test_authentication_requires_an_explicit_project():
     from onolys_api.utils.config import Settings
 
     with pytest.raises(ConfigError, match="AUTH_PROJECT"):
-        Authenticator(Settings(auth_project="", gcp_project=""), None)
+        Authenticator(Settings(auth_project="", gcp_project=""), None, None)
 
 
 def test_authentication_uses_auth_project_then_gcp_project():
     from onolys_api.auth.deps import Authenticator
     from onolys_api.utils.config import Settings
 
-    auth = Authenticator(Settings(auth_project="auth-project", gcp_project="gcp-project"), None)
+    auth = Authenticator(Settings(auth_project="auth-project", gcp_project="gcp-project"), None, None)
     assert auth._verifier._project == "auth-project"
-    fallback = Authenticator(Settings(auth_project="", gcp_project="gcp-project"), None)
+    fallback = Authenticator(Settings(auth_project="", gcp_project="gcp-project"), None, None)
     assert fallback._verifier._project == "gcp-project"
 
 
@@ -105,3 +107,71 @@ def test_email_normalisation_rules(app, monkeypatch, claims, expected):
         app.state.auth._verifier, "verify_claims", lambda *a, **k: {"sub": "u-claims", **claims}
     )
     assert app.state.auth.authenticate("token", allow_unverified=True).email == expected
+
+
+def _gate(app, auth_emulator, *, verified=True, doc=None):
+    """A fresh user and the app's `app_access` doc set to `doc` (absent when None)."""
+    email = f"gate{uuid.uuid4().hex}@example.org"
+    uid, token = _user_token(auth_emulator, email, verified=verified)
+    app.state.db.client.collection("feature_flags").document("app_access").delete()
+    if doc is not None:
+        put_flag(app, doc, "app_access")
+    reset_flag_cache(app)
+    return uid, email, token
+
+
+def _no_access(app, token, **kw):
+    with pytest.raises(ApiError) as e:
+        app.state.auth.authenticate(token, **kw)
+    return e.value
+
+
+def test_verified_user_without_an_app_access_doc_has_no_access(auth_emulator, app):
+    uid, _, token = _gate(app, auth_emulator)
+    try:
+        err = _no_access(app, token)
+        assert (err.status, err.details[0]["code"]) == (403, "no_access")
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_listed_email_passes(auth_emulator, app):
+    uid, email, token = _gate(app, auth_emulator)
+    try:
+        put_flag(app, {"enabled": True, "memberOf": [email.upper()]}, "app_access", reset_cache=True)
+        assert app.state.auth.authenticate(token).uid == uid
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_unlisted_email_is_refused_when_a_list_exists(auth_emulator, app):
+    uid, _, token = _gate(app, auth_emulator, doc={"enabled": True, "memberOf": ["x@example.org"]})
+    try:
+        assert _no_access(app, token).details[0]["code"] == "no_access"
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_enabled_without_member_of_admits_everyone(auth_emulator, app):
+    uid, _, token = _gate(app, auth_emulator, doc={"enabled": True})
+    try:
+        assert app.state.auth.authenticate(token).uid == uid
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_unverified_user_gets_email_unverified_not_no_access(auth_emulator, app):
+    uid, _, token = _gate(app, auth_emulator, verified=False)
+    try:
+        assert _no_access(app, token).details[0]["code"] == "email_unverified"
+    finally:
+        firebase_auth.delete_user(uid, app=auth_emulator.app)
+
+
+def test_allow_unverified_never_checks_access(auth_emulator, app):
+    for verified in (True, False):
+        uid, _, token = _gate(app, auth_emulator, verified=verified)
+        try:
+            assert app.state.auth.authenticate(token, allow_unverified=True).uid == uid
+        finally:
+            firebase_auth.delete_user(uid, app=auth_emulator.app)

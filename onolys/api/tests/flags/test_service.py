@@ -48,7 +48,11 @@ def clock():
 
 @pytest.fixture
 def db(blobs, db_factory):
-    return db_factory(blobs)
+    """A database with no flag docs: the emulator fixture seeds them, these tests start empty."""
+    db = db_factory(blobs)
+    for name in c.FLAG_NAMES:
+        db.client.collection(c.FEATURE_FLAGS_COLLECTION).document(name).delete()
+    return db
 
 
 @pytest.fixture
