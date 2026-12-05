@@ -117,7 +117,7 @@ describe("known-code guards", () => {
   });
 
   it("new internal codes read as the generic message", () => {
-    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted"]) {
+    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted", "clinician_detection_failed"]) {
       expect(messageFor(c)).toBe(GENERIC_MESSAGE);
     }
   });
