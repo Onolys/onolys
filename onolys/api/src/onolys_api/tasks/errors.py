@@ -98,6 +98,9 @@ PUBLIC_MESSAGES = {
     "speakers_not_separated": "The speakers could not be told apart in the recording.",
     "rate_limited": "Too many requests. Try again shortly.",
     ERROR_CREDITS_EXHAUSTED: "Something went wrong on our side. Run again later.",
+    "clinician_detection_failed": (
+        "We could not tell who spoke as the clinician. Upload again."
+    ),
     ERROR_INTERNAL: "Something went wrong on our side. Run again.",
 }
 
@@ -108,6 +111,7 @@ KIND_BY_CODE: dict[str, FailureKind] = {
     "rate_limited": FAILURE_TRANSIENT,
     ERROR_INTERNAL: FAILURE_PERMANENT,
     ERROR_CREDITS_EXHAUSTED: FAILURE_PERMANENT,
+    "clinician_detection_failed": FAILURE_PERMANENT,
     "output_invalid": FAILURE_PERMANENT,
     "invalid_coded_span": FAILURE_USER_FILE,
     "session_too_long": FAILURE_USER_FILE,

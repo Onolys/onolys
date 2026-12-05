@@ -52,6 +52,7 @@ const MESSAGES = {
   deadline_exceeded: GENERIC_MESSAGE,
   run_failed: GENERIC_MESSAGE,
   provider_credits_exhausted: GENERIC_MESSAGE,
+  clinician_detection_failed: "We could not tell who spoke as the clinician. Upload again.",
 } as const satisfies Record<string, string>;
 
 export type ErrorCode = keyof typeof MESSAGES;

@@ -513,7 +513,8 @@
               "interview_too_long",
               "email_unavailable",
               "feature_disabled",
-              "provider_credits_exhausted"
+              "provider_credits_exhausted",
+              "clinician_detection_failed"
             ],
             "title": "Code",
             "type": "string"

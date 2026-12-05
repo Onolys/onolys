@@ -57,6 +57,7 @@ ERROR_CODES = (
     "email_unavailable",
     "feature_disabled",
     "provider_credits_exhausted",
+    "clinician_detection_failed",
 )
 ErrorCode = Literal[ERROR_CODES]  # type: ignore[valid-type]
 
