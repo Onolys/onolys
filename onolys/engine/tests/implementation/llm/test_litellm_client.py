@@ -389,6 +389,40 @@ async def test_client_retries_a_rate_limit_up_to_the_route_max_retries():
     assert await elapsed(2) >= 2.0
 
 
+async def test_each_chat_attempt_is_bounded_by_the_route_timeout_not_the_whole_retry_budget(
+    monkeypatch,
+):
+    """LiteLLM retries are off, so the outer bound wraps ONE attempt: a hung provider is cut at
+    `timeout_s` each time, not `timeout_s * (1 + max_retries)`."""
+    calls = 0
+
+    async def hang(**kwargs):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr("litellm.acompletion", hang)
+    started = time.monotonic()
+    with pytest.raises(LLMTimeout):
+        await client(one(route(timeout_s=0.2, max_retries=2, backoff_s=0))).send(req())
+    assert calls == 3
+    assert time.monotonic() - started < 1.0  # 3 x 0.2s, not 3 x 0.6s
+
+
+async def test_chat_retries_a_transient_failure_with_exponential_backoff(monkeypatch):
+    stamps: list[float] = []
+
+    async def fail(**kwargs):
+        stamps.append(time.monotonic())
+        raise litellm.ServiceUnavailableError("down", "openai", "m")
+
+    monkeypatch.setattr("litellm.acompletion", fail)
+    with pytest.raises(LLMUnavailable):
+        await client(one(route(max_retries=2, backoff_s=0.2))).send(req())
+    assert len(stamps) == 3
+    assert stamps[1] - stamps[0] >= 0.2 and stamps[2] - stamps[1] >= 0.4
+
+
 # --- concurrency --------------------------------------------------------------------------
 
 
