@@ -39,7 +39,7 @@ test.describe("browser behaviours (real stack)", () => {
     await signUpVerified(page, "dbl@example.com");
     const c = collect(page);
     await newSession(page, "ten-min.mp3", { dbl: true });
-    await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30000 });
+    await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/, { timeout: 30000 });
     expect(c.http).toEqual([]);
   });
 

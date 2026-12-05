@@ -11,7 +11,6 @@ from onolys_engine import (
     LLMUnavailable,
     TranscriptTurn,
 )
-from onolys_engine.implementation.llm.errors import FixtureMiss
 
 from onolys_api.pipeline.engine import detect_clinician
 from onolys_api.tasks.errors import PermanentError, classify
@@ -50,7 +49,7 @@ TRANSIENT = [
     _status(503),
     _status(529),
 ]
-PERMANENT = [LLMBadOutput("x"), _status(400), _status(401), _status(404), FixtureMiss("x")]
+PERMANENT = [LLMBadOutput("x"), _status(400), _status(401), _status(404)]
 
 
 @pytest.mark.parametrize("exc", TRANSIENT, ids=lambda e: f"{type(e).__name__}-{e.http_status}")

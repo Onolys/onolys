@@ -75,7 +75,6 @@ test.describe("CSP smoke: zero violations under the stack CSP", () => {
 
     await spa(page, "/new");
     const sid = await uploadSession(page);
-    await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Delete session" })).toHaveCount(0);
     await expectReport(page, sid);
     await page.getByRole("button", { name: "Delete session" }).click();

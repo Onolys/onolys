@@ -12,7 +12,6 @@ test("stack build: signup, real session and sample have zero CSP violations @smo
   await page.locator("input[type=file]").setInputFiles(FIX("ten-min.mp3"));
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/sessions\/(?!new$)[^/]+$/);
-  await page.getByRole("button", { name: "This is the clinician" }).first().click();
   await expect(page).toHaveURL(/\/sessions\/[^/]+\/reports\/1$/, { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Open coded transcript" })).toBeVisible();
   await expectReportTableLayout(page, false);
