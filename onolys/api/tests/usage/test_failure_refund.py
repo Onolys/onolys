@@ -19,11 +19,11 @@ from pipeline.test_first_run import (
     user_counters,
 )
 
-from onolys_api.external.firestore.store import in_transaction
+from onolys_api.external.firestore.store import NotFoundError, in_transaction
 from onolys_api.pipeline.run import fail_run_attempt
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions.deletion import delete_session_data
+from onolys_api.sessions.deletion import delete_session_data, discard_failed_upload
 from onolys_api.sessions.lifecycle import cancel_session
 from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import advance
@@ -191,3 +191,38 @@ def test_delete_after_submit_never_refunds(repo):  # noqa: F811
     create_running_run(repo, uid, sid, "r1")
     assert delete_session_data(repo, repo.blobs, uid, sid)
     assert _used(repo, uid) == 1
+
+
+@pytest.mark.parametrize(
+    "code", ["audio_unreadable", "unsupported_audio", "audio_too_large", "audio_too_long"]
+)
+def test_discard_failed_upload_refunds_once(repo, code):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "validating")
+    assert _used(repo, uid) == 1
+    discard_failed_upload(repo, uid, sid, code)
+    assert _used(repo, uid) == 0
+    with pytest.raises(NotFoundError):  # redelivery after cleanup: no session left to act on
+        discard_failed_upload(repo, uid, sid, code)
+    # redelivery onto our own tombstone returns early, even with a charge still marked held
+    repo.client.document(paths.session(sid)).set(
+        {"uid": uid, "state": "deleting", "discard_code": code,
+         "charge": {"month": caps.utc_month(), "units": 1, "state": "held"}}
+    )  # fmt: skip
+    discard_failed_upload(repo, uid, sid, code)
+    assert _used(repo, uid) == 0
+
+
+def test_discard_failed_upload_interview_linked_refunds_nothing(repo):  # noqa: F811
+    uid = _uid()
+    _charged(repo, uid, "validating")  # another session holds the month's one unit
+    linked = new_session(repo, uid, state="validating", interview_id="iv-none")
+    discard_failed_upload(repo, uid, linked, "audio_too_long")
+    assert _used(repo, uid) == 1  # a linked session was never charged, so nothing is refunded
+
+
+def test_validate_docstring_no_longer_says_nothing_counted():
+    from onolys_api.audio import validate
+
+    assert "Nothing was counted" not in validate.__doc__
+    assert "refunded in the same transaction" in validate.__doc__

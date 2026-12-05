@@ -39,7 +39,11 @@ from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.usage.charge import release_run_slot
+from onolys_api.usage.charge import (
+    read_failure_charge,
+    refund_in_transaction,
+    release_run_slot,
+)
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import SESSION_CANCELLED, SESSION_DELETING
@@ -119,7 +123,8 @@ def discard_upload_data(db: Db, blobs: BlobStore, uid: str, sid: str, code: str)
 
 
 def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
-    """Remove private records for a rejected file, leaving a short-lived failure status."""
+    """Remove private records for a rejected file, leaving a short-lived failure status. A `held`
+    charge is refunded in the same transaction as the tombstone; a redelivery returns early."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
 
@@ -135,7 +140,9 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
         iid = sess.get("interview_id")
         iref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid)) if iid else None
         iv = (iref.get(transaction=txn).to_dict() or {}) if iref is not None else {}
+        usage_ref, usage = read_failure_charge(db, txn, uid, sess)  # reads before any write
         now = utcnow()
+        refund_in_transaction(txn, sref, sess, usage_ref, usage)  # a rejected file costs nothing
         stub = upload_failed_stub(uid, code, now)
         txn.set(stref, stub.to_store())  # overwrite: no leftover fields
         # the exclusive tombstone: `deleting` is terminal (cancel -> 404, advance -> 409)

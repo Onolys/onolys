@@ -8,7 +8,8 @@ and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,
 `audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`) is an UPLOAD
 failure, the one case that deletes user data: `discard_upload_data()` removes the session's
 audio, `db.discard_failed_upload` deletes the session doc and its subcollections and leaves a
-data-free status stub (state `upload_failed`, the public code, 7 days). Nothing was counted.
+data-free status stub (state `upload_failed`, the public code, 7 days).
+The upload unit is refunded in the same transaction.
 Every other failure, here or in a later step, keeps the user's data.
 Idempotent: a redelivery after the move resumes from the original.
 Logs carry codes only, never file names or content.
