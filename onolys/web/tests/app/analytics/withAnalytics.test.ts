@@ -10,6 +10,7 @@ const email = "private@clinic.org";
 const password = "private-password";
 const actionCode = "private-action-code";
 const next = "/sessions/private-session-id";
+const changed = { signedIn: true };
 const user = { uid: "private-user-id", email, displayName: null, emailVerified: true };
 
 function makeService() {
@@ -30,7 +31,7 @@ function makeService() {
     verifyPasswordResetCode: vi.fn<AuthService["verifyPasswordResetCode"]>().mockResolvedValue(email),
     confirmPasswordReset: vi.fn<AuthService["confirmPasswordReset"]>().mockResolvedValue(undefined),
     checkEmailChangeCode: vi.fn<AuthService["checkEmailChangeCode"]>().mockResolvedValue({ email, previousEmail: null }),
-    applyEmailChange: vi.fn<AuthService["applyEmailChange"]>().mockResolvedValue({ signedIn: true }),
+    applyEmailChange: vi.fn<AuthService["applyEmailChange"]>().mockResolvedValue(changed),
     getToken: vi.fn<AuthService["getToken"]>().mockResolvedValue("private-token"),
     signOut: vi.fn<AuthService["signOut"]>().mockResolvedValue(undefined),
   } satisfies AuthService;
@@ -66,7 +67,11 @@ describe("auth analytics", () => {
     },
     {
       method: "confirmPasswordReset", call: (s: AuthService) => s.confirmPasswordReset(actionCode, password),
-      args: [actionCode, password], event: undefined, step: "password_reset",
+      args: [actionCode, password], event: ["password_reset_completed", {}], step: "password_reset",
+    },
+    {
+      method: "applyEmailChange", call: (s: AuthService) => s.applyEmailChange(actionCode),
+      args: [actionCode], event: ["email_change_applied", {}], step: "email_change", result: changed,
     },
   ] as const;
 
@@ -137,7 +142,7 @@ describe("auth analytics", () => {
     expect(track).not.toHaveBeenCalled();
   });
 
-  it("forwards observer, token and email change methods with their original results", async () => {
+  it("forwards observer, token and email change check methods with their original results", async () => {
     const service = makeService();
     const decorated = withAnalytics(service);
     const cb = vi.fn();
@@ -146,11 +151,9 @@ describe("auth analytics", () => {
     expect(unsubscribe).toBe(service.onAuthStateChanged.mock.results[0].value);
     await expect(decorated.getToken(true, user.uid)).resolves.toBe("private-token");
     await expect(decorated.checkEmailChangeCode(actionCode, "recoverEmail")).resolves.toEqual({ email, previousEmail: null });
-    await expect(decorated.applyEmailChange(actionCode)).resolves.toEqual({ signedIn: true });
     expect(service.getToken).toHaveBeenCalledExactlyOnceWith(true, user.uid);
     expect(service.getToken.mock.contexts[0]).toBe(service);
     expect(service.checkEmailChangeCode).toHaveBeenCalledExactlyOnceWith(actionCode, "recoverEmail");
-    expect(service.applyEmailChange).toHaveBeenCalledExactlyOnceWith(actionCode);
     expect(track).not.toHaveBeenCalled();
   });
 

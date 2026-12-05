@@ -28,8 +28,8 @@ The catalogue defines the allowed names and parameter values. It includes these 
 | --- | --- |
 | `page_view` | `page_location`, `page_path`, `page_title`, `page_referrer` from the router |
 | `sign_up`, `login` | `method` (`email`, or `google` for login) |
-| `auth_error` | `step` (`sign_up`, `login`, `google`, `password_reset`, `verification_email`) and `reason` |
-| `password_reset_requested`, `verification_email_sent`, `email_verified`, `logout` | No event-specific parameters |
+| `auth_error` | `step` (`sign_up`, `login`, `google`, `password_reset`, `verification_email`, `email_change`) and `reason` |
+| `password_reset_requested`, `password_reset_completed`, `verification_email_sent`, `email_verified`, `email_change_applied`, `logout` | No event-specific parameters |
 | `ui_click` | `target` from `CLICK_TARGETS`, covering the new-session and interview actions, upload replacement, coded transcript, footer links and theme toggle |
 | `session_create` | `kind` (`recording`, `transcript`), `outcome`, and `reason` on error |
 | `coding_start`, `coding_retry`, `session_cancel`, `session_delete`, `interview_create` | `outcome` and `reason` on error |

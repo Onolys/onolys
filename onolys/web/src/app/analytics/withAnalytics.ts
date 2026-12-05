@@ -48,9 +48,9 @@ export function withAnalytics(service: AuthService): AuthService {
     applyEmailVerification: observe(service.applyEmailVerification, "verification_email"),
     checkEmailVerificationCode: service.checkEmailVerificationCode.bind(service),
     verifyPasswordResetCode: service.verifyPasswordResetCode.bind(service),
-    confirmPasswordReset: observe(service.confirmPasswordReset, "password_reset"),
+    confirmPasswordReset: observe(service.confirmPasswordReset, "password_reset", () => track("password_reset_completed", {})),
     checkEmailChangeCode: service.checkEmailChangeCode.bind(service),
-    applyEmailChange: service.applyEmailChange.bind(service),
+    applyEmailChange: observe(service.applyEmailChange, "email_change", () => track("email_change_applied", {})),
     getToken: service.getToken.bind(service),
     signOut: observe(service.signOut, undefined, () => {
       identifyAnalyticsUser(undefined);
