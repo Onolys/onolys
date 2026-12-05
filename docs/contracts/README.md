@@ -11,7 +11,7 @@ Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint me
 | [Sessions](public/sessions/) | Session creation, details and lists. |
 | [Audio](public/audio/) | Audio upload and limits. |
 | [Rating](public/rating/) | Rating cards and rating requests and responses. |
-| [Transcript](public/transcript/) | Speakers, speaker confirmation and transcript views. |
+| [Transcript](public/transcript/) | Transcript views. |
 | [Runs](public/runs/) | Run requests, run views and lists, and report views and lists. |
 | [Errors](public/errors/) | Public error responses. |
 

@@ -2,7 +2,7 @@
 
 Audience: contributors and coding agents.
 
-A recording session typically moves from `created` through upload, validation and transcription to `awaiting_input`. A prepared transcript can take the session directly from `created` to `awaiting_input`. The first coding run starts automatically once the inputs are ready and moves the session to `running`. A successful run ends in `report_ready`.
+A recording session typically moves from `created` through upload, validation and transcription to `awaiting_input`. The transcribe step detects the clinician and saves it with the transcript in the same write that sets `awaiting_input`. A prepared transcript can take the session directly from `created` to `awaiting_input`; unless it already assigns roles, it gets the same detection before it is charged or stored. The first coding run starts automatically once the inputs are ready and moves the session to `running`. A successful run ends in `report_ready`.
 
 ```mermaid
 flowchart TD

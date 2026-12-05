@@ -20,7 +20,7 @@ session_status/s1                    small progress record the browser listens t
 | --- | --- |
 | `users/{uid}` | Per-user settings: usage limit overrides (`limits`). |
 | `usage/{uid}_{YYYY-MM}` | Counters for one user in one UTC month: `runs` (upload units charged) and `interviews`. A session's `charge` (`state` `held` or `refunded`, `month`, `units`) records which month doc it was charged to and whether it was given back. An interview records `reservation_month`. Per-user cap overrides live in `users/{uid}.limits.<kind>.month`. Old day-keyed docs are never read. See [Usage](../concepts/usage.md). |
-| `sessions/{sid}` | The session: owner, state, step, change goal, upload details, flags. |
+| `sessions/{sid}` | The session: owner, state, step, change goal, `clinician_speaker` and, when the clinician was detected, `clinician_detection` (`speaker`, `model`, `metrics`), upload details, flags. |
 | `sessions/{sid}/recordings/{id}` | Audio metadata: storage address, size, duration, format, hash. The file is in the bucket. |
 | `sessions/{sid}/transcripts/current` | The session's one current transcript, from speech-to-text or from an upload. |
 | `sessions/{sid}/ratings/{id}` | A saved change goal and optional clinician rating card. |
