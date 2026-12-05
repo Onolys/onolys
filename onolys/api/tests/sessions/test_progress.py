@@ -61,7 +61,7 @@ def test_expected_for_other_states_comes_from_the_one_table():
 def test_the_weights_and_progress_table_are_unchanged():
     assert p.STATE_PROGRESS == {
         "created": 0, "uploading": 5, "validating": 10, "transcribing": 20,
-        "awaiting_input": 40, "running": 45, "report_ready": 100,
+        "awaiting_input": 40, "queued": 40, "running": 45, "report_ready": 100,
     }  # fmt: skip
     assert p.STAGE_WEIGHTS == {"code": 40, "tips": 8, "assemble": 3}
 
@@ -139,6 +139,17 @@ def test_rerun_restarts_started_at_and_waited_ms(repo, clock):
     s = st(repo)
     assert s.started_at == clock[0] and s.waited_ms == 0
     assert s.stage_started_at == clock[0]
+
+
+def test_waited_ms_adds_awaiting_input_and_queued(repo, clock):
+    walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
+    clock[0] = T0 + timedelta(seconds=10)
+    walk(repo, "queued")
+    assert st(repo).waited_ms == 10_000 and st(repo).progress == 40
+    clock[0] = T0 + timedelta(seconds=30)
+    walk(repo, "running")
+    s = st(repo)
+    assert s.waited_ms == 30_000 and s.started_at == T0 and s.state == "running"
 
 
 def test_retry_of_a_failed_run_keeps_started_at(repo, clock):

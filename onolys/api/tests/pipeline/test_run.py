@@ -1,4 +1,4 @@
-"""The `run` task, progress, partial failure, versioned reports, `POST /runs`. Stub flow over HTTP, in-memory queue.
+"""The `run` task, progress, partial failure, versioned reports. Stub flow over HTTP, in-memory queue.
 """
 
 import json
@@ -202,10 +202,12 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     assert body["report"]["header"]["code_version"] == "abc123"
 
 
-async def test_a_ready_report_is_final_post_runs_is_refused(env):
+async def test_a_ready_report_is_final_a_second_rating_is_refused(env):
     sid = await env.finished()
     v1 = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={"preset": "fast"}, headers=env.h)
+    r = await env.c.put(
+        f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=env.h
+    )
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final"
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json() == v1
@@ -222,12 +224,14 @@ async def test_a_ready_report_is_final_post_runs_is_refused(env):
 async def test_run_without_a_rating_publishes_a_report(env):
     sid = await env.start(rate=False)
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
-    assert r.status_code == 202
+    r = await env.c.put(
+        f"/v1/sessions/{sid}/rating",
+        json={"final": True, "no_rating": True, "card": {"change_goal": "g"}}, headers=env.h,
+    )
+    assert r.status_code in (200, 202)
     env.drain()
     rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert len(rep["scorecard"]) == 14 and rep["method"]["limits"]
-    assert run_docs.get_run(env.db, env.uid, sid, r.json()["run_id"]).rating_id is None
 
 
 async def test_code_failure_fails_run_and_session_and_refunds_the_system_failure(env):
@@ -449,9 +453,6 @@ async def test_evaluation_gets_language_deadline_and_whole_session_span_without_
 async def test_run_without_a_usable_rating_still_runs(env):
     cap = Capture()
     swap_eval(env, cap)
-    sid = await env.start(rate=False)  # never rated: run has no rating_id
-    assert (await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)).status_code == 202
-    env.drain()
     # a final "no rating" revision: the run keeps its rating_id (history only)
     sid2 = await env.start(rate=False)
     r = await env.c.put(
@@ -539,26 +540,6 @@ async def test_failure_before_the_llm_is_refunded(env):
     assert env.counters() == (0, 0)  # refunded: runs back to 0, slot freed
 
 
-async def test_post_runs_state_and_input_checks(env):
-    sid = await env.new_session()
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
-    assert r.status_code == 409  # speaker not confirmed yet
-    sid2 = await env.start()  # running
-    r = await env.c.post(f"/v1/sessions/{sid2}/runs", json={}, headers=env.h)
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    fresh = (await env.c.post("/v1/sessions", json={}, headers=env.h)).json()["session"]["id"]
-    assert (
-        await env.c.post(f"/v1/sessions/{fresh}/runs", json={}, headers=env.h)
-    ).status_code == 409
-    done = await env.finished()  # a ready report is final
-    r = await env.c.post(f"/v1/sessions/{done}/runs", json={}, headers=env.h)
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final"
-    for bad in ({"n_runs": 0}, {"n_runs": 6}, {"preset": "nope"}):
-        sid3 = await env.start(rate=False)
-        r = await env.c.post(f"/v1/sessions/{sid3}/runs", json=bad, headers=env.h)
-        assert r.status_code == 422, bad
-
-
 async def test_run_and_report_reads_are_owner_scoped(env):
     sid = await env.finished()
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
@@ -569,9 +550,6 @@ async def test_run_and_report_reads_are_owner_scoped(env):
         f"/v1/sessions/{sid}/reports/1",
     ):
         assert (await env.c.get(path, headers=env.hb)).status_code == 404, path
-    assert (
-        await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.hb)
-    ).status_code == 404
     assert (await env.c.get("/v1/runs/" + "0" * 32, headers=env.h)).status_code == 404
 
 

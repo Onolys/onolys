@@ -69,6 +69,7 @@
             "validating",
             "transcribing",
             "awaiting_input",
+            "queued",
             "running",
             "report_ready",
             "failed",

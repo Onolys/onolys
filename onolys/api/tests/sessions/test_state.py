@@ -31,7 +31,8 @@ def walk(repo, *states):
 def test_states_match_the_prd_enum():
     assert set(c.STATES) == {
         "created", "uploading", "validating", "transcribing", "awaiting_input",
-        "running", "report_ready", "failed", "deleting", "upload_incomplete", "cancelled",
+        "queued", "running", "report_ready", "failed", "deleting", "upload_incomplete",
+        "cancelled",
     }  # fmt: skip
     assert set(m.TRANSITIONS) == set(c.STATES)
 
@@ -141,11 +142,11 @@ def test_progress_never_decreases_on_repeated_or_lower_updates(repo):
 def test_flags_and_error_code_mirror_to_status_doc(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     m.advance(repo, UID, SID, flags={"transcript_ready": True, "speaker_confirmed": True})
-    m.advance(repo, UID, SID, error=SessionError(code="concurrent_runs"))
+    m.advance(repo, UID, SID, error=SessionError(code="monthly_cap_reached"))
     st, s = sessions_docs.get_status(repo, UID, SID), sessions_docs.get_session(repo, UID, SID)
     assert st.transcript_ready and st.speaker_confirmed and not st.rating_submitted
     assert s.transcript_ready and s.speaker_confirmed
-    assert st.state == "awaiting_input" and st.error_code == "concurrent_runs"
+    assert st.state == "awaiting_input" and st.error_code == "monthly_cap_reached"
     with pytest.raises(ValueError):
         m.advance(repo, UID, SID, flags={"bogus": True})
 
@@ -161,3 +162,12 @@ def test_every_transition_mirrors_status(repo):
     for state in ("uploading", "validating"):
         m.advance(repo, UID, SID, to=state)
         assert sessions_docs.get_status(repo, UID, SID).state == sessions_docs.get_session(repo, UID, SID).state == state
+
+
+def test_queued_transitions_progress_and_next_state():
+    assert m.TRANSITIONS["queued"] == frozenset({"running", "cancelled", "deleting"})
+    assert "queued" in m.TRANSITIONS["awaiting_input"] and "queued" in m.TRANSITIONS["failed"]
+    assert "queued" in c.CANCELLABLE_STATES
+    assert c.STATE_PROGRESS["queued"] == 40 and c.NEXT_STATE["queued"] == "running"
+    assert "queued" not in c.FAILURES and "queued" not in c.STALE_STATES
+    assert "queued" in c._NOT_DELETING

@@ -10,6 +10,15 @@ describe("STATUS_CHIP", () => {
   });
 });
 
+describe("queued", () => {
+  it("reads Waiting in the wait tone", () => {
+    expect(STATUS_CHIP.queued).toEqual({ text: "Waiting", tone: "wait" });
+  });
+  it("keeps the dashboard polling while a session is queued", () => {
+    expect(sessionsRefetchInterval([{ status: "queued" }])).not.toBe(false);
+  });
+});
+
 describe("unknown server status (C17)", () => {
   it("falls back to a neutral chip and does not poll", async () => {
     const { chipFor } = await import("@/features/dashboard/chips");

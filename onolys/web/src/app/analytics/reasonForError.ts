@@ -53,7 +53,6 @@ const reasonsByCode = new Map<string, Reason>([
   ["invalid_state", "invalid_state"],
   ["conflict", "invalid_state"],
   ["rating_final", "invalid_state"],
-  ["concurrent_runs", "invalid_state"],
   ["auth/invalid-action-code", "invalid_state"],
   ["auth/expired-action-code", "invalid_state"],
   ["unauthenticated", "not_allowed"],

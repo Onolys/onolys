@@ -4,13 +4,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.document_builders import take_slot
+from helpers.sweeping import run_sweep
+from pipeline.test_first_run import RecordingQueue
 
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
-from onolys_api.sessions.sweep import run_sweep
 from onolys_api.usage import docs as usage_docs
 
 NOW = datetime(2026, 1, 3, tzinfo=UTC)
@@ -41,8 +42,8 @@ def test_discard_tombstone_page_does_not_starve_ordinary_deletes(pair, settings,
         session(first, "owner", f"discard{i}", "deleting", at=OLD,
                 discard_code="audio_unreadable")
     session(first, "owner", "ordinary", "deleting", at=OLD + timedelta(seconds=1))
-    assert run_sweep(first, blobs, settings, NOW, batch=2).deleted == 0
-    assert run_sweep(second, blobs, settings, NOW, batch=2).deleted == 1
+    assert run_sweep(first, blobs, RecordingQueue(), settings, NOW, batch=2).deleted == 0
+    assert run_sweep(second, blobs, RecordingQueue(), settings, NOW, batch=2).deleted == 1
     for i in range(2):
         assert sessions_docs.get_session(first, "owner", f"discard{i}").discard_code == "audio_unreadable"
 
@@ -67,9 +68,9 @@ def test_active_users_cannot_starve_later_leaked_user_across_instances(pair, set
                 status="running" if uid != "z-leak" else "failed",
             ),
         )
-    assert run_sweep(first, blobs, settings, NOW, batch=1).repaired == 0
-    assert run_sweep(second, blobs, settings, NOW, batch=1).repaired == 0
-    assert run_sweep(first, blobs, settings, NOW, batch=1).repaired == 1
+    assert run_sweep(first, blobs, RecordingQueue(), settings, NOW, batch=1).repaired == 0
+    assert run_sweep(second, blobs, RecordingQueue(), settings, NOW, batch=1).repaired == 0
+    assert run_sweep(first, blobs, RecordingQueue(), settings, NOW, batch=1).repaired == 1
     assert usage_docs.get_user(first, "z-leak").active_runs == 0
     assert usage_docs.get_user(first, "a-live").active_runs == 1
     assert usage_docs.get_user(first, "b-live").active_runs == 1

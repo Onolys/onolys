@@ -7,6 +7,8 @@ import pytest
 from helpers.auth import emulator_token
 from helpers.document_builders import take_slot
 from helpers.firestore import session_paths
+from helpers.sweeping import run_sweep
+from pipeline.test_first_run import RecordingQueue
 
 from onolys_api.app import create_app
 from onolys_api.external.cloud_tasks.queue import TaskPayload
@@ -16,7 +18,7 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
-from onolys_api.sessions.sweep import run_sweep, settle_if_stale
+from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
@@ -116,27 +118,27 @@ def test_reconcile_frees_a_leaked_slot_but_keeps_a_live_run(repo, settings):
     assert sessions_sweep.reconcile_active_runs(repo, UID) == 0  # idempotent
 
 
-def test_a_refused_start_reconciles_and_retries_once(repo, settings):
+def test_a_queued_start_reconciles_and_retries_once(repo, settings):
     leak(repo, settings)
     calls = []
 
     def start():
         calls.append(1)
-        return "concurrent" if active(repo) >= 1 else "started"
+        return "queued" if active(repo) >= 1 else "started"
 
     assert pipeline_start.start_with_repair(repo, UID, start) == "started"
     assert len(calls) == 2
 
 
-def test_a_refused_start_with_a_live_run_stays_refused(repo, settings):
+def test_a_queued_start_with_a_live_run_stays_queued(repo, settings):
     seed(repo, settings)
     calls = []
 
     def start():
         calls.append(1)
-        return "concurrent"
+        return "queued"
 
-    assert pipeline_start.start_with_repair(repo, UID, start) == "concurrent"
+    assert pipeline_start.start_with_repair(repo, UID, start) == "queued"
     assert len(calls) == 1 and active(repo) == 1
 
 
@@ -152,7 +154,7 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
                  at=LATE - timedelta(seconds=10))  # fmt: skip
     blobs.put_bytes(f"{UID}/{gone}/audio.wav", b"x", "audio/wav")
 
-    out = run_sweep(repo, blobs, settings, LATE)
+    out = run_sweep(repo, blobs, RecordingQueue(), settings, LATE)
 
     assert sessions_docs.get_session(repo, UID, stale).state == "failed"
     assert sessions_docs.get_session(repo, UID, fresh).state == "running"
@@ -165,21 +167,21 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
     assert sessions_docs.get_session(repo, UID, young).state == "deleting"  # inside the grace window
     assert (out.settled, out.deleted) == (1, 1) and out.repaired >= 1
 
-    again = run_sweep(repo, blobs, settings, LATE)  # idempotent
+    again = run_sweep(repo, blobs, RecordingQueue(), settings, LATE)  # idempotent
     assert (again.settled, again.deleted, again.repaired) == (0, 0, 0)
 
 
 def test_sweep_batch_is_bounded(repo, settings, blobs):
     for n in range(1, 6):
         seed(repo, settings, n=n, state="deleting", run_status=None)
-    assert run_sweep(repo, blobs, settings, LATE, batch=2).deleted == 2
-    assert run_sweep(repo, blobs, settings, LATE, batch=2).deleted == 2
-    assert run_sweep(repo, blobs, settings, LATE, batch=2).deleted == 1
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE, batch=2).deleted == 2
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE, batch=2).deleted == 2
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE, batch=2).deleted == 1
 
 
 def test_sweep_leaves_a_failed_upload_tombstone_alone(repo, settings, blobs):
     sid = seed(repo, settings, state="deleting", run_status=None, discard_code="audio_unreadable")
-    assert run_sweep(repo, blobs, settings, LATE).deleted == 0
+    assert run_sweep(repo, blobs, RecordingQueue(), settings, LATE).deleted == 0
     assert sessions_docs.get_session(repo, UID, sid).state == "deleting"
 
 
@@ -189,7 +191,7 @@ async def test_sweep_endpoint(settings, blobs, repo, client_for):
     app.state.clock = lambda: LATE
     r = await client.post("/tasks/sweep")
     assert r.status_code == 200 and r.json()["deleted"] == 1
-    assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0, "repaired": 0}
+    assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0, "repaired": 0, "started": 0}
     assert session_paths(repo, sid) == []  # nothing of it is left
 
 
@@ -223,3 +225,16 @@ async def test_a_second_failed_delete_enqueues_a_new_task(settings, blobs, repo,
     app.state.clock = lambda: T0 + timedelta(minutes=20)
     assert (await client.delete(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 503
     assert len({task_name(p) for p in app.state.queue.pending}) == 2
+
+
+def test_queued_never_goes_stale_and_cancels_and_deletes_without_refund(repo, settings):
+    sid = seed(repo, settings, state="queued", run_status=None, charge={"month": "2026-01", "units": 1, "state": "held"})
+    assert settle_if_stale(repo, sessions_docs.get_session(repo, UID, sid), LATE, settings).state == "queued"
+    from onolys_api.sessions import lifecycle
+    assert lifecycle.cancel_session(repo, UID, sid) == ("cancelled", True)
+    sess = sessions_docs.get_session(repo, UID, sid)
+    assert sess.state == "cancelled" and sess.charge.state == "held"
+    sid2 = seed(repo, settings, n=2, state="queued", run_status=None)
+    from onolys_api.sessions import state as st
+    st.advance(repo, UID, sid2, to="deleting")
+    assert sessions_docs.get_session(repo, UID, sid2).state == "deleting"

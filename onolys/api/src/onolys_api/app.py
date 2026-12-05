@@ -31,7 +31,7 @@ from onolys_api.flags.service import FlagService
 from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
-from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.pipeline.start import maybe_start_first_run, start_next_queued
 from onolys_api.rating.validate import rating_schema
 from onolys_api.routes import audio as audio_routes
 from onolys_api.routes import email as auth_email_routes
@@ -152,6 +152,9 @@ def create_app(
             queue,
             advance=advance,
             fail_run=fail_run_attempt,
+            after_release=lambda uid: start_next_queued(
+                app.state.db, app.state.queue, app.state.settings, uid
+            ),
             handlers=task_handlers(
                 validate=make_validate_handler(
                     app.state.db.blobs, audio_tools or FfmpegTools(),
@@ -172,7 +175,14 @@ def create_app(
             ),
         )
         app.state.run_sweep = lambda: run_sweep(
-            app.state.db, app.state.db.blobs, app.state.settings, app.state.clock()
+            app.state.db, app.state.db.blobs,
+            lambda uid: start_next_queued(
+                app.state.db, app.state.queue, app.state.settings, uid
+            ),
+            lambda uid, sid: maybe_start_first_run(
+                app.state.db, app.state.queue, uid, sid, app.state.settings
+            ),
+            app.state.settings, app.state.clock(),
         ).as_dict()
         if mode.run_tasks and settings.env not in LOCAL_ENVS:
             if settings.worker_url and settings.tasks_sa:

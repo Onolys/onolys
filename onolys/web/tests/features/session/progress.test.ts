@@ -127,6 +127,16 @@ describe("deriveProgress: frozen, final, hidden", () => {
     expect(first.elapsedMs).toBe(60_000);
   });
 
+  it("queued freezes Elapsed at the moment the wait began: 30 s, however long it waits", () => {
+    const d = doc({ state: "queued", progress: 40, progress_next: 45, stage_started_at: iso(T0), started_at: iso(T0 - 30_000) });
+    for (const m of [0, 1, 10]) {
+      const r = deriveProgress(d, T0 + m * MIN);
+      expect(r.elapsedMs).toBe(30_000);
+      expect(r.pct).toBe(40);
+      expect(r.frozen).toBe(true);
+    }
+  });
+
   it("report_ready is 100 and frozen", () => {
     const r = deriveProgress(doc({ state: "report_ready", progress: 100, updated_at: iso(T0 + 5000) }), T0 + 10 * MIN);
     expect(r.pct).toBe(100);

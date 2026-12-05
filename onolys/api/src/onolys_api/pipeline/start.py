@@ -1,16 +1,14 @@
-"""Start evaluations after input arrives, by hand, or by retrying a failed step."""
+"""Start evaluations after input arrives, from the queue, or by retrying a failed step."""
 
+import logging
 from collections.abc import Callable
 from uuid import uuid4
-
-from onolys_engine import CodedSpan
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
-from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
@@ -33,6 +31,7 @@ from onolys_api.utils.constants import (
     RUN_START_PROGRESS,
     SESSION_DELETING,
     SESSION_FAILED,
+    SESSION_QUEUED,
     SESSION_RUNNING,
     STATE_PROGRESS,
     SessionState,
@@ -45,7 +44,8 @@ def maybe_start_first_run(
     db: Db, queue: TaskQueue, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
-    """Queue the automatic evaluation when inputs are ready and quota permits it."""
+    """Start the automatic evaluation when inputs are ready, or park the session `queued` when a
+    run slot is not free."""
     run_id = uuid4().hex
     outcome = start_with_repair(
         db, uid,
@@ -53,16 +53,21 @@ def maybe_start_first_run(
             uid, sid, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
             pipeline_reservations.FIRST_RUN,
         ),
+        on_freed=lambda: start_next_queued(db, queue, settings, uid, request_id),
     )  # fmt: skip
     if outcome != "started":
-        if outcome == "concurrent":
-            log.emit(
-                "first_run_held",
-                session_id=sid,
-                error_code=c.HELD_ERROR_CODE[outcome],
-                request_id=request_id,
-            )
+        if outcome == "queued":
+            log.emit("first_run_queued", session_id=sid, request_id=request_id)
         return
+    if not _enqueue_run(db, queue, uid, sid, run_id, request_id):
+        start_next_queued(db, queue, settings, uid)  # the slot freed again
+
+
+def _enqueue_run(
+    db: Db, queue: TaskQueue, uid: str, sid: str, run_id: str, request_id: str | None
+) -> bool:
+    """Enqueue the run task of a started run. On failure the run is compensated and the session
+    fails through the normal writer (the SP04 refund applies); returns False then."""
     try:
         queue.enqueue(
             TaskPayload(kind=c.TASK_RUN, uid=uid, sid=sid, run_id=run_id, request_id=request_id)
@@ -81,47 +86,60 @@ def maybe_start_first_run(
                 kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
             ),
         )  # fmt: skip
+        return False
+    return True
 
 
-def create_run(
-    db: Db, queue: TaskQueue, settings: Settings, presets: PresetResolver,
-    uid: str, id: str, *, n_runs: int | None = None, preset: str | None = None,
-    coded_span: CodedSpan | None = None, override_coded_span: bool = False,
-    retry_max: int | None = None, run_id: str | None = None, request_id: str | None = None,
-) -> str:  # fmt: skip
-    """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
-    `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
-    failed run's preset, n_runs and span) as a new run id; the db transaction counts the retry
-    only when the run starts, and re-charges the month when a refund released the unit.
-    A supplied span replaces the saved span only when override_coded_span is set, including
-    when the caller explicitly cleared the span. If no run id is given, generate a new one.
+def start_next_queued(
+    db: Db, queue: TaskQueue, settings: Settings, uid: str, request_id: str | None = None
+) -> None:
+    """After a run slot is released: start the user's oldest queued sessions while slots are
+    free. Each start is the one `start_run` transaction, so racing callers cannot double-start
+    or exceed `max_active_runs`. Stops when the oldest cannot start (slot busy, or stuck). An
+    enqueue failure fails that session (refund path) and the loop carries on. Never raises: the
+    sweep is the backup."""
+    try:
+        while (sid := sessions_docs.oldest_queued(db, uid)) is not None:
+            run_id = uuid4().hex
+            outcome = start_with_repair(
+                db, uid,
+                lambda sid=sid, run_id=run_id: pipeline_reservations.start_run(db,
+                    uid, sid, run_id, settings.max_active_runs, settings.git_sha,
+                    RUN_START_PROGRESS,
+                    pipeline_reservations.StartPolicy(allowed_states=(SESSION_QUEUED,)),
+                ),
+            )  # fmt: skip
+            if outcome == "started":
+                _enqueue_run(db, queue, uid, sid, run_id, request_id)
+            elif outcome != "not_ready" or sessions_docs.oldest_queued(db, uid) == sid:
+                return  # slot busy, or the oldest cannot start: leave it to the sweep
+    except Exception as e:  # noqa: BLE001 - a failed hand-off must not fail the release
+        log.emit("start_next_queued_failed", logging.WARNING, exc_class=type(e).__name__)
+
+
+def start_retry_run(
+    db: Db, queue: TaskQueue, settings: Settings, uid: str, id: str, *, retry_max: int,
+    run_id: str | None = None, request_id: str | None = None,
+) -> str | None:  # fmt: skip
+    """The run branch of `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the
+    SAME submission (the failed run's preset, n_runs and span) as a new run id; the db transaction
+    counts the retry only when the run starts (or queues), and re-charges the month when a refund
+    released the unit. If no run id is given, generate a new one.
     """
     s = sessions_docs.get_session(db, uid, id)
     if s.state == SESSION_DELETING:
         raise NotFoundError()
-    retry = retry_max is not None
     if has_final_report(db, uid, id, s.state):
         raise rating_final()
-    allowed = (SESSION_FAILED,) if retry else c.MANUAL_RUN_STATES
-    if s.state not in allowed or not (
+    if s.state != SESSION_FAILED or not (
         s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
     ):
         raise invalid_state()
-    requested_preset = preset
-    preset = s.preset
-    span = s.coded_span
-    if retry:
-        prior = run_docs.list_runs(db, uid, id)
-        if prior:
-            preset, n_runs = prior[-1].preset, prior[-1].n_runs
-            span = prior[-1].coded_span
-    elif requested_preset is not None:
-        try:
-            preset, _ = presets.resolve(requested_preset, s.language)
-        except UnknownPreset as e:
-            raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
-    if override_coded_span:
-        span = coded_span
+    preset, n_runs, span = s.preset, None, s.coded_span
+    prior = run_docs.list_runs(db, uid, id)
+    if prior:
+        preset, n_runs = prior[-1].preset, prior[-1].n_runs
+        span = prior[-1].coded_span
     transcript = sessions_docs.get_transcript(db, uid, id, c.TRANSCRIPT_ID).transcript
     if transcript is None:
         raise invalid_state()
@@ -134,38 +152,20 @@ def create_run(
         lambda: pipeline_reservations.start_run(db,
             uid, id, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
             pipeline_reservations.StartPolicy(
-                allowed_states=allowed, n_runs=n_runs, preset=preset,
+                allowed_states=(SESSION_FAILED,), n_runs=n_runs, preset=preset,
                 coded_span=span.model_dump(exclude_none=True) if span else None,
                 retry_max=retry_max,
                 charge=LimitDefaults.from_settings(settings),
             ),
         ),
+        on_freed=lambda: start_next_queued(db, queue, settings, uid, request_id),
     )  # fmt: skip
     if outcome == "not_ready":
         raise invalid_state()
-    if outcome == "concurrent":
-        raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
-    try:
-        queue.enqueue(
-            TaskPayload(
-                kind=c.TASK_RUN, uid=uid, sid=id, run_id=run_id,
-                request_id=request_id,
-            )
-        )  # fmt: skip
-    except Exception as e:
-        log.failed(
-            "run_failed", session_id=id, run_id=run_id, step=c.TASK_RUN,
-            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
-            request_id=request_id,
-        )  # fmt: skip
-        _compensate(db, uid, id, run_id)
-        advance(
-            db, uid, id, to=SESSION_FAILED, step=None,
-            error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
-            ),
-        )  # fmt: skip
+    if outcome == "queued":  # a busy retry waits; it is already paid and counted
+        return None
+    if not _enqueue_run(db, queue, uid, id, run_id, request_id):
+        start_next_queued(db, queue, settings, uid)
         raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the run.") from None
     return run_id
 
@@ -187,7 +187,6 @@ def _compensate(db, uid: str, sid: str, run_id: str) -> None:
 
 def retry_session(
     db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
-    presets: PresetResolver,
     uid: str, id: str, request_id: str | None = None,
 ) -> tuple[SessionState, str | None]:
     """Retry the failed submission, counting the retry only once the state changes."""
@@ -203,9 +202,8 @@ def retry_session(
     ):
         raise invalid_state()
     if step == c.TASK_RUN:
-        run_id = create_run(db, queue, settings, presets, uid, id,
-                            retry_max=cap, request_id=request_id)
-        return SESSION_RUNNING, run_id
+        run_id = start_retry_run(db, queue, settings, uid, id, retry_max=cap, request_id=request_id)
+        return (SESSION_RUNNING if run_id else SESSION_QUEUED), run_id
     to = c.RETRY_STEP_STATES[step]
     check_transition(s.state, to)
     if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
@@ -243,11 +241,17 @@ def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
     return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
 
 
-def start_with_repair(db: Db, uid: str, start: Callable[[], str]) -> str:
-    """Run a start transaction; when it is refused for the concurrent-run cap, first reconcile
-    the user's `active_runs` against the runs that really hold a slot (a leaked slot would
-    otherwise 429 the user forever) and try once more if that freed any."""
+def start_with_repair(
+    db: Db, uid: str, start: Callable[[], str], on_freed: Callable[[], None] | None = None
+) -> str:
+    """Run a start transaction; when it queues for lack of a free slot, first reconcile the
+    user's `active_runs` against the runs that really hold a slot (a leaked slot would otherwise
+    queue the user forever). If that freed any: with `on_freed` (a first run or retry, which is now
+    `queued` and no longer startable by its original policy) call it and report "queued"; without
+    it (a queued start) try `start` once more."""
     outcome = start()
-    if outcome == "concurrent" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
-        outcome = start()
+    if outcome == "queued" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
+        if on_freed is None:
+            return start()
+        on_freed()
     return outcome

@@ -6,6 +6,7 @@ users share a persisted checkpoint across worker instances.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -176,6 +177,7 @@ class SweepResult:
     settled: int = 0
     deleted: int = 0
     repaired: int = 0
+    started: int = 0
 
     def as_dict(self) -> dict[str, int]:
         """Expose recovery counters as structured log fields."""
@@ -234,10 +236,10 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
     return deleted
 
 
-def _repair_slots(db: Db, batch: int) -> int:
+def _repair_slots(db: Db, uids: list[str]) -> int:
     """Reconcile a bounded page of users and count the quota slots recovered."""
     repaired = 0
-    for uid in list_uids_with_active_runs(db, batch):
+    for uid in uids:
         try:
             repaired += reconcile_active_runs(db, uid)
         except Exception as e:  # noqa: BLE001
@@ -246,15 +248,71 @@ def _repair_slots(db: Db, batch: int) -> int:
     return repaired
 
 
+HELD_BEFORE_QUEUE = "concurrent_runs"  # the error code the pre-queue code parked a session with
+
+
+def list_held_sessions(db: Db, limit: int) -> list[SessionDoc]:
+    """The oldest sessions held under the old code: `awaiting_input` with a `concurrent_runs`
+    error and no first run (the Start button that released them no longer exists)."""
+    held = query_unowned(
+        db,
+        paths.collection(c.SESSIONS_COLLECTION),
+        SessionDoc,
+        where=(("state", "==", c.SESSION_AWAITING_INPUT), ("error.code", "==", HELD_BEFORE_QUEUE)),
+        order=(("stage_started_at", ASCENDING),),
+        limit=limit,
+    ).items
+    return [s for s in held if not s.first_run_id]
+
+
+def _start_held(db: Db, start_first_run: Callable[[str, str], None], batch: int) -> int:
+    """Start (or queue) sessions held before the run queue existed. A deploy leaves such sessions
+    `awaiting_input` with nothing to re-trigger them, so the sweep runs them through the normal
+    first-run start, which clears the error. Counts those that are now `running`."""
+    started = 0
+    for s in list_held_sessions(db, batch):
+        try:
+            start_first_run(s.uid, s.id)
+            started += sessions_docs.get_session(db, s.uid, s.id).state == SESSION_RUNNING
+        except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
+            log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="start_held",
+                      exc_class=type(e).__name__)  # fmt: skip
+    return started
+
+
+def _start_queued(
+    db: Db, start_next: Callable[[str], None], now: datetime, batch: int, active: list[str]
+) -> int:
+    """Backup for a crash or a stale settle that freed a slot without starting the queue: the
+    users from the active-runs scan plus the owners of the oldest queued sessions each get
+    `start_next`. Counts the queued sessions that left `queued` (it never raises)."""
+    waiting = [s.uid for s in list_sessions_stuck(db, c.SESSION_QUEUED, now, batch)]
+    started = 0
+    for uid in dict.fromkeys([*active, *waiting]):
+        head = sessions_docs.oldest_queued(db, uid)
+        if head is None:
+            continue
+        start_next(uid)
+        started += sessions_docs.get_session(db, uid, head).state == SESSION_RUNNING
+    return started
+
+
 def run_sweep(
-    db: Db, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
+    db: Db, blobs: BlobStore, start_next: Callable[[str], None],
+    start_first_run: Callable[[str, str], None], settings: Settings, now: datetime,
+    batch: int = BATCH,
 ) -> SweepResult:
-    """Recover stalled work, resume deletions and repair leaked quota slots in bounded batches."""
-    result = SweepResult(
-        settled=_settle_stale(db, settings, now, batch),
-        deleted=_resume_deletes(db, blobs, now, batch),
-        repaired=_repair_slots(db, batch),
-    )
+    """Recover stalled work, resume deletions, repair leaked quota slots and start queued (and
+    old held) sessions a missed release left waiting, in bounded batches. `start_next(uid)` and
+    `start_first_run(uid, sid)` are the pipeline's start hand-offs, injected so the sweep never
+    imports the pipeline."""
+    settled = _settle_stale(db, settings, now, batch)
+    deleted = _resume_deletes(db, blobs, now, batch)
+    active = list_uids_with_active_runs(db, batch)
+    repaired = _repair_slots(db, active)
+    started = _start_held(db, start_first_run, batch)
+    started += _start_queued(db, start_next, now, batch, active)
+    result = SweepResult(settled=settled, deleted=deleted, repaired=repaired, started=started)
     log.emit("sweep_done", **result.as_dict())
     return result
 

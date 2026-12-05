@@ -7,12 +7,14 @@ import pytest
 from google.api_core.exceptions import ServiceUnavailable
 from helpers import session_requests
 from helpers.session_requests import T0, UID
+from helpers.sweeping import run_sweep
+from pipeline.test_first_run import RecordingQueue
 
 from onolys_api.reports.docs import ReportDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
-from onolys_api.sessions.sweep import _back_of_queue, run_sweep
+from onolys_api.sessions.sweep import _back_of_queue
 
 api = session_requests.api
 
@@ -45,7 +47,7 @@ async def test_sweep_does_not_starve_behind_a_session_that_keeps_failing_deletio
     sweep.delete_session_data = flaky
     try:
         for _ in range(2):  # batch of 1: the stuck head must not block the others forever
-            run_sweep(repo, blobs, settings, T0, batch=1)
+            run_sweep(repo, blobs, RecordingQueue(), settings, T0, batch=1)
     finally:
         sweep.delete_session_data = real
     remaining = {s.id for s in sessions_sweep.list_sessions_stuck(repo, "deleting", T0, 10)}

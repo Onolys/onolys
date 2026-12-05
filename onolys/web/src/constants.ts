@@ -16,6 +16,7 @@ export const SESSION_STATUS_STATES = {
   validating: true,
   transcribing: true,
   awaiting_input: true,
+  queued: true,
   running: true,
   report_ready: true,
   failed: true,

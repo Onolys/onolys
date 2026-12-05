@@ -6,25 +6,27 @@ from typing import Literal
 from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
 from onolys_api.sessions.state import entry_fields
 from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, decide_start, utc_month
+from onolys_api.usage.limits import LimitDefaults, at_active_limit, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
     SESSION_AWAITING_INPUT,
     SESSION_FAILED,
+    SESSION_QUEUED,
     SESSION_REPORT_READY,
     SESSION_RUNNING,
 )
 
-StartOutcome = Literal["started", "not_ready", "already", "concurrent"]
+StartOutcome = Literal["started", "queued", "not_ready", "already"]
 
 
 @dataclass(frozen=True)
 class StartPolicy:
-    """What differs between the automatic first run and a manual rerun or retry."""
+    """What differs between the automatic first run, a queued start and a retry."""
 
     first_run: bool = False  # the session's first run: needs a submitted rating, records a hold
     allowed_states: tuple[str, ...] = (SESSION_AWAITING_INPUT,)
@@ -45,9 +47,11 @@ def start_run(
     code_version: str, start_progress: int, policy: StartPolicy,
 ) -> StartOutcome:  # fmt: skip
     """The one transaction that reserves a run: checks, `active_runs` slot, run doc, `running`
-    transition. The run's units are charged at submit; here a retry re-charges them when a refund
-    released them, and a run bigger than the held charge pays the difference (429
-    `monthly_cap_reached` writes nothing)."""
+    transition. A first run or retry that cannot start (no free slot, or an older session of the
+    user is already `queued`) is written `queued` and returns "queued"; a first run is not
+    charged, a retry is charged and counted then (and keeps its run inputs on the session). The
+    run's units are charged at submit; here a retry re-charges them when a refund released them
+    (429 `monthly_cap_reached` writes nothing)."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
@@ -56,6 +60,7 @@ def start_run(
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
     newest = ratings.order_by("created_at", direction="DESCENDING").limit(1)
     required = (*_READY_FIELDS, "rating_submitted") if policy.first_run else _READY_FIELDS
+    oldest = sessions_docs.oldest_queued_query(db, uid)
     month = utc_month()
 
     def txn_fn(txn) -> StartOutcome:
@@ -102,20 +107,42 @@ def start_run(
             return "not_ready"
         units = policy.n_runs or sess.get("n_runs", 1)
         now = utcnow()
-        # a retry re-charges a refunded run; a manual run only tops up a held charge
-        charged = policy.charge and (
-            policy.retry_max is not None or usage_charge.charge_counted(sess.get("charge"))
-        )
+        charged = policy.charge and policy.retry_max is not None  # a retry re-charges a refund
         usage_ref, usage = (
             usage_charge.read_charge_usage(db, txn, uid, usage_charge.charge_month(sess, month))
             if charged else (None, {})
         )
-        if decide_start(user, max_active) != "ok":
-            if policy.first_run:  # feedback for the session the user is looking at
-                code = c.HELD_ERROR_CODE["concurrent"]
-                txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
-                txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
-            return "concurrent"
+        busy = at_active_limit(user, max_active)
+        waiting = [w.id for w in oldest.get(transaction=txn)]
+        if sess["state"] != SESSION_QUEUED and not busy:  # FIFO: never jump an older waiting one
+            busy = bool(waiting)
+        if sess["state"] == SESSION_QUEUED and (busy or (waiting and waiting[0] != sid)):
+            return "queued"  # still waiting its turn: nothing to write
+        if busy:
+            queued = {
+                "state": SESSION_QUEUED, "error": None, "updated_at": now, "stage_started_at": now,
+            }
+            if policy.retry_max is not None:
+                # a busy retry is paid and counted now; it keeps its run inputs so the later start
+                # is a plain one (no second charge, no second count)
+                usage_charge.charge_in_transaction(
+                    txn, sref, sess, usage_ref, usage, user, uid, month, units, policy.charge
+                )
+                queued |= {
+                    "retry_count": sess.get("retry_count", 0) + 1, "n_runs": units,
+                    "preset": policy.preset or sess.get("preset"), "coded_span": policy.coded_span,
+                }
+            txn.update(sref, queued)
+            txn.set(
+                stref,
+                {"state": SESSION_QUEUED, "step": None, **error_status_fields(None, 0),
+                 "uid": uid, "updated_at": now,
+                 "progress": max(status.get("progress", 0), c.STATE_PROGRESS[SESSION_QUEUED]),
+                 **entry_fields(sess["state"], sess.get("stage_started_at"), status,
+                                SESSION_QUEUED, None, now)},
+                merge=True,
+            )  # fmt: skip
+            return "queued"
         if charged:
             usage_charge.charge_in_transaction(
                 txn, sref, sess, usage_ref, usage, user, uid, month, units, policy.charge
@@ -127,7 +154,11 @@ def start_run(
             change_goal=sess.get("change_goal") or "",
             clinician_speaker=sess["clinician_speaker"],
             language=transcript["language"], transcript_sha256=transcript["sha256"],
-            coded_span=sess.get("coded_span") if policy.first_run else policy.coded_span,
+            coded_span=(
+                sess.get("coded_span")
+                if policy.first_run or sess["state"] == SESSION_QUEUED
+                else policy.coded_span
+            ),
         )  # fmt: skip
         progress = (
             start_progress

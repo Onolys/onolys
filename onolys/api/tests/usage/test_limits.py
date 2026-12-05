@@ -40,6 +40,9 @@ def test_malformed_leaf_falls_back_without_logging_value(bad, caplog):
     assert effective_cap(u, "eval", D) == 10
     assert any(r.levelno == logging.WARNING for r in caplog.records)
     for r in caplog.records:
+        if not r.name.startswith("onolys_api"):
+            # The Cloud Logging handler's one-time diagnostic record is not ours.
+            continue
         # The revision and source line may legitimately contain "12".
         payload = json.loads(render(r))
         payload.pop("code_version", None)
@@ -67,14 +70,14 @@ def _d():
     return LimitDefaults.from_settings(Settings())
 
 
-def test_decide_start_obeys_only_the_active_limit():
-    from onolys_api.usage.limits import decide_start
+def test_at_active_limit_obeys_only_the_active_limit():
+    from onolys_api.usage.limits import at_active_limit
 
-    # user=None means no active runs; a real user at the limit is refused
-    assert decide_start(None, 1) == "ok"
-    assert decide_start({"active_runs": 1}, 1) == "concurrent"
-    assert decide_start({"active_runs": 1, "max_active_runs": 5}, 1) == "ok"
-    assert decide_start({"active_runs": 0}, 0) == "concurrent"
+    # user=None means no active runs; a real user at the limit is full
+    assert at_active_limit(None, 1) is False
+    assert at_active_limit({"active_runs": 1}, 1) is True
+    assert at_active_limit({"active_runs": 1, "max_active_runs": 5}, 1) is False
+    assert at_active_limit({"active_runs": 0}, 0) is True
 
 
 def test_effective_cap_override_branches():

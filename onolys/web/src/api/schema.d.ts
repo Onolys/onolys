@@ -369,7 +369,7 @@ export interface paths {
         put?: never;
         /**
          * Retry the step that failed (capped, one path for every step)
-         * @description Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, re-charging the month when a refund released the unit (429 `monthly_cap_reached` or `concurrent_runs`; a refused retry is not counted).
+         * @description Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, re-charging the month when a refund released the unit; when no run slot is free it queues instead (`status` `queued`, `run_id` null), paid and counted now (429 `monthly_cap_reached`: a refused retry is not counted).
          */
         post: operations["retrySession"];
         delete?: never;
@@ -391,11 +391,7 @@ export interface paths {
          */
         get: operations["listRuns"];
         put?: never;
-        /**
-         * Start the first run by hand (held back by the cap)
-         * @description Needs the transcript and the confirmed speaker; uses the stored final rating revision or runs as no-rating. `preset` changes LLM routes only (the transcript is reused). A run costs `n_runs` units of the monthly allowance: a bigger `n_runs` than the submit charges the difference, 429 `monthly_cap_reached` at the cap (nothing is written). 429 `concurrent_runs` while another run is in progress. 409 `rating_final` once a report exists (the rating is final: no re-run, interview sessions included). 409 `invalid_state` while a run is in progress, before the inputs exist, or on a failed session (use `POST /sessions/{id}/retry`).
-         */
-        post: operations["startRun"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -741,7 +737,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "monthly_cap_reached" | "interview_cap_reached" | "concurrent_runs" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable" | "feature_disabled";
+            code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "monthly_cap_reached" | "interview_cap_reached" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable" | "feature_disabled";
             /**
              * Field
              * @description `/`-joined path of the offending field in the rating card or transcript (e.g. `globals/cct/reason`); `$` is the whole input. Set on `rating_invalid` or transcript upload errors. A path only, never user text.
@@ -1036,7 +1032,7 @@ export interface components {
         RetryStarted: {
             /**
              * Run Id
-             * @description The new run, when the failed step was `run`
+             * @description The new run; null when the failed step was not `run` or the retry queued
              */
             run_id?: string | null;
             session: components["schemas"]["SessionRef"];
@@ -1048,33 +1044,6 @@ export interface components {
         RunList: {
             /** Items */
             items: components["schemas"]["RunView"][];
-        };
-        /**
-         * RunRequest
-         * @description Optional overrides for a coding job that reuses the session's transcript.
-         */
-        RunRequest: {
-            /** @description Half-open milliseconds or zero-based turn range; null codes all turns. */
-            coded_span?: components["schemas"]["CodedSpan"] | null;
-            /**
-             * N Runs
-             * @description Default: the session's
-             */
-            n_runs?: number | null;
-            /**
-             * Preset
-             * @description Allowlisted; LLM routes only
-             */
-            preset?: string | null;
-        };
-        /**
-         * RunStarted
-         * @description Acknowledgement with the identifier clients can use to follow the queued job.
-         */
-        RunStarted: {
-            /** Run Id */
-            run_id: string;
-            session: components["schemas"]["SessionRef"];
         };
         /**
          * RunView
@@ -1246,7 +1215,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "queued" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
             /** Step */
             step?: string | null;
             /** Title */
@@ -1313,7 +1282,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "queued" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
             /** Title */
             title?: string | null;
         };
@@ -1328,7 +1297,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "queued" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
         };
         /**
          * SpeakerInfo
@@ -1535,7 +1504,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1595,7 +1564,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1693,7 +1662,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1769,7 +1738,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1849,7 +1818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1905,7 +1874,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1981,7 +1950,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2037,7 +2006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2105,7 +2074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2186,7 +2155,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2262,7 +2231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2336,7 +2305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2421,7 +2390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2510,7 +2479,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2597,7 +2566,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2682,7 +2651,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2758,7 +2727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2838,7 +2807,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2914,7 +2883,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2991,7 +2960,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3067,7 +3036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3143,7 +3112,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3154,104 +3123,6 @@ export interface operations {
             };
             /** @description `internal_error` */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    startRun: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RunRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunStarted"];
-                };
-            };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `internal_error` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `upstream_unavailable`: retry shortly */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3326,7 +3197,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3415,7 +3286,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3500,7 +3371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3581,7 +3452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3637,7 +3508,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3693,7 +3564,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited` */
+            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
             429: {
                 headers: {
                     [name: string]: unknown;

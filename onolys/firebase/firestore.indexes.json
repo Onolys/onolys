@@ -15,6 +15,24 @@
         { "fieldPath": "state", "order": "ASCENDING" },
         { "fieldPath": "stage_started_at", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "state", "order": "ASCENDING" },
+        { "fieldPath": "error.code", "order": "ASCENDING" },
+        { "fieldPath": "stage_started_at", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "uid", "order": "ASCENDING" },
+        { "fieldPath": "state", "order": "ASCENDING" },
+        { "fieldPath": "stage_started_at", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

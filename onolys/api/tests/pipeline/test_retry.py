@@ -16,7 +16,6 @@ from tasks.test_worker import SID, UID, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload
-from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.start import retry_session
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
@@ -329,21 +328,6 @@ def test_transcribe_retry_enqueue_failure_fails_the_session_again(repo):  # noqa
     )
 
 
-# ---- POST /runs on a failed session ----
-
-
-@pytest.mark.parametrize("code", [TRANSIENT, "internal_error", "no_speech"])
-def test_post_runs_on_a_failed_session_is_409(repo, code):  # noqa: F811
-    uid = _uid()
-    queue = RecordingQueue()
-    sid = failed(repo, uid, step="run", code=code)
-    with TestClient(mk(repo, queue)) as c:
-        r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=_hdr(uid))
-    assert r.status_code == 409 and code_of(r) == "invalid_state", r.text
-    assert run_docs.list_runs(repo, uid, sid) == [] and not queue.calls
-    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
-
-
 # ---- the silent worker retry never touches the counter ----
 
 
@@ -365,7 +349,7 @@ def test_validate_retry_uses_existing_original_after_staging_is_gone(repo, uploa
         sessions_docs.update_session(repo, uid, sid, {"upload": None})
     repo.blobs.put_bytes(original_key(uid, sid, "mp3"), b"original")
     assert retry_session(
-        repo, repo.blobs, queue, settings, PresetResolver(settings), uid, sid, "direct-retry",
+        repo, repo.blobs, queue, settings, uid, sid, "direct-retry",
     ) == ("validating", None)
     session = sessions_docs.get_session(repo, uid, sid)
     assert session.state == "validating" and session.retry_count == 1
@@ -447,3 +431,87 @@ def test_run_retry_of_a_refunded_five_unit_run_charges_five(repo):  # noqa: F811
     s = sessions_docs.get_session(repo, uid, sid)
     assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 5, "state": "held"}
     assert user_counters(repo, uid) == (1, 5)
+
+
+# ---- a busy run retry queues (never a 429) ----
+
+
+def _busy_run_retry(repo, uid, queue, **kw):  # noqa: F811
+    sid = failed(repo, uid, step="run")
+    rate(repo, uid, sid)
+    return sid, retry(mk(repo, queue, max_active_runs=0), uid, sid)
+
+
+def test_busy_run_retry_queues_counts_once_and_charges_once(repo):  # noqa: F811
+    uid, queue = _uid(), RecordingQueue()
+    sid, r = _busy_run_retry(repo, uid, queue)
+    assert r.status_code == 202, r.text
+    assert r.json() == {"session": {"id": sid, "status": "queued"}, "run_id": None}
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.state, s.retry_count, s.error) == ("queued", 1, None)
+    assert s.charge.model_dump() == {"month": caps.utc_month(), "units": 1, "state": "held"}
+    assert run_docs.list_runs(repo, uid, sid) == [] and not queue.calls
+    assert user_counters(repo, uid) == (0, 1)
+    st = sessions_docs.get_status(repo, uid, sid)
+    assert (st.state, st.error_code) == ("queued", None)
+
+
+def test_busy_run_retry_with_a_refunded_charge_charges_once(repo):  # noqa: F811
+    uid = _uid()
+    sid = failed(repo, uid, step="run")
+    rate(repo, uid, sid)
+    _refunded(repo, uid, sid, "run")
+    r = retry(mk(repo, RecordingQueue(), max_active_runs=0), uid, sid)
+    assert r.status_code == 202 and r.json()["session"]["status"] == "queued", r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.retry_count, s.charge.state) == (1, "held")
+    assert user_counters(repo, uid) == (0, 1)
+
+
+def test_queued_retry_starts_without_counting_or_charging_again(repo):  # noqa: F811
+    from onolys_api.pipeline import reservations
+
+    uid = _uid()
+    sid = failed(repo, uid, step="run")
+    rid = rate(repo, uid, sid)
+    sha = sessions_docs.get_transcript(repo, uid, sid, "current").sha256
+    run_docs.create_run(repo, uid, sid, "old", RunDoc(
+        change_goal="", clinician_speaker="S1", language="en", transcript_sha256=sha, uid=uid,
+        session_id=sid, run_id="old", preset="p-old", n_runs=2, status="failed", rating_id=rid,
+        coded_span={"start_ms": 1000, "end_ms": 5000}, released=True))  # fmt: skip
+    r = retry(mk(repo, RecordingQueue(), max_active_runs=0), uid, sid)
+    assert r.json()["session"]["status"] == "queued", r.text
+    assert user_counters(repo, uid) == (0, 2)
+    out = reservations.start_run(
+        repo, uid, sid, "new", 1, "sha-test", 5,
+        reservations.StartPolicy(allowed_states=("queued",)),
+    )
+    assert out == "started"
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.state, s.retry_count, s.charge.units) == ("running", 1, 2)
+    run = run_docs.get_run(repo, uid, sid, "new")
+    assert (run.preset, run.n_runs) == ("p-old", 2)
+    assert run.coded_span is not None and run.coded_span.start_ms == 1000
+    assert user_counters(repo, uid) == (1, 2)
+
+
+def test_busy_run_retry_at_the_monthly_cap_is_429_and_writes_nothing(repo):  # noqa: F811
+    uid, queue = _uid(), RecordingQueue()
+    sid = failed(repo, uid, step="run")
+    rate(repo, uid, sid)
+    _refunded(repo, uid, sid, "run")
+    _fill_month(repo, uid)
+    r = retry(mk(repo, queue, max_active_runs=0), uid, sid)
+    assert r.status_code == 429 and code_of(r) == "monthly_cap_reached", r.text
+    s = sessions_docs.get_session(repo, uid, sid)
+    assert (s.state, s.retry_count, s.charge.state) == ("failed", 0, "refunded")
+    assert user_counters(repo, uid) == (0, 10) and not queue.calls
+
+
+def test_idle_run_retry_is_unchanged(repo):  # noqa: F811
+    uid, queue = _uid(), RecordingQueue()
+    sid = failed(repo, uid, step="run")
+    rate(repo, uid, sid)
+    r = retry(mk(repo, queue), uid, sid)
+    assert r.status_code == 202 and r.json()["session"]["status"] == "running", r.text
+    assert r.json()["run_id"]

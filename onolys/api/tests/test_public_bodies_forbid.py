@@ -4,18 +4,9 @@ import json
 
 import gen_contracts
 import pytest
-from helpers.transcript_upload import Queue, auth_headers, create, document, upload
+from helpers.transcript_upload import auth_headers
 
 pytestmark = pytest.mark.unit
-
-
-@pytest.mark.parametrize("extra", [{"engine": "miti"}, {"route_override": {"x": 1}}, {"eval": {}}])
-async def test_post_runs_rejects_eval_fields(client, app, extra):
-    app.state.queue = Queue()
-    sid = await create(client)
-    await upload(client, sid, json.dumps(document()))
-    r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json=extra)
-    assert r.status_code == 422, r.text
 
 
 async def test_create_session_rejects_unknown_field(client):

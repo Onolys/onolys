@@ -304,7 +304,9 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
 class RetryStarted(BaseModel):
     """The resumed processing state and the new job ID when coding restarts."""
     session: SessionRef
-    run_id: str | None = Field(None, description="The new run, when the failed step was `run`")
+    run_id: str | None = Field(
+        None, description="The new run; null when the failed step was not `run` or the retry queued"
+    )
 
 
 @router.post(
@@ -319,18 +321,25 @@ class RetryStarted(BaseModel):
         "One transaction counts the retry and moves the state: `validate` re-enters "
         "`validating` (409 if the staged upload is gone), `transcribe` re-enters "
         "`transcribing` with a fresh step record, `run` starts a new run with the failed run's "
-        "preset, n_runs and span, re-charging the month when a refund released the unit "
-        "(429 `monthly_cap_reached` or `concurrent_runs`; a refused retry is not counted)."
+        "preset, n_runs and span, re-charging the month when a refund released the unit; "
+        "when no run slot is free it queues instead (`status` `queued`, `run_id` null), paid "
+        "and counted now (429 `monthly_cap_reached`: a refused retry is not counted)."
     ),
 )
 def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
     """Resume processing from the failed step if the session can still be retried."""
     status, run_id = pipeline_start.retry_session(
         request.app.state.db, request.app.state.db.blobs, request.app.state.queue,
-        request.app.state.settings, request.app.state.presets, user.uid, id,
+        request.app.state.settings, user.uid, id,
         getattr(request.state, "request_id", None),
     )
     return RetryStarted(session=SessionRef(id=id, status=status), run_id=run_id)
+
+
+def _start_next(request: Request, uid: str) -> None:
+    """Start the user's oldest queued session now that a run slot may be free."""
+    s = request.app.state
+    pipeline_start.start_next_queued(s.db, s.queue, s.settings, uid)
 
 
 class CancelResult(BaseModel):
@@ -355,6 +364,7 @@ class CancelResult(BaseModel):
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
     """Stop processing and find out whether the session holds a unit of the monthly allowance."""
     counted = session_lifecycle.request_cancel(request.app.state.db, user.uid, id)
+    _start_next(request, user.uid)  # the cancel may have freed a run slot
     return CancelResult(counted=counted)
 
 
@@ -373,9 +383,12 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:
     """Permanently remove the session and its artifacts while retaining usage counters."""
-    request_delete(
-        request.app.state.db, request.app.state.db.blobs, user.uid, id,
-        request.app.state.queue, request.app.state.clock,
-        getattr(request.state, "request_id", None),
-    )
+    try:
+        request_delete(
+            request.app.state.db, request.app.state.db.blobs, user.uid, id,
+            request.app.state.queue, request.app.state.clock,
+            getattr(request.state, "request_id", None),
+        )
+    finally:
+        _start_next(request, user.uid)  # the delete frees the run slot before storage cleanup
     return Response(status_code=204)

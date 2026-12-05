@@ -5,7 +5,7 @@ through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE db 
 (`lifecycle.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
-The first-run gate and manual starts use pipeline reservation transactions because they
+The first-run gate, queued starts and retries use pipeline reservation transactions because they
 also reserve usage.
 """
 
@@ -252,10 +252,10 @@ def timing_fields(
 ) -> dict[str, Any]:
     """`stage_started_at`, plus `started_at` (first `uploading`, or a transcript upload leaving
     `created`; a re-run from `report_ready` restarts it and `waited_ms`) and `waited_ms` (grows
-    when `awaiting_input` is left)."""
+    when `awaiting_input` or `queued` is left)."""
     out: dict[str, Any] = {"stage_started_at": now}
     waited = status.get("waited_ms") or 0
-    if prev_state == c.SESSION_AWAITING_INPUT:
+    if prev_state in (c.SESSION_AWAITING_INPUT, c.SESSION_QUEUED):
         waited += _ms_between(prev_entered, now)
     # first processing: audio enters `uploading`; a transcript goes `created` -> `awaiting_input`
     first = to == c.SESSION_UPLOADING or (

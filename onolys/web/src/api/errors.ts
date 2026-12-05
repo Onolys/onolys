@@ -35,7 +35,6 @@ const MESSAGES = {
   upstream_unavailable: "A service we depend on is busy right now. Please try again in a minute.",
   monthly_cap_reached: "You've reached this month's limit.",
   interview_cap_reached: "You've reached this month's AI interview limit.",
-  concurrent_runs: "You already have a coding run in progress. Wait for it to finish.",
   email_unverified: "Verify your email address to continue. Open Verify email from the menu.",
   invalid_state: "That isn't possible at this stage of the session. Refresh and try again.",
   rate_limited: "You're going a little fast. Wait a moment and try again.",

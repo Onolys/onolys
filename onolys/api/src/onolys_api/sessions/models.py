@@ -156,7 +156,7 @@ class SessionStatusDoc(Doc):
     # numbers and timestamps the processing screen interpolates
     started_at: datetime | None = None  # first `uploading` (a re-run: its start)
     stage_started_at: datetime | None = None  # entered the current state
-    waited_ms: int = 0  # total time spent in `awaiting_input`
+    waited_ms: int = 0  # total time spent in `awaiting_input` and `queued`
     audio_s: float | None = None  # recording duration
     progress_next: int | None = None  # base % of the next stage (99 on the last)
     stage_expected_s: int | None = None  # typical duration of the current stage

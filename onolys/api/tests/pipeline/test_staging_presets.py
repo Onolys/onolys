@@ -53,7 +53,7 @@ def test_prod_routes_contain_neither_preset():
 
 
 def test_runs_preset_check_accepts_staging_presets_and_prod_rejects(tmp_path):
-    """POST /runs {preset} and POST /sessions share PresetResolver (registry keys = allowlist)."""
+    """POST /sessions presets use PresetResolver (registry keys = allowlist)."""
     stg = PresetResolver(Settings(env="staging", routes_file=str(STAGING)))
     for name in BROKEN:
         assert stg.resolve(name, "en")[0] == name

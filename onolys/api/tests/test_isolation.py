@@ -44,7 +44,6 @@ ID_ROUTES: dict[tuple[str, str], dict | None] = {
     ("get", "/v1/sessions/{id}/reports"): None,
     ("get", "/v1/sessions/{id}/reports/{version}"): None,
     ("get", "/v1/sessions/{id}/runs"): None,
-    ("post", "/v1/sessions/{id}/runs"): {},
     ("get", "/v1/sessions/{id}/speakers"): None,
     ("post", "/v1/sessions/{id}/speakers/confirm"): {"clinician_speaker": "S1"},
     ("get", "/v1/sessions/{id}/transcript"): None,
