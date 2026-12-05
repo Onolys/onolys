@@ -5,7 +5,13 @@ from typing import Any
 
 import yaml
 from onolys_engine import Engine
-from onolys_eval.metrics import lines, operations, reliability, report_metrics  # noqa: F401  (register)
+from onolys_eval.metrics import (  # noqa: F401  (register)
+    detection,
+    lines,
+    operations,
+    reliability,
+    report_metrics,
+)
 from onolys_eval.metrics.registry import METRICS, MetricResult, run_metric
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
