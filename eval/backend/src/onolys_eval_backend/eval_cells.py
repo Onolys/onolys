@@ -21,12 +21,14 @@ from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
     CELL_MAX_ATTEMPTS,
     CELLS_COLLECTION,
+    DETECT_ENGINE,
     REPORT_PREFIX,
     RUNS_COLLECTION,
     SESSIONS_COLLECTION,
     TERMINAL_CELL_STATES,
     TERMINAL_RUN_STATES,
     ZERO_USAGE,
+    RunTask,
     StoredCellStatus,
 )
 from onolys_eval_backend.errors import failed_update
@@ -52,7 +54,8 @@ class EvalCell(Doc):
     cell_id: str
     eval_run_id: str
     sid: str
-    engine: Literal[*Engine.evaluations()]
+    task: RunTask
+    engine: Literal[*Engine.evaluations(), DETECT_ENGINE]
     combo_key: str
     repeat: int = Field(ge=0)
     route_snapshot: RouteSnapshot
@@ -90,7 +93,8 @@ def create_cell(db: Db, cell: EvalCell, *, owner: str) -> bool:
         if existing.exists:
             saved = EvalCell.model_validate(existing.to_dict())
             pivots = (
-                "eval_run_id", "sid", "engine", "combo_key", "repeat", "route_snapshot", "git_sha"
+                "eval_run_id", "sid", "task", "engine", "combo_key", "repeat", "route_snapshot",
+                "git_sha",
             )
             if any(getattr(saved, name) != getattr(cell, name) for name in pivots):
                 raise ValueError("Cell identity does not match the existing plan")

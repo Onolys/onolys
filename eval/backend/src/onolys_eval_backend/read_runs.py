@@ -35,6 +35,7 @@ SUMMARY_FIELDS = (
     "cancelled_at",
     "input",
     "launch_id",
+    "task",
     "engine",
     "combo",
     "combo_key",

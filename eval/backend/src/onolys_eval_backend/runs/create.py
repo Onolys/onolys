@@ -6,9 +6,16 @@ from uuid import uuid4
 
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import ConfigError, Engine, InputError
+from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import TypeAdapter
 
-from onolys_eval_backend.constants import LOCAL_RUN_NAME_PREFIX, MAX_RUN_NAME_CHARS, ModelKind
+from onolys_eval_backend.constants import (
+    DETECT_ENGINE,
+    LOCAL_RUN_NAME_PREFIX,
+    MAX_RUN_NAME_CHARS,
+    ModelKind,
+    task_of_engine,
+)
 from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
@@ -112,6 +119,7 @@ def _run_doc(
         "session_settings": session_settings,
     })
     doc = build_run_doc(
+        task=task_of_engine(engine),
         name=settings["name"],
         description=settings["description"],
         input=ref,
@@ -171,8 +179,9 @@ def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: Mod
 def create_run(services, config, body, created_by, owner_uid):
     """Pin sessions, check all combinations for duplicates, then create and queue the runs."""
     choices = set(Engine.evaluations())
-    engines = list(body.engines)
-    if any(e not in choices for e in engines):
+    detection = body.task == "clinician_detection"
+    engines = [DETECT_ENGINE] if detection else list(body.engines)
+    if not detection and any(e not in choices for e in engines):
         raise ValueError("Unknown engine")
     models = services.models
     ref = body.input
@@ -185,15 +194,19 @@ def create_run(services, config, body, created_by, owner_uid):
     n_requested = len(ref.session_ids or [ref.upload_id])
     plan_units([{"session_id": str(i)} for i in range(n_requested)], engines, combos, body.repeats)
 
-    loaded_engines = {name: Engine.load(name) for name in engines}
+    # Detection reads its prompt from the default evaluation's protocol and accepts every
+    # model kind (chat models and classifiers decide through the same call).
+    loaded_engines = {name: Engine.load(DEFAULT_EVALUATION if detection else name)
+                      for name in engines}
     model_kinds = {model_id: models[model_id].kind for model_id in body.selection.models}
-    for name, engine in loaded_engines.items():
-        for model_id, model_kind in model_kinds.items():
-            _check_model_kind(name, engine, model_id, model_kind)
+    if not detection:
+        for name, engine in loaded_engines.items():
+            for model_id, model_kind in model_kinds.items():
+                _check_model_kind(name, engine, model_id, model_kind)
 
     sources = (dataset_sources(services, body) if ref.dataset_id
                else upload_sources(services, body, owner_uid))
-    if any(e.requires_change_goal for e in loaded_engines.values()) and any(
+    if not detection and any(e.requires_change_goal for e in loaded_engines.values()) and any(
         not (src.change_goal or "").strip() for src in sources
     ):
         raise RunInputError("A change goal is required for this evaluation.")
@@ -236,13 +249,15 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     """Queue one fresh run with the saved route and verified pinned sessions."""
     ref = InputRef.model_validate(saved["input"])
     name = saved["engine"]
-    engine = Engine.load(name)
+    detection = task_of_engine(name) == "clinician_detection"
+    engine = Engine.load(DEFAULT_EVALUATION if detection else name)
     combo = saved["combo"]
     model_id = combo["model"]
     if not isinstance(model_id, str) or not model_id:
         raise ValueError("Invalid saved model ID.")
     model_kind = _model_kind_adapter.validate_python(saved["model_kind"])
-    _check_model_kind(name, engine, model_id, model_kind)
+    if not detection:
+        _check_model_kind(name, engine, model_id, model_kind)
 
     sessions = pinned_sessions(services, ref, saved.get("sessions") or {})
     set_hash = session_set_hash(sessions)

@@ -15,6 +15,7 @@ from onolys_eval_backend.constants import (
     MAX_DESCRIPTION_CHARS,
     MAX_RUN_NAME_CHARS,
     RunStatus,
+    RunTask,
     UnitStatus,
 )
 
@@ -59,6 +60,7 @@ class RunSummary(SavedRun):
     description: NotRequired[str | None]
     input: DatasetInput | UploadInput
     can_manage: bool
+    task: RunTask
     engine: str
     combo: Combo
     combo_key: str
@@ -225,7 +227,11 @@ class RunRequest(RunMetadata):
     """Inputs and execution choices used to create a launch of evaluation runs."""
     model_config = ConfigDict(extra="forbid")
     input: InputRef
-    engines: list[str] = Field(min_length=1)
+    task: RunTask = "coding"
+    engines: list[str] = Field(
+        default_factory=list,
+        description="Evaluations to run; required for coding and empty for clinician detection.",
+    )
     selection: Selection = Field(default_factory=Selection)
     repeats: Repeats = 1
     allow_duplicates: StrictBool = False
@@ -245,11 +251,15 @@ class RunRequest(RunMetadata):
     @model_validator(mode="after")
     def check_selection(self):
         """Validate evaluation IDs and enforce the dataset rules for sharing and coded spans."""
-        if (
-            len(set(self.engines)) != len(self.engines)
-            or not set(self.engines) <= set(Engine.evaluations())
-        ):
-            raise ValueError("Invalid run selection")
+        if self.task == "coding":
+            if (
+                not self.engines
+                or len(set(self.engines)) != len(self.engines)
+                or not set(self.engines) <= set(Engine.evaluations())
+            ):
+                raise ValueError("Invalid run selection")
+        elif self.engines:
+            raise ValueError("Clinician detection takes no engines")
         if self.share_reference and not self.input.dataset_id:
             raise ValueError("Only reference dataset runs can be shared")
         if self.input.dataset_id and self.coded_span is not None:

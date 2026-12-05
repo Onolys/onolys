@@ -5,7 +5,7 @@ def _doc():
     combo = {"model": "m", "tier": "t", "effort": "low"}
     return build_run_doc(
         name="n", description=None, input={"upload_id": "u"}, created_by="a@example.com",
-        created_at="2026-11-30T00:00:00+00:00", launch_id="L", engine="miti", combo=combo,
+        created_at="2026-11-30T00:00:00+00:00", launch_id="L", task="coding", engine="miti", combo=combo,
         combo_key="m/t/low", model_kind="chat", route_snapshot={"version": 1}, repeats=2,
         eval_git_sha="e" * 40,
         protocol_version="1", engine_version=1, engine_git_sha="a" * 40, change_goal="g",
@@ -29,7 +29,7 @@ def test_run_doc_is_one_engine_one_combo():
     assert doc["status"] == "queued"
     assert set(doc) == {
         "name", "description", "input", "created_by", "created_at", "status", "cancel_requested",
-        "cancelled_at", "launch_id", "engine", "combo", "combo_key", "model_kind", "route_snapshot",
+        "cancelled_at", "launch_id", "task", "engine", "combo", "combo_key", "model_kind", "route_snapshot",
         "repeats",
         "change_goal", "language", "coded_span", "eval_git_sha", "protocol_version",
         "engine_version", "engine_git_sha", "session_count", "total_units", "completed_units",
