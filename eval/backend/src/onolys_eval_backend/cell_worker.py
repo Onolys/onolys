@@ -29,11 +29,13 @@ from onolys_engine import (
     RunRequest,
     make_client,
 )
+from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_eval_backend.constants import (
     CELL_LEASE_S,
     CELL_TIMEOUT_S,
+    DETECT_ENGINE,
     DOC_ID_PATTERN,
     REPORT_PREFIX,
     ROUTER_ALLOWED_FAILS,
@@ -45,6 +47,7 @@ from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/tasks")
+DETECTION_SCHEMA = "detection.v1"
 TRANSIENT_STORAGE = (Aborted, DeadlineExceeded, ServiceUnavailable, TooManyRequests)
 
 
@@ -115,6 +118,44 @@ class CellWorker:
             ))
         return make_client(LLMConfig(routes={alias: route}), router=shared)
 
+    async def _code(self, cell, session, transcript, llm, metrics):
+        """Run the coding evaluation; return its validated report, usage and run info."""
+        engine = self.engine_loader(cell.engine)
+        schema = engine.output_schema()
+        if schema is None:
+            raise ConfigError("Evaluation has no output schema")
+        request = RunRequest(
+            transcript=transcript,
+            speaker_map={"subject": session.clinician_speaker},
+            change_goal=session.change_goal, language=session.language,
+            coded_span=session.coded_span, model=cell.route_snapshot.alias,
+            code_version=cell.git_sha,
+        )
+        result = await engine.run(request, RunOptions(
+            llm=llm, metrics=metrics, request_id=cell.cell_id,
+            deadline=asyncio.get_running_loop().time() + CELL_TIMEOUT_S,
+        ))
+        jsonschema.validate(result.output, schema)
+        return (result.output, result.run_info.usage.model_dump(mode="json"),
+                result.run_info.model_dump(mode="json"))
+
+    async def _detect(self, cell, session, transcript, llm, metrics):
+        """Detect the clinician from the role-blind turns and score it against the session's
+        clinician speaker. Fewer than two speakers raises `InputError`: the cell fails (n/a)."""
+        engine = self.engine_loader(DEFAULT_EVALUATION)  # holds the detection prompt
+        detection = await engine.detect_clinician(
+            transcript.turns, llm=llm, model=cell.route_snapshot.alias, metrics=metrics,
+            deadline=monotonic() + CELL_TIMEOUT_S,
+        )
+        output = {
+            "schema": DETECTION_SCHEMA, "predicted": detection.speaker,
+            "expected": session.clinician_speaker,
+            "correct": detection.speaker == session.clinician_speaker,
+            "first_speaker_is": detection.first_speaker_is,
+            "probabilities": detection.probabilities, "model": detection.model,
+        }
+        return output, _usage(metrics), {}
+
     async def _drop_unreferenced(self, cell_id, pointer):
         """Remove an attempt's report blob unless a committed result references it."""
         try:
@@ -150,31 +191,20 @@ class CellWorker:
                 if session is None:
                     raise ValueError("Eval session not found")
                 transcript = await asyncio.to_thread(read_transcript, repo.db.blobs, session)
-                engine = self.engine_loader(cell.engine)
-                schema = engine.output_schema()
-                if schema is None:
-                    raise ConfigError("Evaluation has no output schema")
-                request = RunRequest(
-                    transcript=transcript,
-                    speaker_map={"subject": session.clinician_speaker},
-                    change_goal=session.change_goal, language=session.language,
-                    coded_span=session.coded_span, model=cell.route_snapshot.alias,
-                    code_version=cell.git_sha,
-                )
                 llm = await asyncio.to_thread(self._llm, cell)
-                result = await engine.run(request, RunOptions(
-                    llm=llm, metrics=metrics, request_id=cell.cell_id,
-                    deadline=asyncio.get_running_loop().time() + CELL_TIMEOUT_S,
-                ))
-                jsonschema.validate(result.output, schema)
+                if cell.engine == DETECT_ENGINE:
+                    output, usage, run_info = await self._detect(cell, session, transcript,
+                                                                 llm, metrics)
+                else:
+                    output, usage, run_info = await self._code(cell, session, transcript,
+                                                               llm, metrics)
                 key = (f"{REPORT_PREFIX}/{cell.cell_id}/{cell.attempt}/"
-                       f"{canonical_sha256(result.output)}.json")
-                pointer = await asyncio.to_thread(pack, repo.db.blobs, key, result.output)
+                       f"{canonical_sha256(output)}.json")
+                pointer = await asyncio.to_thread(pack, repo.db.blobs, key, output)
                 updates = {
-                    "status": "done", "report": None if pointer else result.output,
+                    "status": "done", "report": None if pointer else output,
                     "report_pointer": pointer.model_dump() if pointer else None,
-                    "usage": result.run_info.usage.model_dump(mode="json"), "error": None,
-                    "run_info": result.run_info.model_dump(mode="json"),
+                    "usage": usage, "error": None, "run_info": run_info,
                 }
             except TRANSIENT_STORAGE:
                 raise
