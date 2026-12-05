@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from onolys_engine.implementation.llm import (
     LLMBadOutput,
+    LLMCreditsExhausted,
     LLMRateLimited,
     LLMRequest,
     LLMTimeout,
@@ -24,6 +25,8 @@ from onolys_engine.implementation.llm.litellm_client import _cost
 from onolys_engine.implementation.llm.prices import PriceBook, price_book
 from onolys_engine.implementation.utils.constants import PRICES_ENV
 from onolys_engine.implementation.utils.errors import ConfigError
+
+from .fixtures import provider_errors as fx
 
 pytestmark = pytest.mark.unit
 
@@ -136,7 +139,7 @@ async def test_route_fields_become_litellm_arguments(call_log):
     assert sent["response_format"] == {"type": "json_object"}
     assert sent["max_tokens"] == 500 and sent["litellm_params"]["timeout"] == 30
     assert sent["litellm_params"]["drop_params"] is True
-    assert sent["max_retries"] == 3  # num_retries = route.max_retries
+    assert sent["max_retries"] == 0  # transport retries are the client's, not LiteLLM's
     assert sent["optional_params"]["reasoning_effort"] == "low"
     assert sent["optional_params"]["temperature"] == 0.3
 
@@ -291,7 +294,7 @@ async def test_retry_is_allowed_when_a_minimum_attempt_window_is_left(call_log):
     assert len(call_log.calls) == 3  # initial attempt plus the route's two retries
     assert metrics.records[0]["attempts"] == 3
     assert all(k["litellm_params"]["timeout"] <= 100 for k in call_log.calls)
-    assert all(k["max_retries"] == 2 for k in call_log.calls)
+    assert all(k["max_retries"] == 0 for k in call_log.calls)
 
 
 async def test_no_retry_when_less_than_the_attempt_window_is_left(call_log):
@@ -369,14 +372,11 @@ async def test_cancellation_is_not_swallowed_and_is_recorded():
 # --- transport retries are LiteLLM's own --------------------------------------------------
 
 
-async def test_litellm_retries_a_rate_limit_with_num_retries_from_the_route():
-    """The client adds no retry loop: `num_retries=route.max_retries` makes LiteLLM itself
-    retry a 429 (its backoff waits between attempts), where max_retries=0 fails at once.
-
-    LiteLLM's mock raises before any HTTP call, so provider `Retry-After` handling (done by
-    the provider SDK, or its router) cannot be observed here; its own retry waits 1 s first."""
+async def test_client_retries_a_rate_limit_up_to_the_route_max_retries():
+    """The client owns transport retries (LiteLLM gets `num_retries=0`): `max_retries=0` fails at
+    once, `max_retries=2` waits out the provider's `Retry-After` before the next attempt."""
     exc = litellm.RateLimitError(
-        "slow down", "openai", "m", response=status_error(429, {"retry-after": "30"})
+        "slow down", "openai", "m", response=status_error(429, {"retry-after": "1"})
     )
 
     async def elapsed(max_retries: int) -> float:
@@ -386,7 +386,7 @@ async def test_litellm_retries_a_rate_limit_with_num_retries_from_the_route():
         return time.monotonic() - started
 
     assert await elapsed(0) < 0.9
-    assert await elapsed(2) >= 1.0
+    assert await elapsed(2) >= 2.0
 
 
 # --- concurrency --------------------------------------------------------------------------
@@ -424,6 +424,34 @@ async def test_request_can_disable_only_response_parse_retries(call_log, mock):
         await c.send(request, metrics)
     await call_log.settle(1)
     assert len(call_log.calls) == 1
-    assert call_log.calls[0]["max_retries"] == 2
+    assert call_log.calls[0]["max_retries"] == 0
     assert metrics.records[0]["attempts"] == 1
     assert metrics.records[0]["input_tokens"] == 10
+
+
+# --- credits exhausted is never retried ---------------------------------------------------
+
+
+class _AttemptCounter(litellm.integrations.custom_logger.CustomLogger):
+    def __init__(self) -> None:
+        super().__init__()
+        self.failures = 0
+
+    async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
+        self.failures += 1
+
+
+@pytest.mark.parametrize("make", [fx.openai_insufficient_quota, fx.anthropic_credit_balance_low])
+async def test_credits_exhausted_raises_after_one_call_without_backoff(make):
+    counter = _AttemptCounter()
+    litellm.callbacks.append(counter)
+    try:
+        started = time.monotonic()
+        with pytest.raises(LLMCreditsExhausted):
+            await client(one(route(make(), max_retries=3, backoff_s=5))).send(req())
+        elapsed = time.monotonic() - started
+        await asyncio.sleep(0.2)
+    finally:
+        litellm.callbacks.remove(counter)
+    assert counter.failures == 1
+    assert elapsed < 0.9

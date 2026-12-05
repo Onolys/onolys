@@ -1,7 +1,8 @@
 """LiteLLM-backed client: route-driven kwargs, per-route semaphore, error mapping.
 
-Chat uses LiteLLM's transport retries and can retry invalid output up to `route.max_retries` times.
-Decisions manage transport retries here and retry malformed answers once. Both honor the run
+Chat and decisions manage transport retries here (LiteLLM's own retry cannot skip a permanent
+failure such as exhausted provider credits) and chat can retry invalid output up to
+`route.max_retries` times. Decisions retry malformed answers once. Both honor the run
 deadline.
 """
 
@@ -226,7 +227,7 @@ class LiteLLMClient:
             "max_tokens": self._limits(route, req)[0],
             "timeout": timeout_s,
             "drop_params": True,
-            "num_retries": route.max_retries if self._can_retry(req, timeout_s) else 0,
+            "num_retries": 0,  # transport retries are the client's, see `_once`
         }
         if route.supports_temperature:
             kwargs["temperature"] = req.temperature
@@ -404,22 +405,40 @@ class LiteLLMClient:
         quiet_litellm()
         async with self._sem(req.model):
             timeout_s = self._attempt_timeout(req, timeout_s)  # after any semaphore wait
-            try:
-                async with asyncio.timeout(self._outer_timeout(req, timeout_s, route)):
-                    kwargs = self._kwargs(req, route, timeout_s)
-                    completion = litellm.acompletion
-                    if self._router is not None:
-                        completion = self._router.acompletion
-                        kwargs["model"] = req.model
-                    resp = await completion(**kwargs)
-            except TimeoutError as exc:
-                raise record_provider_error(
-                    exc, req, route, LLMTimeout("LLM call timed out")
-                ) from exc
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                raise map_provider_error(exc, req, route) from exc
+            retries = 0
+            while True:
+                retry_after = None
+                try:
+                    async with asyncio.timeout(self._outer_timeout(req, timeout_s, route)):
+                        kwargs = self._kwargs(req, route, timeout_s)
+                        completion = litellm.acompletion
+                        if self._router is not None:
+                            completion = self._router.acompletion
+                            kwargs["model"] = req.model
+                        resp = await completion(**kwargs)
+                    break
+                except TimeoutError as exc:
+                    failure = record_provider_error(
+                        exc, req, route, LLMTimeout("LLM call timed out")
+                    )
+                    cause: BaseException = exc
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    failure = map_provider_error(exc, req, route)
+                    cause = exc
+                    retry_after = provider_retry_after(exc)
+                delay = route.backoff_s * 2**retries
+                if retry_after is not None and isfinite(retry_after):
+                    delay = max(delay, retry_after)
+                if (
+                    retries >= route.max_retries
+                    or not is_transient(failure)
+                    or not self._can_retry(req, timeout_s, delay=delay)
+                ):
+                    raise failure from cause
+                await asyncio.sleep(delay)
+                retries += 1
         # Received responses are billable even when parsing or validation fails below.
         account(_usage(resp, route.litellm_id))
         try:

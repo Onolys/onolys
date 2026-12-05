@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v26 — 2026-12-05
+- [Engine] Provider credit or quota exhaustion (HTTP 402, OpenAI `insufficient_quota`, Anthropic low credit balance) raises the new `LLMCreditsExhausted` and is never retried. The client now owns transport retries for chat instead of LiteLLM, so it can skip permanent failures.
+
 ## engine-v25 — 2026-12-02
 - [Engine] Group shipped configuration under `config/` and internal code under `implementation/`. Expose the allowed pipeline as `Engine.allowed_pipeline` and validate protocol and price files at load time.
 - [Engine] Validate configured price rates before sending live model requests. Usage accounting keeps reported costs when rates are unavailable.
