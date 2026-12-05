@@ -32,10 +32,9 @@ The catalogue defines the allowed names and parameter values. It includes these 
 | `password_reset_requested`, `password_reset_completed`, `verification_email_sent`, `email_verified`, `email_change_applied`, `logout` | No event-specific parameters |
 | `ui_click` | `target` from `CLICK_TARGETS`, covering the new-session and interview actions, upload replacement, coded transcript, footer links and theme toggle |
 | `session_create` | `kind` (`recording`, `transcript`), `outcome`, and `reason` on error |
-| `coding_start`, `coding_retry`, `session_cancel`, `session_delete`, `interview_create` | `outcome` and `reason` on error |
-| `speaker_confirm` | `outcome` |
+| `coding_start`, `coding_retry`, `session_cancel`, `session_delete`, `interview_create`, `speaker_confirm` | `outcome` and `reason` on error |
 | `report_section_view` | `section` (`glance`, `feedback`, `counts`, `transcript`) |
-| `interview_finish` | `action` (`evaluate`, `discard`) and `outcome` |
+| `interview_finish` | `action` (`evaluate`, `discard`), `outcome`, and `reason` on error |
 | `consent_accept` | `source` (`banner`, `settings`) |
 | `app_error` | `kind` (`render`, `route`) |
 

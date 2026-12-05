@@ -172,7 +172,7 @@ describe("speaker gate", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Speakers" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("That isn't possible at this stage of the session.");
-    expect(track).toHaveBeenCalledExactlyOnceWith("speaker_confirm", { outcome: "error" });
+    expect(track).toHaveBeenCalledExactlyOnceWith("speaker_confirm", { outcome: "error", reason: "invalid_state" });
     for (const button of screen.getAllByRole("button", { name: "This is the clinician" })) expect(button).toBeEnabled();
   });
 });

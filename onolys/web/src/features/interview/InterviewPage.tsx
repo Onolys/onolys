@@ -30,7 +30,7 @@ import { ApiError, describeError, isUploadLimitError, pageLoadError } from "../.
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
-import { track } from "../../app/analytics";
+import { reasonForError, track } from "../../app/analytics";
 import { useUploadLimits } from "../../api/useUploadLimits";
 import { goalFromCard } from "../session/goal";
 import { saveGoal } from "../session/SetupFields";
@@ -209,8 +209,8 @@ function InterviewView({ id }: { id: string }) {
       if (blocker.state === "blocked") blocker.reset();
       void navigate(sessionPath(sid));
     },
-    onError: () => {
-      track("interview_finish", { action: "evaluate", outcome: "error" });
+    onError: (error) => {
+      track("interview_finish", { action: "evaluate", outcome: "error", reason: reasonForError(error) });
       finishing.current = false;
     },
   });
@@ -221,7 +221,7 @@ function InterviewView({ id }: { id: string }) {
       ctlRef.current?.dispose();
       engineRef.current?.close();
     },
-    onError: () => track("interview_finish", { action: "discard", outcome: "error" }),
+    onError: (error) => track("interview_finish", { action: "discard", outcome: "error", reason: reasonForError(error) }),
     onSuccess: () => {
       track("interview_finish", { action: "discard", outcome: "success" });
       leaving.current = true;

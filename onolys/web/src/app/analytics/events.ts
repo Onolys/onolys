@@ -50,10 +50,10 @@ export const EVENTS = {
   coding_retry: { outcome: OUTCOMES, reason: REASONS },
   session_cancel: { outcome: OUTCOMES, reason: REASONS },
   session_delete: { outcome: OUTCOMES, reason: REASONS },
-  speaker_confirm: { outcome: OUTCOMES },
+  speaker_confirm: { outcome: OUTCOMES, reason: REASONS },
   report_section_view: { section: ["glance", "feedback", "counts", "transcript"] },
   interview_create: { outcome: OUTCOMES, reason: REASONS },
-  interview_finish: { action: ["evaluate", "discard"], outcome: OUTCOMES },
+  interview_finish: { action: ["evaluate", "discard"], outcome: OUTCOMES, reason: REASONS },
   consent_accept: { source: ["banner", "settings"] },
   app_error: { kind: ["render", "route"] },
 } as const satisfies Record<string, Record<string, readonly string[]>>;

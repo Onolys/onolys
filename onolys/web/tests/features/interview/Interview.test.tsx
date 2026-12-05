@@ -530,7 +530,7 @@ describe("discard and leave prompt", () => {
     vi.mocked(track).mockClear();
     server.use(http.post(`${BASE}/interviews/${iid}/end`, () => errorResponse(500, "internal_error")));
     await u.click(main().getByRole("button", { name: "Discard" }));
-    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("interview_finish", { action: "discard", outcome: "error" }));
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("interview_finish", { action: "discard", outcome: "error", reason: "upstream" }));
     expect(here(router)).toBe(`/interviews/${iid}`);
   });
 
@@ -739,7 +739,7 @@ describe("leaving ends the interview", () => {
     expect(endCalls()).toHaveLength(2);
     expect(engines[0]!.stopped).toBe(1); // cached recording blob reused
     expect(vi.mocked(track).mock.calls.filter(([name]) => name === "interview_finish")).toEqual([
-      ["interview_finish", { action: "evaluate", outcome: "error" }],
+      ["interview_finish", { action: "evaluate", outcome: "error", reason: "upstream" }],
       ["interview_finish", { action: "evaluate", outcome: "success" }],
     ]);
   });
