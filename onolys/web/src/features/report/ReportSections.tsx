@@ -5,7 +5,7 @@ import type { components } from "../../api/schema";
 import type { Report } from "../../api/report";
 import { track } from "../../app/analytics";
 import type { EventParams } from "../../app/analytics/events";
-import type { CodedRow, TurnsState } from "./codedRows";
+import type { TurnsState } from "./codedRows";
 import {
   Button,
   Card,
@@ -301,25 +301,11 @@ export function Counts({ r }: { r: Report }) {
   );
 }
 
-/** Show the utterance count when available and offer a retry if loading the transcript fails. */
-export function TranscriptSection({
-  turns,
-  rows,
-  practitioner,
-}: {
-  turns: TurnsState;
-  rows: readonly CodedRow[];
-  practitioner: number;
-}) {
+/** Offer a retry if loading the transcript fails, and a button to open the coded transcript. */
+export function TranscriptSection({ turns }: { turns: TurnsState }) {
   const { open } = useCodedDialog();
   return (
     <TitledSection id="transcript" title="Coded transcript">
-      {turns.status === "ready" ? (
-        <p className={NOTE}>
-          {rows.length} utterances, {practitioner} from the practitioner. Each
-          code shows the reason it was given.
-        </p>
-      ) : null}
       {turns.status === "error" ? (
         <p className={NOTE}>
           We couldn't load the transcript.{" "}
