@@ -90,7 +90,7 @@ async def run(replies, transcript, result):
 
     llm = FixtureClient(replies=handler)
     state = await tips(
-        state_for(transcript, result, llm), prompt="prompts/tips.md", keep=5, report="report.yaml"
+        state_for(transcript, result, llm), prompt="prompts/tips.md", keep=7, show=3, report="report.yaml"
     )
     return state, sent
 
@@ -99,10 +99,10 @@ def codes(state):
     return [w.code for w in state.tip_warnings]
 
 
-async def test_valid_three_to_five_ranked_with_real_offsets(transcript, result):
+async def test_valid_seven_ranked_with_real_offsets(transcript, result):
     state, sent = await run([good(7)], transcript, result)
     assert len(sent) == 1 and sent[0].model == "mid"
-    assert [t.rank for t in state.tips.valid] == [1, 2, 3, 4, 5]  # the first five are kept
+    assert [t.rank for t in state.tips.valid] == [1, 2, 3, 4, 5, 6, 7]  # all seven are kept
     assert codes(state) == [] and len(state.tips.proposals) == 7
     turns = {t.id: t.text for t in transcript.turns}
     for t in state.tips.valid:
@@ -205,7 +205,7 @@ async def test_zero_valid_ships_none_with_fewer_tips(transcript, result):
 @pytest.mark.parametrize("failure", [LLMTimeout, LLMRateLimited, LLMUnavailable])
 async def test_a_transient_call_failure_marks_the_tips_stage(transcript, result, failure):
     state = state_for(transcript, result, FixtureClient(error=failure("unavailable")))
-    state = await tips(state, prompt="prompts/tips.md", keep=5, report="report.yaml")
+    state = await tips(state, prompt="prompts/tips.md", keep=7, show=3, report="report.yaml")
     assert state.tips.valid == [] and state.tips.proposals == [] and codes(state) == ["tips_failed"]
     assert "tips" in state.ctx.failed_stages
 
@@ -297,7 +297,7 @@ async def test_deadline_reaches_both_attempts(transcript, result):
 
     state = state_for(transcript, result, FixtureClient(replies=handler))
     state.ctx.deadline = 77.0
-    await tips(state, prompt="prompts/tips.md", keep=5, report="report.yaml")
+    await tips(state, prompt="prompts/tips.md", keep=7, show=3, report="report.yaml")
     assert [r.deadline for r in sent] == [77.0, 77.0]
 
 
@@ -349,6 +349,23 @@ async def test_title_at_the_limit_is_kept(transcript, result):
     assert state.tips.valid[0].title == "t" * 80
 
 
+async def test_eight_valid_proposals_keep_the_first_seven(transcript, result):
+    eight = [*good(7), tip("cct", "t6", alt="Option eight in plain words.")]
+    state, _ = await run([eight], transcript, result)
+    assert [t.rank for t in state.tips.valid] == [1, 2, 3, 4, 5, 6, 7]
+    assert len(state.tips.proposals) == 7  # the proposal cap is seven
+
+
+def test_pure_validation_keeps_seven_of_eight_valid(transcript, result):
+    from onolys_engine.implementation.core.runner import STEPS
+
+    state = state_for(transcript, result, FixtureClient())
+    state.tip_proposals = [*good(7), tip("cct", "t6", alt="Option eight in plain words.")]
+    STEPS["tips.validate"].fn(state, keep=7, show=3, report="report.yaml")
+    assert [t.rank for t in state.tips.valid] == [1, 2, 3, 4, 5, 6, 7]
+    assert codes(state) == []
+
+
 async def test_more_than_seven_proposals_are_capped_in_the_artifact(transcript, result):
     extras = [tip("cct", "t4", alt=f"Option {k} in plain words.") for k in range(27)]
     many = [*good(3), *extras]
@@ -366,7 +383,7 @@ def test_pure_validation_checks_evidence_without_a_model_call(transcript, result
         turn="t3", quote="I sit at a desk all day"
     )
     state.tip_proposals = [bad, *good(3)] if invalid else good(3)
-    validated = STEPS["tips.validate"].fn(state, keep=5, report="report.yaml")
+    validated = STEPS["tips.validate"].fn(state, keep=7, show=3, report="report.yaml")
     assert validated is state
     assert [t.quote.turn_id for t in state.tips.valid] == ["t4", "t6", "t9"]
     assert codes(state) == [] and len(state.tips.proposals) == (4 if invalid else 3)
@@ -378,7 +395,7 @@ def test_pure_validation_preserves_deduplication_and_fewer_warning(transcript, r
 
     state = state_for(transcript, result, FixtureClient())
     state.tip_proposals = [good(1)[0], good(1)[0]]
-    STEPS["tips.validate"].fn(state, keep=5, report="report.yaml")
+    STEPS["tips.validate"].fn(state, keep=7, show=3, report="report.yaml")
     assert len(state.tips.valid) == 1 and codes(state) == ["fewer_tips"]
     assert len(state.tips.proposals) == 2
 

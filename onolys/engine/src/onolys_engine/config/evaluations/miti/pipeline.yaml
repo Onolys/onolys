@@ -21,5 +21,5 @@ steps:
       - use: score.count
       - use: score.formulas
   - use: aggregate.runs
-  - {use: llm.tips, stage: tips, with: {prompt: ../../shared/prompts/tips.md, keep: 5, report: ../../shared/report.yaml}}
+  - {use: llm.tips, stage: tips, with: {prompt: ../../shared/prompts/tips.md, keep: 7, show: 3, report: ../../shared/report.yaml}}
   - {use: report.build, stage: assemble, with: {layout: ../../shared/report.yaml}}
