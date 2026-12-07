@@ -1,1 +1,1 @@
-"""Feature flags: Firestore docs the owner edits by hand, with code defaults and a short cache."""
+"""Feature flags: hand-edited Firestore docs behind a short cache; off unless enabled."""

@@ -57,6 +57,7 @@ ERROR_CODES = (
     "interview_too_long",
     "email_unavailable",
     "feature_disabled",
+    "no_access",
     "provider_credits_exhausted",
 )
 ErrorCode = Literal[ERROR_CODES]  # type: ignore[valid-type]
@@ -149,7 +150,8 @@ STATUS_TEXT = {
     401: "`unauthenticated`: missing, invalid or revoked credentials",
     403: (
         "`email_unverified`: valid sign-in, email address not verified yet; "
-        "`feature_disabled`: the feature is switched off for this account"
+        "`feature_disabled`: the feature is switched off for this account; "
+        "`no_access`: the account is not on the access list"
     ),
     404: "`not_found`: no such resource for this user (never 403, so ids cannot be probed)",
     409: (

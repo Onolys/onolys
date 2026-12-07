@@ -52,3 +52,26 @@ steps:
     assert isinstance(par, Parallel) and len(par.branches) == 2
     assert isinstance(rep, Repeat) and rep.count == "n_runs" and len(rep.body) == 1
     assert (pipeline.protocol, pipeline.output_retry) == ("p-1", 1)
+
+
+def _tips_call(**with_):
+    return _entries([{"use": "tips.validate", "with": {"report": "r.yaml", **with_}}])
+
+
+def test_tips_show_within_keep_loads():
+    _tips_call(keep=7, show=3)
+    _tips_call(keep=7, show=7)
+
+
+@pytest.mark.parametrize("show", [0, -1, 8, 3.0, True, "3"])
+def test_tips_show_outside_one_to_keep_fails_at_load(show):
+    with pytest.raises(ConfigError, match="show"):
+        _tips_call(keep=7, show=show)
+
+
+@pytest.mark.parametrize("evaluation", ["miti", "miti-parts", "oneshot-single", "oneshot-split"])
+def test_shipped_tips_pipelines_load(evaluation):
+    from onolys_engine.implementation.core.loader import load_pipeline
+    from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR
+
+    load_pipeline(EVALUATIONS_DIR / evaluation)

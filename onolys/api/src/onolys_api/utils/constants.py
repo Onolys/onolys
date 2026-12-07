@@ -50,9 +50,9 @@ ACTIVE_SCAN_ID = "sweep_active_runs"
 RATING_DRAFT_ID = "draft"
 TRANSCRIPT_ID = "current"
 
-# Feature flags: the registry of names and the value used when no Firestore doc decides.
-FlagName = Literal["ai_interview"]
-FLAG_DEFAULTS: dict[FlagName, bool] = {"ai_interview": True}
+# Feature flags: the registry of names. Every flag is off unless its Firestore doc says otherwise.
+FlagName = Literal["ai_interview", "app_access", "coding_miti"]
+FLAG_NAMES: tuple[FlagName, ...] = get_args(FlagName)
 FLAG_CACHE_TTL_S = 60
 
 # Existing object addresses; keep upload staging separate from committed session data.

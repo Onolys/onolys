@@ -83,6 +83,10 @@ describe("messageForCode", () => {
     expect(messageForCode("feature_disabled")).toBe(FEATURE_DISABLED_MESSAGE);
   });
 
+  it("no_access tells the user to contact us", () => {
+    expect(messageForCode("no_access")).toBe("You don't have access yet. Contact us.");
+  });
+
   it("has the interview cap copy", () => {
     expect(messageForCode("interview_cap_reached")).toBe("You've reached your AI interview limit.");
   });

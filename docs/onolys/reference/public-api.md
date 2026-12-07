@@ -24,13 +24,15 @@ A recording session starts with `POST /v1/sessions`. Request an audio upload tar
 `GET /v1/me` (`getMe`) returns which optional features are on for the caller:
 
 ```json
-{ "flags": { "ai_interview": true } }
+{ "flags": { "ai_interview": true, "app_access": true, "coding_miti": true } }
 ```
 
-Every registered flag is always present. It also works for a user whose email is not verified yet; that user gets the global or default value, never a per-user override. A failure to read a flag never produces a 5xx: the code default applies.
+Every registered flag is always present, and every flag is off unless its document turns it on. `GET /v1/me` always answers `200`, even for an account without access, so the web app can tell "no access" from "signed out". It also works for a user whose email is not verified yet; that user gets the global values only, never a list match. A failure to read a flag never produces a 5xx: the flag reads as off.
 
-A switched-off feature answers `403` with the error code `feature_disabled` (the message does not name the flag). `GET /v1/scenarios` and `POST /v1/interviews` are gated by `ai_interview`. These stay open so an interview already in progress can finish: `GET /v1/interviews/{id}`, `POST /v1/interviews/{id}/end` and the `/v1/voice/{id}` websocket. The web app uses `/v1/me` only to show or hide the feature; the API enforces the flag. [How flags are set](configuration.md#feature-flags) · [Me route](../../../onolys/api/src/onolys_api/routes/me.py) · [Flag gate](../../../onolys/api/src/onolys_api/flags/deps.py)
+`app_access` gates the whole API. A verified user without it gets `403` with the error code `no_access` from every authenticated route except `GET /v1/me`. `coding_miti` gates `POST /v1/sessions` and `POST /v1/sessions/{id}/runs`. `ai_interview` gates `GET /v1/scenarios` and `POST /v1/interviews`. A switched-off feature answers `403` with the error code `feature_disabled` (the message does not name the flag). These stay open so an interview already in progress can finish: `GET /v1/interviews/{id}`, `POST /v1/interviews/{id}/end` and the `/v1/voice/{id}` websocket. The web app uses `/v1/me` only to show or hide features; the API enforces the flags. [How flags are set](configuration.md#feature-flags) · [Me route](../../../onolys/api/src/onolys_api/routes/me.py) · [Flag gate](../../../onolys/api/src/onolys_api/flags/deps.py) · [Access check](../../../onolys/api/src/onolys_api/auth/deps.py)
 
 For operation-specific authentication, status codes, request bodies and error details, use the [generated OpenAPI contract](../../../onolys/api/openapi.json) and [API contracts guide](../../contracts/). The latter explains field paths and coded spans. A local source checkout also serves the OpenAPI description and Redoc at `/v1/openapi.json` and `/v1/docs`. [Local setup](../testing/local-setup.md)
+
+`GET /v1/sessions/{id}/reports/{version}` returns the first `show` tips of the stored report, for example the first 3 when `show: 3`. The engine keeps more (`keep: 7`) so the stored report holds the full pool, but the API trims `report.tips` when it serves it. `show` is set on the tips step in the evaluation's `pipeline.yaml`. [Report route](../../../onolys/api/src/onolys_api/routes/runs.py) · [Pipeline config](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml)
 
 On session creation, the optional `Idempotency-Key` can replay the same request for 24 hours. Reusing a key with a different body yields a conflict. Treat session and report identifiers as opaque. Use the error detail code to decide what to do next and keep the request ID when reporting a failure. [Session routes](../../../onolys/api/src/onolys_api/routes/sessions.py)

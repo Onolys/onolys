@@ -514,6 +514,7 @@
               "interview_too_long",
               "email_unavailable",
               "feature_disabled",
+              "no_access",
               "provider_credits_exhausted"
             ],
             "title": "Code",
@@ -808,10 +809,20 @@
           "ai_interview": {
             "title": "Ai Interview",
             "type": "boolean"
+          },
+          "app_access": {
+            "title": "App Access",
+            "type": "boolean"
+          },
+          "coding_miti": {
+            "title": "Coding Miti",
+            "type": "boolean"
           }
         },
         "required": [
-          "ai_interview"
+          "ai_interview",
+          "app_access",
+          "coding_miti"
         ],
         "title": "MeFlags",
         "type": "object"
@@ -1051,7 +1062,7 @@
           },
           "report": {
             "additionalProperties": true,
-            "description": "The typed report JSON, stored verbatim",
+            "description": "The typed report JSON. `tips` is trimmed to the first `show` tips set in the pipeline config; the rest is stored but not served",
             "title": "Report",
             "type": "object"
           },
@@ -2305,7 +2316,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "429": {
             "content": {
@@ -2377,7 +2388,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "429": {
             "content": {
@@ -2485,7 +2496,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "422": {
             "content": {
@@ -2574,7 +2585,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -2690,7 +2701,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -2777,7 +2788,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "429": {
             "content": {
@@ -2856,7 +2867,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -2943,7 +2954,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "429": {
             "content": {
@@ -3041,7 +3052,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "422": {
             "content": {
@@ -3148,7 +3159,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "409": {
             "content": {
@@ -3240,7 +3251,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3347,7 +3358,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3446,7 +3457,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3553,7 +3564,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3666,7 +3677,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3785,7 +3796,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3884,7 +3895,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -3991,7 +4002,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4090,7 +4101,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4200,7 +4211,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4299,7 +4310,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4398,7 +4409,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4512,7 +4523,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4631,7 +4642,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4750,7 +4761,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4859,7 +4870,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -4981,7 +4992,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "404": {
             "content": {
@@ -5068,7 +5079,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "429": {
             "content": {
@@ -5135,7 +5146,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account"
+            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
           },
           "429": {
             "content": {

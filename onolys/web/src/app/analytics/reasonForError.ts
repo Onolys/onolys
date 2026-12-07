@@ -61,6 +61,7 @@ const reasonsByCode = new Map<string, Reason>([
   ["forbidden", "not_allowed"],
   ["email_unverified", "not_allowed"],
   ["feature_disabled", "not_allowed"],
+  ["no_access", "not_allowed"],
   ["auth/operation-not-allowed", "not_allowed"],
   ["auth/requires-recent-login", "not_allowed"],
   ["auth/user-token-expired", "not_allowed"],

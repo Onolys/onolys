@@ -100,8 +100,6 @@ export const INTERVIEW_RETRY_DELAY_MS = 1000;
 export const INTERVIEW_END_WAIT_MS = 3000;
 /** A feature the API can switch off per account (the names `GET /v1/me` returns). */
 export type FlagName = keyof Schemas["MeFlags"];
-/** What the UI assumes until `/v1/me` answers, and when it fails: every feature on. The API is the enforcer. */
-export const FLAG_DEFAULTS: Record<FlagName, boolean> = { ai_interview: true };
 /** `/v1/me` stays fresh for one minute. */
 export const ME_STALE_TIME_MS = 60_000;
 export const QUERY_MAX_RETRIES = 1;

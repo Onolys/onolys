@@ -8,6 +8,7 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api.auth.deps import AuthUser, current_user
+from onolys_api.flags.deps import require_flag
 from onolys_api.pipeline import start as pipeline_start
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
@@ -160,6 +161,7 @@ def _counted(s: SessionDoc) -> bool | None:
 @router.post(
     "",
     operation_id="createSession",
+    dependencies=[Depends(require_flag("coding_miti"))],
     status_code=202,
     response_model=CreateSessionResponse,
     summary="Create a session",

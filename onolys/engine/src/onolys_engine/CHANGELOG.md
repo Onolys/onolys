@@ -1,7 +1,10 @@
 # Engine changelog
 
+## engine-v27 — 2026-12-07
+- [Engine] Provider credit or quota exhaustion (HTTP 402, OpenAI `insufficient_quota`, Anthropic low credit balance) raises the new `LLMCreditsExhausted` and is never retried.
+
 ## engine-v26 — 2026-12-05
-- [Engine] Provider credit or quota exhaustion (HTTP 402, OpenAI `insufficient_quota`, Anthropic low credit balance) raises the new `LLMCreditsExhausted` and is never retried. The client now owns transport retries for chat instead of LiteLLM, so it can skip permanent failures.
+- [Engine] Tips pipelines keep up to 7 tips (`keep: 7`) and declare `show: 3`, how many the product displays. `Engine.tips_show` returns it; the loader rejects a `show` that is not an integer from 1 to `keep`. Stored reports keep all kept tips.
 
 ## engine-v25 — 2026-12-02
 - [Engine] Group shipped configuration under `config/` and internal code under `implementation/`. Expose the allowed pipeline as `Engine.allowed_pipeline` and validate protocol and price files at load time.

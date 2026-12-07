@@ -1,5 +1,16 @@
 /** New-session page: the two landing cards, AI interview and code a recording, with usage and cap behaviour. */
-import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, Section, H1, PAGE, Notice } from "@ds";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  Section,
+  H1,
+  PAGE,
+  Notice,
+} from "@ds";
 import { Link } from "react-router";
 import { useAuth } from "@ds/auth";
 import { messageForCode } from "../../api/errors";
@@ -8,22 +19,25 @@ import { UsageCount } from "../usage/UsageCount";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
 import { useUsage } from "../usage/useUsage";
 import { ROUTES } from "../../constants";
+import { CONTACT_EMAIL } from "../../config";
 import { useFlags } from "../flags/useFlags";
 
 const TITLE = "m-0 text-lg font-semibold leading-tight";
 
 /** Firebase displayName (trimmed), else the email's local part, else nothing. */
-export function greetingName(user: { displayName?: string | null; email?: string | null } | null): string {
+export function greetingName(
+  user: { displayName?: string | null; email?: string | null } | null,
+): string {
   const name = user?.displayName?.trim();
   if (name) return name;
   return user?.email?.split("@")[0]?.trim() ?? "";
 }
 
-/** Show quota notices for file uploads and AI practice, and disable interview starts at the cap. The AI card is hidden when the flag is off. */
+/** Show quota notices for file uploads and AI practice, and disable interview starts at the cap. Each card is hidden when its flag is off; with both off, one contact note replaces them. */
 export function NewSessionChooser() {
   const { user } = useAuth();
   const name = greetingName(user);
-  const { flags } = useFlags();
+  const { flags, isPending } = useFlags();
   const usage = useUsage();
   const blocking = blockingPeriod(usage.data, "eval");
   const interviewBlocking = blockingPeriod(usage.data, "interview");
@@ -38,10 +52,14 @@ export function NewSessionChooser() {
                 <h2 id="card-interview" className={TITLE}>
                   Practise with an AI client
                 </h2>
-                <CardDescription>A 10-minute role-play, then rated like any recording.</CardDescription>
+                <CardDescription>
+                  A 10-minute role-play, then rated like any recording.
+                </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3">
-                {interviewBlocking ? <Notice>{interviewCapText(interviewBlocking)}</Notice> : null}
+                {interviewBlocking ? (
+                  <Notice>{interviewCapText(interviewBlocking)}</Notice>
+                ) : null}
               </CardContent>
               <CardFooter className="justify-between">
                 {interviewBlocking ? (
@@ -50,7 +68,9 @@ export function NewSessionChooser() {
                   </Button>
                 ) : (
                   <Button asChild>
-                    <Link to={ROUTES.interviewNew} data-track="start_interview">Start AI Interview</Link>
+                    <Link to={ROUTES.interviewNew} data-track="start_interview">
+                      Start AI Interview
+                    </Link>
                   </Button>
                 )}
                 <UsageCount kind="interview" />
@@ -58,31 +78,41 @@ export function NewSessionChooser() {
             </Card>
           </Section>
         ) : null}
-        <Section aria-labelledby="card-upload" className="flex">
-          <Card className="w-full">
-            <CardHeader>
-              <h2 id="card-upload" className={TITLE}>
-                Code a recording
-              </h2>
-              <CardDescription>Bring a session you recorded.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {blocking ? (
-                <Notice>
-                  {messageForCode("daily_cap_reached", {
-                    resetsAt: formatBlockingReset(blocking),
-                  })}
-                </Notice>
-              ) : null}
-            </CardContent>
-            <CardFooter className="justify-between">
-              <Button asChild>
-                <Link to={ROUTES.sessionNew} data-track="new_session">New session</Link>
-              </Button>
-              <UsageCount kind="eval" />
-            </CardFooter>
-          </Card>
-        </Section>
+        {flags.coding_miti ? (
+          <Section aria-labelledby="card-upload" className="flex">
+            <Card className="w-full">
+              <CardHeader>
+                <h2 id="card-upload" className={TITLE}>
+                  Code a recording
+                </h2>
+                <CardDescription>Bring a session you recorded.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                {blocking ? (
+                  <Notice>
+                    {messageForCode("daily_cap_reached", {
+                      resetsAt: formatBlockingReset(blocking),
+                    })}
+                  </Notice>
+                ) : null}
+              </CardContent>
+              <CardFooter className="justify-between">
+                <Button asChild>
+                  <Link to={ROUTES.sessionNew} data-track="new_session">
+                    New session
+                  </Link>
+                </Button>
+                <UsageCount kind="eval" />
+              </CardFooter>
+            </Card>
+          </Section>
+        ) : null}
+        {!isPending && !flags.ai_interview && !flags.coding_miti ? (
+          <p>
+            No session types available.{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`}>Contact us.</a>
+          </p>
+        ) : null}
       </div>
     </div>
   );

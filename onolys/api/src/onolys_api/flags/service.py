@@ -1,4 +1,4 @@
-"""Flag lookup: a cached Firestore read per flag and the precedence rules."""
+"""Flag lookup: a cached Firestore read per flag and the evaluation rules."""
 
 import logging
 import threading
@@ -18,7 +18,7 @@ from onolys_api.utils import log, paths
 from onolys_api.utils.constants import (
     FEATURE_FLAGS_COLLECTION,
     FLAG_CACHE_TTL_S,
-    FLAG_DEFAULTS,
+    FLAG_NAMES,
     FlagName,
 )
 
@@ -32,13 +32,13 @@ class FlagService:
         self._db = db
         # A missing doc and a failed read are cached as None, so an outage costs one read a minute.
         self._cache: TTLCache[str, FlagDoc | None] = TTLCache(
-            maxsize=len(FLAG_DEFAULTS), ttl=ttl, timer=lambda: clock().timestamp()
+            maxsize=len(FLAG_NAMES), ttl=ttl, timer=lambda: clock().timestamp()
         )
         self._lock = threading.Lock()  # cachetools is not thread-safe
 
     def get(self, name: FlagName) -> FlagDoc | None:
         """The flag's doc, or None when missing or unreadable. Unknown names raise KeyError."""
-        if name not in FLAG_DEFAULTS:
+        if name not in FLAG_NAMES:
             raise KeyError(name)
         with self._lock:
             try:
@@ -62,18 +62,14 @@ class FlagService:
             return None
 
     def evaluate(self, name: FlagName, email: str | None) -> bool:
-        """Off-list, then on-list, then the global switch, then the code default."""
-        default = FLAG_DEFAULTS[name]
+        """Off unless `enabled: true`; then on for all, or only for `memberOf` when non-empty."""
         doc = self.get(name)
-        if doc is None:
-            return default
-        if email is not None:
-            if email in doc.users_off:
-                return False
-            if email in doc.users_on:
-                return True
-        return default if doc.enabled is None else doc.enabled
+        if doc is None or doc.enabled is not True:
+            return False
+        if not doc.memberOf:
+            return True
+        return email is not None and email.strip().lower() in doc.memberOf
 
     def resolve_all(self, email: str | None) -> dict[FlagName, bool]:
         """Every registered flag for the caller."""
-        return {name: self.evaluate(name, email) for name in FLAG_DEFAULTS}
+        return {name: self.evaluate(name, email) for name in FLAG_NAMES}
