@@ -8,7 +8,9 @@ Onolys's rating alone.
 Code then checks every proposal: the item is in the protocol, the quote is found in the named
 clinician turn (`locate`) and replaced by the real substring with offsets, the alternative is
 non-empty, at most two sentences and not a copy of the quote, at most two tips per item and one
-per (item, turn), and every text passes the tone lint. The first `keep` valid tips are kept.
+per (item, turn), and every text passes the tone lint. The first `keep` valid tips are kept (the
+pool). `show` is how many the product displays; the step ignores it, `Engine.tips_show` reads it
+and the loader checks it.
 Fewer than three valid triggers one retry that lists the violations (codes, plus the length
 limits for `field_too_long`; never the offending text); still fewer ships fewer with
 `fewer_tips`; an exhausted bad-output retry or transient provider failure can ship no tips with
@@ -163,7 +165,7 @@ def validate_proposals(
     proposals: list[Proposal], turns: list[dict[str, Any]], items: list[dict[str, Any]],
     rules: ToneRules, keep: int,
 ) -> tuple[list[Tip], list[dict[str, Any]]]:
-    """Valid tips (first five, ranked) and the violations `[{index, code}]` of the rest."""
+    """Valid tips (first `keep`, ranked) and the violations `[{index, code}]` of the rest."""
     item_ids = {i["id"] for i in items}
     by_id = {t["turn_id"]: t["text"] for t in turns}
     valid: list[Tip] = []
@@ -265,7 +267,7 @@ async def _propose(state: State, prompt: str, user: dict[str, Any]) -> list[Prop
 
 
 @step("llm.tips", reads={"aggregate", "runs", "turns"}, writes={"tips", "tip_warnings"})
-async def tips(state: State, prompt: str, keep: int, report: str) -> State:
+async def tips(state: State, prompt: str, keep: int, show: int, report: str) -> State:
     """Validate tips, allowing the report to publish when proposals cannot be obtained."""
     ctx = state.ctx
     ctx.records_before_tips = len(ctx.metrics.records) if ctx.metrics is not None else None
@@ -311,7 +313,7 @@ def _validated(state: State, valid: list[Tip], proposals: list[dict[str, Any]]) 
 
 
 @step("tips.validate", reads={"tip_proposals", "turns"}, writes={"tips", "tip_warnings"})
-def validate_tips(state: State, keep: int, report: str) -> State:
+def validate_tips(state: State, keep: int, show: int, report: str) -> State:
     """Validate early model proposals against the selected clinician turns, with no call."""
     parsed = [Proposal.model_validate(p) for p in state.tip_proposals[:MAX_TIPS_PROPOSED]]
     proposals = [p.model_dump() for p in parsed]

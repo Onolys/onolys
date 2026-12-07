@@ -1,6 +1,7 @@
 """Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
 fit the step function's signature (none unknown, none missing); a pipeline with a coder uses an
-allowed (segment, coder) combination, and its steps and batch settings fit that combination.
+allowed (segment, coder) combination, and its steps and batch settings fit that combination;
+a tips step's `show` is an integer from 1 to its `keep`.
 A missing prompt file or unresolved placeholder fails where it is used."""
 
 import inspect
@@ -50,6 +51,10 @@ def _step_call(raw: dict) -> StepCall:
         inspect.signature(STEPS[name].fn).bind(None, **with_)
     except TypeError as exc:
         raise ConfigError(f"step {name!r}: bad `with`: {exc}") from None
+    if "show" in with_:
+        show, keep = with_["show"], with_["keep"]
+        if type(show) is not int or not 1 <= show <= keep:
+            raise ConfigError(f"step {name!r}: `show` must be an integer from 1 to keep ({keep})")
     return StepCall(STEPS[name], with_, raw.get("stage"))
 
 

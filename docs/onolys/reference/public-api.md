@@ -33,4 +33,6 @@ Every registered flag is always present, and every flag is off unless its docume
 
 For operation-specific authentication, status codes, request bodies and error details, use the [generated OpenAPI contract](../../../onolys/api/openapi.json) and [API contracts guide](../../contracts/). The latter explains field paths and coded spans. A local source checkout also serves the OpenAPI description and Redoc at `/v1/openapi.json` and `/v1/docs`. [Local setup](../testing/local-setup.md)
 
+`GET /v1/sessions/{id}/reports/{version}` returns the first `show` tips of the stored report, for example the first 3 when `show: 3`. The engine keeps more (`keep: 7`) so the stored report holds the full pool, but the API trims `report.tips` when it serves it. `show` is set on the tips step in the evaluation's `pipeline.yaml`. [Report route](../../../onolys/api/src/onolys_api/routes/runs.py) · [Pipeline config](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml)
+
 On session creation, the optional `Idempotency-Key` can replay the same request for 24 hours. Reusing a key with a different body yields a conflict. Treat session and report identifiers as opaque. Use the error detail code to decide what to do next and keep the request ID when reporting a failure. [Session routes](../../../onolys/api/src/onolys_api/routes/sessions.py)

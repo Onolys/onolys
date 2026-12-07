@@ -1011,7 +1011,7 @@ export interface components {
             created_at: string;
             /**
              * Report
-             * @description The typed report JSON, stored verbatim
+             * @description The typed report JSON. `tips` is trimmed to the first `show` tips set in the pipeline config; the rest is stored but not served
              */
             report: {
                 [key: string]: unknown;
