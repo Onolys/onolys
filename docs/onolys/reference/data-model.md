@@ -39,32 +39,36 @@ Sources: [names and ids](../../../onolys/api/src/onolys_api/utils/constants.py),
 
 ## Feature flags
 
-A feature flag is an on/off switch the owner flips without a deploy. Each flag is one document, `feature_flags/{name}`. The only registered flag is `ai_interview`, which gates the practice interview. Here is a document that turns the flag off for everyone except one person:
+A feature flag is an on/off switch the owner flips without a deploy. Each flag is one document, `feature_flags/{name}`. Three flags are registered:
+
+| Flag | What it gates |
+| --- | --- |
+| `app_access` | Signing in to the app at all. A signed-in user without it gets `403 no_access` from every route except `GET /v1/me`. |
+| `coding_miti` | Starting a coding session (`POST /v1/sessions`) and a run (`POST /v1/sessions/{id}/runs`). |
+| `ai_interview` | The practice interview. |
+
+Every flag is **off by default**: no document, or a document without `enabled: true`, means off. Here is a document that turns `coding_miti` on for two people only:
 
 ```text
-feature_flags/ai_interview
-  enabled:   false
-  users_on:  ["tester@example.com"]
+feature_flags/coding_miti
+  enabled:   true
+  memberOf:  ["tester@example.com", "second@example.com"]
 ```
 
-All three fields are optional:
+Both fields are optional:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `enabled` | boolean | The global switch. |
-| `users_on` | list of emails | These users get the flag on. |
-| `users_off` | list of emails | These users get the flag off. |
+| `enabled` | boolean | The switch. Only `true` turns the flag on. |
+| `memberOf` | list of emails | When not empty, only these users get the flag. When empty or missing, everyone does. |
 
-Rules the API applies, first match wins:
+Rules the API applies:
 
-1. The caller's email is in `users_off`: off. Off wins if the email is also in `users_on`.
-2. The caller's email is in `users_on`: on.
-3. `enabled` is set: its value.
-4. Otherwise the code default (`ai_interview` is on).
+1. No document, `enabled` missing, `enabled: false` or a non-boolean `enabled`: off for everyone, whatever `memberOf` holds.
+2. `enabled: true` and `memberOf` empty or missing: on for everyone.
+3. `enabled: true` and `memberOf` not empty: on only for callers whose email is in the list.
 
-Emails are compared lowercased and stripped of spaces, on both sides. A field of the wrong type (for example `enabled: "false"` as text) counts as unset, so a typo falls through to the next step. A missing document means the code default applies.
-
-Per-user lists only apply to callers whose sign-in token says the email is verified. An unverified caller gets the global value or the default.
+Emails are compared lowercased and stripped of spaces, on both sides. A field of the wrong type (for example `enabled: "true"` as text) counts as unset, so a typo reads as off. A caller whose email is not verified has no email for matching, so a list never matches them.
 
 Clients have no access to this collection. The Firestore rules deny everything except `session_status`, so only the API (Admin SDK) reads it. To edit a flag, open the Firebase console for the environment, go to Firestore Database, and create or edit `feature_flags/{name}`. Changes show up within a couple of minutes (see [configuration](configuration.md#feature-flags)).
 

@@ -102,7 +102,8 @@ async def test_rejected_stream_never_reaches_session_creation(
     assert r.json()["details"][0]["code"] == "body_too_large"
     assert r.headers["cache-control"] == "private, no-store"
     assert r.headers["access-control-allow-origin"] == "https://app.onolys.com"
-    assert not list(firestore_client.collections())
+    written = {col.id for col in firestore_client.collections()}
+    assert written <= {"feature_flags"}  # only the seeded flags
     assert blobs.list_keys("") == []
     enqueue.assert_not_called()
 

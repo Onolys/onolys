@@ -17,6 +17,7 @@ from onolys_api.external.firebase_auth.verify import (
     InvalidToken,
 )
 from onolys_api.external.firestore.store import Db
+from onolys_api.flags.service import FlagService
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import SEEN_USERS_MAX, SEEN_USERS_TTL_S
@@ -48,8 +49,9 @@ def _verified_email(claims: dict) -> str | None:
 
 class Authenticator:
     """Verify Identity Platform tokens and ensure each signed-in user has a usage record."""
-    def __init__(self, settings: Settings, db: Db) -> None:
+    def __init__(self, settings: Settings, db: Db, flags: FlagService) -> None:
         self._db = db
+        self._flags = flags
         project = settings.auth_project or settings.gcp_project
         if not project:
             raise ConfigError("AUTH_PROJECT (or GCP_PROJECT) is required")
@@ -68,7 +70,7 @@ class Authenticator:
             self._seen[uid] = True
 
     def authenticate(self, bearer: str | None, *, allow_unverified: bool = False) -> AuthUser:
-        """Verify the bearer token and require a verified email unless the caller opts out."""
+        """Verify the token; unless the caller opts out, require a verified, allowed email."""
         if not bearer:
             raise _unauthenticated()
         try:
@@ -80,8 +82,11 @@ class Authenticator:
         except InvalidToken:
             raise _unauthenticated() from None
         uid = claims["sub"]
+        email = _verified_email(claims)
+        if not allow_unverified and not self._flags.evaluate("app_access", email):
+            raise ApiError.of(403, "no_access", "This account does not have access.")
         self._ensure_user(uid)
-        return AuthUser(uid, _verified_email(claims))
+        return AuthUser(uid, email)
 
 
 def current_user(

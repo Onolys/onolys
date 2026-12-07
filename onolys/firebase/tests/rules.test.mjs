@@ -171,6 +171,36 @@ describe("feature_flags is server-only", () => {
   });
 });
 
+describe("signed-in unlisted user (no clinician/allowlist entry)", () => {
+  const UID = "unlisted-user";
+
+  it("cannot read or write sessions, usage, users or feature_flags", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      for (const col of ["sessions", "usage", "users", "feature_flags"]) {
+        await setDoc(doc(ctx.firestore(), col, UID), { uid: UID, v: 1 });
+      }
+    });
+    const db = env.authenticatedContext(UID).firestore();
+    for (const col of ["sessions", "usage", "users", "feature_flags"]) {
+      await assertFails(getDoc(doc(db, col, UID)));
+      await assertFails(getDocs(collection(db, col)));
+      await assertFails(setDoc(doc(db, col, "new"), { uid: UID }));
+      await assertFails(updateDoc(doc(db, col, UID), { v: 2 }));
+      await assertFails(deleteDoc(doc(db, col, UID)));
+    }
+    await assertFails(getDoc(doc(db, "usage", UID, "months", "2026-12")));
+  });
+
+  it("reads only their own session_status", async () => {
+    await createStatusDoc("own", UID);
+    await createStatusDoc("other", "someone-else");
+    const db = env.authenticatedContext(UID).firestore();
+    await assertSucceeds(getDoc(doc(db, "session_status", "own")));
+    await assertFails(getDoc(doc(db, "session_status", "other")));
+    await assertFails(setDoc(doc(db, "session_status", "own"), { uid: UID, state: "done" }));
+  });
+});
+
 describe("listener cases", () => {
   it("owner subscribes right after create and succeeds", async () => {
     await createStatusDoc();
