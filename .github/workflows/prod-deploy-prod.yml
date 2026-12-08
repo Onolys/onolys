@@ -64,7 +64,7 @@ jobs:
     steps:
       # Checkout comes BEFORE auth: checkout cleans the workspace and would delete the gha-creds-*.json that auth writes
       # there. Keep this workflow-ref checkout in place for the rest of resolve, including post-job credential cleanup.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate the production deployer and environment protection
         env:
           HOSTING_ROLE: prod
@@ -242,7 +242,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.sha }}
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -269,7 +269,7 @@ jobs:
       artifact_digest: ${{ steps.artifact.outputs.artifact-digest }}
       producer_attempt: ${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
@@ -354,7 +354,7 @@ jobs:
     steps:
       # Full history: with a shallow checkout the target (an old commit on rollback) is not connected to origin's refs locally, so
       # git push would upload its trees and blobs (incl. .github/workflows/*), which GITHUB_TOKEN may not push. Complete history = tag object only.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Create and push the annotated prod-<date>.<n> tag
