@@ -555,10 +555,9 @@ describe("session page: failure cards", () => {
   });
 
   it("permanent_internal: our-side copy, new-session CTA, no Retry", async () => {
-    const { sid, card } = await show({ error_kind: "permanent_internal" }, "internal_error");
-    expect(card).toHaveTextContent(
-      "Something went wrong on our side. This did not count toward your limit. Please start a new session.",
-    );
+    const { sid, card } = await show({ error_kind: "permanent_internal", counted: false }, "internal_error");
+    expect(card).toHaveTextContent("Something went wrong on our side. Please start a new session.");
+    expect(card).toHaveTextContent("This did not count toward your limit.");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(within(card).getByRole("link", { name: "Start a new session" })).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
@@ -580,11 +579,25 @@ describe("session page: failure cards", () => {
       "href",
       `/sessions/new?from=${sid}`,
     );
-    expect(card).not.toHaveTextContent("counted toward your limit");
+    expect(card).toHaveTextContent("This did not count toward your limit.");
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });
 
-  it("user_file with counted=true appends the counted sentence", async () => {
+  it.each([
+    ["transient", "upstream_unavailable"],
+    ["permanent_internal", "internal_error"],
+  ] as const)("%s with counted=true says it counted (the server keeps the unit)", async (kind, code) => {
+    const { card } = await show({ error_kind: kind, counted: true }, code);
+    expect(card).toHaveTextContent("This counted toward your limit.");
+    expect(card).not.toHaveTextContent("did not count");
+  });
+
+  it("no counted from the server means no limit note", async () => {
+    const { card } = await show({ error_kind: "transient", counted: null });
+    expect(card).not.toHaveTextContent("toward your limit");
+  });
+
+  it("user_file with counted=true shows the counted sentence", async () => {
     const { card } = await show({ error_kind: "user_file", counted: true }, "no_speech");
     expect(card).toHaveTextContent("This counted toward your limit.");
   });
@@ -592,6 +605,7 @@ describe("session page: failure cards", () => {
   it("unknown code and no kind falls back to permanent_internal copy", async () => {
     const { sid, card } = await show({}, "some_new_code");
     expect(card).toHaveTextContent(/on our side/);
+    expect(card).not.toHaveTextContent("toward your limit");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });

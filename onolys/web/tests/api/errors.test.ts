@@ -154,30 +154,31 @@ describe("isNotFoundError / describeLookupError", () => {
 
 describe("failureView", () => {
   const doc = (o: Record<string, unknown>) => ({ error_code: null, ...o }) as Parameters<typeof failureView>[0];
+  const NOT = "This did not count toward your limit.";
+  const YES = "This counted toward your limit.";
 
-  it("transient: code message, not-counted note, new-session action", () => {
+  it("transient: code message, new-session action", () => {
     const v = failureView(doc({ error_code: "upstream_unavailable", error_kind: "transient", counted: false }));
-    expect(v).toEqual({
-      action: "new_session",
-      message: messageFor("upstream_unavailable"),
-      note: "This did not count toward your limit.",
-    });
+    expect(v).toEqual({ action: "new_session", message: messageFor("upstream_unavailable"), note: NOT });
   });
 
   it("permanent_internal: our-side copy, new session", () => {
-    const v = failureView(doc({ error_code: "internal_error", error_kind: "permanent_internal" }));
-    expect(v.action).toBe("new_session");
-    expect(v.message).toBe(
-      "Something went wrong on our side. This did not count toward your limit. Please start a new session.",
-    );
+    const v = failureView(doc({ error_code: "internal_error", error_kind: "permanent_internal", counted: false }));
+    expect(v).toEqual({
+      action: "new_session",
+      message: "Something went wrong on our side. Please start a new session.",
+      note: NOT,
+    });
   });
 
-  it("user_file: per-code text and upload action; counted sentence only when counted", () => {
+  it("user_file: per-code text and upload action", () => {
     const base = { error_code: "no_speech", error_kind: "user_file" };
-    const no = failureView(doc({ ...base, counted: false }));
-    expect(no).toEqual({ action: "upload_different", message: messageFor("no_speech"), note: undefined });
-    const yes = failureView(doc({ ...base, counted: true }));
-    expect(yes.note).toBe("This counted toward your limit.");
+    expect(failureView(doc({ ...base, counted: false }))).toEqual({
+      action: "upload_different",
+      message: messageFor("no_speech"),
+      note: NOT,
+    });
+    expect(failureView(doc({ ...base, counted: true })).note).toBe(YES);
   });
 
   it("unknown code and no kind falls back to permanent_internal copy", () => {
@@ -188,11 +189,15 @@ describe("failureView", () => {
     }
   });
 
-  it("counted=true never adds the sentence outside user_file", () => {
-    expect(failureView(doc({ error_kind: "transient", error_code: "run_failed", counted: true })).note).toBe(
-      "This did not count toward your limit.",
-    );
-  });
+  it.each(["transient", "user_file", "permanent_internal", null, "future_kind"])(
+    "the note follows counted alone for error_kind=%s",
+    (kind) => {
+      expect(failureView(doc({ error_kind: kind, error_code: "run_failed", counted: true })).note).toBe(YES);
+      expect(failureView(doc({ error_kind: kind, error_code: "run_failed", counted: false })).note).toBe(NOT);
+      expect(failureView(doc({ error_kind: kind, error_code: "run_failed", counted: null })).note).toBeUndefined();
+      expect(failureView(doc({ error_kind: kind, error_code: "run_failed" })).note).toBeUndefined();
+    },
+  );
 });
 
 describe("cancelErrorMessage", () => {

@@ -30,26 +30,32 @@ export interface FailureView {
   note?: string;
 }
 
-const NOT_COUNTED = "This did not count toward your limit.";
-const INTERNAL_MESSAGE = `Something went wrong on our side. ${NOT_COUNTED} Please start a new session.`;
+const COUNTED_NOTE = "This counted toward your limit.";
+const NOT_COUNTED_NOTE = "This did not count toward your limit.";
+const INTERNAL_MESSAGE = "Something went wrong on our side. Please start a new session.";
+
+/** The limit note for a failed session, straight from the server's `counted`; absent when the server did not say. */
+function countedNote(counted: boolean | null | undefined): string | undefined {
+  if (counted === true) return COUNTED_NOTE;
+  if (counted === false) return NOT_COUNTED_NOTE;
+  return undefined;
+}
 
 /**
- * What a failed session's card says and offers, driven by the server's `error_kind`
- * (no code lists here). No kind, or an unknown kind, reads as a permanent internal failure.
+ * What a failed session's card says and offers. The action follows the server's `error_kind`; the message is keyed by
+ * error code; the limit note comes only from the server's `counted` (the refund rule lives in the API, not here).
+ * No kind, or an unknown kind, reads as a permanent internal failure.
  */
 export function failureView(doc: FailureDoc, ctx: MessageContext = {}): FailureView {
   const code = doc.error_code ?? undefined;
+  const note = countedNote(doc.counted);
   switch (doc.error_kind) {
     case "transient":
-      return { action: "new_session", message: messageFor(code, ctx), note: NOT_COUNTED };
+      return { action: "new_session", message: messageFor(code, ctx), note };
     case "user_file":
-      return {
-        action: "upload_different",
-        message: messageFor(code, ctx),
-        note: doc.counted === true ? "This counted toward your limit." : undefined,
-      };
+      return { action: "upload_different", message: messageFor(code, ctx), note };
     default:
-      return { action: "new_session", message: INTERNAL_MESSAGE };
+      return { action: "new_session", message: INTERNAL_MESSAGE, note };
   }
 }
 
