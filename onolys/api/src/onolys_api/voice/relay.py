@@ -50,6 +50,7 @@ from onolys_api.utils.constants import (
     RELAY_REOPEN_BACKOFF_S,
     RELAY_SUBPROTOCOL,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service
@@ -191,7 +192,7 @@ class Relay:
             await self._serve(conn)
         except Exception as e:  # noqa: BLE001
             log.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
-            await self.fail("internal_error", 1011)
+            await self.fail(ErrorCode.INTERNAL_ERROR.code, 1011)
         finally:
             if registry.get(self.iid) is conn:
                 del registry[self.iid]
@@ -275,7 +276,7 @@ class Relay:
             await self._open_upstream(doc)
         except VoiceProviderError:
             await self._checkpoint(timer, disconnected=True)
-            await self.fail("upstream_unavailable", 1011)
+            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE.code, 1011)
             return
         log.emit("voice_open", outcome="resumed" if resumed else "new")
         try:
@@ -324,9 +325,9 @@ class Relay:
         elif outcome == "end":
             await self._finish(elapsed)
             await self.close(1000)
-        elif outcome == "upstream_unavailable":
+        elif outcome == ErrorCode.UPSTREAM_UNAVAILABLE.code:
             await self._checkpoint(timer, disconnected=True)
-            await self.fail("upstream_unavailable", 1011)
+            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE.code, 1011)
         elif conn.superseded:
             await self._checkpoint(timer, disconnected=False)
             await self.close(1000)
@@ -396,8 +397,8 @@ class Relay:
                     window_start, window_bytes = now, 0
                 window_bytes += len(data)
                 if window_bytes > max_rate:
-                    await self.fail("rate_limited", CLOSE_POLICY)
-                    return "rate_limited"
+                    await self.fail(ErrorCode.RATE_LIMITED.code, CLOSE_POLICY)
+                    return ErrorCode.RATE_LIMITED.code
                 if gate and self.ai_speaking:
                     continue
                 s = self.session
@@ -432,7 +433,7 @@ class Relay:
             session = self.session
             reopen = False
             if session is None:
-                raise _Fatal("upstream_unavailable")
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE.code)
             try:
                 async for ev in session.events():
                     if isinstance(ev, (AudioOut, TurnComplete, Interrupted, ResumptionHandle)):
@@ -463,7 +464,7 @@ class Relay:
                 return None
             fruitless += 1
             if fruitless > RELAY_MAX_REOPENS:
-                raise _Fatal("upstream_unavailable")
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE.code)
             await self._close_upstream()
             await self._set_speaking(False)
             if fruitless > 1:  # a session that dies right after open: do not hot-loop
@@ -471,7 +472,7 @@ class Relay:
             try:
                 await self._open_upstream(doc)
             except VoiceProviderError:
-                raise _Fatal("upstream_unavailable") from None
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE.code) from None
 
     # ---- clock ----
 

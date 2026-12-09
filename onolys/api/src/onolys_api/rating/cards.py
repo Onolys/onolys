@@ -22,6 +22,7 @@ from onolys_api.utils.constants import (
     SESSION_CANCELLED,
     SESSION_REPORT_READY,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError, ErrorDetail
 
 INVALID = "The rating card is not valid (shape or length limits)."
@@ -33,7 +34,7 @@ def _invalid(issues: list[Issue]) -> ApiError:
     for path, code in sorted({(i.path, i.code) for i in issues})[:RATING_MAX_ISSUES]:
         field = path or "$"
         details.append(
-            {"code": "rating_invalid", "message": f"{field}: {code}", "field": field,
+            {"code": ErrorCode.RATING_INVALID.code, "message": f"{field}: {code}", "field": field,
              "issue": code}
         )  # fmt: skip
     return ApiError(422, INVALID, details)

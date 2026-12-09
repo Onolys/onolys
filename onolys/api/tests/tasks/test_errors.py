@@ -37,14 +37,13 @@ from onolys_api.external.stt.google_chirp import SttProviderError
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import (
-    KIND_BY_CODE,
-    PUBLIC_MESSAGES,
     RetryableError,
     classify,
     kind_for_code,
     to_public,
 )
 from onolys_api.utils.constants import MAX_ATTEMPTS
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, AdapterError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
@@ -156,12 +155,13 @@ def test_every_mapped_code_is_a_public_code_with_fixed_message():
     codes = {c[4] for c in CASES}
     assert codes <= set(ERROR_CODES)
     for code in codes:
-        assert PUBLIC_MESSAGES[code] and SECRET not in PUBLIC_MESSAGES[code]
+        message = ErrorCode(code).message
+        assert message and SECRET not in message
 
 
 def test_message_is_never_the_exception_message():
     code, _ = to_public(InputError(SECRET))
-    assert SECRET not in PUBLIC_MESSAGES[code]
+    assert SECRET not in ErrorCode(code).message
 
 
 def test_worker_uses_failure_stage_from_the_handler_policy(repo):
@@ -251,14 +251,14 @@ async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, capl
 
 
 def test_output_invalid_has_a_fixed_public_message_and_never_retries():
-    from onolys_api.tasks.errors import PUBLIC_MESSAGES, to_public
+    from onolys_api.tasks.errors import to_public
     from onolys_api.utils.errors import ERROR_CODES
 
     failure = _output_invalid()
     assert to_public(failure) == ("output_invalid", False)
     assert "output_invalid" in ERROR_CODES
     assert (
-        PUBLIC_MESSAGES["output_invalid"]
+        ErrorCode.OUTPUT_INVALID.message
         == "The engine returned an answer that did not match its schema."
     )
 
@@ -304,7 +304,6 @@ KIND_CASES = [
     ("all_runs_transient_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(503)), UPSTREAM, T),
     ("all_runs_no_cause", lambda: AllRunsFailed(SECRET), INT, P),
     ("step_failed", lambda: StepFailed(SECRET), INT, P),
-    ("input", lambda: InputError(SECRET), "invalid_parameters", U),
     ("span", lambda: InvalidCodedSpan(SECRET), "invalid_coded_span", U),
     ("too_long", lambda: SessionTooLong(SECRET), "session_too_long", U),
     ("no_speech", lambda: AdapterError("no_speech"), "no_speech", U),
@@ -326,12 +325,23 @@ def _output_invalid():
 def test_classify_table(make, code, kind, stage):
     f = classify(make(), stage)
     assert (f.code, f.kind) == (code, kind)
-    assert KIND_BY_CODE[f.code] == kind
+    assert ErrorCode(f.code).category == kind
 
 
 @pytest.mark.parametrize("stage", ["validate", "stt", "run"])
 def test_classify_never_reads_provider_error_text(stage):
     assert classify(_llm(404), stage).kind == P  # provider_error says "503 timeout"
+
+
+@pytest.mark.parametrize("stage", ["validate", "run"])
+def test_input_error_outside_stt_is_the_users_invalid_parameters(stage):
+    assert classify(InputError(SECRET), stage) == ("invalid_parameters", U)
+
+
+def test_stt_stage_input_error_is_our_config_bug():
+    # unknown provider, no Google project, bad handle, no fixture: not the user's input
+    assert classify(InputError(SECRET), "stt") == (INT, P)
+    assert classify(UnknownInputError(SECRET), "stt") == (INT, P)
 
 
 def test_stt_stage_kinds():
@@ -349,9 +359,11 @@ def test_repeated_transient_stt_stays_upstream_unavailable():
     assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", P)
 
 
-def test_kind_by_code_covers_every_public_message_code():
-    assert set(PUBLIC_MESSAGES) <= set(KIND_BY_CODE)
-    assert set(KIND_BY_CODE.values()) <= {T, P, U}
+def test_input_error_is_the_users_in_run_and_validate_but_ours_in_stt():
+    assert classify(InputError(SECRET), "run") == ("invalid_parameters", U)
+    assert classify(InputError(SECRET), "validate") == ("invalid_parameters", U)
+    assert classify(InputError(SECRET), "stt") == (INT, P)
+    assert to_public(InputError(SECRET), "stt") == (INT, False)
 
 
 def test_every_session_state_is_a_valid_status_state():
@@ -365,4 +377,4 @@ def test_every_session_state_is_a_valid_status_state():
 
 def test_credits_exhausted_kind_is_permanent_and_has_fixed_message():
     assert kind_for_code(CREDITS) == P
-    assert CREDITS in ERROR_CODES and SECRET not in PUBLIC_MESSAGES[CREDITS]
+    assert CREDITS in ERROR_CODES and SECRET not in ErrorCode(CREDITS).message

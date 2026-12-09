@@ -2,6 +2,7 @@ import jsonschema
 import pytest
 from fastapi import HTTPException
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, ApiError, error_body
 
 pytestmark = pytest.mark.unit
@@ -45,7 +46,7 @@ def test_error_body_validates(schema):
 @pytest.mark.parametrize("code", ["monthly_cap_reached", "interview_cap_reached"])
 @pytest.mark.parametrize("period", ["month"])
 def test_cap_codes_accept_period(schema, code, period):
-    err = ApiError.of(429, code, "Cap.", period=period)
+    err = ApiError.of(429, ErrorCode(code), "Cap.", period=period)
     assert err.details == [{"code": code, "message": "Cap.", "period": period}]
     body = error_body(429, "Cap.", err.details)
     assert body["details"][0]["period"] == period
@@ -53,7 +54,7 @@ def test_cap_codes_accept_period(schema, code, period):
 
 
 def test_period_omitted_by_default(schema):
-    assert "period" not in ApiError.of(429, "monthly_cap_reached", "x").details[0]
+    assert "period" not in ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, "x").details[0]
 
 
 @pytest.mark.parametrize("bad", ["week", "year", "", None, 1])
@@ -66,7 +67,7 @@ def test_schema_rejects_bad_period(schema, bad):
 async def test_period_serialised_in_response(client, schema, app):
     @app.get("/v1/_cap")
     async def cap():
-        raise ApiError.of(429, "monthly_cap_reached", "Month.", period="month")
+        raise ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, "Month.", period="month")
 
     r = await client.get("/v1/_cap")
     assert r.status_code == 429
@@ -106,7 +107,7 @@ async def test_validation_error_is_422_without_values(client, schema, app):
 async def test_api_error_http_exception_and_unhandled(client, schema, app):
     @app.get("/v1/_api")
     async def a():
-        raise ApiError.of(409, "conflict", "Conflict.")
+        raise ApiError.of(409, ErrorCode.CONFLICT)
 
     @app.get("/v1/_auth")
     async def b():

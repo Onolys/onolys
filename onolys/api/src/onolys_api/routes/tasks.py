@@ -12,6 +12,7 @@ from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firebase_auth.verify import InvalidToken
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.utils.constants import KINDS, LOCAL_ENVS
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 router = APIRouter(include_in_schema=False)
@@ -19,7 +20,7 @@ router = APIRouter(include_in_schema=False)
 
 def _unauthenticated() -> ApiError:
     """Use the same 401 response for missing and rejected worker credentials."""
-    return ApiError.of(401, "unauthenticated", "Authentication required.")
+    return ApiError.of(401, ErrorCode.UNAUTHENTICATED)
 
 
 def check_oidc(request: Request, authorization: str | None) -> None:
@@ -56,9 +57,9 @@ def run_task(
     """Dispatch a verified queue request and reply with the worker's execution outcome."""
     check_oidc(request, authorization)
     if kind not in KINDS:
-        raise ApiError.of(404, "not_found", "Resource not found.")
+        raise ApiError.of(404, ErrorCode.NOT_FOUND)
     if payload.kind != kind:
-        raise ApiError.of(422, "invalid_parameters", "kind: does not match the path")
+        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "kind: does not match the path")
     try:
         retry = max(0, int(x_cloudtasks_taskretrycount or 0))
     except ValueError:

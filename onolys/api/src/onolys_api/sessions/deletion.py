@@ -38,6 +38,7 @@ from onolys_api.usage.allowance import Usage
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import SESSION_CANCELLED, SESSION_DELETING
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 
@@ -89,7 +90,7 @@ def make_delete_handler(blobs: BlobStore) -> Handler:
                 "session_delete_failed", logging.WARNING, session_id=ctx.sid,
                 exc_class=type(e).__name__, request_id=ctx.request_id,
             )  # fmt: skip
-            raise RetryableError("upstream_unavailable") from None
+            raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
 
     return delete
 
@@ -162,5 +163,5 @@ def request_delete(
                 exc_class=type(qe).__name__, request_id=request_id,
             )
         raise ApiError.of(
-            503, "upstream_unavailable", "Deletion is in progress; it will finish shortly."
+            503, ErrorCode.UPSTREAM_UNAVAILABLE, "Deletion is in progress; it will finish shortly."
         ) from None

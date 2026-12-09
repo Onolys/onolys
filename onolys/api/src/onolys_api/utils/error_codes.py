@@ -1,0 +1,122 @@
+"""The one registry of public error codes.
+
+Each `ErrorCode` member carries, beside the wire value, everything the API knows about the code:
+
+- `code`: the wire value, a lowercase string. It is public API: it never changes.
+- `category`: `transient` (a blip), `permanent_internal` (our fault, or a request no retry can
+  fix) or `user_file` (the input's fault).
+- `message`: plain user-facing wording, fixed text with no instance values.
+- `refund`: whether a session that FAILS with this code gets its monthly usage unit back.
+
+The wire enum of the public error contract (`ErrorDetailModel.code`), the messages and kinds of
+task failures, and the retryable codes all derive from this table. Member order is the order of
+the enum in docs/contracts/public/errors/public-error-response.schema.json.
+"""
+
+from enum import Enum
+
+from onolys_engine import SESSION_TOO_LONG_MESSAGE
+
+from onolys_api.utils.constants import (
+    FAILURE_PERMANENT,
+    FAILURE_TRANSIENT,
+    FAILURE_USER_FILE,
+    FailureKind,
+)
+
+_T, _P, _U = FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE
+
+
+class ErrorCode(Enum):
+    """A public error code with its category, user-facing message and refund rule."""
+
+    code: str
+    category: FailureKind
+    message: str
+    refund: bool
+
+    def __new__(cls, code: str, category: FailureKind, message: str, refund: bool = True):
+        """Store the wire value as the member's value, so `ErrorCode("no_speech")` also works."""
+        member = object.__new__(cls)
+        member._value_ = code
+        member.code = code
+        member.category = category
+        member.message = message
+        member.refund = refund
+        return member
+
+    @classmethod
+    def from_code(cls, code: str | None) -> "ErrorCode | None":
+        """The member for a wire value; an unknown or missing code gives None."""
+        return _BY_CODE.get(code or "")
+
+    UNSUPPORTED_MEDIA_TYPE = ("unsupported_media_type", _U, "Unsupported media type.")
+    EMPTY_TRANSCRIPT = ("empty_transcript", _U, "The transcript is empty or too short.")
+    INVALID_CODED_SPAN = (
+        "invalid_coded_span",
+        _U,
+        "Choose a valid coded_span within the transcript; time spans require timestamps.",
+        False,
+    )
+    SESSION_TOO_LONG = ("session_too_long", _U, SESSION_TOO_LONG_MESSAGE, False)
+    TRANSCRIPT_INVALID = ("transcript_invalid", _U, "The transcript could not be read.")
+    TRANSCRIPT_TOO_LARGE = ("transcript_too_large", _U, "The transcript is too large.")
+    INVALID_PARAMETERS = (
+        "invalid_parameters", _U, "The request could not be run with this input.", False,
+    )
+    OUTPUT_INVALID = (
+        "output_invalid", _P, "The engine returned an answer that did not match its schema.",
+    )
+    BODY_TOO_LARGE = ("body_too_large", _U, "Request body too large.")
+    RATE_LIMITED = ("rate_limited", _T, "Too many requests. Try again shortly.")
+    NOT_FOUND = ("not_found", _P, "Resource not found.")
+    METHOD_NOT_ALLOWED = ("method_not_allowed", _P, "Method not allowed.")
+    CORS_REJECTED = ("cors_rejected", _P, "CORS preflight rejected.")
+    REQUEST_REJECTED = ("request_rejected", _P, "Request could not be served.")
+    UPSTREAM_UNAVAILABLE = (
+        "upstream_unavailable", _T, "A service we depend on is unavailable. Run again shortly.",
+    )
+    DEADLINE_EXCEEDED = ("deadline_exceeded", _T, "The run took too long. Run again.")
+    INTERNAL_ERROR = ("internal_error", _P, "Something went wrong on our side. Run again.")
+    RUN_FAILED = ("run_failed", _P, "The run failed. Run again.")
+    UNAUTHENTICATED = ("unauthenticated", _P, "Authentication required.")
+    FORBIDDEN = ("forbidden", _P, "Not allowed.")
+    INVALID_STATE = (
+        "invalid_state", _P, "The session is not in a state that allows this.",
+    )
+    RATING_FINAL = (
+        "rating_final", _P, "The rating is final once submitted and cannot be changed or re-run.",
+    )
+    UNSUPPORTED_AUDIO = ("unsupported_audio", _U, "The audio type is not supported.")
+    AUDIO_TOO_LONG = ("audio_too_long", _U, "The recording is too long.")
+    AUDIO_TOO_LARGE = ("audio_too_large", _U, "The audio file is larger than 300 MB.")
+    AUDIO_UNREADABLE = ("audio_unreadable", _U, "The audio file could not be read.")
+    NO_SPEECH = ("no_speech", _U, "No usable speech was found in the recording.", False)
+    SPEAKERS_NOT_SEPARATED = (
+        "speakers_not_separated", _U, "The speakers could not be told apart in the recording.",
+    )
+    TRANSCRIPTION_FAILED = (
+        "transcription_failed",
+        _P,
+        "The recording could not be transcribed. Upload a different file.",
+    )
+    RATING_INVALID = ("rating_invalid", _U, "The rating card is not valid.")
+    MONTHLY_CAP_REACHED = ("monthly_cap_reached", _P, "Monthly run limit reached.")
+    INTERVIEW_CAP_REACHED = (
+        "interview_cap_reached", _P, "AI interview limit reached for this month.",
+    )
+    EMAIL_UNVERIFIED = ("email_unverified", _P, "Verify your email address to continue.")
+    CONFLICT = ("conflict", _P, "Conflict.")
+    INTERVIEW_TOO_LONG = ("interview_too_long", _U, "The interview recording is too long.")
+    EMAIL_UNAVAILABLE = ("email_unavailable", _P, "Email is temporarily unavailable.")
+    FEATURE_DISABLED = ("feature_disabled", _P, "This feature is not available right now.")
+    NO_ACCESS = ("no_access", _P, "This account does not have access.")
+    PROVIDER_CREDITS_EXHAUSTED = (
+        "provider_credits_exhausted", _P, "Something went wrong on our side. Run again later.",
+    )
+
+
+_BY_CODE = {member.code: member for member in ErrorCode}
+
+# Codes for which another attempt may help.
+RETRYABLE_CODES = frozenset(m.code for m in ErrorCode if m.category == FAILURE_TRANSIENT)

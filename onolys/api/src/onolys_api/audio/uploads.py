@@ -24,6 +24,7 @@ from onolys_api.utils.constants import (
     SESSION_UPLOADING,
     SESSION_VALIDATING,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.paths import original_key, staging_key
 from onolys_api.voice import service as voice_service
@@ -36,9 +37,9 @@ def request_upload(
     """Reserve a staging key, replace any earlier upload and sign a size-limited PUT."""
     fmt = resolve_format(content_type, filename_ext)
     if fmt is None:
-        raise ApiError.of(422, "unsupported_audio", "The audio type is not supported.")
+        raise ApiError.of(422, ErrorCode.UNSUPPORTED_AUDIO)
     if size_bytes > MAX_UPLOAD_BYTES:
-        raise ApiError.of(422, "audio_too_large", "The audio file is larger than 300 MB.")
+        raise ApiError.of(422, ErrorCode.AUDIO_TOO_LARGE)
     owned_open(db, uid, id)
     upload_id = uuid4().hex
     canonical = CANONICAL_TYPES[fmt]
@@ -82,7 +83,9 @@ def complete_upload(
     ):
         raise invalid_state()
     if not blobs.exists(staging_key(uid, id, session.upload.upload_id)):
-        raise ApiError.of(409, "invalid_state", "No uploaded audio was found for this session.")
+        raise ApiError.of(
+            409, ErrorCode.INVALID_STATE, "No uploaded audio was found for this session."
+        )
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 
@@ -106,7 +109,9 @@ def complete_upload(
         )  # name-deduplicated: a repeated `complete` is harmless
     except Exception:
         # state stays `validating`, so the client can simply call `complete` again
-        raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.") from None
+        raise ApiError.of(
+            503, ErrorCode.UPSTREAM_UNAVAILABLE, "Service temporarily unavailable."
+        ) from None
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)

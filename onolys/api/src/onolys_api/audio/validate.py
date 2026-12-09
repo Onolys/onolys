@@ -56,6 +56,7 @@ from onolys_api.utils.constants import (
     SHORT_WARNING,
     UNKNOWN_DURATION_MARGIN_S,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.http import ClientInfo
 from onolys_api.utils.paths import canonical_key, original_key, staging_key
 from onolys_api.voice import docs as interview_docs
@@ -136,12 +137,12 @@ def make_validate_handler(
     def ensure_active(ctx: TaskContext) -> None:
         _ensure_active(ctx.db, blobs, ctx.uid, ctx.sid)
 
-    def fail(ctx: TaskContext, code: str) -> PermanentError:
+    def fail(ctx: TaskContext, code: ErrorCode) -> PermanentError:
         """A file-check failure: discard the upload (audio, session doc, subcollections)."""
         try:
             # The transactional discard refuses `cancelled`; purge only after it succeeds, so a
             # cancel racing this failure keeps the audio.
-            discard_upload_data(ctx.db, blobs, ctx.uid, ctx.sid, code)
+            discard_upload_data(ctx.db, blobs, ctx.uid, ctx.sid, code.code)
         except ConflictError:  # cancelled: keep everything
             raise Cancelled() from None
         return UploadFailedError(code)
@@ -161,12 +162,13 @@ def make_validate_handler(
         return None
 
     def check_duration(
-        ctx: TaskContext, seconds: float, limit: float, too_long: str = "audio_too_long"
+        ctx: TaskContext, seconds: float, limit: float,
+        too_long: ErrorCode = ErrorCode.AUDIO_TOO_LONG,
     ) -> None:
         if seconds > limit:
             raise fail(ctx, too_long)
         if seconds < MIN_DURATION_S:
-            raise fail(ctx, "audio_unreadable")
+            raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
 
     def _audio_matches_relay(
         ctx: TaskContext, session, seconds: float, fmt: str, probe: ProbeResult
@@ -203,24 +205,24 @@ def make_validate_handler(
             raise Cancelled()
         source = find_source(ctx, session.upload.upload_id if session.upload else None)
         if source is None:
-            raise fail(ctx, "audio_unreadable")
+            raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
         src_key, moved = source
         stt = session.stt
         if stt is None:
-            raise PermanentError("internal_error")
+            raise PermanentError(ErrorCode.INTERNAL_ERROR)
         limit = max_audio_s(stt.provider, stt.model)
 
-        too_long = "audio_too_long"
+        too_long = ErrorCode.AUDIO_TOO_LONG
         if session.interview_id:  # an AI interview recording: its own, tighter ceiling
             interview_limit = float(settings.ai_max_seconds + settings.ai_tolerance_seconds)
             if interview_limit <= limit:
-                limit, too_long = interview_limit, "interview_too_long"
+                limit, too_long = interview_limit, ErrorCode.INTERVIEW_TOO_LONG
 
         size = blobs.size(src_key)
         if size is None:
-            raise fail(ctx, "audio_unreadable")
+            raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
         if size > MAX_UPLOAD_BYTES:
-            raise fail(ctx, "audio_too_large")
+            raise fail(ctx, ErrorCode.AUDIO_TOO_LARGE)
 
         with tempfile.TemporaryDirectory(prefix="onolys-validate-") as tmp:
             local = Path(tmp) / "in.bin"
@@ -231,16 +233,16 @@ def make_validate_handler(
             with local.open("rb") as f:
                 fmt = sniff(f.read(AUDIO_SNIFF_BYTES))
             if fmt is None:
-                raise fail(ctx, "unsupported_audio")
+                raise fail(ctx, ErrorCode.UNSUPPORTED_AUDIO)
 
             try:
                 probe = tools.probe(local, fmt)
             except ToolError:
-                raise fail(ctx, "audio_unreadable") from None
+                raise fail(ctx, ErrorCode.AUDIO_UNREADABLE) from None
             if probe.video_streams > 0:
-                raise fail(ctx, "unsupported_audio")
+                raise fail(ctx, ErrorCode.UNSUPPORTED_AUDIO)
             if probe.audio_streams < 1:
-                raise fail(ctx, "audio_unreadable")
+                raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
             seconds = probe.duration_s
             if seconds is not None:
                 check_duration(ctx, seconds, limit, too_long)
@@ -251,9 +253,9 @@ def make_validate_handler(
                 if seconds is None:  # header carried no duration: measure the transcoded file
                     seconds = tools.probe(flac).duration_s
             except ToolError:
-                raise fail(ctx, "audio_unreadable") from None
+                raise fail(ctx, ErrorCode.AUDIO_UNREADABLE) from None
             if seconds is None:
-                raise fail(ctx, "audio_unreadable")
+                raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
             check_duration(ctx, seconds, limit, too_long)
             ctx.check_deadline()
 
@@ -278,7 +280,7 @@ def make_validate_handler(
         if session.interview_id:
             # a mismatch is OUR error: no upload discard, data kept, no retry
             if not _audio_matches_relay(ctx, session, seconds, fmt, probe):
-                raise PermanentError("internal_error")
+                raise PermanentError(ErrorCode.INTERNAL_ERROR)
         sessions_docs.add_recording(ctx.db,
             uid,
             sid,

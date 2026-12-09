@@ -9,6 +9,7 @@ from onolys_api.auth.deps import AuthUser, current_user, current_user_unverified
 from onolys_api.flags.models import MeFlags
 from onolys_api.flags.service import FlagService
 from onolys_api.utils.constants import FlagName
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 
@@ -29,7 +30,7 @@ def require_flag(name: FlagName) -> Callable[..., None]:
         flags: Annotated[FlagService, Depends(flag_service)],
     ) -> None:
         if not flags.evaluate(name, user.email):
-            raise ApiError.of(403, "feature_disabled", "This feature is not available right now.")
+            raise ApiError.of(403, ErrorCode.FEATURE_DISABLED)
 
     return check
 

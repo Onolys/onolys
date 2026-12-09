@@ -31,6 +31,7 @@ from onolys_api.utils.constants import (
     INTERVIEW_OPEN_STATES,
     InterviewState,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
@@ -132,10 +133,10 @@ def create_interview(
     """Validate the selection and atomically reserve a practice trial, with a delayed sweep."""
     scenario = scenarios.get(scenario_id)
     if scenario is None:
-        raise ApiError.of(422, "invalid_parameters", "scenario_id: unknown scenario")
+        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "scenario_id: unknown scenario")
     voice = voice or scenario["voice"]
     if voice not in voices:
-        raise ApiError.of(422, "invalid_parameters", "voice: unknown voice")
+        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "voice: unknown voice")
     now = clock()
     abandon_open_interviews(db, settings, uid, now)
     iid = uuid4().hex
@@ -306,4 +307,4 @@ def start_interview(db: Db, settings: Settings, uid: str, iid: str, doc: Intervi
     when the caller already has an open one."""
     outcome = create_interview_reserved(db, uid, iid, doc, LimitDefaults.from_settings(settings))
     if outcome == "open_exists":
-        raise ApiError.of(409, "conflict", "Another interview is already starting.")
+        raise ApiError.of(409, ErrorCode.CONFLICT, "Another interview is already starting.")

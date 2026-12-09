@@ -12,7 +12,7 @@ from pipeline.test_first_run import repo  # noqa: F401  (fixture)
 
 from onolys_api.external.firestore.store import in_transaction
 from onolys_api.sessions.models import SessionError
-from onolys_api.tasks.errors import KIND_BY_CODE, Failure
+from onolys_api.tasks.errors import Failure, kind_for_code
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.allowance import (
@@ -71,7 +71,7 @@ def test_refund_applies_table(code, kind, expected):
 
 
 def test_transcription_failed_is_stored_as_permanent_internal():
-    assert KIND_BY_CODE["transcription_failed"] == "permanent_internal"
+    assert kind_for_code("transcription_failed") == "permanent_internal"
 
 
 def test_refund_applies_derives_kind_from_code_when_missing():

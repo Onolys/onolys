@@ -8,11 +8,11 @@ from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import advance
-from onolys_api.tasks.errors import kind_for_code
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import RUN_START_PROGRESS, SESSION_FAILED
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def maybe_start_first_run(
@@ -33,15 +33,15 @@ def maybe_start_first_run(
     except Exception as e:
         log.failed(
             "run_failed", session_id=sid, run_id=run_id, step=c.TASK_RUN,
-            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
+            error_code=ErrorCode.UPSTREAM_UNAVAILABLE.code, exc_class=type(e).__name__,
             request_id=request_id,
         )  # fmt: skip
         _compensate(db, uid, sid, run_id)
         advance(  # the failure hook refunds the session's charge in this transaction
             db, uid, sid, to=SESSION_FAILED, step=None,
             error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
+                code=ErrorCode.UPSTREAM_UNAVAILABLE.code, step=c.TASK_RUN,
+                kind=ErrorCode.UPSTREAM_UNAVAILABLE.category,
             ),
         )  # fmt: skip
 
@@ -51,7 +51,8 @@ def _compensate(db, uid: str, sid: str, run_id: str) -> None:
     of the `advance(FAILED)` that follows."""
     try:
         run_docs.update_run(
-            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
+            db, uid, sid, run_id,
+            {"status": c.TASK_FAILED, "error": ErrorCode.UPSTREAM_UNAVAILABLE.code},
         )
     except NotFoundError:
         pass

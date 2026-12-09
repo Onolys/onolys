@@ -23,7 +23,7 @@ def payload(count=1, speakers=1, text=WORDS):
 def assert_error(call, code, field, issue):
     with pytest.raises(TranscriptInputError) as caught:
         call()
-    assert (caught.value.code, caught.value.field, caught.value.issue) == (code, field, issue)
+    assert (caught.value.code.code, caught.value.field, caught.value.issue) == (code, field, issue)
     assert caught.value.message
 
 

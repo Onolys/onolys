@@ -38,6 +38,7 @@ from onolys_api.utils.constants import (
     TRANSCRIBE_PER_AUDIO_S,
     TRANSITIONS,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 _KEEP: Any = object()
@@ -45,14 +46,12 @@ _KEEP: Any = object()
 
 def invalid_state() -> ApiError:
     """Build the shared 409 when the current processing state prevents an operation."""
-    return ApiError.of(409, "invalid_state", "The session is not in a state that allows this.")
+    return ApiError.of(409, ErrorCode.INVALID_STATE)
 
 
 def rating_final() -> ApiError:
     """Build the 409 for edits or new coding runs after the rating is locked."""
-    return ApiError.of(
-        409, "rating_final", "The rating is final once submitted and cannot be changed or re-run."
-    )
+    return ApiError.of(409, ErrorCode.RATING_FINAL)
 
 
 def has_final_report(db, uid: str, sid: str, state: str) -> bool:

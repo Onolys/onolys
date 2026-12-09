@@ -22,6 +22,7 @@ from onolys_api.utils.constants import (
     LOCAL_ENVS,
     MAX_JSON_BODY_BYTES,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError, ErrorDetail, error_body
 from onolys_api.utils.log import bind, reset, snapshot
 from onolys_api.utils.request_body import BodyLimitMiddleware
@@ -90,7 +91,8 @@ def _body_limit_response(scope: Scope) -> JSONResponse:
     """Reject oversized bodies with a 413 and include the middleware request ID."""
     message = "Request body is too large."
     body = error_body(
-        413, message, [{"code": "body_too_large", "message": message}], _request_id(scope)
+        413, message, [{"code": ErrorCode.BODY_TOO_LARGE.code, "message": message}],
+        _request_id(scope),
     )
     return JSONResponse(body, status_code=413)
 
@@ -181,7 +183,10 @@ class ContractCORSMiddleware(CORSMiddleware):
                 content=error_body(
                     resp.status_code,
                     "Cross-origin request blocked.",
-                    [{"code": "cors_rejected", "message": "CORS preflight rejected."}],
+                    [{
+                        "code": ErrorCode.CORS_REJECTED.code,
+                        "message": ErrorCode.CORS_REJECTED.message,
+                    }],
                 ),
             )
         return resp
@@ -208,41 +213,43 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):
         known = {
-            401: ("unauthenticated", "Authentication required."),
-            403: ("forbidden", "Not allowed."),
-            404: ("not_found", "Resource not found."),
-            405: ("method_not_allowed", "Method not allowed."),
-            409: ("conflict", "Conflict."),
-            413: ("body_too_large", "Request body too large."),
-            415: ("unsupported_media_type", "Unsupported media type."),
-            429: ("rate_limited", "Too many requests."),
-            503: ("upstream_unavailable", "Service temporarily unavailable."),
-            504: ("deadline_exceeded", "The request ran out of time."),
+            401: (ErrorCode.UNAUTHENTICATED, ErrorCode.UNAUTHENTICATED.message),
+            403: (ErrorCode.FORBIDDEN, ErrorCode.FORBIDDEN.message),
+            404: (ErrorCode.NOT_FOUND, ErrorCode.NOT_FOUND.message),
+            405: (ErrorCode.METHOD_NOT_ALLOWED, ErrorCode.METHOD_NOT_ALLOWED.message),
+            409: (ErrorCode.CONFLICT, ErrorCode.CONFLICT.message),
+            413: (ErrorCode.BODY_TOO_LARGE, ErrorCode.BODY_TOO_LARGE.message),
+            415: (ErrorCode.UNSUPPORTED_MEDIA_TYPE, ErrorCode.UNSUPPORTED_MEDIA_TYPE.message),
+            429: (ErrorCode.RATE_LIMITED, "Too many requests."),
+            503: (ErrorCode.UPSTREAM_UNAVAILABLE, "Service temporarily unavailable."),
+            504: (ErrorCode.DEADLINE_EXCEEDED, "The request ran out of time."),
         }
         if exc.status_code == 400:  # undecodable body: same documented 422 as invalid JSON
             return _response(
                 request, 422, "Request rejected: invalid parameters.",
-                [{"code": "invalid_parameters", "message": "body: invalid parameter"}],
+                [{"code": ErrorCode.INVALID_PARAMETERS.code, "message": "body: invalid parameter"}],
             )  # fmt: skip
         if exc.status_code in known:
             code, message = known[exc.status_code]
         elif exc.status_code >= 500:
-            code, message = "internal_error", "Internal server error."
+            code, message = ErrorCode.INTERNAL_ERROR, "Internal server error."
         else:
-            code, message = "request_rejected", "Request could not be served."
-        return _response(request, exc.status_code, message, [{"code": code, "message": message}])
+            code, message = ErrorCode.REQUEST_REJECTED, ErrorCode.REQUEST_REJECTED.message
+        return _response(
+            request, exc.status_code, message, [{"code": code.code, "message": message}]
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
         # paths only: pydantic messages can embed input values
         details: list[ErrorDetail] = [
             {
-                "code": ("invalid_coded_span" if "coded_span" in e["loc"]
-                         else "invalid_parameters"),
+                "code": (ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
+                         else ErrorCode.INVALID_PARAMETERS).code,
                 "message": f"{'/'.join(str(p) for p in e['loc'])}: invalid parameter",
             }
             for e in exc.errors()[:5]
-        ] or [{"code": "invalid_parameters", "message": "invalid parameter"}]
+        ] or [{"code": ErrorCode.INVALID_PARAMETERS.code, "message": "invalid parameter"}]
         return _response(request, 422, "Request rejected: invalid parameters.", details)
 
     @app.exception_handler(Exception)
@@ -252,7 +259,9 @@ def register_error_handlers(app: FastAPI) -> None:
             request_id=_rid(request),
         )  # fmt: skip
         message = "Internal server error."
-        return _response(request, 500, message, [{"code": "internal_error", "message": message}])
+        return _response(
+            request, 500, message, [{"code": ErrorCode.INTERNAL_ERROR.code, "message": message}]
+        )
 
 
 _CONTROL = dict.fromkeys([*range(32), 127])  # str.translate table: drop control characters

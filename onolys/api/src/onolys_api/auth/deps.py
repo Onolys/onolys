@@ -21,6 +21,7 @@ from onolys_api.flags.service import FlagService
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import SEEN_USERS_MAX, SEEN_USERS_TTL_S
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 _bearer = HTTPBearer(auto_error=False, description="Identity Platform ID token")
@@ -28,7 +29,7 @@ _bearer = HTTPBearer(auto_error=False, description="Identity Platform ID token")
 
 def _unauthenticated() -> ApiError:
     """Use the same 401 for missing and invalid bearer credentials."""
-    return ApiError.of(401, "unauthenticated", "Authentication required.")
+    return ApiError.of(401, ErrorCode.UNAUTHENTICATED)
 
 
 @dataclass(frozen=True)
@@ -76,15 +77,13 @@ class Authenticator:
         try:
             claims = self._verifier.verify_claims(bearer, allow_unverified=allow_unverified)
         except EmailNotVerified:
-            raise ApiError.of(
-                403, "email_unverified", "Verify your email address to continue."
-            ) from None
+            raise ApiError.of(403, ErrorCode.EMAIL_UNVERIFIED) from None
         except InvalidToken:
             raise _unauthenticated() from None
         uid = claims["sub"]
         email = _verified_email(claims)
         if not allow_unverified and not self._flags.evaluate("app_access", email):
-            raise ApiError.of(403, "no_access", "This account does not have access.")
+            raise ApiError.of(403, ErrorCode.NO_ACCESS)
         self._ensure_user(uid)
         return AuthUser(uid, email)
 

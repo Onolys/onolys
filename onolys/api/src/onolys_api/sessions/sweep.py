@@ -24,7 +24,6 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.sessions.models import SessionDoc, SessionError, error_status_fields
-from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage.allowance import Usage
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
@@ -32,7 +31,6 @@ from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     BATCH,
     DELETING_GRACE_S,
-    ERROR_DEADLINE_EXCEEDED,
     FAILURES,
     LEASE_GRACE_S,
     MAX_ATTEMPTS,
@@ -46,6 +44,7 @@ from onolys_api.utils.constants import (
     UPLOAD_STATES,
     UPLOAD_URL_TTL_S,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> list[SessionDoc]:
@@ -101,14 +100,14 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
     cutoff = _cutoff(s, now, settings)
     if (s.stage_started_at or s.updated_at) >= cutoff:
         return s
-    step, code = failure, ERROR_DEADLINE_EXCEEDED
+    step, code = failure, ErrorCode.DEADLINE_EXCEEDED
     try:
         failed = fail_stale_session(db,
             s.uid,
             s.id,
             s.state,
             cutoff,
-            SessionError(code=code, step=step, kind=kind_for_code(code)),
+            SessionError(code=code.code, step=step, kind=code.category),
             fail_runs=s.state == c.SESSION_RUNNING,
         )
     except NotFoundError:
@@ -233,7 +232,9 @@ def fail_stale_session(
             stored = error.model_copy(update={"counted": usage.counted})
         for rref, rd in runs:
             if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
-                txn.update(rref, {"status": c.TASK_FAILED, "ended": now, "error": "run_failed"})
+                txn.update(rref, {
+                    "status": c.TASK_FAILED, "ended": now, "error": ErrorCode.RUN_FAILED.code,
+                })
         fields: dict[str, Any] = {"state": to, "error": stored.model_dump() if stored else None,
                                   "updated_at": now}  # fmt: skip
         if error and error.step and error.step in (sess.get("steps") or {}):

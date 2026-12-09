@@ -29,6 +29,7 @@ from onolys_api.utils.constants import (
     UPLOAD_STATES,
     SessionState,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
@@ -59,7 +60,9 @@ def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
 def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[SessionRef, bool]:
     """Use the saved response only when the new request has the same body hash."""
     if doc.body_hash != body_hash:
-        raise ApiError.of(409, "conflict", "Idempotency-Key was used with a different request.")
+        raise ApiError.of(
+            409, ErrorCode.CONFLICT, "Idempotency-Key was used with a different request."
+        )
     return SessionRef.model_validate(doc.response.get("session")), True
 
 
@@ -68,7 +71,7 @@ def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: st
     interview = interview_docs.get_interview(db, uid, iid)  # NotFoundError -> 404
     scenario = scenarios.get(interview.scenario_id)
     if scenario is None:
-        raise ApiError.of(422, "invalid_parameters", "interview_id: its scenario is gone")
+        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "interview_id: its scenario is gone")
     return scenario
 
 
@@ -92,14 +95,16 @@ def _create_for_interview(
     draft = RatingDraftDoc(card={"change_goal": scenario["change_goal"]}, updated_at=now)
     outcome = create_session_for_interview(db, uid, iid, sid, session, status, draft)
     if outcome == "not_ended":
-        raise ApiError.of(409, "invalid_state", "The interview has not ended yet.")
+        raise ApiError.of(409, ErrorCode.INVALID_STATE, "The interview has not ended yet.")
     if outcome == "refunded":
-        raise ApiError.of(409, "invalid_state", "A refunded (very short) interview cannot be used.")
+        raise ApiError.of(
+            409, ErrorCode.INVALID_STATE, "A refunded (very short) interview cannot be used."
+        )
     if outcome == "already_linked":
         existing = _linked_session(db, uid, iid)
         if existing is not None:
             return existing
-        raise ApiError.of(409, "conflict", "The interview already has a session.")
+        raise ApiError.of(409, ErrorCode.CONFLICT, "The interview already has a session.")
     return None
 
 
@@ -154,7 +159,7 @@ def create_session(
     try:
         preset, stt = presets.resolve(preset, stt_language)
     except UnknownPreset as e:
-        raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
+        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, f"preset: {e}") from None
 
     sid = uuid4().hex
     session = SessionDoc(

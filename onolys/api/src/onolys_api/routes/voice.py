@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.flags.deps import require_flag
 from onolys_api.utils.constants import InterviewState
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_RESPONSES, ApiError
 from onolys_api.utils.http import ClientInfo, client_info
 from onolys_api.utils.ids import ResourceId
@@ -97,7 +98,7 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
     settings = request.app.state.settings
     sc = request.app.state.scenarios.get(doc.scenario_id)
     if sc is None:  # scenario removed since the interview was created
-        raise ApiError.of(404, "not_found", "Resource not found.")
+        raise ApiError.of(404, ErrorCode.NOT_FOUND)
     return InterviewResponse(
         interview_id=doc.id,
         state=doc.state,

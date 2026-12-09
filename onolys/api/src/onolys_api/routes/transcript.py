@@ -12,6 +12,7 @@ from onolys_api.sessions import inputs
 from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
 from onolys_api.sessions.inputs import persist_transcript, transcript_upload_session
 from onolys_api.utils.constants import MAX_TRANSCRIPT_BYTES
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_RESPONSES, ApiError
 from onolys_api.utils.ids import ResourceId
 from onolys_api.utils.request_body import BodyTooLarge, read_bounded_body
@@ -28,11 +29,11 @@ User = Annotated[AuthUser, Depends(current_user)]
 def _public_error(error: TranscriptInputError) -> ApiError:
     """Keep the input issue in the API response and use 413 for oversized input."""
     return ApiError(
-        413 if error.code == "transcript_too_large" else 422,
+        413 if error.code is ErrorCode.TRANSCRIPT_TOO_LARGE else 422,
         error.message,
         [
             {
-                "code": error.code,
+                "code": error.code.code,
                 "message": error.message,
                 "field": error.field,
                 "issue": error.issue,
@@ -69,7 +70,9 @@ async def upload_transcript(
     session = await run_in_threadpool(transcript_upload_session, db, user.uid, id)
     media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media not in ("application/json", "text/plain"):
-        raise ApiError.of(415, "unsupported_media_type", "Use application/json or text/plain.")
+        raise ApiError.of(
+            415, ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Use application/json or text/plain."
+        )
 
     # Keep the transcript-specific size error and validate the whole body before parsing.
     try:
@@ -77,7 +80,8 @@ async def upload_transcript(
         transcript, clinician = decode_transcript(bytes(raw), media)
     except BodyTooLarge:
         raise _public_error(TranscriptInputError(
-            "transcript_too_large", "The transcript may contain at most 1 MiB.", "$", "too_large"
+            ErrorCode.TRANSCRIPT_TOO_LARGE, "The transcript may contain at most 1 MiB.",
+            "$", "too_large",
         )) from None
     except TranscriptInputError as error:
         raise _public_error(error) from None

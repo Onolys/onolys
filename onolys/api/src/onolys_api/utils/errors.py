@@ -6,60 +6,22 @@ from onolys_engine import EngineError
 from pydantic import BaseModel, Field
 
 from onolys_api.utils.constants import ERROR_SCHEMA_VERSION
+from onolys_api.utils.error_codes import ErrorCode
 
 
 class AdapterError(EngineError):
     """A provider call failed with a stable code, without private response text."""
 
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+    def __init__(self, code: ErrorCode | str) -> None:
+        wire = code.code if isinstance(code, ErrorCode) else code
+        super().__init__(wire)
+        self.code = wire
 
 
-
-# Mirrors the enum of docs/contracts/public/errors/public-error-response.schema.json.
-ERROR_CODES = (
-    "unsupported_media_type",
-    "empty_transcript",
-    "invalid_coded_span",
-    "session_too_long",
-    "transcript_invalid",
-    "transcript_too_large",
-    "invalid_parameters",
-    "output_invalid",
-    "body_too_large",
-    "rate_limited",
-    "not_found",
-    "method_not_allowed",
-    "cors_rejected",
-    "request_rejected",
-    "upstream_unavailable",
-    "deadline_exceeded",
-    "internal_error",
-    "run_failed",
-    "unauthenticated",
-    "forbidden",
-    "invalid_state",
-    "rating_final",
-    "unsupported_audio",
-    "audio_too_long",
-    "audio_too_large",
-    "audio_unreadable",
-    "no_speech",
-    "speakers_not_separated",
-    "transcription_failed",
-    "rating_invalid",
-    "monthly_cap_reached",
-    "interview_cap_reached",
-    "email_unverified",
-    "conflict",
-    "interview_too_long",
-    "email_unavailable",
-    "feature_disabled",
-    "no_access",
-    "provider_credits_exhausted",
-)
-ErrorCode = Literal[ERROR_CODES]  # type: ignore[valid-type]
+# Wire values of the registry: the enum of
+# docs/contracts/public/errors/public-error-response.schema.json.
+ERROR_CODES = tuple(m.code for m in ErrorCode)
+ErrorCodeLiteral = Literal[ERROR_CODES]  # type: ignore[valid-type]
 
 
 class ErrorDetail(TypedDict):
@@ -73,7 +35,7 @@ class ErrorDetail(TypedDict):
 
 class ErrorDetailModel(BaseModel):
     """One failure reason exposed to API clients, with a stable code and optional context."""
-    code: ErrorCode
+    code: ErrorCodeLiteral
     message: str
     field: str | None = Field(
         None,
@@ -136,10 +98,16 @@ class ApiError(Exception):
 
     @classmethod
     def of(
-        cls, status: int, code: str, message: str, period: Literal["month"] | None = None
+        cls,
+        status: int,
+        code: ErrorCode,
+        message: str | None = None,
+        period: Literal["month"] | None = None,
     ) -> "ApiError":
-        """Build a failure with one reason and an optional usage period."""
-        detail: ErrorDetail = {"code": code, "message": message}
+        """Build a failure with one reason and an optional usage period. A missing message is the
+        registry message of the code."""
+        message = message or code.message
+        detail: ErrorDetail = {"code": code.code, "message": message}
         if period is not None:
             detail["period"] = period
         return cls(status, message, [detail])

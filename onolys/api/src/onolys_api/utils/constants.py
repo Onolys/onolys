@@ -105,13 +105,6 @@ TASK_PENDING, TASK_RUNNING, TASK_DONE, TASK_FAILED = get_args(TaskStatus)
 FailureKind = Literal["transient", "permanent_internal", "user_file"]
 FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE = get_args(FailureKind)
 
-ERROR_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
-ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
-ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
-ERROR_INTERNAL = "internal_error"
-ERROR_CREDITS_EXHAUSTED = "provider_credits_exhausted"
-RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
-
 # Usage quotas and their refusal states.
 
 # Kind -> usage-doc counter field. `runs` is the stored eval count.
@@ -120,8 +113,6 @@ _CANCEL_EARLY = frozenset({
     SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
 })
 CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
-MONTHLY_MESSAGE = "Monthly run limit reached."
-INTERVIEW_MONTHLY_MESSAGE = "AI interview limit reached for this month."
 
 AUTH_CLOCK_SKEW_S = 10
 # Users whose user doc a process already ensured: bound and refresh interval.

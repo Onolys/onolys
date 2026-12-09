@@ -39,6 +39,7 @@ from onolys_api.utils.constants import (
     SESSION_FAILED,
     SESSION_RUNNING,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 CancelOutcome = tuple[Literal["cancelled"], bool] | tuple[Literal["invalid"]]
@@ -241,7 +242,7 @@ def list_sessions(
     try:
         page = sessions_docs.list_sessions(db, uid, limit=limit, cursor=cursor)
     except NotFoundError:
-        raise ApiError.of(422, "invalid_parameters", "cursor: invalid cursor") from None
+        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "cursor: invalid cursor") from None
     now = clock()
     sessions = [settle_if_stale(db, s, now, settings) for s in page.items]
     visible = [s for s in sessions if s.state != SESSION_DELETING]

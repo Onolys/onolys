@@ -48,6 +48,7 @@ from onolys_api.utils.constants import (
     STUB_HINT_KEY,
     TRANSCRIPT_ID,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def _dumps(obj: Any) -> bytes:
@@ -86,7 +87,7 @@ def _input_mismatch(sid: str, run_id: str) -> NoReturn:
     """Record an unusable run snapshot by ID and fail the task permanently."""
     log.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
-    raise PermanentError(c.ERROR_INTERNAL) from None
+    raise PermanentError(ErrorCode.INTERNAL_ERROR) from None
 
 
 def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
@@ -168,7 +169,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         )  # fmt: skip
         schema_version = out.report.get("schema_version")
         if not isinstance(schema_version, str) or not schema_version.strip() or not out.run_info:
-            raise PermanentError("output_invalid")
+            raise PermanentError(ErrorCode.OUTPUT_INVALID)
     except Exception:
         if rctx.metrics is not None:
             # The collector contains call metadata and token/cost totals, never prompt text.

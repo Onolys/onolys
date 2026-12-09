@@ -9,10 +9,10 @@ from datetime import datetime
 from typing import Any
 
 from onolys_api.external.firestore.store import Db
-from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage.limits import Kind, LimitDefaults, decide_charge, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 
@@ -23,11 +23,13 @@ def charge_counted(charge: dict | None) -> bool:
 
 
 def refund_applies(failure) -> bool:
-    """The refund rule over a stored failure (anything with `.code` and `.kind`): a system
-    failure (`transient`, `permanent_internal`, unknown codes included) refunds, and so does
-    `speakers_not_separated`; every other `user_file` failure keeps the unit."""
-    kind = failure.kind or kind_for_code(failure.code)
-    return kind != c.FAILURE_USER_FILE or failure.code == "speakers_not_separated"
+    """The refund rule over a stored failure (anything with `.code` and `.kind`): a known code
+    refunds as its registry entry says. An unknown code refunds unless its stored kind is
+    `user_file`."""
+    known = ErrorCode.from_code(failure.code)
+    if known is not None:
+        return known.refund
+    return failure.kind != c.FAILURE_USER_FILE
 
 
 def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float) -> bool:
@@ -90,7 +92,7 @@ class Usage:
         month = utc_month()
         user, usage_ref, usage = self._read_for_charge(month)
         if decide_charge(user, usage, "eval", defaults, units) != "ok":
-            raise ApiError.of(429, "monthly_cap_reached", c.MONTHLY_MESSAGE, period="month")
+            raise ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, units)
         charge = {"month": month, "units": units, "state": "held"}
         self._txn.set(self._ref, {"charge": charge}, merge=True)
@@ -123,9 +125,7 @@ class Usage:
         month = self._doc["reservation_month"]
         user, usage_ref, usage = self._read_for_charge(month)
         if decide_charge(user, usage, "interview", defaults) != "ok":
-            raise ApiError.of(
-                429, "interview_cap_reached", c.INTERVIEW_MONTHLY_MESSAGE, period="month"
-            )
+            raise ApiError.of(429, ErrorCode.INTERVIEW_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, 1)
         return True
 

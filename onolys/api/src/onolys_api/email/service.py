@@ -20,6 +20,7 @@ from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_ATTEMPTS
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError, ApiError
 
 EmailKind = Literal["verify", "reset"]
@@ -146,7 +147,7 @@ def _verify_failed(exc: Exception, uid_hash: str):
     log.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
               exc_class=log.exception_class(exc),
               **_failure_fields(exc))  # fmt: skip
-    raise ApiError.of(503, "email_unavailable", "Email is temporarily unavailable.") from None
+    raise ApiError.of(503, ErrorCode.EMAIL_UNAVAILABLE) from None
 
 
 def deliver_verification(
@@ -222,7 +223,7 @@ def make_reset_email_handler(get_service: Callable[[], AuthEmailService]) -> Han
             )  # fmt: skip
             if final:
                 return  # nothing more to try; the 2xx stops the queue
-            raise RetryableError("upstream_unavailable") from None
+            raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
         log.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
 
     return handle

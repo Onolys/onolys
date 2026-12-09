@@ -41,6 +41,7 @@ from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.log import log_context
 
@@ -210,7 +211,7 @@ class TaskContext:
     def check_deadline(self) -> None:
         """Raise a retryable timeout once the handler's time budget is spent."""
         if self.remaining_s() <= 0:
-            raise RetryableError(c.ERROR_DEADLINE_EXCEEDED)
+            raise RetryableError(ErrorCode.DEADLINE_EXCEEDED)
 
     def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
         """Enqueue a follow-up task, carrying this task's request id."""
@@ -286,7 +287,7 @@ class TaskRunner:
         if spec.scope == "run" and not payload.run_id:
             log.failed(
                 "run_failed", session_id=payload.sid, step=spec.step or c.TASK_RUN,
-                error_code=c.ERROR_INTERNAL, exc_class=PermanentError.__name__,
+                error_code=ErrorCode.INTERNAL_ERROR.code, exc_class=PermanentError.__name__,
                 request_id=payload.request_id,
             )  # fmt: skip
             return TaskResult(200, "failed")

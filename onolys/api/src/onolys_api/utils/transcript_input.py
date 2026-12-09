@@ -13,12 +13,13 @@ from onolys_api.utils.constants import (
     TRANSCRIPT_MAX_SPEAKERS,
     TRANSCRIPT_MIN_WORDS,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 class TranscriptInputError(ValueError):
     """Transport-independent upload error, with no transcript content in its details."""
 
-    def __init__(self, code: str, message: str, field: str, issue: str):
+    def __init__(self, code: ErrorCode, message: str, field: str, issue: str):
         super().__init__(message)
         self.code = code
         self.message = message
@@ -28,7 +29,7 @@ class TranscriptInputError(ValueError):
 
 def _invalid(field: str, issue: str, message: str) -> TranscriptInputError:
     """Attach a field path and issue to the standard invalid-transcript error code."""
-    return TranscriptInputError("transcript_invalid", message, field, issue)
+    return TranscriptInputError(ErrorCode.TRANSCRIPT_INVALID, message, field, issue)
 
 
 def _schema_error(error: ValidationError) -> TranscriptInputError:
@@ -81,7 +82,7 @@ def validate_transcript_input(value: object) -> Transcript:
         raise _invalid("turns", "too_large", "The transcript may contain at most 8 speakers.")
     if words < TRANSCRIPT_MIN_WORDS:
         raise TranscriptInputError(
-            "empty_transcript",
+            ErrorCode.EMPTY_TRANSCRIPT,
             "The transcript must contain at least 50 words.",
             "turns",
             "required",
@@ -96,7 +97,7 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
     """Parse one bounded JSON or text upload and infer fully supplied clinician roles."""
     if not raw.strip():
         raise TranscriptInputError(
-            "empty_transcript", "The transcript must contain at least 50 words.",
+            ErrorCode.EMPTY_TRANSCRIPT, "The transcript must contain at least 50 words.",
             "turns", "required",
         )
     if media == "text/plain":
@@ -106,7 +107,7 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
             value = json.loads(raw)
         except (ValueError, UnicodeDecodeError, RecursionError):
             raise TranscriptInputError(
-                "transcript_invalid", "The transcript must be valid JSON.", "$", "invalid"
+                ErrorCode.TRANSCRIPT_INVALID, "The transcript must be valid JSON.", "$", "invalid"
             ) from None
         transcript = validate_transcript_input(value)
     return transcript, inferred_clinician_speaker(transcript)
@@ -203,7 +204,7 @@ def parse_transcript_txt(source: str | bytes) -> Transcript:
             source = source.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise TranscriptInputError(
-                "transcript_invalid", "The transcript must be UTF-8 text.", "$", "invalid"
+                ErrorCode.TRANSCRIPT_INVALID, "The transcript must be UTF-8 text.", "$", "invalid"
             ) from None
     source = source.removeprefix("\ufeff").replace("\r\n", "\n")
     turns: list[dict] = []
@@ -246,7 +247,7 @@ def parse_transcript_txt(source: str | bytes) -> Transcript:
             turns[-1]["text"] += "\n" + line.strip()
         else:
             raise TranscriptInputError(
-                "transcript_invalid",
+                ErrorCode.TRANSCRIPT_INVALID,
                 "The transcript must begin with a speaker label followed by a colon.",
                 "$",
                 "invalid",

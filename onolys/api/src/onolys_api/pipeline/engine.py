@@ -22,9 +22,9 @@ from onolys_engine import (
 )
 from pydantic import BaseModel, Field
 
-from onolys_api.tasks.errors import PUBLIC_MESSAGES
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 
@@ -60,19 +60,19 @@ def miti_engine() -> Engine:
     return Engine.load(MITI_EVALUATION)
 
 
-def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> str | None:
+def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> ErrorCode | None:
     """Get the public failure code before reserving a run or calling a model."""
     try:
         miti_engine().check_input(transcript, span)
     except (InvalidCodedSpan, SessionTooLong) as exc:
-        return exc.code
+        return ErrorCode(exc.code)
     return None
 
 
 def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
     """Raise a public 422 when the requested transcript selection cannot be scored."""
     if code := coded_input_error(transcript, span):
-        raise ApiError.of(422, code, PUBLIC_MESSAGES[code])
+        raise ApiError.of(422, code)
 
 
 def _llm_from_preset(preset: str | None) -> Any:

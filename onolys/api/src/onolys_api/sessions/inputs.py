@@ -31,6 +31,7 @@ from onolys_api.utils.constants import (
     TRANSCRIPTS_COLLECTION,
     SessionState,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.transcript_input import session_language, speaker_samples
 
@@ -139,7 +140,9 @@ def confirm_speakers(
         if session.state not in SPEAKER_CONFIRM_STATES:
             raise invalid_state()
         if clinician not in {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}:
-            raise ApiError.of(422, "invalid_parameters", "clinician_speaker: unknown speaker")
+            raise ApiError.of(
+                422, ErrorCode.INVALID_PARAMETERS, "clinician_speaker: unknown speaker"
+            )
     outcome = sessions_lifecycle.confirm_speaker(db, uid, sid, clinician, SPEAKER_CONFIRM_STATES)
     if outcome == "conflict":
         raise invalid_state()
