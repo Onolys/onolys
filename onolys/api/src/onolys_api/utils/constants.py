@@ -25,9 +25,6 @@ APP_HOSTS = frozenset({
 # Local development and tests use the onolys/infra/ files when ROUTES_FILE is unset.
 LOCAL_CONFIG_DIR = Path(__file__).resolve().parents[4] / "infra"
 
-# User-visible retries of a transient failure; not environment-configurable.
-MAX_SESSION_RETRIES = 3
-
 # Native Firestore commit attempts before retrying an aborted transaction.
 FIRESTORE_TRANSACTION_ATTEMPTS = 5
 FIRESTORE_PAGE_LIMIT = 50
@@ -252,7 +249,6 @@ TRANSITIONS: dict[str, frozenset[str]] = {
         {SESSION_REPORT_READY, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
     SESSION_REPORT_READY: frozenset({SESSION_RUNNING, SESSION_DELETING}),  # re-run
-    # one retry path: re-enter the step that failed (`POST /sessions/{id}/retry`)
     SESSION_FAILED: frozenset(
         {SESSION_RUNNING, SESSION_VALIDATING, SESSION_TRANSCRIBING, SESSION_DELETING}
     ),
@@ -323,7 +319,6 @@ FAILURES = {
     SESSION_TRANSCRIBING: TASK_TRANSCRIBE, SESSION_VALIDATING: TASK_VALIDATE,
     SESSION_RUNNING: TASK_RUN,
 }
-RETRY_STEP_STATES = {TASK_VALIDATE: SESSION_VALIDATING, TASK_TRANSCRIBE: SESSION_TRANSCRIBING}
 MANUAL_RUN_STATES = (SESSION_AWAITING_INPUT,)
 UPLOAD_STATES = (SESSION_CREATED, SESSION_UPLOADING)
 BATCH = 25

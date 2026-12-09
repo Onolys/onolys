@@ -15,7 +15,6 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.handlers import task_name
-from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
 pytestmark = pytest.mark.unit
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -68,13 +67,13 @@ def test_stale_fail_fails_the_run_with_the_session(repo, settings):
 
 @pytest.mark.parametrize("state,step", [("transcribing", "transcribe"), ("validating", "validate"),
                                         ("running", "run")])  # fmt: skip
-def test_stale_failures_are_transient_and_retryable(repo, settings, state, step):
+def test_stale_failures_are_transient(repo, settings, state, step):
     sid = seed(repo, settings, state=state, run_status="running" if state == "running" else None)
     settle_if_stale(repo, sessions_docs.get_session(repo, UID, sid), LATE, settings)
     s, st = sessions_docs.get_session(repo, UID, sid), sessions_docs.get_status(repo, UID, sid)
     assert s.state == "failed" and s.error.step == step
     assert (s.error.code, s.error.kind) == ("deadline_exceeded", "transient")
-    assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES)
+    assert st.error_kind == "transient"
 
 
 # ---- the sweep ----

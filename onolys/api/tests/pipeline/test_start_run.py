@@ -37,38 +37,28 @@ pytestmark = pytest.mark.unit
 READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
 
 
-def _post(app, h, sid, barrier, path="runs"):
+def _post(app, h, sid, barrier):
     with TestClient(app) as c:
         barrier.wait()
-        return c.post(f"/v1/sessions/{sid}/{path}", json={}, headers=h)
+        return c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h)
 
 
-def _fail_run_step(repo_, uid, sid):
-    """A transient failure of the run step: the only thing `POST /retry` re-enters as a run."""
-    sessions_docs.update_session(repo_, uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}})
-
-
-@pytest.mark.parametrize("state", ["awaiting_input", "failed"])
-def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F811
+def test_two_concurrent_manual_starts_exactly_one_wins(repo):  # noqa: F811
     queue = RecordingQueue()
     app = make_client(repo, mk_settings(), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": "Bearer " + emulator_token(uid)}
-    sid = new_session(repo, uid, state=state, ready=True, **READY)
-    path = "runs"
-    if state == "failed":  # a failed session is re-run through the one retry path
-        _fail_run_step(repo, uid, sid)
-        path = "retry"
+    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     barrier = threading.Barrier(2)
     with ThreadPoolExecutor(2) as ex:
-        rs = [f.result() for f in [ex.submit(_post, app, h, sid, barrier, path) for _ in range(2)]]
+        rs = [f.result() for f in [ex.submit(_post, app, h, sid, barrier) for _ in range(2)]]
     assert sorted(r.status_code for r in rs) == [202, 409], [r.text for r in rs]
     loser = next(r for r in rs if r.status_code == 409)
     assert loser.json()["details"][0]["code"] == "invalid_state"
     assert len(run_docs.list_runs(repo, uid, sid)) == 1
     assert len(queue.runs) == 1
     assert sessions_docs.get_session(repo, uid, sid).state == "running"
-    assert units_used(repo, uid) == (1 if state == "failed" else 0)  # a retry charges once
+    assert units_used(repo, uid) == 0
 
 
 def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
@@ -119,11 +109,6 @@ def test_manual_start_sets_first_run_id_when_unset(repo):  # noqa: F811
 # ---- the free first run of an interview-linked session also works through POST /runs
 
 
-def _post_retry(app, uid, sid):
-    with TestClient(app) as c:
-        return c.post(f"/v1/sessions/{sid}/retry", headers={"Authorization": "Bearer " + emulator_token(uid)})
-
-
 def _post_run(app, uid, sid):
     with TestClient(app) as c:
         return c.post(
@@ -137,7 +122,7 @@ def _linked_ready(repo, uid, **fields):  # noqa: F811
     return sid
 
 
-# ---- a rating is final once its report is ready; only a system failure may retry
+# ---- a rating is final once its report is ready
 
 
 @pytest.mark.parametrize("fields", [{}, {"interview_id": "iv1"}], ids=["upload", "interview"])
@@ -165,22 +150,6 @@ def test_post_runs_on_a_failed_session_with_an_older_report_is_refused(repo):  #
     )
     r = _post_run(make_client(repo, mk_settings(), RecordingQueue()), uid, sid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
-
-
-def test_try_again_after_a_system_failure_reuses_the_stored_rating(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    rid = rate(repo, uid, sid)
-    set_flags(repo, uid, sid, **READY)
-    sessions_docs.update_session(
-        repo, uid, sid, {
-            "state": "failed",
-            "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"},
-        },
-    )
-    r = _post_retry(make_client(repo, mk_settings(), RecordingQueue()), uid, sid)
-    assert r.status_code == 202, r.text
-    assert run_docs.get_run(repo, uid, sid, r.json()["run_id"]).rating_id == rid
 
 
 @pytest.mark.parametrize("code", ["no_speech", "audio_unreadable", "transcription_failed"])
@@ -274,17 +243,6 @@ def test_auto_first_run_charges_nothing_for_n_runs(repo):  # noqa: F811
     sid = _linked_ready(repo, uid, n_runs=2)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())
     assert units_used(repo, uid) == 0
-
-
-# ---- Try again after a failed FREE interview run stays free -------------------------
-
-
-def _fail_system(repo_, uid, sid, run_id):
-
-    run_docs.update_run(repo_, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"})
-    sessions_docs.update_session(repo_,
-        uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
-    )
 
 
 def test_session_detail_exposes_free_run(repo):  # noqa: F811

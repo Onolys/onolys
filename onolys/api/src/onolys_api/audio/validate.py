@@ -306,6 +306,6 @@ def make_validate_handler(
                 uid, sid, {}, status={"audio_s": round(seconds, 1)}
             )
             advance(ctx.db, uid, sid, to=SESSION_TRANSCRIBING, step="transcribe")
-        ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid, retry=ctx.payload.retry))
+        ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid))
 
     return validate

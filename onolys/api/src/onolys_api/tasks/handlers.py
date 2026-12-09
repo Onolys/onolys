@@ -27,9 +27,8 @@ Handler = Callable[["TaskContext"], None]
 
 
 def _step_name(payload: TaskPayload, label: str | None = None) -> str:
-    """Key the delivery by session and step, appending a suffix for a user-requested retry."""
-    suffix = f"-r{payload.retry}" if payload.retry else ""
-    return f"{payload.sid}-{label or payload.kind}{suffix}"
+    """Key the delivery by session and step."""
+    return f"{payload.sid}-{label or payload.kind}"
 
 
 def _transcription_name(payload: TaskPayload) -> str:
@@ -101,8 +100,7 @@ def task_name(payload: TaskPayload) -> str:
     `transcribe` tasks named by their `key`), `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
     `{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}`
     (password-reset email: `key` is an opaque request key; retries retain the same name,
-    which never carries the address). A user-visible retry of a step adds `-r{retry}` (validate,
-    transcribe, polls, recoveries) so Cloud Tasks does not drop it as a repeat.
+    which never carries the address).
     """
     return HANDLER_SPECS[payload.kind].name(payload)
 

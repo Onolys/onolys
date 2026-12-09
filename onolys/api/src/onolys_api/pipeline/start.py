@@ -1,4 +1,4 @@
-"""Start evaluations after input arrives, by hand, or by retrying a failed step."""
+"""Start evaluations after input arrives or by hand."""
 
 from uuid import uuid4
 
@@ -6,16 +6,14 @@ from onolys_engine import CodedSpan
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
-from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
 from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions.models import SessionDoc, SessionError, retry_allowed
+from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import (
     advance,
-    check_transition,
     has_final_report,
     invalid_state,
     rating_final,
@@ -26,16 +24,11 @@ from onolys_api.utils import constants as c
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
-    CANONICAL_TYPES,
     RUN_START_PROGRESS,
     SESSION_DELETING,
     SESSION_FAILED,
-    SESSION_RUNNING,
-    STATE_PROGRESS,
-    SessionState,
 )
 from onolys_api.utils.errors import ApiError
-from onolys_api.utils.paths import original_key, staging_key
 
 
 def maybe_start_first_run(
@@ -74,22 +67,18 @@ def create_run(
     db: Db, queue: TaskQueue, settings: Settings, presets: PresetResolver,
     uid: str, id: str, *, n_runs: int | None = None, preset: str | None = None,
     coded_span: CodedSpan | None = None, override_coded_span: bool = False,
-    retry_max: int | None = None, run_id: str | None = None, request_id: str | None = None,
+    run_id: str | None = None, request_id: str | None = None,
 ) -> str:  # fmt: skip
-    """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
-    `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
-    failed run's preset, n_runs and span) as a new run id; the db transaction counts the retry
-    only when the run starts, and re-charges the month when a refund released the unit.
+    """The one place runs are created: `POST /runs`.
     A supplied span replaces the saved span only when override_coded_span is set, including
     when the caller explicitly cleared the span. If no run id is given, generate a new one.
     """
     s = sessions_docs.get_session(db, uid, id)
     if s.state == SESSION_DELETING:
         raise NotFoundError()
-    retry = retry_max is not None
     if has_final_report(db, uid, id, s.state):
         raise rating_final()
-    allowed = (SESSION_FAILED,) if retry else c.MANUAL_RUN_STATES
+    allowed = c.MANUAL_RUN_STATES
     if s.state not in allowed or not (
         s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
     ):
@@ -97,12 +86,7 @@ def create_run(
     requested_preset = preset
     preset = s.preset
     span = s.coded_span
-    if retry:
-        prior = run_docs.list_runs(db, uid, id)
-        if prior:
-            preset, n_runs = prior[-1].preset, prior[-1].n_runs
-            span = prior[-1].coded_span
-    elif requested_preset is not None:
+    if requested_preset is not None:
         try:
             preset, _ = presets.resolve(requested_preset, s.language)
         except UnknownPreset as e:
@@ -121,7 +105,6 @@ def create_run(
         pipeline_reservations.StartPolicy(
             allowed_states=allowed, n_runs=n_runs, preset=preset,
             coded_span=span.model_dump(exclude_none=True) if span else None,
-            retry_max=retry_max,
             charge=LimitDefaults.from_settings(settings),
         ),
     )
@@ -161,62 +144,3 @@ def _compensate(db, uid: str, sid: str, run_id: str) -> None:
         )
     except NotFoundError:
         pass
-
-
-def retry_session(
-    db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
-    presets: PresetResolver,
-    uid: str, id: str, request_id: str | None = None,
-) -> tuple[SessionState, str | None]:
-    """Retry the failed submission, counting the retry only once the state changes."""
-    s = sessions_docs.get_session(db, uid, id)
-    if s.state == SESSION_DELETING:
-        raise NotFoundError()
-    cap = c.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
-    step = s.error.step if s.error else None
-    if (
-        step not in (c.TASK_RUN, *c.RETRY_STEP_STATES)
-        or not retry_allowed(s.model_dump(), cap, step)
-        or has_final_report(db, uid, id, s.state)
-    ):
-        raise invalid_state()
-    if step == c.TASK_RUN:
-        run_id = create_run(db, queue, settings, presets, uid, id,
-                            retry_max=cap, request_id=request_id)
-        return SESSION_RUNNING, run_id
-    to = c.RETRY_STEP_STATES[step]
-    check_transition(s.state, to)
-    if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
-        raise invalid_state()
-    if not pipeline_reservations.retry_step(
-        db, uid, id, step, to, cap, STATE_PROGRESS[to], LimitDefaults.from_settings(settings)
-    ):
-        raise invalid_state()  # lost a race: another retry won, or the session moved on
-    # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
-    # an earlier task name and Cloud Tasks would drop the retry
-    retries = max(s.retry_count + 1, sessions_docs.get_session(db, uid, id).retry_count)
-    try:
-        queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=request_id, retry=retries))  # type: ignore[arg-type]
-    except Exception as e:
-        log.failed(
-            "step_failed", session_id=id, step=step, error_code=c.ERROR_UPSTREAM_UNAVAILABLE,
-            exc_class=type(e).__name__, request_id=request_id,
-        )
-        advance(
-            db, uid, id, to=SESSION_FAILED, step=step,
-            error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=step,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
-            ),
-        )  # fmt: skip
-        raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the retry.") from None
-    return to, None  # type: ignore[return-value]
-
-
-def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
-    """`validate` reads the staged copy (or an original an earlier attempt already moved); the
-    bucket deletes staged objects after a day."""
-    if any(blobs.exists(original_key(uid, sid, fmt)) for fmt in CANONICAL_TYPES):
-        return True
-    return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
-

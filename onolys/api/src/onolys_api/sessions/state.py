@@ -163,7 +163,7 @@ def _build_fields(
         st_fields["step"] = step
     if error is not _KEEP:
         s_fields["error"] = error.model_dump() if error else None
-        st_fields.update(error_status_fields(error, session.retry_count))
+        st_fields.update(error_status_fields(error))
     if latest_report_version is not _KEEP:
         s_fields["latest_report_version"] = latest_report_version
         st_fields["latest_report_version"] = latest_report_version

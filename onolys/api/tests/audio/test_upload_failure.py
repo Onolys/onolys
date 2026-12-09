@@ -75,9 +75,6 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
         assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 404
         listed = (await c.get("/v1/sessions", headers=alice_headers())).json()
         assert sid not in [s["id"] for s in listed["items"]]
-    # upload-failed stubs are not retryable
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        assert (await c.post(f"/v1/sessions/{sid}/retry", headers=alice_headers())).status_code == 404
 
 
 async def test_discard_removes_recordings_and_runs_too(repo):

@@ -72,13 +72,12 @@ def runner_with(repo, fn, kind="validate", **spec_kw):
 def test_task_names():
     tasks = [
         (payload("validate"), "s1-validate"),
-        (payload("validate", retry=2), "s1-validate-r2"),
         (payload("transcribe"), "s1-transcribe"),
         (payload("transcribe", n=3, key="poll-3"), "s1-poll-3"),
-        (payload("transcribe", n=0, key="recover-x", retry=1), "s1-recover-x-r1"),
+        (payload("transcribe", n=0, key="recover-x"), "s1-recover-x"),
         (payload("run", run_id="r1"), "r1-run"),
         (payload("delete"), "s1-delete"),
-        (payload("delete", n=123, retry=2), "s1-delete-123"),
+        (payload("delete", n=123), "s1-delete-123"),
         (payload("interview-sweep"), "s1-interview-sweep"),
         (payload("interview-sweep", n=2), "s1-interview-sweep-2"),
         (payload("reset-email", key="opaque"), "reset-opaque"),

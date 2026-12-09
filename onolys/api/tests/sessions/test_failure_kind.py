@@ -1,5 +1,5 @@
 """`kind` is persisted once, from `KIND_BY_CODE`, at every
-failure write site; the status doc exposes `error_kind`, `retries_left`, `counted`; old failed docs
+failure write site; the status doc exposes `error_kind`, `counted`; old failed docs
 without a `kind` read as derived from the code; `BAD_FILE_CODES`/`is_system_failure` are gone.
 Runs against the isolated local Firestore emulator."""
 
@@ -28,8 +28,6 @@ from onolys_api.tasks.errors import (
     RetryableError,
     kind_for_code,
 )
-from onolys_api.utils.config import Settings
-from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
 blobs = document_builders.blobs
 
@@ -38,11 +36,6 @@ repo = document_builders.repo
 
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[2] / "src"
-
-
-def test_max_session_retries_default_is_3():
-    assert MAX_SESSION_RETRIES == 3
-    assert not hasattr(Settings(), "max_session_retries")  # one source: the constant, not an env
 
 
 def test_kind_for_code_unknown_or_missing_is_permanent_internal():
@@ -77,10 +70,10 @@ def test_worker_fail_persists_kind(worker_repo, exc, code, kind):  # noqa: F811
     s, st = _fail_via_worker(worker_repo, exc)
     assert (s.error.code, s.error.kind) == (code, kind)
     assert (st.error_code, st.error_kind) == (code, kind)
-    assert st.retries_left == 0 and st.counted is False
+    assert st.counted is False
 
 
-def test_worker_fail_transient_has_retries_left(worker_repo):  # noqa: F811
+def test_worker_fail_transient_persists_transient_kind(worker_repo):  # noqa: F811
     def fn(ctx):
         raise RetryableError("upstream_unavailable")
 
@@ -90,17 +83,6 @@ def test_worker_fail_transient_has_retries_left(worker_repo):  # noqa: F811
     assert s.state == "failed", s.state
     st = sessions_docs.get_status(worker_repo, UID, SID)
     assert (s.error.kind, st.error_kind) == ("transient", "transient")
-    assert st.retries_left == MAX_SESSION_RETRIES == 3
-
-
-def test_retries_left_counts_down_with_retry_count(worker_repo):  # noqa: F811
-    sessions_docs.update_session(worker_repo, UID, SID, {"retry_count": 2})
-    s, st = _fail_via_worker(worker_repo, RetryableError("upstream_unavailable"))
-    assert s.retry_count == 2 and st.retries_left == 1
-    sessions_docs.update_session(worker_repo, UID, SID, {"state": "validating", "retry_count": 5})
-    m.advance(worker_repo, UID, SID, to="failed", step="validate",
-              error=SessionError(code="upstream_unavailable", step="validate"))  # fmt: skip
-    assert sessions_docs.get_status(worker_repo, UID, SID).retries_left == 0  # never negative
 
 
 def test_stale_write_site_persists_kind(repo):  # noqa: F811
@@ -110,7 +92,6 @@ def test_stale_write_site_persists_kind(repo):  # noqa: F811
     st = sessions_docs.get_status(repo, uid, sid)
     assert done.state == "failed" and done.error.code == "deadline_exceeded"  # a lost task
     assert (done.error.kind, st.error_kind) == ("transient", "transient")
-    assert st.retries_left == MAX_SESSION_RETRIES
     uid, sid = seed_state(repo, "validating", T_OLD, step="validate")
     done = settle_if_stale(
         repo, sessions_docs.get_session(repo, uid, sid), T_OLD + timedelta(days=1), mk_settings()
@@ -125,7 +106,6 @@ def test_fail_stale_session_mirrors_kind_to_status(repo):  # noqa: F811
     assert sessions_sweep.fail_stale_session(repo, uid, sid, "transcribing", T_OLD + timedelta(minutes=30), err)
     s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     assert s.error.kind == st.error_kind == "transient"
-    assert st.retries_left == MAX_SESSION_RETRIES
 
 
 async def test_compensate_write_site_persists_transient(repo):  # noqa: F811
@@ -142,14 +122,13 @@ async def test_compensate_write_site_persists_transient(repo):  # noqa: F811
     assert r.status_code == 503
     s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     assert (s.state, s.error.code, s.error.kind) == ("failed", "upstream_unavailable", "transient")
-    assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES)
+    assert st.error_kind == "transient"
 
 
 def test_non_failed_status_has_no_error_kind(repo):  # noqa: F811
     uid, sid = seed_state(repo, "transcribing", T_OLD)
     st = sessions_docs.get_status(repo, uid, sid)
-    assert (st.error_kind, st.retries_left, st.counted) == (None, 0, None)
-    assert sessions_docs.get_session(repo, uid, sid).retry_count == 0
+    assert (st.error_kind, st.counted) == (None, None)
 
 
 def test_advance_failed_then_clear_resets_status_error_fields(repo):  # noqa: F811
@@ -161,7 +140,6 @@ def test_advance_failed_then_clear_resets_status_error_fields(repo):  # noqa: F8
     m.advance(repo, uid, sid, to="running", step=None)
     st = sessions_docs.get_status(repo, uid, sid)
     assert (st.error_code, st.error_kind, st.counted) == (None, None, None)
-    assert st.retries_left == 0
 
 
 def test_git_grep_clean():

@@ -18,7 +18,6 @@ from onolys_api.app import create_app
 from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.factory import Adapters
 from onolys_api.pipeline import run as run_pipeline
-from onolys_api.rating import docs as rating_docs
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
@@ -265,41 +264,6 @@ async def test_failed_run_and_refund_roll_back_together(env, monkeypatch):
     assert runner.handle(payload).outcome == "failed"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and env.units_used() == 0
-
-
-async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env):
-    sid = await env.finished("[fail:code]")
-    rating_id = rating_docs.latest_rating(env.db, env.uid, sid).id
-
-    # the stub title still says fail:code: swap in an evaluation that ignores it
-    class Ok(RecordingEvaluation):
-        async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
-            return await super().run(
-                ctx, transcript, speaker_map, {**params, "stub_hint": "ok"}, progress_cb
-            )
-
-    swap_eval(env, Ok())
-    (first,) = run_docs.list_runs(env.db, env.uid, sid)
-    # the stub's `[fail:code]` is a permanent failure (no retry): make it the transient kind
-    sessions_docs.update_session(env.db,
-        env.uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
-    )
-    # the retry re-runs the SAME submission (the failed run's preset / n_runs), one capped path
-    r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)
-    assert r.status_code == 202
-    assert sessions_docs.get_session(env.db, env.uid, sid).retry_count == 1
-    assert env.units_used() == 1  # the retry charged the refunded unit again
-    assert sessions_docs.get_status(env.db, env.uid, sid).progress == 45  # a retry restarts at 45
-    env.drain()
-    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    assert sessions_docs.get_session(env.db, env.uid, sid).latest_report_version == 1
-    assert env.stt.submits == 1  # the transcript is reused, Stt not called again
-    run = run_docs.get_run(env.db, env.uid, sid, r.json()["run_id"])
-    assert run.rating_id == rating_id  # the same submission
-    assert (run.preset, run.n_runs) == (first.preset, first.n_runs)
-    rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
-    assert rep["header"]["preset"] == first.preset != "fast"
-    assert env.units_used() == 1  # refunded at failure, charged on retry: one unit per report
 
 
 async def test_tips_failure_ships_report_with_warning(env):
@@ -554,7 +518,7 @@ async def test_no_report_text_in_session_status(env):
     sid = await env.finished()
     st = sessions_docs.get_status(env.db, env.uid, sid).model_dump(mode="json")
     assert set(st) <= {
-        "id", "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left",
+        "id", "uid", "state", "step", "progress", "error_code", "error_kind",
         "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
         "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
     }  # fmt: skip

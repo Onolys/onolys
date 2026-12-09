@@ -126,7 +126,6 @@ def test_writes_409_on_cancelled_reads_work(repo):  # noqa: F811
                 headers=h,
             ),
             c.post(f"/v1/sessions/{sid}/audio/complete", headers=h),
-            c.post(f"/v1/sessions/{sid}/retry", headers=h),
         ]
         for r in calls:
             assert r.status_code == 409, (r.request.url, r.text)

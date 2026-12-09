@@ -1,6 +1,6 @@
 """Hard delete + idempotent cleanup task. Stub flow over HTTP.
 
-Enumerated proof: after a full flow (audio, transcript, big report to the blob store, two runs'
+Enumerated proof: after a full flow (audio, transcript, big report to the blob store, a run's
 artifacts, a draft + final rating) nothing under either bucket prefix and no document in any
 collection or subcollection of the session remains. The delete race / mid-run cancel is deferred, so the in-flight cases here only prove usage counts stay.
 """
@@ -64,15 +64,10 @@ def deleted_lines(caplog) -> list[dict]:
 
 
 async def rich_session(env: Env, title: str = "SENTINEL-TITLE") -> str:
-    """Finished session with 2 runs, a >500 KB report (blob pointer), a draft rating."""
-    sid = await env.finished("[fail:code]")  # first run fails; "Try again" makes the second
-    sessions_docs.update_session(env.db, env.uid, sid, {"title": title})
+    """Finished session with a run, a >500 KB report (blob pointer), a draft rating."""
     swap_eval(env, BigEval())
-    # the stub's `[fail:code]` is permanent (not retryable): make it the transient kind first
-    sessions_docs.update_session(env.db, env.uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}})
-    r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)  # the only retry path
-    assert r.status_code == 202
-    env.drain()
+    sid = await env.finished()
+    sessions_docs.update_session(env.db, env.uid, sid, {"title": title})
     # a second, >500 KB transcript so the transcript object path is populated too
     big = Transcript(turns=[TranscriptTurn(id=f"t{i}", speaker="A", text="x" * 10_000) for i in range(60)])
     sessions_docs.put_transcript(env.db, env.uid, sid, "big", big)
@@ -92,7 +87,7 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
     # every bucket prefix family is populated before the delete
     for part in ("/audio/original", "/audio/canonical.flac", "/transcript", "/reports/", "/runs/"):
         assert any(part in k for k in before), (part, before)
-    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 2
+    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 1
     docs = remaining_docs(env, sid)
     for coll in ("recordings", "transcripts", "ratings", "runs", "reports"):
         assert any(f"/{coll}/" in p for p in docs), (coll, docs)

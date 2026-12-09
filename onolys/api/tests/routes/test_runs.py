@@ -57,9 +57,8 @@ async def test_manual_first_run_defaults_to_session_span(client, app, span):
 
 
 @pytest.mark.parametrize("prior_span", [SPANS[1], None], ids=["override", "whole-session"])
-async def test_failed_run_retry_preserves_span(client, app, prior_span):
-    """`POST /retry` re-runs the SAME submission (the failed run's span, even
-    a null one); `POST /runs` on a failed session is 409 and no longer takes a span override."""
+async def test_failed_run_is_terminal_and_keeps_span(client, app, prior_span):
+    """`POST /runs` on a failed session is 409: the failed run and the saved span stay as they were."""
     sid = await create(client, coded_span=SPANS[0])
     assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
     app.state.queue = None  # A dispatch failure creates and refunds a failed run snapshot.
@@ -74,11 +73,8 @@ async def test_failed_run_retry_preserves_span(client, app, prior_span):
 
     app.state.queue = Queue()
     refused = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={})
-    assert refused.status_code == 409, refused.text  # the retry route is the only way back
-    retry = await client.post(f"/v1/sessions/{sid}/retry", headers=auth_headers())
-    assert retry.status_code == 202, retry.text
-    run = run_docs.get_run(repo, "upload-user", sid, retry.json()["run_id"])
-    assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == prior_span
+    assert refused.status_code == 409, refused.text  # a failed session is terminal
+    assert run_docs.list_runs(repo, "upload-user", sid) == [prior]
     assert run_docs.get_run(repo, "upload-user", sid, prior.run_id).model_dump() == snapshot
     assert sessions_docs.get_session(repo, "upload-user", sid).coded_span.model_dump(exclude_none=True) == SPANS[0]
 

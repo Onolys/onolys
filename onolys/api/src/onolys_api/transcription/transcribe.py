@@ -247,12 +247,9 @@ def make_transcribe_handler(
 
         async def enqueue(next_n: int, delay_s: float, name: str) -> None:
             ctx.enqueue(
-                TaskPayload(
-                    kind="transcribe", uid=uid, sid=sid, n=next_n, key=name,
-                    retry=ctx.payload.retry,
-                ),
+                TaskPayload(kind="transcribe", uid=uid, sid=sid, n=next_n, key=name),
                 delay_s,
-            )  # fmt: skip
+            )
 
         chain = SttPollChain(
             stt, budget_s=limit, claim_start=claim_start, publish_handle=publish_handle,

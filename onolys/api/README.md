@@ -40,7 +40,7 @@ version and run metadata before publishing. Missing output fields fail the run w
 
 The product task table in `tasks/handlers.py` defines each kind's delivery name,
 failure stage, and claim policy. Cloud Tasks and the local queue use the same
-names, including the retry suffix for a user retry and the poll or recovery key
+names, including the poll or recovery key
 for transcription. The worker uses the table's failure stage to classify errors.
 The delivery runner owns step and run leases and checks the current claim before
 applying a run update. [Task runner](src/onolys_api/tasks/runner.py)

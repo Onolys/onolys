@@ -26,13 +26,11 @@ def raw(repo, path, value):
     repo.client.document(path).set(value)
 
 
-def start(repo, uid, sid, entry, rid="r1", **kw):
+def start(repo, uid, sid, entry, rid="r1"):
     args = (uid, sid, rid, "test-version", 45)
     if entry == "first":
         return pipeline_reservations.start_run(repo, *args, pipeline_reservations.FIRST_RUN)
-    return pipeline_reservations.start_run(
-        repo, *args, StartPolicy(allowed_states=("awaiting_input", "failed"), **kw)
-    )
+    return pipeline_reservations.start_run(repo, *args, StartPolicy())
 
 
 def ready(repo):
@@ -144,29 +142,3 @@ def test_manual_start_without_rating_snapshots_empty_goal(repo):
     sessions_docs.update_session(repo, uid, sid, {"rating_submitted": False, "change_goal": None})
     assert start(repo, uid, sid, "manual") == "started"
     assert run_docs.get_run(repo, uid, sid, "r1").change_goal == ""
-
-
-@pytest.mark.parametrize("changed", [False, True])
-def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed):
-    uid, sid = ready(repo)
-    assert start(repo, uid, sid, "first") == "started"
-    run_docs.update_run(repo, uid, sid, "r1", {"status": "failed"})
-    sessions_docs.update_session(repo,
-        uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
-    )
-    old = run_docs.get_run(repo, uid, sid, "r1")
-    if changed:
-        doc = sessions_docs.get_transcript(repo, uid, sid, "current").to_store()
-        doc["sha256"] = "different"
-        raw(repo, f"sessions/{sid}/transcripts/current", doc)
-    assert start(repo, uid, sid, "manual", rid="r2", retry_max=3) == (
-        "not_ready" if changed else "started"
-    )
-    assert run_docs.get_run(repo, uid, sid, "r1") == old
-    assert sessions_docs.get_session(repo, uid, sid).first_run_id == "r1"
-    assert sessions_docs.get_session(repo, uid, sid).retry_count == (0 if changed else 1)
-    if not changed:
-        new = run_docs.get_run(repo, uid, sid, "r2")
-        for field in ("change_goal", "clinician_speaker", "language", "transcript_sha256"):
-            assert getattr(new, field) == getattr(old, field)
-    assert units_used(repo, uid) == 0

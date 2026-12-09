@@ -8,10 +8,9 @@ from onolys_engine import CodedSpan
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api.auth.deps import AuthUser, current_user
-from onolys_api.pipeline import start as pipeline_start
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
-from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
+from onolys_api.sessions.creation import CreateSessionResponse
 from onolys_api.sessions.deletion import request_delete
 from onolys_api.sessions.models import SessionCancel, SessionDoc
 from onolys_api.utils.constants import (
@@ -109,9 +108,6 @@ class SessionDetail(BaseModel):
     error_kind: FailureKind | None = Field(
         None, description="Failure kind: transient, permanent_internal or user_file; null if ok"
     )
-    retries_left: int | None = Field(
-        None, description="Retries left after a transient failure (0 otherwise); null if ok"
-    )
     latest_report_version: int | None = None
     language: str
     n_runs: int
@@ -141,8 +137,8 @@ class SessionDetail(BaseModel):
     free_run: bool = Field(
         default=False,
         description=(
-            "True for an interview session whose free run stands: its run, and Try again after a "
-            "failed free run, cost nothing against the monthly evaluation cap."
+            "True for an interview session whose free run stands: its run costs nothing "
+            "against the monthly evaluation cap."
         ),
     )
     created_at: datetime
@@ -280,7 +276,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         warnings=s.warnings,
         error={"code": s.error.code} if s.error else None,
         error_kind=st.error_kind if s.error else None,
-        retries_left=st.retries_left if s.error else None,
         latest_report_version=s.latest_report_version,
         language=s.language,
         n_runs=s.n_runs,
@@ -299,38 +294,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         updated_at=s.updated_at,
         links=links,
     )
-
-
-class RetryStarted(BaseModel):
-    """The resumed processing state and the new job ID when coding restarts."""
-    session: SessionRef
-    run_id: str | None = Field(None, description="The new run, when the failed step was `run`")
-
-
-@router.post(
-    "/{id}/retry",
-    operation_id="retrySession",
-    status_code=202,
-    response_model=RetryStarted,
-    summary="Retry the step that failed (capped, one path for every step)",
-    description=(
-        "Allowed only for a `failed` session whose error kind is `transient`, with retries "
-        "left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. "
-        "One transaction counts the retry and moves the state: `validate` re-enters "
-        "`validating` (409 if the staged upload is gone), `transcribe` re-enters "
-        "`transcribing` with a fresh step record, `run` starts a new run with the failed run's "
-        "preset, n_runs and span, re-charging the month when a refund released the unit "
-        "(429 `monthly_cap_reached`; a refused retry is not counted)."
-    ),
-)
-def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
-    """Resume processing from the failed step if the session can still be retried."""
-    status, run_id = pipeline_start.retry_session(
-        request.app.state.db, request.app.state.db.blobs, request.app.state.queue,
-        request.app.state.settings, request.app.state.presets, user.uid, id,
-        getattr(request.state, "request_id", None),
-    )
-    return RetryStarted(session=SessionRef(id=id, status=status), run_id=run_id)
 
 
 class CancelResult(BaseModel):

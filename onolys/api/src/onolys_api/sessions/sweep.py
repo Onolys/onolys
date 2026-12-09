@@ -247,7 +247,7 @@ def fail_stale_session(
             stref,
             {
                 "state": to,
-                **error_status_fields(stored, sess.get("retry_count", 0)),
+                **error_status_fields(stored),
                 "uid": uid,
                 "updated_at": now,
             },  # fmt: skip

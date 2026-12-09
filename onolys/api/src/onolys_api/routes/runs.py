@@ -2,10 +2,9 @@
 
 `POST /sessions/{id}/runs` starts a run by hand: the first run when auto-start was held back by
 the cap (same transcript, stored final rating, current speaker choice). A failed session is not
-re-run here: `POST /sessions/{id}/retry` is the one capped retry path, and
-re-enters the run through the pipeline start feature. A rating is final once its report is ready:
-409 `rating_final`. It creates the run, moves the
-session to `running` (clears the cap error) and enqueues the `run` task; the worker does the rest.
+re-run here. A rating is final once its report is ready: 409 `rating_final`. It creates the run,
+moves the session to `running` (clears the cap error) and enqueues the `run` task; the worker does
+the rest.
 `preset` changes LLM routes only: the transcript and its STT are reused.
 """
 
@@ -121,8 +120,7 @@ def _open_session(request: Request, user: AuthUser, id: str) -> SessionDoc:
         "charges the difference, 429 `monthly_cap_reached` at the cap (nothing is written). "
         "409 `rating_final` once a report exists (the rating is "
         "final: no re-run, interview sessions included). 409 `invalid_state` while a run "
-        "is in progress, before the inputs exist, or on a failed session (use "
-        "`POST /sessions/{id}/retry`)."
+        "is in progress, before the inputs exist, or on a failed session."
     ),
 )
 def start_run(
