@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 summary: Delete concurrency counter, session retry and manual start; add the Usage class and slots module, migrate session and interview call sites, delete usage/charge.py, document in usage.md
 date: 2026-12-09
 ---
@@ -8,14 +8,14 @@ Source of truth: `09-usage-module/PRD.md`. Removes the concurrency counter, user
 
 | # | Task | Depends on | Status |
 |---|---|---|---|
-| 1 | Remove concurrency counter from the API | none | todo |
-| 2 | Remove session retry from the API | 1 | todo |
-| 3 | Remove manual start (`POST /runs`) from the API | 2 | todo |
-| 4 | Web removals; regenerate OpenAPI and public contracts | 1, 2, 3 | todo |
-| 5 | `Usage` class and `usage/slots.py` | 1 | todo |
-| 6 | Migrate session call sites; delete `usage/charge.py` | 3, 5 | todo |
-| 7 | Migrate interviews to `Usage` and slots | 5, 6 | todo |
-| 8 | Docs: `concepts/usage.md`, concurrency/retry/manual-start removal | 4, 6, 7 | todo |
+| 1 | Remove concurrency counter from the API | none | done |
+| 2 | Remove session retry from the API | 1 | done |
+| 3 | Remove manual start (`POST /runs`) from the API | 2 | done |
+| 4 | Web removals; regenerate OpenAPI and public contracts | 1, 2, 3 | done |
+| 5 | `Usage` class and `usage/slots.py` | 1 | done |
+| 6 | Migrate session call sites; delete `usage/charge.py` | 3, 5 | done |
+| 7 | Migrate interviews to `Usage` and slots | 5, 6 | done |
+| 8 | Docs: `concepts/usage.md`, concurrency/retry/manual-start removal | 4, 6, 7 | done |
 
 ## Task 1 — Remove concurrency counter from the API
 What it is / what it means: R4, D8. A user may have any number of runs in flight; the second lifecycle (take/release slot) goes away.
