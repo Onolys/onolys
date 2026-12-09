@@ -248,7 +248,7 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     SESSION_RUNNING: frozenset(
         {SESSION_REPORT_READY, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
-    SESSION_REPORT_READY: frozenset({SESSION_RUNNING, SESSION_DELETING}),  # re-run
+    SESSION_REPORT_READY: frozenset({SESSION_DELETING}),
     SESSION_FAILED: frozenset({SESSION_DELETING}),  # terminal: only Delete leaves it
     SESSION_CANCELLED: frozenset({SESSION_DELETING}),  # terminal: only Delete leaves it
     SESSION_DELETING: frozenset(),

@@ -112,21 +112,15 @@ def units_used(repo, uid):
 def charge_session(repo, uid, sid, units=1):
     """Give the session a held charge on the current month, as a submit would."""
     from onolys_api.external.firestore.store import in_transaction
-    from onolys_api.usage.charge import charge_in_transaction, read_charge_usage
+    from onolys_api.usage.allowance import Usage
     from onolys_api.usage.limits import LimitDefaults
 
     ref = repo.client.document(paths.session(sid))
-    user_ref = repo.client.document(paths.document("users", uid))
-    month = caps.utc_month()
     defaults = LimitDefaults(eval_month=99, interview_month=99)
 
     def fn(txn):
         sess = ref.get(transaction=txn).to_dict() or {}
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        usage_ref, usage = read_charge_usage(repo, txn, uid, month)
-        return charge_in_transaction(
-            txn, ref, sess, usage_ref, usage, user, uid, month, units, defaults
-        )
+        return Usage.session(repo, txn, uid, ref, sess).charge(units, defaults=defaults)
 
     assert in_transaction(repo, fn) is True
 

@@ -25,7 +25,7 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.sessions.models import SessionDoc, SessionError, error_status_fields
 from onolys_api.tasks.errors import kind_for_code
-from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.allowance import Usage
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -216,7 +216,7 @@ def fail_stale_session(
             return False
         owned(stref, uid, missing_ok=True, transaction=txn)
         now = utcnow()
-        # all reads before any write: the runs, the charge's usage doc
+        # all reads before any write: the runs; `Usage.refund` reads its usage doc, then writes
         runs: list[tuple[Any, dict]] = []
         run_done = False
         if fail_runs:
@@ -226,16 +226,14 @@ def fail_stale_session(
                 rd = rs.to_dict() or {}
                 run_done = run_done or rd.get("status") == c.TASK_DONE
                 runs.append((rs.reference, rd))
-        usage_ref, usage = usage_charge.read_failure_charge(db, txn, uid, sess)
+        stored = error
+        if to == c.SESSION_FAILED and error is not None:  # a finished run keeps its unit
+            usage = Usage.session(db, txn, uid, sref, sess)
+            usage.refund(error, refundable=not run_done)
+            stored = error.model_copy(update={"counted": usage.counted})
         for rref, rd in runs:
             if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
                 txn.update(rref, {"status": c.TASK_FAILED, "ended": now, "error": "run_failed"})
-        stored = error
-        if to == c.SESSION_FAILED and error is not None:  # a finished run keeps its unit
-            counted = usage_charge.settle_failure_charge(
-                txn, sref, sess, usage_ref, usage, error, refundable=not run_done
-            )
-            stored = error.model_copy(update={"counted": counted})
         fields: dict[str, Any] = {"state": to, "error": stored.model_dump() if stored else None,
                                   "updated_at": now}  # fmt: skip
         if error and error.step and error.step in (sess.get("steps") or {}):

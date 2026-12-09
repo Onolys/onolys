@@ -35,7 +35,7 @@ from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded, kind_
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import RunAttempt, TaskContext
 from onolys_api.transcription.transcribe import run_sync
-from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.allowance import Usage
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import (
@@ -65,12 +65,21 @@ def make_run_handler(
         try:
             run_doc = run_docs.get_run(ctx.db, ctx.uid, ctx.sid, claim.run_id)
         except ValidationError as exc:
-            if not usage_charge.invalid_run_snapshot(exc):
+            if not _invalid_run_snapshot(exc):
                 raise
             _input_mismatch(ctx.sid, claim.run_id)
         _evaluate(ctx, get_evaluation(), run_doc, settings)
 
     return run
+
+
+def _invalid_run_snapshot(exc: ValidationError) -> bool:
+    """Only malformed pinned inputs, never unrelated document validation failures."""
+    fields = {"change_goal", "clinician_speaker", "language", "transcript_sha256", "stt"}
+    errors = exc.errors(include_input=False)
+    return exc.title == "RunDoc" and bool(errors) and all(
+        error["loc"] and error["loc"][0] in fields for error in errors
+    )
 
 
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
@@ -209,13 +218,10 @@ def fail_run_attempt(
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
         sess = session.to_dict() or {}
-        usage_ref, usage = usage_charge.read_failure_charge(db, txn, uid, sess)
+        usage = Usage.session(db, txn, uid, session.reference, sess)
         error = SessionError(code=code, step=label, kind=kind)
-        counted = usage_charge.settle_failure_charge(
-            txn, session.reference, sess, usage_ref, usage, error,
-            refundable=run.get("status") != c.TASK_DONE,
-        )
-        error = error.model_copy(update={"counted": counted})
+        usage.refund(error, refundable=run.get("status") != c.TASK_DONE)
+        error = error.model_copy(update={"counted": usage.counted})
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )

@@ -60,6 +60,7 @@ def test_happy_path_and_progress_table(repo):
         ("running", "awaiting_input"),
         ("report_ready", "uploading"),
         ("report_ready", "report_ready"),
+        ("report_ready", "running"),
     ],
 )
 def test_illegal_transitions_are_409_invalid_state(repo, start, to):
@@ -75,13 +76,6 @@ def test_deleting_is_terminal_and_reachable_from_everywhere(repo):
         if s != "deleting":
             assert "deleting" in m.TRANSITIONS[s]
     assert m.TRANSITIONS["deleting"] == frozenset()
-
-
-def test_rerun_goes_from_report_ready_and_restarts_at_45(repo):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
-    walk(repo, "report_ready")
-    m.advance(repo, UID, SID, to="running")
-    assert sessions_docs.get_status(repo, UID, SID).progress == 45
 
 
 def test_failed_is_terminal_only_delete_leaves_it(repo):

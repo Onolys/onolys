@@ -24,9 +24,9 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.tasks import runner as tasks_runner
-from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.usage.allowance import Usage
 from onolys_api.utils import paths
 from onolys_api.utils.errors import AdapterError
 
@@ -244,14 +244,14 @@ async def test_failed_run_and_refund_roll_back_together(env, monkeypatch):
     sid = await env.start("[fail:code]")
     runner = env.app.state.runner
     payload = env.q.pending.pop()
-    settle = usage_charge.settle_failure_charge
+    refund = Usage.refund
 
     def fail_before_commit(*args, **kwargs):
-        settle(*args, **kwargs)
+        refund(*args, **kwargs)
         raise RuntimeError("Firestore write did not commit")
 
     with monkeypatch.context() as patch:
-        patch.setattr(usage_charge, "settle_failure_charge", fail_before_commit)
+        patch.setattr(Usage, "refund", fail_before_commit)
         with pytest.raises(RuntimeError, match="did not commit"):
             runner.handle(payload)
 

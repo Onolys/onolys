@@ -12,7 +12,7 @@ from pipeline.test_first_run import repo  # noqa: F401  (fixture)
 
 from onolys_api.external.firestore.store import in_transaction
 from onolys_api.sessions.models import SessionError
-from onolys_api.tasks.errors import Failure
+from onolys_api.tasks.errors import KIND_BY_CODE, Failure
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.allowance import (
@@ -70,6 +70,10 @@ def test_refund_applies_table(code, kind, expected):
     assert refund_applies(Failure(code, kind)) is expected
 
 
+def test_transcription_failed_is_stored_as_permanent_internal():
+    assert KIND_BY_CODE["transcription_failed"] == "permanent_internal"
+
+
 def test_refund_applies_derives_kind_from_code_when_missing():
     assert refund_applies(SessionError(code="no_speech")) is False
     assert refund_applies(SessionError(code="speakers_not_separated")) is True
@@ -112,9 +116,9 @@ def test_construction_reads_nothing():
 def test_session_charge_noop_when_a_charge_is_held():
     db, txn, ref = _untouched()
     doc = {"charge": dict(HELD)}
-    usage = Usage.session(db, txn, "u1", ref, doc)
-    assert usage.charge(3, defaults=DEFAULTS) is False  # no top-up
-    assert usage.counted is True
+    unit = Usage.session(db, txn, "u1", ref, doc)
+    assert unit.charge(3, defaults=DEFAULTS) is False  # no top-up
+    assert unit.counted is True
     assert doc["charge"] == HELD
     _assert_no_io(db, txn, ref)
 
@@ -122,9 +126,9 @@ def test_session_charge_noop_when_a_charge_is_held():
 def test_session_charge_noop_when_linked_to_an_interview():
     db, txn, ref = _untouched()
     doc = {"interview_id": "iv1"}
-    usage = Usage.session(db, txn, "u1", ref, doc)
-    assert usage.charge(defaults=DEFAULTS) is False
-    assert usage.counted is False
+    unit = Usage.session(db, txn, "u1", ref, doc)
+    assert unit.charge(defaults=DEFAULTS) is False
+    assert unit.counted is False
     assert "charge" not in doc
     _assert_no_io(db, txn, ref)
 

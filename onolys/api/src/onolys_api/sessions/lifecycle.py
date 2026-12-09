@@ -28,8 +28,8 @@ from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDo
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled
-from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, utc_month
+from onolys_api.usage.allowance import Usage, charge_counted
+from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -63,15 +63,14 @@ def transition_session(
     """Apply the plan and return the prior session from the transaction that committed it.
 
     `charge` (the configured defaults): a submit. In the same transaction the session's `n_runs`
-    are charged to the current month (`charge_in_transaction`: cap check, usage increment,
+    are charged to the current month (`Usage.charge`: cap check, usage increment,
     `charge=held`); over the cap raises 429 `monthly_cap_reached` and nothing is written.
 
     A plan that writes `failed` also refunds a held charge in this transaction when the failure's
-    rule says so (`settle_failure_charge`), so the state and the refund commit together or not
+    rule says so (`Usage.refund`), so the state and the refund commit together or not
     at all; the stored error's `counted` says whether the unit stayed spent."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    month = utc_month()
     refs = []
     for rel, data, exclusive in children:
         coll, doc_id = rel.split("/")
@@ -84,27 +83,16 @@ def transition_session(
             if exclusive and ref.get(transaction=txn).exists:
                 raise ConflictError()
         session = _load(SessionDoc, snap)
-        if charge is not None:  # every read precedes the first write
-            user = db.client.document(paths.document(c.USERS_COLLECTION, uid)).get(
-                transaction=txn
-            ).to_dict() or {}
-            usage_ref, usage = usage_charge.read_charge_usage(db, txn, uid, month)
         result = plan(session, _load(SessionStatusDoc, stsnap))
         if result is None:
             return None
-        if charge is not None:
-            usage_charge.charge_in_transaction(
-                txn, sref, snap.to_dict() or {}, usage_ref, usage, user, uid, month,
-                session.n_runs, charge,
-            )
+        allowance = Usage.session(db, txn, uid, sref, snap.to_dict() or {})
+        if charge is not None:  # the usage reads and writes precede our own first write
+            allowance.charge(session.n_runs, defaults=charge)
         s_fields, st_fields = result
         if s_fields.get("state") == c.SESSION_FAILED and s_fields.get("error"):
-            session_data = snap.to_dict() or {}
-            fail_ref, fail_usage = usage_charge.read_failure_charge(db, txn, uid, session_data)
-            counted = usage_charge.settle_failure_charge(
-                txn, sref, session_data, fail_ref, fail_usage,
-                SessionError.model_validate(s_fields["error"]),
-            )
+            allowance.refund(SessionError.model_validate(s_fields["error"]))
+            counted = allowance.counted
             s_fields = {**s_fields, "error": {**s_fields["error"], "counted": counted}}
             st_fields = {**st_fields, "counted": counted}
         now = utcnow()
@@ -183,7 +171,7 @@ def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
         if state == SESSION_RUNNING:
             run_ref, _ = _open_run(db, sid, txn)
         charge = sess.get("charge") or {}
-        held = usage_charge.charge_counted(charge)
+        held = charge_counted(charge)
         units = charge.get("units", 0) if held else 0
         now = utcnow()
         if run_ref is not None:

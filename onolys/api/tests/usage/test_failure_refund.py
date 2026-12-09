@@ -31,7 +31,7 @@ from onolys_api.sessions.sweep import fail_stale_session
 from onolys_api.tasks.errors import Superseded
 from onolys_api.tasks.runner import RunAttempt
 from onolys_api.usage import limits as caps
-from onolys_api.usage.charge import charge_in_transaction, read_charge_usage
+from onolys_api.usage.allowance import Usage
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
 from onolys_api.utils.constants import SESSION_FAILED
@@ -49,14 +49,10 @@ def _charged(repo, uid, state, **fields):  # noqa: F811
     """A session in `state` holding a charge of one unit on the current month."""
     sid = new_session(repo, uid, state=state, **fields)
     ref = repo.client.document(paths.session(sid))
-    user_ref = repo.client.document(paths.document("users", uid))
-    month = caps.utc_month()
 
     def fn(txn):
         sess = ref.get(transaction=txn).to_dict() or {}
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        usage_ref, usage = read_charge_usage(repo, txn, uid, month)
-        return charge_in_transaction(txn, ref, sess, usage_ref, usage, user, uid, month, 1, DEFAULTS)
+        return Usage.session(repo, txn, uid, ref, sess).charge(1, defaults=DEFAULTS)
 
     assert in_transaction(repo, fn) is True
     return sid

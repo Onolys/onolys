@@ -127,27 +127,6 @@ def test_started_at_is_the_first_upload_only(repo, clock):
     assert sessions_docs.get_session(repo, UID, SID).stage_started_at == s.stage_started_at  # one value, mirrored
 
 
-def test_rerun_restarts_started_at_and_waited_ms(repo, clock):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
-    clock[0] = T0 + timedelta(seconds=10)
-    walk(repo, "running")
-    assert st(repo).waited_ms == 10_000
-    clock[0] = T0 + timedelta(seconds=100)
-    walk(repo, "report_ready")
-    clock[0] = T0 + timedelta(seconds=200)
-    walk(repo, "running")  # re-run
-    s = st(repo)
-    assert s.started_at == clock[0] and s.waited_ms == 0
-    assert s.stage_started_at == clock[0]
-
-
-def test_retry_of_a_failed_run_keeps_started_at(repo, clock):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running", "failed")
-    clock[0] = T0 + timedelta(seconds=50)
-    walk(repo, "running")
-    assert st(repo).started_at == T0
-
-
 def test_waited_ms_accumulates_only_while_awaiting_input(repo, clock):
     walk(repo, "uploading", "validating", "transcribing")
     clock[0] = T0 + timedelta(seconds=60)  # time in transcribing is not waiting
