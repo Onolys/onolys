@@ -125,6 +125,16 @@ async def test_invalid_card_returns_issue_code_without_field(env, bad, path, cod
     assert rating_docs.get_rating_draft(repo, uid, sid) is None
 
 
+async def test_unknown_card_key_is_not_logged(env, caplog):
+    c, h, repo, uid, sid = env
+    with caplog.at_level("WARNING"):
+        r = await put(c, h, sid, {"final": False, "card": card(globals={"USER-TYPED-KEY": {}})})
+    assert r.status_code == 422
+    (record,) = [x for x in caplog.records if x.getMessage() == "api_error"]
+    assert record.fields["detail"] == "invalid rating card: 1 unknown_key"
+    assert "USER-TYPED-KEY" not in str(record.fields)
+
+
 async def test_draft_with_unset_change_goal_still_autosaves(env):
     c, h, repo, uid, sid = env
     for goal in (None, "", "  "):

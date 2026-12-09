@@ -54,10 +54,9 @@ def validate_gold(gold, transcript):
 async def bounded_form(request):
     """Parse the upload form within the body, file count, and field count limits."""
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
-        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         error(
             ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-            detail=f"content type {content_type!r}; expected multipart/form-data with a boundary",
+            detail="request content type must be multipart/form-data with a boundary",
         )
     class MultipartTooLarge(MultiPartException):
         pass
@@ -79,6 +78,6 @@ async def bounded_form(request):
     except MultiPartException as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"multipart parse failed (max 2 files, 3 fields): {type(exc).__name__}",
+            detail="multipart parse failed (max 2 files, 3 fields)",
             exc=exc,
         )

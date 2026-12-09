@@ -6,7 +6,14 @@ from fastapi import HTTPException
 from helpers.logging import Capture
 
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ERROR_CODES, ApiError, error_body
+from onolys_api.utils.errors import (
+    ERROR_CODES,
+    ApiError,
+    allowed_value_label,
+    code_for_status,
+    error_body,
+    log_request_validation,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -231,3 +238,55 @@ async def test_no_detail_no_exc_is_not_logged(client, app, cap):
 
     assert (await client.get("/v1/_none")).status_code == 409
     assert not [d for d in cap.out if d.get("error_code") == "conflict"]
+
+
+def test_validation_log_omits_request_keys_at_every_level():
+    from unittest.mock import Mock
+
+    emit = Mock()
+    errors = [
+        {"loc": ("body", "USER-TYPED-PARENT", "USER-TYPED-KEY"), "type": "extra_forbidden"},
+        {"loc": ("body", "USER-TYPED-PARENT"), "type": "int_parsing"},
+    ]
+
+    log_request_validation(emit, errors)
+
+    assert emit.call_args.kwargs["detail"] == "2 invalid: body (extra_forbidden); body (int_parsing)"
+
+
+def test_code_for_status_is_the_one_shared_map():
+    assert code_for_status(422) is ErrorCode.INVALID_PARAMETERS
+    assert code_for_status(409) is ErrorCode.CONFLICT
+    assert code_for_status(400) is code_for_status(418) is ErrorCode.REQUEST_REJECTED
+    assert code_for_status(502) is ErrorCode.INTERNAL_ERROR
+
+
+def test_allowed_value_label_only_names_known_values():
+    assert allowed_value_label("mp3", {"mp3"}) == "mp3"
+    assert allowed_value_label(".SECRET-NAME", {"mp3"}) == "unrecognised (12 chars)"
+
+
+def test_validation_failure_logs_one_request_invalid_event_without_the_key(caplog):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from pydantic import BaseModel, ConfigDict
+
+    from onolys_api.utils.http import register_error_handlers
+
+    class Body(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        a: int = 0
+
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.post("/x")
+    def x(body: Body):  # pragma: no cover
+        return body
+
+    with caplog.at_level("WARNING"):
+        r = TestClient(app).post("/x", json={"USER-TYPED-KEY": 1})
+    assert r.status_code == 422
+    (record,) = [r for r in caplog.records if r.getMessage() == "request_invalid"]
+    assert "USER-TYPED-KEY" not in str(record.fields)
+    assert record.fields["detail"] == "1 invalid: body (extra_forbidden)"

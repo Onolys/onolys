@@ -31,6 +31,9 @@ def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
         response = schema["paths"][path]["get"]["responses"]["200"]["content"]
         assert response["application/json"]["schema"]["$ref"].endswith(f"/{model}")
 
+    duplicate = schema["components"]["schemas"]["DuplicateMatch"]
+    assert set(duplicate["required"]) == {"code", "message", "matches"}
+
     audio = schema["paths"]["/v1/uploads/audio"]["post"]["requestBody"]["content"]
     assert audio["application/json"]["schema"]["properties"]["size"]["maximum"] == (
         MAX_UPLOAD_BYTES

@@ -18,7 +18,7 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.errors import error
+from onolys_eval_backend.errors import error, integer_label
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.uploads.common import (
     bundle,
@@ -71,8 +71,8 @@ async def dispatch_transcribe(services, body: dict):
             or isinstance(n, bool) or n < 0):
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"upload_id is {type(uid).__name__}, n is {n!r}; a non-empty upload_id and "
-            "a poll number of at least 0 are required",
+            detail=f"upload_id is {type(uid).__name__}, n is {integer_label(n)}; "
+            "a non-empty upload_id and a poll number of at least 0 are required",
         )
     saved = await asyncio.to_thread(services.repository.get_upload, uid)
     if saved is None or saved["status"] != "transcribing":
@@ -138,6 +138,6 @@ async def transcribe_task(request: Request):
     except ValueError as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"the task body is not JSON ({type(exc).__name__})", exc=exc,
+            detail="the task body is not JSON", exc=exc,
         )
     return await dispatch_transcribe(bundle(request), body)

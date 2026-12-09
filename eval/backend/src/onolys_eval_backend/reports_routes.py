@@ -3,9 +3,10 @@ reasoning, session lines and turn popup drill-downs."""
 import base64
 import binascii
 import json
+from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine
 from onolys_eval.constants import (
@@ -204,10 +205,11 @@ def _engines(v):
     return {c["combo_key"]: c["engine"] for c in v.combos}
 
 
-def _checked_turns(read_turns, projection, sid):
-    """Load source turns, returning 409 for changes and 404 for missing sources."""
+@contextmanager
+def _source_errors(sid):
+    """Single-session routes: a changed or absent source is the registry's 409 or 404."""
     try:
-        return read_turns(projection, sid)
+        yield
     except TranscriptChanged as exc:
         error(ErrorCode.CONFLICT, detail=f"the transcript of session {sid} changed", exc=exc)
     except SourceNotFound as exc:
@@ -216,7 +218,7 @@ def _checked_turns(read_turns, projection, sid):
 
 def _session(v, sid):
     """Pair one session's comparison results with its verified source turns."""
-    turns = _checked_turns(v.loader.session_turns, v.projection, sid)
+    turns = v.loader.session_turns(v.projection, sid)
     s = next(s for s in v.sessions if s.session_id == sid)
     return s, turns
 
@@ -268,11 +270,10 @@ def _all_sessions(projection, build):
     for sid in projection.sessions:
         try:
             sessions.append(build(sid))
-        except HTTPException as exc:
-            if exc.status_code not in (404, 409):  # changed transcript or missing source
-                raise
-            detail = exc.detail if isinstance(exc.detail, dict) else {}
-            unavailable.append({"session_id": sid, "reason": detail.get("code", "unavailable")})
+        except TranscriptChanged:
+            unavailable.append({"session_id": sid, "reason": ErrorCode.CONFLICT.code})
+        except SourceNotFound:
+            unavailable.append({"session_id": sid, "reason": ErrorCode.NOT_FOUND.code})
     return {"sessions": sessions, "unavailable": unavailable}
 
 
@@ -280,7 +281,8 @@ def _all_sessions(projection, build):
 def lines(v: CompareView, session: str | None = None):
     """Get transcript turns and coding disagreements for one session or all available sessions."""
     if session not in (None, "all"):
-        return _session_lines(v, session)
+        with _source_errors(session):
+            return _session_lines(v, session)
     return _all_sessions(v.projection, lambda sid: _session_lines(v, sid))
 
 
@@ -295,18 +297,20 @@ def globals_view(view: SavedView, session: str | None = None,
     loader, projection, run_ids = view
 
     def build(sid):
-        turns = _checked_turns(loader.session_run_turns, projection, sid)
+        turns = loader.session_run_turns(projection, sid)
         return session_globals(projection, sid, run_ids, selected, turns)
 
     if session not in (None, "all"):
-        return {"sessions": [build(session)]}
+        with _source_errors(session):
+            return {"sessions": [build(session)]}
     return _all_sessions(projection, build)
 
 
 @compare_router.get("/turn", response_model=CompareTurn)
 def turn_popup(v: CompareView, session: str, turn_id: str):
     """Get one transcript turn with human codes and model coding evidence where available."""
-    s, turns = _session(v, session)
+    with _source_errors(session):
+        s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
     if turn is None:
         error(ErrorCode.NOT_FOUND, detail=f"session {session} has no turn {turn_id!r}")

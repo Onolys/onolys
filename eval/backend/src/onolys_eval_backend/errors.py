@@ -7,31 +7,19 @@ together in one event and never sent.
 """
 
 import logging
+from functools import partial
 from typing import NoReturn
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.errors import code_for_status, log_request_validation
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
-
-_BY_STATUS = {
-    401: ErrorCode.UNAUTHENTICATED,
-    403: ErrorCode.FORBIDDEN,
-    404: ErrorCode.NOT_FOUND,
-    405: ErrorCode.METHOD_NOT_ALLOWED,
-    409: ErrorCode.CONFLICT,
-    413: ErrorCode.BODY_TOO_LARGE,
-    415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-    422: ErrorCode.INVALID_PARAMETERS,
-    429: ErrorCode.RATE_LIMITED,
-    503: ErrorCode.UPSTREAM_UNAVAILABLE,
-    504: ErrorCode.DEADLINE_EXCEEDED,
-}
 
 
 def _log(code: ErrorCode, detail: str | None, exc: BaseException | None) -> None:
@@ -62,6 +50,11 @@ def error(
     raise HTTPException(code.http_status, detail=body)
 
 
+def integer_label(value: object) -> str:
+    """Describe an integer request field without logging text or a nested object."""
+    return str(value) if type(value) is int else type(value).__name__
+
+
 def install_error_handler(app: FastAPI) -> None:
     """Render every failure under the `error` key with a registry code and message."""
 
@@ -74,15 +67,9 @@ def install_error_handler(app: FastAPI) -> None:
     async def _http(request: Request, exc: StarletteHTTPException):
         if isinstance(exc.detail, dict) and "code" in exc.detail:
             return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
-        code = _BY_STATUS.get(exc.status_code) or (
-            ErrorCode.INTERNAL_ERROR if exc.status_code >= 500 else ErrorCode.REQUEST_REJECTED
-        )
-        return render(code, exc.status_code)
+        return render(code_for_status(exc.status_code), exc.status_code)
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        # Locations and types only: pydantic messages and inputs can embed request content.
-        errors = exc.errors()
-        where = "; ".join(f"{'/'.join(str(p) for p in e['loc'])} ({e['type']})" for e in errors[:5])
-        _log(ErrorCode.INVALID_PARAMETERS, f"{len(errors)} invalid: {where}", None)
+        log_request_validation(partial(emit, logger), exc.errors())
         return render(ErrorCode.INVALID_PARAMETERS, ErrorCode.INVALID_PARAMETERS.http_status)

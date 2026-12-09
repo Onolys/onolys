@@ -23,7 +23,14 @@ from onolys_api.utils.constants import (
     MAX_JSON_BODY_BYTES,
 )
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ApiError, ErrorDetail, error_body, error_detail
+from onolys_api.utils.errors import (
+    ApiError,
+    ErrorDetail,
+    code_for_status,
+    error_body,
+    error_detail,
+    log_request_validation,
+)
 from onolys_api.utils.log import bind, reset, snapshot
 from onolys_api.utils.request_body import BodyLimitMiddleware
 
@@ -214,52 +221,19 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):
-        known = {
-            401: ErrorCode.UNAUTHENTICATED,
-            403: ErrorCode.FORBIDDEN,
-            404: ErrorCode.NOT_FOUND,
-            405: ErrorCode.METHOD_NOT_ALLOWED,
-            409: ErrorCode.CONFLICT,
-            413: ErrorCode.BODY_TOO_LARGE,
-            415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-            429: ErrorCode.RATE_LIMITED,
-            503: ErrorCode.UPSTREAM_UNAVAILABLE,
-            504: ErrorCode.DEADLINE_EXCEEDED,
-        }
-        if exc.status_code == 400:  # undecodable body: same documented 422 as invalid JSON
-            code = ErrorCode.INVALID_PARAMETERS
-            return _response(
-                request, code.http_status, code.message, [error_detail(code)]
-            )
-        if exc.status_code in known:
-            code = known[exc.status_code]
-        elif exc.status_code >= 500:
-            code = ErrorCode.INTERNAL_ERROR
-        else:
-            code = ErrorCode.REQUEST_REJECTED
-        return _response(
-            request, exc.status_code, code.message, [error_detail(code)]
-        )
+        # An undecodable body (400) uses the documented 422 for invalid JSON.
+        status = 422 if exc.status_code == 400 else exc.status_code
+        code = code_for_status(status)
+        return _response(request, status, code.message, [error_detail(code)])
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        # locations and error types only: pydantic messages can embed input values, and the
-        # last part of an extra key's location is the key itself (arbitrary user text)
-        errors = exc.errors()[:5]
-        paths = [
-            "/".join(
-                str(p) for p in (e["loc"][:-1] if e["type"] == "extra_forbidden" else e["loc"])
-            ) + f" ({e['type']})"
-            for e in errors
-        ]
-        log.emit(
-            "request_invalid", logging.WARNING, status=422, request_id=_rid(request),
-            detail=f"{len(exc.errors())} invalid: {'; '.join(paths)}",
-        )  # fmt: skip
+        errors = exc.errors()
+        log_request_validation(log.emit, errors, request_id=_rid(request))
         codes = dict.fromkeys(
             ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
             else ErrorCode.INVALID_PARAMETERS
-            for e in errors
+            for e in errors[:5]
         )
         details: list[ErrorDetail] = [error_detail(c) for c in codes] or [
             error_detail(ErrorCode.INVALID_PARAMETERS)

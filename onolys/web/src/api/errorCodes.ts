@@ -2,8 +2,8 @@
  * The one place the web reads error codes. The API sends `{code, message, ...}`; the web never shows the
  * server text. It picks its own copy and handling from the code alone, here.
  *
- * - `ApiErrorCode`: every code the API can send (it comes from the API's registry), checked against the from the generated schema (a code removed from the API
- *   is a type error, and so is one added but not listed).
+ * - `ApiErrorCode`: every code the API can send, checked against `SchemaErrorCode` from the generated
+ *   schema (a code removed from the API is a type error, and so is one added but not listed).
  * - `ClientErrorCode`: codes the web raises itself (upload transfer failures, unknown).
  * - `LiveErrorCode`: codes for the live-interview relay connection.
  * - `PRESENTATION`: one entry per code with the user message and handling flags. Messages never include
@@ -166,7 +166,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
     transcribeFailure: true,
   },
   [ApiErrorCode.TRANSCRIPTION_FAILED]: { message: "Transcription didn't finish", transcribeFailure: true },
-  [ApiErrorCode.RATING_INVALID]: { message: "Some of your rating needs a change. Check the highlighted fields." },
+  [ApiErrorCode.RATING_INVALID]: { message: "Some of your rating needs a change. Review the card and try again." },
   [ApiErrorCode.UPSTREAM_UNAVAILABLE]: {
     message: "A service we depend on is busy right now. Please try again in a minute.",
   },

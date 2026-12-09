@@ -62,12 +62,12 @@ def post_run(request: Request, body: RunRequest):
         kind = "an input is absent" if isinstance(exc, BlobNotFoundError) else "invalid input"
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"run creation rejected: {kind} ({type(exc).__name__})", exc=exc,
+            detail=f"run creation rejected: {kind}", exc=exc,
         )
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"run creation failed ({type(exc).__name__})", exc=exc,
+            detail="run creation failed", exc=exc,
         )
 
 

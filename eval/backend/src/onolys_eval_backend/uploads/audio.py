@@ -7,8 +7,9 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request
 from onolys_api.utils.audio_formats import media_types, sniff
-from onolys_api.utils.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.constants import ACCEPTED_FORMATS, MAX_UPLOAD_BYTES
 from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.errors import allowed_value_label
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from onolys_eval.gold import Gold
 from pydantic import ValidationError
@@ -19,7 +20,7 @@ from onolys_eval_backend.constants import (
     SIGNED_URL_TTL_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.errors import error
+from onolys_eval_backend.errors import error, integer_label
 from onolys_eval_backend.uploads.common import (
     AudioUploadResponse,
     UploadResponse,
@@ -71,7 +72,7 @@ async def start_audio_upload(request: Request):
     except ValueError as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"the body is not JSON ({type(exc).__name__})", exc=exc,
+            detail="the body is not JSON", exc=exc,
         )
     if not isinstance(body, dict) or set(body) - _AUDIO_FIELDS.keys():
         unknown = len(set(body) - _AUDIO_FIELDS.keys()) if isinstance(body, dict) else 0
@@ -82,18 +83,19 @@ async def start_audio_upload(request: Request):
         )
     ext = Path(str(body.get("filename") or "")).suffix.lower()
     media = str(body.get("content_type") or "").split(";", 1)[0].strip().lower()
-    types = media_types(ext.lstrip("."))
+    format_key = ext.removeprefix(".")
+    types = media_types(format_key)
     if not types or (media and media not in types):
         error(
             ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-            detail=f"extension {ext!r} with media type {media!r}; "
-            f"allowed types {sorted(types)}",
+            detail=f"extension {allowed_value_label(format_key, ACCEPTED_FORMATS)} "
+            f"with media type {allowed_value_label(media, types)}; allowed types {sorted(types)}",
         )
     size = body.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size < 1:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"size is {size!r} ({type(size).__name__}); a positive integer is required",
+            detail=f"size is {integer_label(size)}; a positive integer is required",
         )
     if size > MAX_UPLOAD_BYTES:
         error(
@@ -128,7 +130,7 @@ async def start_audio_upload(request: Request):
     except (ValidationError, ValueError, TypeError, RecursionError) as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"gold or coded span rejected ({type(exc).__name__})", exc=exc,
+            detail="gold or coded span rejected", exc=exc,
         )
     services = bundle(request)
     params = services.stt_params(language)
@@ -207,7 +209,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
         head = await asyncio.to_thread(
             services.session_bucket.read_range, saved["input_path"], 0, 16,
         )
-    if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.lstrip("."):
+    if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext:
         failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO)
         changed = await asyncio.to_thread(
             services.repository.transition_upload, upload_id, "awaiting_upload", failed

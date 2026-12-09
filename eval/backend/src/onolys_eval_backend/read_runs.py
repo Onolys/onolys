@@ -163,11 +163,11 @@ def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
     except (ValueError, KeyError) as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"rerun of run {run_id}: saved configuration invalid ({type(exc).__name__})",
+            detail=f"rerun of run {run_id}: saved configuration invalid",
             exc=exc,
         )
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"rerun of run {run_id} failed ({type(exc).__name__})", exc=exc,
+            detail=f"rerun of run {run_id} failed", exc=exc,
         )

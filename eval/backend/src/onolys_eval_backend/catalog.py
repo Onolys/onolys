@@ -123,7 +123,7 @@ def _upload(request: Request, upload_id: str) -> dict:
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"upload {upload_id} lookup failed ({type(exc).__name__})", exc=exc,
+            detail=f"upload {upload_id} lookup failed", exc=exc,
         )
     if upload is None:
         error(
@@ -184,8 +184,8 @@ def options(
         invalid = isinstance(exc, ConfigError | ValueError | KeyError)
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"engine options {'configuration invalid' if invalid else 'store unavailable'} "
-            f"({type(exc).__name__})", exc=exc,
+            detail=f"engine options {'configuration invalid' if invalid else 'store unavailable'}",
+            exc=exc,
         )
     defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
     return OptionsResponse(
@@ -253,7 +253,7 @@ def datasets(request: Request) -> DatasetListResponse:
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"dataset listing under {DATASETS_PREFIX} failed ({type(exc).__name__})",
+            detail=f"dataset listing under {DATASETS_PREFIX} failed",
             exc=exc,
         )
     manifests, errors = [], []
@@ -298,5 +298,5 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"dataset {dataset_id} could not be read ({type(exc).__name__})", exc=exc,
+            detail=f"dataset {dataset_id} could not be read", exc=exc,
         )

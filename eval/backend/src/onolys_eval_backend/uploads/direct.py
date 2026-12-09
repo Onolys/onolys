@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request
 from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.errors import allowed_value_label
 from onolys_api.utils.transcript_input import (
     TranscriptInputError,
     parse_transcript_txt,
@@ -87,7 +88,8 @@ async def upload(request: Request):
         if ext not in allowed or (media and media != allowed[ext]):
             error(
                 ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-                detail=f"extension {ext!r} with media type {media!r}; "
+                detail=f"extension {allowed_value_label(ext, allowed)} "
+                f"with media type {allowed_value_label(media, allowed.values())}; "
                 f"allowed {sorted(allowed.items())}",
             )
         raw = await file.read(MAX_TRANSCRIPT_BYTES + 1)
@@ -180,7 +182,7 @@ async def upload(request: Request):
     ) as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"transcript, gold or coded span rejected ({type(exc).__name__})", exc=exc,
+            detail="transcript, gold or coded span rejected", exc=exc,
         )
     finally:
         await form.close()

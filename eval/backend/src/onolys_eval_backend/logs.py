@@ -14,10 +14,8 @@ _ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
     "detail",
     "email_hash",
     "error_code",
-    "failure_class",
     "eval_run_id",
     "n",
-    "operation",
     "saved",
     "upload_id",
 }

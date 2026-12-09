@@ -84,6 +84,16 @@ async def test_unsupported_audio_422(client, repo, body):
     assert sessions_docs.get_session(repo, "alice", sid).state == "created"
 
 
+async def test_unsupported_audio_logs_no_filename_text(client, caplog):
+    sid = await new_session(client)
+    with caplog.at_level("WARNING"):
+        r = await request_upload(client, sid, content_type="audio/USER-NAME", filename_ext=".USER-NAME")
+    assert r.status_code == 422
+    (record,) = [x for x in caplog.records if x.getMessage() == "api_error"]
+    assert "USER-NAME" not in str(record.fields)
+    assert "unrecognised (9 chars)" in record.fields["detail"]
+
+
 async def test_audio_too_large_422(client):
     sid = await new_session(client)
     r = await request_upload(client, sid, content_type="audio/wav", size_bytes=MAX_UPLOAD_BYTES + 1)

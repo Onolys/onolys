@@ -995,6 +995,8 @@ export type components = {
             code: "conflict";
             /** Matches */
             matches: components["schemas"]["DuplicateRun"][];
+            /** Message */
+            message: string;
         };
         /**
          * DuplicateRun

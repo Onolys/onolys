@@ -229,7 +229,7 @@ it('filters none and multi against explicit Human labels and selected prediction
 });
 it('aborts global and popup requests when scope changes and shows the transcript conflict locally',async()=>{
  const p=props();const {ApiError}=await import('@/api');p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'conflict'));p.api.compareReasoning.mockImplementation(()=>new Promise(()=>{}));
- const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);fireEvent.click(screen.getByRole('button',{name:'Show global ratings',hidden:true}));expect(await screen.findByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();expect(screen.getByRole('heading',{name:'Line view',hidden:true})).toBeTruthy();
+ const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);fireEvent.click(screen.getByRole('button',{name:'Show global ratings',hidden:true}));expect(await screen.findByText('The saved inputs changed since this run.')).toBeTruthy();expect(screen.getByRole('heading',{name:'Line view',hidden:true})).toBeTruthy();
  const reasonSignal=p.api.compareReasoning.mock.calls[0][2] as AbortSignal;view.unmount();expect(reasonSignal.aborted).toBe(true);
 });
 it('shows no human reference with no global request',()=>{
@@ -396,7 +396,7 @@ it.each([true,false])('All shows unavailable sessions alongside available data (
  p.meta.session_labels={...p.meta.session_labels,changed:'Changed source',missing:'Missing source'};
  render(<LineView {...p} data={{sessions:available?[p.data]:[],unavailable}} />);
  expect(screen.getByRole('heading',{name:'Changed source'})).toBeTruthy();
- expect(screen.getByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();
+ expect(screen.getByText('The saved inputs changed since this run.')).toBeTruthy();
  expect(screen.getByRole('heading',{name:'Missing source'})).toBeTruthy();
  expect(screen.getByText('Saved lines are unavailable for this session.')).toBeTruthy();
  expect(screen.queryAllByRole('table')).toHaveLength(available?1:0);

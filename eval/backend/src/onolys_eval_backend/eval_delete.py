@@ -17,7 +17,7 @@ from onolys_eval_backend.constants import (
 from onolys_eval_backend.constants import (
     TERMINAL_RUN_STATES,
 )
-from onolys_eval_backend.errors import error
+from onolys_eval_backend.errors import error, integer_label
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.responses import DeleteRequest, SavedRun
 from onolys_eval_backend.scheduler.plan import provider_of
@@ -105,8 +105,8 @@ def dispatch_delete(services, body: dict):
     if not isinstance(eval_run_id, str) or not eval_run_id or not isinstance(n, int) or n < 1:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"eval_run_id is {type(eval_run_id).__name__}, n is {n!r}; a non-empty "
-            "eval_run_id and an attempt number of at least 1 are required",
+            detail=f"eval_run_id is {type(eval_run_id).__name__}, n is {integer_label(n)}; "
+            "a non-empty eval_run_id and an attempt number of at least 1 are required",
         )
     run_delete(services, eval_run_id, n)
     return {"status": "ok"}

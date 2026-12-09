@@ -60,14 +60,14 @@ For Compare, `runs` takes up to four comma-separated IDs. The backend checks the
 
 ## Errors
 
-Every failure body is `{"error": {"code", "message"}}`. The `code` is a member of the shared `ErrorCode` registry in [`error-codes.md`](../../onolys/reference/error-codes.md) and the `message` is that code's registry text, never an instance value. There is no `field`. Eval raises only through `error(ErrorCode.X, detail=..., exc=...)` in [`errors.py`](../../../eval/backend/src/onolys_eval_backend/errors.py): the status and message come from the registry, and `detail` (a message with the real ids, sizes, limits and states; never transcript text, filenames, emails or raw uids) and `exc` are logged together in one `api_error` event and never sent. A failed upload stores the registry `code` and `message` on its record (`failed_update`). Framework errors (invalid request shape, unknown route) use the same body with `invalid_parameters`, `not_found` or `method_not_allowed`.
+Every failure body is `{"error": {"code", "message"}}`. The `code` is a member of the shared `ErrorCode` registry in [`error-codes.md`](../../onolys/reference/error-codes.md) and the `message` is that code's registry text, never an instance value. There is no `field`. Eval raises only through `error(ErrorCode.X, detail=..., exc=...)` in [`errors.py`](../../../eval/backend/src/onolys_eval_backend/errors.py): the status and message come from the registry, and `detail` (a message with the real ids, sizes, limits and states; never transcript text, filenames, emails or raw uids) and `exc` are logged together in one `api_error` event and never sent. A request that fails validation logs one `request_invalid` event (request sources and error types only). A failed upload stores the registry `code` and `message` on its record (`failed_update`). Framework errors (invalid request shape, unknown route) use the same body with `invalid_parameters`, `not_found` or `method_not_allowed`.
 
 | Case | Code |
 |---|---|
 | Unknown, foreign or unreadable run, upload, dataset, unit or report tab | `not_found` (404) |
-| Invalid cursor, filter, run selection, upload field, body or task payload | `invalid_parameters` (422) |
+| Invalid cursor, filter, run selection (incl. a selection over the compare read limit), upload field, body or task payload | `invalid_parameters` (422) |
 | Run still active when deleting, upload not ready, nothing to compare yet | `invalid_state` (409) |
-| Duplicate launch, changed transcript or gold, a lost speaker-choice race | `conflict` (409) |
+| Duplicate launch, changed saved inputs (transcript or gold), a lost speaker-choice race | `conflict` (409) |
 | Storage or catalog unavailable | `upstream_unavailable` (503) |
 | Transcription ran past its budget (stored on the upload) | `deadline_exceeded` |
 

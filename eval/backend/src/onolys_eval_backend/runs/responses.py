@@ -167,9 +167,10 @@ class DuplicateRun(TypedDict):
     engine_version: int
 
 
-class DuplicateMatch(RunErrorCode):
+class DuplicateMatch(TypedDict):
     """A duplicate warning with the existing runs that match the launch."""
     code: Literal["conflict"]
+    message: str
     matches: list[DuplicateRun]
 
 

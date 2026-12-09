@@ -69,7 +69,7 @@ async def pick_speaker(upload_id: str, request: Request):
     except ValueError as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"upload {upload_id}: the body is not JSON ({type(exc).__name__})", exc=exc,
+            detail=f"upload {upload_id}: the body is not JSON", exc=exc,
         )
     speaker = body.get(_SPEAKER_FIELD) if isinstance(body, dict) else None
     observed = {row["speaker"] for row in saved["speakers"]}

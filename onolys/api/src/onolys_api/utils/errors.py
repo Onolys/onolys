@@ -1,6 +1,8 @@
 """Public error bodies. Messages are the registry text of the code, never instance values."""
 
-from typing import Literal, NotRequired, TypedDict
+import logging
+from collections.abc import Callable, Collection, Mapping, Sequence
+from typing import Any, Literal, NotRequired, TypedDict
 
 from onolys_engine import EngineError
 from pydantic import BaseModel, Field
@@ -167,3 +169,46 @@ def error_body(
     if request_id:
         body["request_id"] = request_id
     return body
+
+
+_CODE_BY_STATUS = {
+    401: ErrorCode.UNAUTHENTICATED,
+    403: ErrorCode.FORBIDDEN,
+    404: ErrorCode.NOT_FOUND,
+    405: ErrorCode.METHOD_NOT_ALLOWED,
+    409: ErrorCode.CONFLICT,
+    413: ErrorCode.BODY_TOO_LARGE,
+    415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+    422: ErrorCode.INVALID_PARAMETERS,
+    429: ErrorCode.RATE_LIMITED,
+    503: ErrorCode.UPSTREAM_UNAVAILABLE,
+    504: ErrorCode.DEADLINE_EXCEEDED,
+}
+
+
+def code_for_status(status: int) -> ErrorCode:
+    """The registry code of a framework-raised HTTP status (product and eval share this map)."""
+    if status in _CODE_BY_STATUS:
+        return _CODE_BY_STATUS[status]
+    return ErrorCode.INTERNAL_ERROR if status >= 500 else ErrorCode.REQUEST_REJECTED
+
+
+def log_request_validation(
+    emit: Callable[..., None], errors: Sequence[Mapping[str, Any]], **fields: Any
+) -> None:
+    """Log the validation count, request source and error types without input or body keys."""
+    sources = {"body", "cookie", "header", "path", "query"}
+    issues = []
+    for error in errors[:5]:
+        loc = error["loc"]
+        source = loc[0] if loc and loc[0] in sources else "request"
+        issues.append(f"{source} ({error['type']})")
+    emit(
+        "request_invalid", logging.WARNING, status=ErrorCode.INVALID_PARAMETERS.http_status,
+        detail=f"{len(errors)} invalid: {'; '.join(issues)}", **fields,
+    )  # fmt: skip
+
+
+def allowed_value_label(value: str, allowed: Collection[str]) -> str:
+    """Describe an upload type without including an arbitrary extension or media type."""
+    return value if value in allowed else f"unrecognised ({len(value)} chars)"

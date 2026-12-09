@@ -58,11 +58,21 @@ it.each([[404,'not_found','Run not found'],[409,'invalid_state','No completed ru
  expect(await screen.findByText(text)).toBeTruthy(); expect(screen.getByRole('link',{name:status===404?'History':'Back to run'})).toBeTruthy();
 });
 
-it('handles a tab-local transcript conflict',async()=>{
+it('handles a tab-local saved transcript conflict',async()=>{
  const client={...api(),compareLines:vi.fn().mockRejectedValue(new ApiError('conflict',409,'conflict'))};
  const view=render(<CompareApp api={client} state={{...state('lines'),session:linesFixture.session_id}} navigate={vi.fn()}/>);
- expect(await screen.findByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();
+ expect(await screen.findByText('The saved inputs changed since this run.')).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Retry'})).toBeTruthy();
  view.unmount();
+});
+it('retries a comparison when saved inputs changed',async()=>{
+ const client=api();
+ client.compareReport.mockRejectedValueOnce(new ApiError('conflict',409,'conflict'));
+ render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
+ expect(await screen.findByText('The saved inputs changed since this run.')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+ await screen.findByRole('heading',{name:'Compare runs'});
+ expect(client.compareReport).toHaveBeenCalledTimes(2);
 });
 it('aborts in-flight requests on unmount',async()=>{
  const client={...api(),compareLines:vi.fn(()=>new Promise<never>(()=>{}))};

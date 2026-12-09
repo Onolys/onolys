@@ -33,6 +33,18 @@ def _api_errors(caplog):
             id="scheduler_tasks",
         ),
         pytest.param(
+            {"method": "POST", "url": "/v1/uploads/audio", "json": {
+                "filename": "recording.wav", "size": {SECRET: 1},
+            }},
+            ErrorCode.INVALID_PARAMETERS, "size is dict",
+            id="audio_invalid_size",
+        ),
+        pytest.param(
+            {"method": "POST", "url": "/tasks/tick", "json": {"n": {SECRET: 1}}},
+            ErrorCode.INVALID_PARAMETERS, "n is dict",
+            id="scheduler_non_numeric_attempt",
+        ),
+        pytest.param(
             {"method": "POST", "url": "/tasks/delete", "json": {"n": 1}},
             ErrorCode.INVALID_PARAMETERS, "eval_run_id is NoneType",
             id="eval_delete_task",
@@ -47,11 +59,6 @@ def _api_errors(caplog):
             ErrorCode.INVALID_PARAMETERS, "combos query parameter",
             id="compare_combos",
         ),
-        pytest.param(
-            {"method": "POST", "url": "/v1/runs", "json": {"input": SECRET}},
-            ErrorCode.INVALID_PARAMETERS, "invalid: ",
-            id="request_validation",
-        ),
     ],
 )
 def test_failure_body_is_registry_text_and_detail_is_logged_only(
@@ -65,6 +72,80 @@ def test_failure_body_is_registry_text_and_detail_is_logged_only(
     assert record.fields["error_code"] == code
     assert detail_part not in response.text and SECRET not in response.text
     assert SECRET not in record.fields["detail"]
+
+
+def test_request_validation_logs_request_invalid_without_the_users_keys(caplog):
+    with caplog.at_level(logging.WARNING):
+        response = client().request(
+            "POST", "/v1/runs", headers=AUTH, json={"input": SECRET, SECRET: 1}
+        )
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    assert _api_errors(caplog) == []
+    (record,) = [r for r in caplog.records if r.getMessage() == "request_invalid"]
+    assert "invalid: " in record.fields["detail"]
+    assert SECRET not in record.fields["detail"] and SECRET not in response.text
+
+
+def test_framework_bad_request_keeps_eval_response_code():
+    test_client = client()
+
+    @test_client.app.get("/v1/bad-request")
+    def bad_request():
+        raise HTTPException(400)
+
+    response = test_client.get("/v1/bad-request", headers=AUTH)
+    assert response.status_code == 400
+    assert response.json() == {"error": {
+        "code": ErrorCode.REQUEST_REJECTED.code,
+        "message": ErrorCode.REQUEST_REJECTED.message,
+    }}
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/v1/uploads/audio", {"json": {
+            "filename": f"recording.{SECRET}", "content_type": f"audio/{SECRET}", "size": 1,
+        }}),
+        ("/v1/uploads", {"files": {
+            "file": (f"transcript.{SECRET}", b"transcript", f"text/{SECRET}"),
+        }}),
+    ],
+)
+def test_upload_rejection_logs_no_filename_or_unknown_media_type(caplog, path, body):
+    with caplog.at_level(logging.WARNING):
+        response = client().post(path, headers=AUTH, **body)
+
+    assert_registry_error(response, ErrorCode.UNSUPPORTED_MEDIA_TYPE)
+    (record,) = _api_errors(caplog)
+    assert SECRET.lower() not in record.fields["detail"].lower()
+
+
+def test_all_sessions_reports_unavailable_without_logging_an_error(caplog):
+    from types import SimpleNamespace
+
+    from onolys_eval.summary.source import SourceNotFound
+    from onolys_eval.summary.transcript_view import TranscriptChanged
+
+    from onolys_eval_backend.reports_routes import _all_sessions
+
+    def build(sid):
+        if sid == "a":
+            raise TranscriptChanged(sid)
+        if sid == "b":
+            raise SourceNotFound(sid)
+        return sid
+
+    with caplog.at_level(logging.WARNING):
+        out = _all_sessions(SimpleNamespace(sessions=["a", "b", "c"]), build)
+    assert out == {
+        "sessions": ["c"],
+        "unavailable": [
+            {"session_id": "a", "reason": "conflict"},
+            {"session_id": "b", "reason": "not_found"},
+        ],
+    }
+    assert caplog.records == []
 
 
 def test_unknown_route_is_a_registry_not_found(caplog):

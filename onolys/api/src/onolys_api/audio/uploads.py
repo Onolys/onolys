@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from onolys_api.audio.rules import resolve_format
+from onolys_api.audio.rules import ACCEPTED_EXTENSIONS, ACCEPTED_MIME_TYPES, resolve_format
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore, SignedUpload
@@ -25,7 +25,7 @@ from onolys_api.utils.constants import (
     SESSION_VALIDATING,
 )
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ApiError
+from onolys_api.utils.errors import ApiError, allowed_value_label
 from onolys_api.utils.paths import original_key, staging_key
 from onolys_api.voice import service as voice_service
 
@@ -37,9 +37,12 @@ def request_upload(
     """Reserve a staging key, replace any earlier upload and sign a size-limited PUT."""
     fmt = resolve_format(content_type, filename_ext)
     if fmt is None:
+        ext = filename_ext.strip().lstrip(".").lower()
+        media = content_type.split(";", 1)[0].strip().lower()
         raise ApiError(
             ErrorCode.UNSUPPORTED_AUDIO,
-            detail=f"unsupported file type {filename_ext!r}, content type {content_type!r}",
+            detail=f"unsupported file type {allowed_value_label(ext, ACCEPTED_EXTENSIONS)}, "
+            f"content type {allowed_value_label(media, ACCEPTED_MIME_TYPES)}",
         )
     if size_bytes > MAX_UPLOAD_BYTES:
         raise ApiError(
