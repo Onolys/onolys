@@ -17,12 +17,6 @@ def stt_job(saved) -> SttJob:
     )
 
 
-TRANSCRIBE_TIMEOUT = {
-    "status": "failed",
-    "error": {"code": "transcription_timeout", "message": "Transcription timed out."},
-}
-
-
 async def transition(services, uid, job, updates):
     """Apply `updates` only while the stored STT fields still equal `job`."""
     match = {

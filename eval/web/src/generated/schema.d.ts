@@ -992,7 +992,7 @@ export type components = {
              * Code
              * @constant
              */
-            code: "duplicate_runs";
+            code: "conflict";
             /** Matches */
             matches: components["schemas"]["DuplicateRun"][];
         };
@@ -1051,14 +1051,6 @@ export type components = {
             prod?: boolean;
             /** Version */
             version?: string | null;
-        };
-        /**
-         * ErrorCode
-         * @description A public error identifier that clients can look up in the error catalog.
-         */
-        ErrorCode: {
-            /** Code */
-            code: string;
         };
         /**
          * Evidence
@@ -1635,7 +1627,7 @@ export type components = {
             engine_git_sha: string;
             /** Engine Version */
             engine_version: number;
-            error?: components["schemas"]["ErrorCode"] | null;
+            error?: components["schemas"]["RunErrorCode"] | null;
             /** Eval Git Sha */
             eval_git_sha: string;
             /** Failed Units */
@@ -1675,6 +1667,14 @@ export type components = {
             /** Unpriced Units */
             unpriced_units: number;
             usage: components["schemas"]["Usage"];
+        };
+        /**
+         * RunErrorCode
+         * @description A public error identifier that clients can look up in the error catalog.
+         */
+        RunErrorCode: {
+            /** Code */
+            code: string;
         };
         /**
          * RunHistory
@@ -1757,7 +1757,7 @@ export type components = {
             engine_git_sha: string;
             /** Engine Version */
             engine_version: number;
-            error?: components["schemas"]["ErrorCode"] | null;
+            error?: components["schemas"]["RunErrorCode"] | null;
             /** Eval Git Sha */
             eval_git_sha: string;
             /** Failed Units */

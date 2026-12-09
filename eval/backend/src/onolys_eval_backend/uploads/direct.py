@@ -23,10 +23,10 @@ from onolys_eval_backend.constants import (
     MAX_UPLOAD_LANGUAGE_CHARS,
     UPLOADS_PREFIX,
 )
+from onolys_eval_backend.errors import error
 from onolys_eval_backend.uploads.common import (
     UploadResponse,
     bundle,
-    error,
     response,
     utc_now,
     write_json,
@@ -66,27 +66,38 @@ async def upload(request: Request):
     form = await bounded_form(request)
     try:
         if len(form) != len(form.multi_items()) or set(form) - _FORM_FIELDS.keys():
-            error(ErrorCode.INVALID_PARAMETERS, detail="invalid upload fields")
+            unknown = len(set(form) - _FORM_FIELDS.keys())
+            error(
+                ErrorCode.INVALID_PARAMETERS,
+                detail=f"{unknown} unknown form fields; {len(form.multi_items())} values for "
+                f"{len(form)} fields (each field may appear once)",
+            )
         file, gold_file = form.get("file"), form.get("gold")
         if not isinstance(file, UploadFile) or (
             gold_file is not None and not isinstance(gold_file, UploadFile)
         ):
-            error(ErrorCode.INVALID_PARAMETERS, field="file", detail="an input file is required")
+            error(
+                ErrorCode.INVALID_PARAMETERS,
+                detail=f"file is {type(file).__name__}, gold is {type(gold_file).__name__}; "
+                "both must be uploaded files, and file is required",
+            )
         ext = Path(file.filename or "").suffix.lower()
         media = (file.content_type or "").split(";", 1)[0].strip().lower()
         allowed = {".json": "application/json", ".txt": "text/plain"}
         if ext not in allowed or (media and media != allowed[ext]):
             error(
-                ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail="use a JSON or plain-text transcript"
+                ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+                detail=f"extension {ext!r} with media type {media!r}; "
+                f"allowed {sorted(allowed.items())}",
             )
         raw = await file.read(MAX_TRANSCRIPT_BYTES + 1)
         if len(raw) > MAX_TRANSCRIPT_BYTES:
             error(
-                ErrorCode.TRANSCRIPT_TOO_LARGE, field="file",
-                detail="input file exceeds the size limit",
+                ErrorCode.TRANSCRIPT_TOO_LARGE,
+                detail=f"input file exceeds {MAX_TRANSCRIPT_BYTES} bytes",
             )
         if not raw:
-            error(ErrorCode.EMPTY_TRANSCRIPT, field="file", detail="the input file is empty")
+            error(ErrorCode.EMPTY_TRANSCRIPT, detail="the input file has 0 bytes")
         change_goal, language = form.get("change_goal", ""), form.get("language", "auto")
         if (
             not isinstance(change_goal, str)
@@ -94,7 +105,12 @@ async def upload(request: Request):
             or len(change_goal) > MAX_CHANGE_GOAL_CHARS
             or not 1 <= len(language) <= MAX_UPLOAD_LANGUAGE_CHARS
         ):
-            error(ErrorCode.INVALID_PARAMETERS, detail="invalid change goal or language")
+            error(
+                ErrorCode.INVALID_PARAMETERS,
+                detail=f"change_goal is {type(change_goal).__name__} "
+                f"(max {MAX_CHANGE_GOAL_CHARS} chars), language is {type(language).__name__} "
+                f"(1 to {MAX_UPLOAD_LANGUAGE_CHARS} chars)",
+            )
         span_value = form.get("coded_span")
         span = UPLOAD_SPAN.validate_python(json.loads(span_value) if span_value else None)
         transcript = (
@@ -108,8 +124,7 @@ async def upload(request: Request):
             gold_raw = await gold_file.read(MAX_GOLD_BYTES + 1)
             if len(gold_raw) > MAX_GOLD_BYTES:
                 error(
-                    ErrorCode.BODY_TOO_LARGE, field="gold",
-                    detail="gold file exceeds the size limit",
+                    ErrorCode.BODY_TOO_LARGE, detail=f"gold file exceeds {MAX_GOLD_BYTES} bytes"
                 )
             gold = Gold.model_validate_json(gold_raw)
             validate_gold(gold, transcript)
@@ -153,7 +168,7 @@ async def upload(request: Request):
         await asyncio.to_thread(services.repository.create_upload, uid, saved)
         return response(uid, saved)
     except TranscriptInputError as exc:
-        error(exc.code, detail=exc.detail)
+        error(exc.code, detail=exc.detail, exc=exc)
     except (
         InvalidCodedSpan,
         SessionTooLong,
@@ -162,7 +177,10 @@ async def upload(request: Request):
         UnicodeDecodeError,
         RecursionError,
         TypeError,
-    ):
-        error(ErrorCode.INVALID_PARAMETERS, detail="invalid transcript, gold, or coded span")
+    ) as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"transcript, gold or coded span rejected ({type(exc).__name__})", exc=exc,
+        )
     finally:
         await form.close()

@@ -45,12 +45,12 @@ class Usage(TypedDict):
     cost_usd: NotRequired[float | None]
 
 
-class ErrorCode(TypedDict):
+class RunErrorCode(TypedDict):
     """A public error identifier that clients can look up in the error catalog."""
     code: str
 
 
-class UnitError(ErrorCode):
+class UnitError(RunErrorCode):
     """A unit failure with an error code and optional client-facing detail."""
     message: NotRequired[str]
 
@@ -90,7 +90,7 @@ class RunSummary(SavedRun):
     usage: Usage
     cost_usd_est: float | None
     unpriced_units: int
-    error: NotRequired[ErrorCode | None]
+    error: NotRequired[RunErrorCode | None]
     engine_version: int
     engine_git_sha: str
     eval_git_sha: str
@@ -167,9 +167,9 @@ class DuplicateRun(TypedDict):
     engine_version: int
 
 
-class DuplicateMatch(ErrorCode):
+class DuplicateMatch(RunErrorCode):
     """A duplicate warning with the existing runs that match the launch."""
-    code: Literal["duplicate_runs"]
+    code: Literal["conflict"]
     matches: list[DuplicateRun]
 
 
@@ -289,12 +289,6 @@ class ModelKindMismatch(RunInputError):
 
     def __init__(self, engine: str, model: str):
         super().__init__(f"Evaluation {engine!r} cannot use model {model!r}.")
-        self.detail = {
-            "code": "model_kind_mismatch",
-            "message": str(self),
-            "engine": engine,
-            "model": model,
-        }
 
 
 class SavedInputUnavailable(Exception):

@@ -1,1 +1,1 @@
-{"body":{"error":{"code":"not_finished","message":"not finished"}},"status":409}
+{"body":{"error":{"code":"invalid_state","message":"The session is not in a state that allows this."}},"status":409}

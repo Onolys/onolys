@@ -146,7 +146,7 @@ def test_oversized_gold_has_no_writes(services):
     )
     assert response.status_code == 413
     assert response.json()["error"] == {
-        "code": "body_too_large", "message": "Request body too large.", "field": "gold"
+        "code": "body_too_large", "message": "Request body too large."
     }
     assert services.session_bucket.list_keys("") == []
 
@@ -220,5 +220,6 @@ def test_rejection_message_is_the_registry_text_and_detail_is_only_logged(servic
     error = response.json()["error"]
     assert error["message"] == "The transcript could not be read."
     assert "detail" not in error and "belong to the clinician" not in response.text
-    (record,) = [r for r in caplog.records if r.getMessage() == "upload_rejected"]
+    assert set(error) == {"code", "message"}
+    (record,) = [r for r in caplog.records if r.getMessage() == "api_error"]
     assert "belong to the clinician" in record.fields["detail"]

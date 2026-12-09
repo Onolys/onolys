@@ -52,14 +52,14 @@ it('navigates tabs by arrow key, caches completed tabs, and keeps tab errors loc
  view.rerender(<CompareApp api={client} state={state('deep-dive')} navigate={navigate}/>);await act(async()=>{});
  expect(calls(client,'deep-dive')).toHaveLength(2);expect(calls(client,'overview')).toHaveLength(1);expect(client.run).not.toHaveBeenCalled();
 });
-it.each([[404,'not_found','Run not found'],[409,'no_completed_runs','No completed runs to compare yet'],[409,'not_finished','No completed runs to compare yet']])('shows HTTP %s %s despite detail failure',async(status,code,text)=>{
+it.each([[404,'not_found','Run not found'],[409,'invalid_state','No completed runs to compare yet']])('shows HTTP %s %s despite detail failure',async(status,code,text)=>{
  const client={...api(),compareReport:vi.fn().mockRejectedValue(new ApiError('server',Number(status),String(code)))};
  render(<CompareApp api={client} state={state('overview',['r1'])} navigate={vi.fn()}/>);
  expect(await screen.findByText(text)).toBeTruthy(); expect(screen.getByRole('link',{name:status===404?'History':'Back to run'})).toBeTruthy();
 });
 
 it('handles a tab-local transcript conflict',async()=>{
- const client={...api(),compareLines:vi.fn().mockRejectedValue(new ApiError('conflict',409,'transcript_changed'))};
+ const client={...api(),compareLines:vi.fn().mockRejectedValue(new ApiError('conflict',409,'conflict'))};
  const view=render(<CompareApp api={client} state={{...state('lines'),session:linesFixture.session_id}} navigate={vi.fn()}/>);
  expect(await screen.findByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();
  view.unmount();
@@ -100,7 +100,7 @@ it('rejects malformed report payloads with local Retry and keeps other tabs usab
   if(path.endsWith('/line-table'))return new Response(JSON.stringify({rows:[],missing:'human'}));
   if(path.endsWith('/lines'))return new Response(JSON.stringify(++lineAttempts===1?{...lines,globals:{}}:lines));
   if(path.endsWith('/reasoning'))return new Response(JSON.stringify({...lines,groups:[],next_cursor:null}));
-  return new Response(JSON.stringify({detail:{code:'not_found'}}),{status:404});
+  return new Response(JSON.stringify({error:{code:'not_found',message:'Resource not found.'}}),{status:404});
  });
  const client=createEvalApi('https://eval',fetcher),navigate=vi.fn(),lineState={...state('lines'),session:linesFixture.session_id};
  const view=render(<CompareApp api={client} state={lineState} navigate={navigate}/>);

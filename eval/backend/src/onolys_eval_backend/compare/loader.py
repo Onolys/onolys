@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import CostEstimate, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.gold_view import GoldProjection, project_gold
@@ -132,7 +133,10 @@ def verify_tip_quotes(parsed: ParsedRun, run_id: str, turns: Sequence[TurnView])
 def validate_run_ids(run_ids: Sequence[str]) -> None:
     """Reject malformed, repeated or oversized selections before reading any saved runs."""
     if len(run_ids) > MAX_COMPARE_RUNS:
-        raise CompareError(422, "too_many_runs")
+        raise CompareError(
+            ErrorCode.INVALID_PARAMETERS,
+            f"{len(run_ids)} runs selected; the maximum is {MAX_COMPARE_RUNS}",
+        )
     if (
         not run_ids
         or any(
@@ -141,7 +145,11 @@ def validate_run_ids(run_ids: Sequence[str]) -> None:
         )
         or len(set(run_ids)) != len(run_ids)
     ):
-        raise CompareError(422, "invalid_runs")
+        raise CompareError(
+            ErrorCode.INVALID_PARAMETERS,
+            f"{len(run_ids)} run ids ({len(set(run_ids))} distinct) include an empty, repeated "
+            "or malformed id",
+        )
 
 
 class CompareLoader:
@@ -160,7 +168,10 @@ class CompareLoader:
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}
         statuses = {rid: run["status"] for rid, run in snapshots.items()}
         if len({run["session_set_hash"] for run in snapshots.values()}) != 1:
-            raise CompareError(422, "runs_not_comparable")
+            raise CompareError(
+                ErrorCode.INVALID_PARAMETERS,
+                f"runs {sorted(run_ids)} were not run on the same session set",
+            )
         group = _group(snapshots)
         # Compare uses the requested item ID. Saved SIDs also depend on launch settings.
         item_ids = {
@@ -172,7 +183,10 @@ class CompareLoader:
         for rid, snapshot in snapshots.items():
             session_ids = {_item(entry): entry["session_id"] for entry in snapshot["sessions"]}
             if session_ids.keys() != item_ids.keys():
-                raise CompareError(422, "runs_not_comparable")
+                raise CompareError(
+                    ErrorCode.INVALID_PARAMETERS,
+                    f"run {rid} covers different sessions than the other selected runs",
+                )
             canonical = {sid: item_ids[item] for item, sid in session_ids.items()}
             attempts = self.source.cells(rid)
             if (len(snapshot["sessions"]) > self.max_runs or len(attempts) > self.max_attempts

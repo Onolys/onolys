@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from onolys_api.external.gcs.blobs import BlobNotFoundError
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend import eval_view
@@ -63,10 +64,16 @@ class ServiceEvalRunSource:
                 self._sessions.update(self.services.repository.get_sessions(sorted(missing)))
             pinned = saved_sessions(ref, sessions_raw, self._sessions)
         except (SavedInputUnavailable, ValueError) as exc:
-            raise CompareError(422, "runs_not_comparable") from exc
+            raise CompareError(
+                ErrorCode.INVALID_PARAMETERS,
+                f"run {eval_run_id} no longer matches its saved input sessions",
+            ) from exc
         set_hash = session_set_hash(pinned)
         if not matches_saved_set(pinned, set_hash, doc["session_set_hash"]):
-            raise CompareError(422, "runs_not_comparable")
+            raise CompareError(
+                ErrorCode.INVALID_PARAMETERS,
+                f"run {eval_run_id} session set hash differs from its saved sessions",
+            )
         self._groups[eval_run_id] = doc
         self._cells.pop(eval_run_id, None)
         self._sessions.update((session.sid, session) for session in pinned)

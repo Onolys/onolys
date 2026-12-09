@@ -11,6 +11,8 @@ from helpers.compare_edits import (
     edit_group,
     edit_report,
 )
+from helpers.errors import assert_registry_error
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
 
 from onolys_eval_backend.compare import request as compare_request
@@ -43,12 +45,11 @@ def reports(base):
     return base + "/reports"
 
 
-@pytest.mark.parametrize("name,code", [("running", "not_finished"), ("no_completed", "no_completed_runs")])
-def test_status_errors(routes, name, code):
+@pytest.mark.parametrize("name", ["running", "no_completed"])
+def test_status_errors(routes, name):
     _, _, c, base = routes(name)
     response = c(reports(base) + "/overview", headers=AUTH)
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == code
+    assert_registry_error(response, ErrorCode.INVALID_STATE)
 
 
 def test_missing_group_and_session_are_404(routes):
@@ -92,8 +93,7 @@ def test_line_table_requires_auth_and_valid_runs():
     route = "/v1/compare/line-table"
     assert http.get(route).status_code == 401
     response = http.get(route, params={"runs": "a,a"}, headers=AUTH)
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "invalid_runs"
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
 
 
 def test_line_table_missing_without_human_line_labels(routes):
@@ -183,8 +183,7 @@ def test_lines_popup_safe_projections_and_fresh_hash(routes):
     change_transcript(seeded, 0)
     for path, opts in [("/lines", params), ("/turn", {**params, "turn_id": tid})]:
         response = c(base + path, params=opts)
-        assert response.status_code == 409
-        assert response.json()["error"]["code"] == "transcript_changed"
+        assert_registry_error(response, ErrorCode.CONFLICT)
 
 
 def test_inline_reasons_keep_repeats_and_sessions_separate_and_popup_keeps_its_shape(routes):
@@ -311,25 +310,22 @@ def test_all_lines_errors_match_session_lines(routes):
     for params in ({}, {"session": seeded.items[0]}):
         assert c(base + "/lines", params=params, headers={}).status_code == 401
         response = c(base + "/lines", params={**params, "combos": "unknown"})
-        assert response.status_code == 422
-        assert response.json()["error"]["code"] == "invalid_combos"
+        assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
     for params in ({}, {"session": "outside"}):
         response = c(base + "/lines", params={**params, "runs": "no-such-run"})
-        assert response.status_code == 404
-        assert response.json()["error"]["code"] == "not_found"
+        assert_registry_error(response, ErrorCode.NOT_FOUND)
     # A terminal cache hit must still detect a change in any session's transcript.
     assert c(base + "/lines", headers=AUTH).status_code == 200
     change_transcript(seeded, 1)
     response = c(base + "/lines", params={"session": seeded.items[1]})
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "transcript_changed"
+    assert_registry_error(response, ErrorCode.CONFLICT)
     # "All" skips the changed session instead of failing the whole response.
     response = c(base + "/lines", headers=AUTH)
     assert response.status_code == 200
     assert [s["session_id"] for s in response.json()["sessions"]] == [
         sid for i, sid in enumerate(seeded.items) if i != 1]
     assert response.json()["unavailable"] == [
-        {"session_id": seeded.items[1], "reason": "transcript_changed"}]
+        {"session_id": seeded.items[1], "reason": "conflict"}]
 
 
 @pytest.mark.parametrize("limit", ["max_runs", "max_attempts"])
@@ -339,8 +335,7 @@ def test_all_lines_preserves_compare_read_limits(routes, monkeypatch, limit):
                         ServiceEvalRunSource(services, uid, **{limit: 1}))
     for params in ({}, {"session": seeded.items[0]}):
         response = c(base + "/lines", params=params)
-        assert response.status_code == 409
-        assert response.json()["error"]["code"] == "compare_limit_exceeded"
+        assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
 
 def test_unparseable_latest_attempt_excluded_and_not_replaced_by_earlier_done(routes):
     seeded, _, c, base = routes(own=True)
@@ -651,7 +646,7 @@ def test_globals_checks_auth_filters_and_transcripts_on_cached_reads(routes):
     for filters in ("cct,question", ",cct", "cct,,sst"):
         response = get(path, params={"globals": filters})
         assert response.status_code == 422, response.text
-        assert response.json()["error"]["code"] == "invalid_filter"
+        assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
     assert get(path, params={"session": "outside"}).status_code == 404
     assert get(path).status_code == 200
     blobs = seeded.services.blobs
@@ -660,7 +655,7 @@ def test_globals_checks_auth_filters_and_transcripts_on_cached_reads(routes):
     change_transcript(seeded, 0)
     one = get(path, params={"session": seeded.items[0]})
     assert one.status_code == 409
-    assert one.json()["error"]["code"] == "transcript_changed"
+    assert one.json()["error"]["code"] == ErrorCode.CONFLICT.code
     response = get(path)
     assert response.status_code == 200, response.text
     assert [row["session_id"] for row in response.json()["sessions"]] == seeded.items[1:]
@@ -689,8 +684,7 @@ def test_globals_validates_tips_only_after_a_changed_transcript_is_restored(rout
 
     params = {"runs": key, "session": seeded.items[0]}
     response = get(base + "/globals", params=params)
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "transcript_changed"
+    assert_registry_error(response, ErrorCode.CONFLICT)
     assert all(cell not in record.message for record in caplog.records)
     blobs.put_bytes(ref.path, original, "application/json")
     restored = get(base + "/globals", params=params)

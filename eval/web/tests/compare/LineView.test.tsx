@@ -228,7 +228,7 @@ it('filters none and multi against explicit Human labels and selected prediction
  view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',combo:p.data.combos[0].combo_key,only:'disagree'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t5'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t7'})).toBeNull();
 });
 it('aborts global and popup requests when scope changes and shows the transcript conflict locally',async()=>{
- const p=props();const {ApiError}=await import('@/api');p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'transcript_changed'));p.api.compareReasoning.mockImplementation(()=>new Promise(()=>{}));
+ const p=props();const {ApiError}=await import('@/api');p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'conflict'));p.api.compareReasoning.mockImplementation(()=>new Promise(()=>{}));
  const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);fireEvent.click(screen.getByRole('button',{name:'Show global ratings',hidden:true}));expect(await screen.findByText('The saved transcript changed since this run; lines cannot be shown.')).toBeTruthy();expect(screen.getByRole('heading',{name:'Line view',hidden:true})).toBeTruthy();
  const reasonSignal=p.api.compareReasoning.mock.calls[0][2] as AbortSignal;view.unmount();expect(reasonSignal.aborted).toBe(true);
 });
@@ -390,7 +390,7 @@ it('keeps quality labels with their own session in All', () => {
 it.each([true,false])('All shows unavailable sessions alongside available data (%s)', available => {
  const p=allProps();
  const unavailable=[
-  {session_id:'changed',reason:'transcript_changed'},
+  {session_id:'changed',reason:'conflict'},
   {session_id:'missing',reason:'not_found'},
  ];
  p.meta.session_labels={...p.meta.session_labels,changed:'Changed source',missing:'Missing source'};

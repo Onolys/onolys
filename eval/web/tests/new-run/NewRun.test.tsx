@@ -320,7 +320,7 @@ describe('new run', () => {
   });
   it('shows a failed upload, blocks Start and permits preparing it again', async () => {
     const { api } = await uploadMode(); chooseFile();
-    api.upload.mockResolvedValueOnce({ upload_id: 'plain', status: 'failed', has_gold: false, speakers: [], error: { code: 'stt_failed', message: 'Recording could not be transcribed' } } as Upload);
+    api.upload.mockResolvedValueOnce({ upload_id: 'plain', status: 'failed', has_gold: false, speakers: [], error: { code: 'transcription_failed', message: 'Recording could not be transcribed' } } as Upload);
     fireEvent.click(screen.getByRole('button', { name: 'Prepare upload' }));
     expect(await screen.findByText('Recording could not be transcribed')).toBeTruthy();
     expect(start().disabled).toBe(true);
@@ -410,9 +410,9 @@ it('saves optional run details only after explicit submit', async () => {
   await waitFor(() => expect(api.start).toHaveBeenCalledWith(expect.objectContaining({ name: 'Baseline', description: 'Compare the same sessions' })));
 });
 
-async function duplicateLaunch(errorField = 'error') {
+async function duplicateLaunch() {
   const fetcher = vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(JSON.stringify({ [errorField]: { code: 'duplicate_runs', matches: duplicates } }), { status: 409 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'conflict', matches: duplicates } }), { status: 409 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ ...launch, runs: [createdRun, { ...createdRun, run_id: 'run-2' }] })));
   const api = { ...makeApi(), start: createEvalApi('', fetcher).start };
   const onLaunchCreated = vi.fn();
@@ -456,7 +456,7 @@ it('links each duplicate to its Compare or run detail view in a new tab and rese
 });
 
 it('cancels the duplicate dialog without another launch and restores focus to Start', async () => {
-  const { dialog, fetcher, onLaunchCreated, trigger } = await duplicateLaunch('detail');
+  const { dialog, fetcher, onLaunchCreated, trigger } = await duplicateLaunch();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(trigger));

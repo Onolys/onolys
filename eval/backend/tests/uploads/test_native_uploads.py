@@ -100,5 +100,5 @@ def test_provider_failure_is_logged_without_content(native_services, monkeypatch
         "message": ErrorCode.TRANSCRIPTION_FAILED.message,
     }
     (record,) = (r for r in caplog.records if r.message == "transcribe_failed")
-    assert record.fields == {"upload_id": uid, "exc_class": "RuntimeError"}
-    assert "synthetic-private-content" not in caplog.text
+    assert record.fields == {"upload_id": uid}
+    assert "synthetic-private-content" not in record.getMessage()

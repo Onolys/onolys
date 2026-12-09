@@ -78,15 +78,24 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
     """Load saved runs and check that the selection is ready for comparison."""
     try:
         projection = loader.load(run_ids)
-    except SourceNotFound:
-        raise CompareError(404, ErrorCode.NOT_FOUND.code) from None
-    except GoldHashMismatch:
-        raise CompareError(409, "gold_changed") from None
-    except ReadLimitExceeded:
-        raise CompareError(409, "compare_limit_exceeded") from None
-    code = gate(projection.group, projection.attempts)
-    if code:
-        raise CompareError(409, code)
+    except SourceNotFound as exc:
+        raise CompareError(
+            ErrorCode.NOT_FOUND, f"a selected run is absent: runs {sorted(run_ids)}"
+        ) from exc
+    except GoldHashMismatch as exc:
+        raise CompareError(
+            ErrorCode.CONFLICT, f"gold changed since the selected runs {sorted(run_ids)} were saved"
+        ) from exc
+    except ReadLimitExceeded as exc:
+        raise CompareError(
+            ErrorCode.INVALID_PARAMETERS,
+            f"runs {sorted(run_ids)} exceed the compare read limit (group {exc})",
+        ) from exc
+    blocked = gate(projection.group, projection.attempts)
+    if blocked:
+        raise CompareError(
+            ErrorCode.INVALID_STATE, f"runs {sorted(run_ids)} cannot be compared yet: {blocked}"
+        )
     return projection
 
 

@@ -4,9 +4,11 @@ import json
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.errors import assert_registry_error
 from helpers.repository import list_runs
 from helpers.runs import queued, saved_upload, start
 from helpers.uploads import gold, transcript, upload
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.eval_sessions import read_transcript
 from onolys_eval_backend.uploads.common import read_json, write_json
@@ -61,11 +63,7 @@ def test_run_rejects_unresolved_or_conflicting_roles(services, invalid_speakers)
         data["turns"].append({**data["turns"][0], "id": "t3", "role": "client"})
     write_json(services.session_bucket, "uploads/saved/transcript.json", data)
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["miti"])
-    assert response.status_code == 422
-    expected = "Unresolved speakers"
-    if invalid_speakers == "contradictory":
-        expected = "1 client turns belong to the clinician speaker"
-    assert response.json()["detail"] == expected
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
     assert list_runs(services.repository) == {} and queued(services) == []
 
 

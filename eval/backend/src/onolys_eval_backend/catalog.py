@@ -4,8 +4,9 @@ import logging
 import re
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import ConfigError, Engine
 from onolys_engine.support import find_model, resolve_preset
 from onolys_eval.constants import DEFAULT_EVALUATION, IDENTIFIER_PATTERN
@@ -14,7 +15,8 @@ from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import DATASETS_PREFIX, MANIFEST_FILENAME, ModelKind
-from onolys_eval_backend.logs import emit, log_unavailable
+from onolys_eval_backend.errors import error
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.uploads.common import read_json
 
 logger = logging.getLogger(__name__)
@@ -119,11 +121,14 @@ def _upload(request: Request, upload_id: str) -> dict:
             request.app.state.services.repository, upload_id, request.state.user_uid
         )
     except Exception as exc:
-        log_unavailable(logger, "upload_lookup", "infrastructure", exc)
-        raise HTTPException(503, "Upload unavailable.") from None
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail=f"upload {upload_id} lookup failed ({type(exc).__name__})", exc=exc,
+        )
     if upload is None:
-        log_unavailable(logger, "upload_lookup", "absent")
-        raise HTTPException(404, "Upload not found.")
+        error(
+            ErrorCode.NOT_FOUND, detail=f"upload {upload_id} is absent or not owned by the caller"
+        )
     return upload
 
 
@@ -177,8 +182,11 @@ def options(
     except Exception as exc:
         # Configuration the app ships with is invalid; anything else is an unavailable store.
         invalid = isinstance(exc, ConfigError | ValueError | KeyError)
-        log_unavailable(logger, "engine_options", "invalid" if invalid else "infrastructure", exc)
-        raise HTTPException(503, "Engine options unavailable.") from None
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail=f"engine options {'configuration invalid' if invalid else 'store unavailable'} "
+            f"({type(exc).__name__})", exc=exc,
+        )
     defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
     return OptionsResponse(
         engines=engines, models=models,
@@ -243,8 +251,11 @@ def datasets(request: Request) -> DatasetListResponse:
         bucket = request.app.state.services.datasets
         keys = sorted(bucket.list_keys(DATASETS_PREFIX))
     except Exception as exc:
-        log_failure(exc, None)
-        raise HTTPException(503, "Dataset catalog unavailable.") from None
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail=f"dataset listing under {DATASETS_PREFIX} failed ({type(exc).__name__})",
+            exc=exc,
+        )
     manifests, errors = [], []
     for path in keys:
         parts = path.split("/")
@@ -268,7 +279,10 @@ def datasets(request: Request) -> DatasetListResponse:
 def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
     """Show the sessions in a published dataset and which have reference labels."""
     if not IDENTIFIER.fullmatch(dataset_id):
-        raise HTTPException(404, "Dataset not found.")
+        error(
+            ErrorCode.NOT_FOUND,
+            detail=f"a {len(dataset_id)}-char dataset id is not a valid identifier",
+        )
     try:
         bucket = request.app.state.services.datasets
         manifest = read_dataset(bucket, dataset_id)
@@ -280,8 +294,9 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
         return DatasetDetail(
             **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)
     except BlobNotFoundError:
-        log_unavailable(logger, "dataset_detail", "absent", dataset_id=dataset_id)
-        raise HTTPException(404, "Dataset not found.") from None
+        error(ErrorCode.NOT_FOUND, detail=f"dataset {dataset_id} has no published manifest")
     except Exception as exc:
-        log_failure(exc, dataset_id)
-        raise HTTPException(503, "Dataset catalog unavailable.") from None
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail=f"dataset {dataset_id} could not be read ({type(exc).__name__})", exc=exc,
+        )

@@ -6,7 +6,7 @@ export const changedTranscriptMessage = 'The saved transcript changed since this
 
 /** Give changed transcripts a specific message, show other request errors, and offer a retry. */
 export function ErrorNotice({ error, retry }: { error: unknown; retry: () => void }) {
- return <div role="alert">{error instanceof ApiError && error.code === 'transcript_changed' ? changedTranscriptMessage : error instanceof Error ? error.message : 'Could not load saved output.'}<Button onClick={retry}>Retry</Button></div>;
+ return <div role="alert">{error instanceof ApiError && error.code === 'conflict' ? changedTranscriptMessage : error instanceof Error ? error.message : 'Could not load saved output.'}<Button onClick={retry}>Retry</Button></div>;
 }
 /** Show verified evidence and, when supported, the saved rationale verbatim. */
 export function Snippets({ snippets, showRationale = true }: { snippets: Snippet[]; showRationale?: boolean }) {

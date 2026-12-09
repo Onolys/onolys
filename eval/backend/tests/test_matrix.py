@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 from helpers.app import client
+from helpers.errors import assert_registry_error
 from helpers.repository import list_runs
 from helpers.runs import eval_routes, queued, services, start
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.matrix import RunTooLarge, SelectionError, plan_units, validate_selection
 
@@ -49,8 +51,7 @@ def test_specific_422_message_and_no_writes(services):
     c = client(services=services)
     bad = {"models": ["claude"], "tiers": [], "efforts": ["low"]}
     response = start(c, engines=["miti"], selection=bad)
-    assert response.status_code == 422
-    assert response.json()["detail"] == "Model 'claude' has no selected tier."
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
     assert list_runs(services.repository) == {} and queued(services) == []
 
 

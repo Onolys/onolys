@@ -2,8 +2,8 @@
   "syn-01": {
     "body": {
       "error": {
-        "code": "not_finished",
-        "message": "not finished"
+        "code": "invalid_state",
+        "message": "The session is not in a state that allows this."
       }
     },
     "status": 409
@@ -11,8 +11,8 @@
   "syn-02": {
     "body": {
       "error": {
-        "code": "not_finished",
-        "message": "not finished"
+        "code": "invalid_state",
+        "message": "The session is not in a state that allows this."
       }
     },
     "status": 409
@@ -20,8 +20,8 @@
   "syn-03": {
     "body": {
       "error": {
-        "code": "not_finished",
-        "message": "not finished"
+        "code": "invalid_state",
+        "message": "The session is not in a state that allows this."
       }
     },
     "status": 409

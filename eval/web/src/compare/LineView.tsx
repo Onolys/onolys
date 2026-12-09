@@ -101,7 +101,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  {sessions.map((d,i)=>all&&filtering&&derived[i].turns.length===0&&!derived[i].unusable?null:section(d,derived[i]))}
  {all&&data.unavailable.map(({session_id,reason})=><Fragment key={session_id}>
   <h3 className="line-verbatim">{sessionLabel(labels,session_id)}</h3>
-  <p className={NOTE}>{reason==='transcript_changed'?changedTranscriptMessage:'Saved lines are unavailable for this session.'}</p>
+  <p className={NOTE}>{reason==='conflict'?changedTranscriptMessage:'Saved lines are unavailable for this session.'}</p>
  </Fragment>)}
  {all&&filtering&&derived.length>0&&derived.every(item=>item.turns.length===0&&!item.unusable)&&<p>No matching lines</p>}
  <LinePopup turnId={single?state.turn:undefined} selected={selected} letter={letter} index={index} loaded={active}

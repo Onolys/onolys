@@ -3,6 +3,8 @@ from compare.data import load_scenario
 from helpers.app import AUTH, client
 from helpers.compare_edits import edit_report
 from helpers.compare_seed import seed
+from helpers.errors import assert_registry_error
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.eval_sessions import legacy_session_set_hash
@@ -165,23 +167,21 @@ def test_compare_rejects_invalid_selection(native_services):
     http = client(services=native_services)
     path = "/v1/compare/reports"
 
-    def error(params, status, code):
-        response = http.get(path, params=params, headers=AUTH)
-        assert response.status_code == status, response.text
-        assert response.json()["error"]["code"] == code
+    def error(params, code):
+        assert_registry_error(http.get(path, params=params, headers=AUTH), code)
 
-    error({"runs": "a,b,c,d,e"}, 422, "too_many_runs")
-    error({"runs": ""}, 422, "invalid_runs")
-    error({"runs": "a,a"}, 422, "invalid_runs")
-    error({"runs": "a,,b"}, 422, "invalid_runs")
-    error({"runs": "missing"}, 404, "not_found")
+    error({"runs": "a,b,c,d,e"}, ErrorCode.INVALID_PARAMETERS)
+    error({"runs": ""}, ErrorCode.INVALID_PARAMETERS)
+    error({"runs": "a,a"}, ErrorCode.INVALID_PARAMETERS)
+    error({"runs": "a,,b"}, ErrorCode.INVALID_PARAMETERS)
+    error({"runs": "missing"}, ErrorCode.NOT_FOUND)
     repository = native_services.repository
     saved_hash = repository.get_run(second.eval_run_id)["session_set_hash"]
     repository.update_run(second.eval_run_id, {"session_set_hash": "different"})
-    error({"runs": ids}, 422, "runs_not_comparable")
+    error({"runs": ids}, ErrorCode.INVALID_PARAMETERS)
     for status in ("queued", "running", "deleting"):
         repository.update_run(second.eval_run_id, {"status": status, "session_set_hash": saved_hash})
-        error({"runs": ids}, 409, "not_finished")
+        error({"runs": ids}, ErrorCode.INVALID_STATE)
     for endpoint in ("reports", "reports/overview", "line-matches", "lines", "turn", "reasoning"):
         response = http.get(f"/v1/compare/{endpoint}",
                             params={"runs": ids, "combos": ""}, headers=AUTH)
@@ -196,8 +196,7 @@ def test_compare_rejects_malformed_ids_before_repository_lookup(native_services,
     monkeypatch.setattr(native_services.repository, "get_run", unexpected_lookup)
     http = client(services=native_services)
     response = http.get("/v1/compare/reports", params={"runs": f"a,{run_id}"}, headers=AUTH)
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "invalid_runs"
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
 
 
 def test_cache_uses_unordered_run_ids_and_expires_if_any_run_is_active():
@@ -277,8 +276,7 @@ def test_compare_rejects_legacy_runs_over_different_session_inputs(native_servic
     response = client(services=native_services).get(
         "/v1/compare/reports/overview",
         params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "runs_not_comparable"
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
 
 
 def test_compare_discloses_experiment_differences(native_services):

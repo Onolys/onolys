@@ -194,7 +194,7 @@ it('history loads more using the server cursor, retains rows on failure and retr
   expect(screen.getAllByRole('link', { name: 'saved' })[0]).toBeTruthy(); expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 });
 it('stops polling a structured HTTP 404 until an explicit retry', async () => {
-  vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"detail":"Run not found"}', { status: 404 }));
+  vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"error":{"code":"not_found","message":"Resource not found."}}', { status: 404 }));
   renderRunView({ ...createEvalApi('', fetcher), runId: 'missing' }); await act(async () => {});
   await act(async () => { await vi.advanceTimersByTimeAsync(90000); }); expect(fetcher).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('alert').textContent).not.toContain('Still trying');

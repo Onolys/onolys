@@ -2,8 +2,10 @@
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.errors import assert_registry_error
 from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, saved_upload, start
+from onolys_api.utils.error_codes import ErrorCode
 
 
 @pytest.mark.parametrize(
@@ -38,10 +40,7 @@ def test_exceeding_units_cap_creates_no_runs_sessions_blobs_or_ticks(services, s
         input={"dataset_id": "synthetic", "session_ids": [f"s-{i}" for i in range(count)]},
         selection=selection,
     )
-    assert response.status_code == 422
-    assert response.json()["detail"] == (
-        "Run has 500 units; the maximum is 499. Remove sessions, combos or repeats."
-    )
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
     assert list_runs(services.repository) == {} and queued(services) == []
     assert list(services.repository.sessions.stream()) == []
     assert sorted(services.blobs.list_keys("")) == before
@@ -53,7 +52,7 @@ def test_oneshot_without_change_goal_is_422_before_writes(services):
     services.repository.update_upload("saved", {"change_goal": ""})
     before = services.session_bucket.list_keys("")
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["oneshot-single"])
-    assert response.status_code == 422 and "change goal" in response.text
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
     assert list_runs(services.repository) == {} and services.session_bucket.list_keys("") == before
 
 
@@ -78,13 +77,8 @@ def test_model_kind_mismatch_rejects_whole_launch_before_writes(
 ):
     before = (services.blobs.list_keys(""), services.datasets.list_keys(""))
     response = start(client(services=services), engines=engines, selection=selection)
-    assert response.status_code == 422, response.text
-    assert response.json()["error"] == {
-        "code": "model_kind_mismatch",
-        "message": f"Evaluation {engine!r} cannot use model {model!r}.",
-        "engine": engine,
-        "model": model,
-    }
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    assert engine not in response.text and model not in response.text
     assert list_runs(services.repository) == {} and queued(services) == []
     assert list(services.repository.sessions.stream()) == []
     assert (services.blobs.list_keys(""), services.datasets.list_keys("")) == before

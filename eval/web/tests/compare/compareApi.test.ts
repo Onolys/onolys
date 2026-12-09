@@ -24,8 +24,8 @@ it('loads the drill-down projections with the selected runs and endpoint-specifi
  }
 });
 
-it.each([[404,'not_found'],[409,'transcript_changed'],[409,'no_completed_runs'],[409,'not_finished'],[422,'runs_not_comparable'],[422,'too_many_runs']])('retains HTTP %s and error code %s',async (status,code)=>{
- const api=createEvalApi('',vi.fn().mockResolvedValue(new Response(JSON.stringify({detail:{code,message:'saved message'}}),{status:Number(status)})));
+it.each([[404,'not_found'],[409,'conflict'],[409,'invalid_state'],[422,'invalid_parameters']])('retains HTTP %s and error code %s',async (status,code)=>{
+ const api=createEvalApi('',vi.fn().mockResolvedValue(new Response(JSON.stringify({error:{code,message:'saved message'}}),{status:Number(status)})));
  await expect(api.compareReport(runs,'overview')).rejects.toMatchObject({name:'ApiError',status,code,message:'saved message'});
  try {await api.compareReport(runs,'overview');} catch(error) {expect(error).toBeInstanceOf(ApiError);}
 });
@@ -46,7 +46,7 @@ it('retains normalized backend error envelopes too',async()=>{
  await expect(api.compareReport(runs,'overview')).rejects.toMatchObject({status:404,code:'not_found',message:'Run missing'});
 });
 it('loads every session\'s lines from /compare/lines and checks each payload',async()=>{
- const unavailable=[{session_id:'missing',reason:'transcript_changed'}];
+ const unavailable=[{session_id:'missing',reason:'conflict'}];
  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({sessions:[lines],unavailable})));
  const api=createEvalApi('https://eval',fetcher);
  expect(await api.compareAllLines(runs)).toEqual({sessions:[lines],unavailable});

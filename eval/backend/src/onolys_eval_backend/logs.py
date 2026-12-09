@@ -1,7 +1,6 @@
 """Eval's policy for content-free event codes, identifiers and counters."""
 
 import logging
-from typing import Literal
 
 from onolys_api.utils.log import PhiFilter, install_handler, make_structured_handler
 from onolys_engine import LOG_FIELDS
@@ -50,23 +49,3 @@ def emit(
     argument: the handler's filters reduce it to the exception class."""
     kept = {name: value for name, value in fields.items() if value is not None}
     logger.log(level, event, extra={"fields": kept}, exc_info=exc_info)
-
-
-def log_unavailable(
-    logger: logging.Logger,
-    operation: str,
-    failure_class: Literal["absent", "invalid", "infrastructure"],
-    error: BaseException | None = None,
-    **ids,
-) -> None:
-    """Log why a request was refused: the operation, whether the data was absent, invalid
-    or its store failed, and safe identifiers. Never the message or the content."""
-    emit(
-        logger,
-        "request_unavailable",
-        logging.ERROR if failure_class == "infrastructure" else logging.WARNING,
-        operation=operation,
-        failure_class=failure_class,
-        exc_class=type(error).__name__ if error is not None else None,
-        **ids,
-    )

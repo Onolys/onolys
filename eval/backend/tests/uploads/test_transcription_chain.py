@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, client
 from helpers.uploads import upload_recording
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.config import EvalConfig
 from onolys_eval_backend.constants import TRANSCRIBE_DEADLINE_S
@@ -64,7 +65,9 @@ def test_endlessly_pending_transcription_stops_at_deadline(services, clock):
     clock.advance(TRANSCRIBE_DEADLINE_S - 180)  # exactly the budget: still pending expires
     assert task().status_code == 200
     saved = services.repository.get_upload(uid)
-    assert saved["status"] == "failed" and saved["error"]["code"] == "transcription_timeout"
+    assert saved["status"] == "failed" and saved["error"] == {
+        "code": "deadline_exceeded", "message": ErrorCode.DEADLINE_EXCEEDED.message,
+    }
     assert len(services.enqueued) == enqueued  # the chain ended: nothing re-enqueued
     services.stt.complete = True
     assert task().status_code == 200 and services.repository.get_upload(uid)["status"] == "failed"

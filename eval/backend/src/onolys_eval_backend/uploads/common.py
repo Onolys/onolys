@@ -1,20 +1,17 @@
-"""Shared upload helpers: errors, stored-upload reads, response shape."""
+"""Shared upload helpers: stored failures, stored-upload reads, response shape."""
 
 import asyncio
 import json
-import logging
 from datetime import UTC, datetime
 from typing import Literal, NotRequired, TypedDict
 
-from fastapi import HTTPException
-from fastapi.responses import JSONResponse
 from onolys_api.external.firestore.store import in_transaction
 from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import owned_upload
+from onolys_eval_backend.errors import error
 from onolys_eval_backend.eval_group import read_record, update_record
-from onolys_eval_backend.logs import emit
 
 
 class UploadSpeaker(TypedDict):
@@ -53,23 +50,6 @@ class AudioUploadResponse(UploadResponse):
 def utc_now():
     """Use a timezone-aware UTC clock for stored timestamps and transcription deadlines."""
     return datetime.now(UTC)
-
-
-def error(code: ErrorCode, *, field: str | None = None, detail: str | None = None):
-    """Raise the HTTP error of a registry code: its status and message come from the registry.
-
-    `field` names the offending input in the response. `detail` is internal: it is logged,
-    never sent.
-    """
-    if detail is not None:
-        emit(
-            logging.getLogger(__name__), "upload_rejected", logging.WARNING,
-            status=code.http_status, error_code=code, detail=detail,
-        )
-    body = {"code": code.code, "message": code.message}
-    if field is not None:
-        body["field"] = field
-    raise HTTPException(code.http_status, detail=body)
 
 
 def failed_update(code: ErrorCode) -> dict:
@@ -116,15 +96,6 @@ def response(upload_id, saved):
     if saved.get("error"):
         data["error"] = saved["error"]
     return data
-
-
-def install_error_handler(app):
-    """Wrap coded HTTP errors under the error key used by upload clients."""
-    @app.exception_handler(HTTPException)
-    async def public_error(request, exc):
-        if isinstance(exc.detail, dict) and "code" in exc.detail:
-            return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
-        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 
 def read_json(blobs: BlobStore, key: str):

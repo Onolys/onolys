@@ -43,14 +43,10 @@ export type EngineChangelog = Schema['ChangelogResponse'];
 export type EvalApi = ReturnType<typeof createEvalApi>;
 
 const /** Use nonblank strings from the error body as written. */ text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined;
-/** Message from an error body: `{error:{message}}`, FastAPI `{detail: str}` or `{detail:{message}}`; a list `detail` (422) maps to a fixed text because it echoes request input. */
+/** Message from an error body `{error:{code,message}}` (the registry text); otherwise a generic text with the status. */
 export function errorText(body: unknown, status: number): string {
-  const b = (body && typeof body === 'object' ? body : {}) as { error?: { message?: unknown }; detail?: unknown };
-  const detail = b.detail;
-  const message = text(b.error?.message) ?? text(detail) ?? (detail && typeof detail === 'object' && !Array.isArray(detail) ? text((detail as { message?: unknown }).message) : undefined);
-  if (message) return message;
-  if (Array.isArray(detail)) return 'Some values were not accepted. Check the form and try again.';
-  return `Request failed (${status}). Please try again.`;
+  const b = (body && typeof body === 'object' ? body : {}) as { error?: { message?: unknown } };
+  return text(b.error?.message) ?? `Request failed (${status}). Please try again.`;
 }
 /** Carry the HTTP status and optional backend code so callers can react to specific failures. */
 export class ApiError extends Error {
@@ -61,7 +57,7 @@ export class ApiError extends Error {
 /** Carry the existing run matches so the launch form can offer to reuse them. */
 export class DuplicateRunsError extends ApiError {
   constructor(readonly matches: DuplicateRun[]) {
-    super('Duplicate runs', 409, 'duplicate_runs');
+    super('Duplicate runs', 409, 'conflict');
   }
 }
 /** Build the eval client with structured HTTP errors and a separate transport for signed recording uploads. */
@@ -71,8 +67,8 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
   client.use({ async onResponse({ response }) {
     if (response.ok) return;
     const body = await response.json().catch(() => null);
-    const detail = body?.error ?? body?.detail;
-    if (response.status === 409 && detail?.code === 'duplicate_runs' && Array.isArray(detail.matches)) {
+    const detail = body?.error;
+    if (response.status === 409 && detail?.code === 'conflict' && Array.isArray(detail.matches)) {
       throw new DuplicateRunsError(detail.matches);
     }
     throw new ApiError(errorText(body, response.status), response.status, typeof detail?.code === 'string' ? detail.code : undefined);

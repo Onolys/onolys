@@ -196,13 +196,13 @@ def create_app(
     from onolys_eval_backend.catalog import router as catalog_router
     from onolys_eval_backend.cell_worker import router as worker_router
     from onolys_eval_backend.engine_changelog import router as engine_changelog_router
+    from onolys_eval_backend.errors import install_error_handler
     from onolys_eval_backend.eval_delete import router as delete_router
     from onolys_eval_backend.read_runs import router as read_runs_router
     from onolys_eval_backend.reports_routes import compare_router
     from onolys_eval_backend.runs.routes import router as runs_router
     from onolys_eval_backend.scheduler.tasks import router as scheduler_router
     from onolys_eval_backend.uploads.audio import router as audio_upload_router
-    from onolys_eval_backend.uploads.common import install_error_handler
     from onolys_eval_backend.uploads.direct import router as direct_upload_router
     from onolys_eval_backend.uploads.status import router as upload_status_router
     from onolys_eval_backend.uploads.transcribe import router as transcribe_router
