@@ -196,7 +196,7 @@ describe("liveMessageFor", () => {
   });
 
   it("reads any other code, or none, as a relay error", () => {
-    for (const c of ["interview_not_live", "constructor", null, undefined]) {
+    for (const c of ["invalid_state", "constructor", null, undefined]) {
       expect(liveMessageFor(c)).toBe(liveMessageFor(LiveErrorCode.RELAY_ERROR));
     }
   });

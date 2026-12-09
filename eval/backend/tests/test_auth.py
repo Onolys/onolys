@@ -3,6 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, ENV, TASK_CLAIMS, Verifier, client
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from pydantic import ValidationError
 
@@ -48,7 +49,7 @@ def test_invalid_token_is_401():
 def test_cert_outage_is_503():
     class Down:
         def verify_claims(self, token):
-            raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.")
+            raise ApiError.of(503, ErrorCode.UPSTREAM_UNAVAILABLE)
 
     app = create_app(EvalConfig(**ENV), verifier=Down(), task_verifier=Verifier(TASK_CLAIMS))
     assert TestClient(app).get("/v1/me", headers=AUTH).status_code == 503

@@ -73,11 +73,17 @@ class ErrorCode(Enum):
     CORS_REJECTED = ("cors_rejected", _P, "CORS preflight rejected.")
     REQUEST_REJECTED = ("request_rejected", _P, "Request could not be served.")
     UPSTREAM_UNAVAILABLE = (
-        "upstream_unavailable", _T, "A service we depend on is unavailable. Run again shortly.",
+        "upstream_unavailable", _T, "A service we depend on is unavailable. Try again shortly.",
     )
-    DEADLINE_EXCEEDED = ("deadline_exceeded", _T, "The run took too long. Run again.")
-    INTERNAL_ERROR = ("internal_error", _P, "Something went wrong on our side. Run again.")
-    RUN_FAILED = ("run_failed", _P, "The run failed. Run again.")
+    DEADLINE_EXCEEDED = (
+        "deadline_exceeded", _T, "This took too long. Try again, or start a new session.",
+    )
+    INTERNAL_ERROR = (
+        "internal_error",
+        _P,
+        "Something went wrong on our side. Try again, or start a new session.",
+    )
+    RUN_FAILED = ("run_failed", _P, "The run failed. Start a new session.")
     UNAUTHENTICATED = ("unauthenticated", _P, "Authentication required.")
     FORBIDDEN = ("forbidden", _P, "Not allowed.")
     INVALID_STATE = (
@@ -111,7 +117,7 @@ class ErrorCode(Enum):
     FEATURE_DISABLED = ("feature_disabled", _P, "This feature is not available right now.")
     NO_ACCESS = ("no_access", _P, "This account does not have access.")
     PROVIDER_CREDITS_EXHAUSTED = (
-        "provider_credits_exhausted", _P, "Something went wrong on our side. Run again later.",
+        "provider_credits_exhausted", _P, "Something went wrong on our side. Try again later.",
     )
 
 

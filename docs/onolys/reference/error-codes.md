@@ -40,19 +40,19 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `transcript_too_large` | `user_file` | The transcript is too large. | n.a. | Transcript over the size, turn, character or speaker limit (`413` or `422`). |
 | `invalid_parameters` | `user_file` | The request could not be run with this input. | Yes | A request field is missing or malformed (`422`). Also fails a session when the run's input check rejects its input. |
 | `output_invalid` | `permanent_internal` | The engine returned an answer that did not match its schema. | Yes | The run finished without a valid report. |
-| `body_too_large` | `user_file` | Request body too large. | n.a. | Request body over the size limit (`413`). |
+| `body_too_large` | `user_file` | Request body too large. | n.a. | Request body over the size limit (`413`), or a live-interview relay frame over the frame limit. |
 | `rate_limited` | `transient` | Too many requests. Try again shortly. | Yes | A rate limit from the API (`429`), the model provider or the live-interview relay. |
-| `not_found` | `permanent_internal` | Resource not found. | n.a. | No such resource for this user (`404`; never `403`, so ids cannot be probed). |
+| `not_found` | `permanent_internal` | Resource not found. | n.a. | No such resource for this user (`404`; never `403`, so ids cannot be probed). The live-interview relay sends it for an interview that is missing or not the caller's. |
 | `method_not_allowed` | `permanent_internal` | Method not allowed. | n.a. | Wrong HTTP method for the path (`405`). |
 | `cors_rejected` | `permanent_internal` | CORS preflight rejected. | n.a. | Browser preflight from an origin that is not allowed. |
 | `request_rejected` | `permanent_internal` | Request could not be served. | n.a. | Any other `4xx` the API does not map to a named code. |
-| `upstream_unavailable` | `transient` | A service we depend on is unavailable. Run again shortly. | Yes | A dependency (storage, database, speech-to-text, model provider, task queue) failed; the step retries, then the session fails. Also a `503`. |
-| `deadline_exceeded` | `transient` | The run took too long. Run again. | Yes | A step passed its time budget, or the stale-session sweep found a session stuck past its deadline. |
-| `internal_error` | `permanent_internal` | Something went wrong on our side. Run again. | Yes | An unexpected error, or a configuration fault such as a speech-to-text setup error. Also a `500`. |
-| `run_failed` | `permanent_internal` | The run failed. Run again. | n.a. | Stored on a run record that was cut short when its session failed. The session carries the specific code. |
+| `upstream_unavailable` | `transient` | A service we depend on is unavailable. Try again shortly. | Yes | A dependency (storage, database, speech-to-text, model provider, task queue) failed; the step retries, then the session fails. Also a `503`. |
+| `deadline_exceeded` | `transient` | This took too long. Try again, or start a new session. | Yes | A step passed its time budget, or the stale-session sweep found a session stuck past its deadline. |
+| `internal_error` | `permanent_internal` | Something went wrong on our side. Try again, or start a new session. | Yes | An unexpected error, or a configuration fault such as a speech-to-text setup error. Also a `500`. |
+| `run_failed` | `permanent_internal` | The run failed. Start a new session. | n.a. | Stored on a run record that was cut short when its session failed. The session carries the specific code. |
 | `unauthenticated` | `permanent_internal` | Authentication required. | n.a. | Missing, invalid or expired bearer token (`401`). |
 | `forbidden` | `permanent_internal` | Not allowed. | n.a. | A `403` with no more specific code. |
-| `invalid_state` | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio complete with no upload (`409`). |
+| `invalid_state` | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio complete with no upload (`409`). The live-interview relay sends it when the interview is no longer live. |
 | `rating_final` | `permanent_internal` | The rating is final once submitted and cannot be changed or re-run. | n.a. | Rating change after the report is ready (`409`). |
 | `unsupported_audio` | `user_file` | The audio type is not supported. | Yes | The type is not supported when an upload is requested (`422`), or the file is not a supported audio format or has a video stream (upload discarded). |
 | `audio_too_long` | `user_file` | The recording is too long. | Yes | Recording longer than the speech-to-text provider's limit (upload discarded). |
@@ -70,7 +70,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `email_unavailable` | `permanent_internal` | Email is temporarily unavailable. | n.a. | Verification or reset email could not be sent (`503`). |
 | `feature_disabled` | `permanent_internal` | This feature is not available right now. | n.a. | The feature's flag is off for this account (`403`). |
 | `no_access` | `permanent_internal` | This account does not have access. | n.a. | A verified account that is not on the access list (`403`). |
-| `provider_credits_exhausted` | `permanent_internal` | Something went wrong on our side. Run again later. | Yes | The model provider is out of credit or quota. |
+| `provider_credits_exhausted` | `permanent_internal` | Something went wrong on our side. Try again later. | Yes | The model provider is out of credit or quota. |
 
 An upload rejected by the file checks leaves no session: the session and its audio are deleted, and a status document with the code stays for 7 days. [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py)
 

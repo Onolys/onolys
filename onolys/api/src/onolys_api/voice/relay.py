@@ -176,7 +176,8 @@ class Relay:
         try:  # ownership first: a non-owner must not even cut the owner's socket
             await _io(interview_docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
-            await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
+            # same for foreign and missing
+            await self.fail(ErrorCode.NOT_FOUND.code, CLOSE_NOT_FOUND)
             return
 
         registry: dict[str, Connection] = st.voice_connections
@@ -204,14 +205,15 @@ class Relay:
         try:
             doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
-            await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
+            # same for foreign and missing
+            await self.fail(ErrorCode.NOT_FOUND.code, CLOSE_NOT_FOUND)
             return
         if doc.state not in INTERVIEW_OPEN_STATES:
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
             return
         sc_ok = doc.scenario_id in self.ws.app.state.scenarios
         if not sc_ok:
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
             return
 
         resumed = doc.state == INTERVIEW_LIVE
@@ -223,7 +225,7 @@ class Relay:
                 settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ABANDONED,
                 self.clock.wall(),
             )  # fmt: skip
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
             return
         if resumed and doc.disconnected_at is not None:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
@@ -232,19 +234,19 @@ class Relay:
                     settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                     self.clock.wall(),
                 )  # fmt: skip
-                await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+                await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
                 settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                 self.clock.wall(),
             )  # fmt: skip
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
             return
         carried = doc.duration_s or 0.0
         if carried >= settings.ai_max_seconds:
             await self._finish(carried)
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
             return
         self.handle = doc.resumption_handle if resumed else None
         self.conn_id = uuid.uuid4().hex
@@ -268,7 +270,7 @@ class Relay:
             live_fields,
         )  # fmt: skip
         if won is None:
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
             return
 
         timer = ConnectedTimer(self.clock, carried)
@@ -318,7 +320,8 @@ class Relay:
 
         elapsed = min(timer.elapsed(), float(settings.ai_max_seconds))
         if outcome == "not_live":  # settled elsewhere (End/abandon) or a newer connection owns it
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)  # no checkpoint: not ours now
+            # no checkpoint: not ours now
+            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
         elif outcome == "time_up":
             await self._finish(float(settings.ai_max_seconds))
             await self.close(1000)
@@ -390,8 +393,8 @@ class Relay:
             data = msg.get("bytes")
             if data is not None:
                 if len(data) > max_frame:
-                    await self.fail("frame_too_large", CLOSE_TOO_BIG)
-                    return "frame_too_large"
+                    await self.fail(ErrorCode.BODY_TOO_LARGE.code, CLOSE_TOO_BIG)
+                    return ErrorCode.BODY_TOO_LARGE.code
                 now = self.clock.monotonic()
                 if now - window_start >= 1.0:
                     window_start, window_bytes = now, 0
@@ -410,8 +413,8 @@ class Relay:
             if text is None:
                 continue
             if len(text) > RELAY_MAX_TEXT_FRAME_BYTES:
-                await self.fail("frame_too_large", CLOSE_TOO_BIG)
-                return "frame_too_large"
+                await self.fail(ErrorCode.BODY_TOO_LARGE.code, CLOSE_TOO_BIG)
+                return ErrorCode.BODY_TOO_LARGE.code
             try:
                 obj = json.loads(text)
             except ValueError:

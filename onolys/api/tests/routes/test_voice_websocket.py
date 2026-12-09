@@ -194,7 +194,7 @@ async def test_wrong_owner_and_unknown_interview_rejected_alike(tmp_path, *, db_
     async with serve(env.app) as base:
         for iid, tok in (("i1", emulator_token("bob")), ("nope", emulator_token("alice"))):
             c = await connect(base, iid=iid, token=tok)
-            assert await c.recv_json() == {"type": "error", "code": "interview_not_found"}
+            assert await c.recv_json() == {"type": "error", "code": "not_found"}
             await expect_close(c, 4404)
     assert env.voice.opened == []
     assert env.doc().state == "created"
@@ -206,7 +206,7 @@ async def test_not_live_states_rejected(tmp_path, state, *, db_factory):
     env.interview(state=state)
     async with serve(env.app) as base:
         c = await connect(base)
-        assert await c.recv_json() == {"type": "error", "code": "interview_not_live"}
+        assert await c.recv_json() == {"type": "error", "code": "invalid_state"}
         await expect_close(c, 4409)
     assert env.voice.opened == []
 
@@ -343,7 +343,7 @@ async def test_reconnect_after_window_does_not_resume(tmp_path, *, db_factory):
     env.interview()
     async with serve(env.app) as base:
         c2 = await _drop_and_return(env, base, gap_s=61)
-        assert await c2.recv_json() == {"type": "error", "code": "interview_not_live"}
+        assert await c2.recv_json() == {"type": "error", "code": "invalid_state"}
         await expect_close(c2, 4409)
     d = env.doc()
     assert d.state == "ended" and d.duration_s == 100.0
@@ -556,7 +556,7 @@ async def test_rest_end_while_socket_live_closes_socket_and_charges_long_intervi
         assert d.refunded is False  # 40 s recorded + 5 s since the checkpoint >= 30
         await env.clock.advance(10)  # the next poll sees `ended`
         msgs = await c.drain_json(0.15)
-        assert {"type": "error", "code": "interview_not_live"} in msgs
+        assert {"type": "error", "code": "invalid_state"} in msgs
         await expect_close(c, 4409)
     assert env.voice.sessions[0].close_calls >= 1
     assert env.doc().duration_s == 40.0  # the relay did not rewrite a settled interview
@@ -585,7 +585,7 @@ async def test_non_owner_cannot_cut_the_owners_socket(tmp_path, *, db_factory):
         c1 = await connect(base)
         await ready(c1)
         c2 = await connect(base, token=emulator_token("bob"))
-        assert await c2.recv_json() == {"type": "error", "code": "interview_not_found"}
+        assert await c2.recv_json() == {"type": "error", "code": "not_found"}
         await expect_close(c2, 4404)
         await asyncio.sleep(0.1)
         assert c1.ws.close_code is None  # alice's socket was not taken over
@@ -602,7 +602,7 @@ async def test_stale_connection_lease_closes_the_older_connection(tmp_path, *, d
         interview_docs.update_interview(env.db, "alice", "i1", {"conn_id": "another-instance"})
         await env.clock.advance(10)
         msgs = await c.drain_json(0.15)
-        assert {"type": "error", "code": "interview_not_live"} in msgs
+        assert {"type": "error", "code": "invalid_state"} in msgs
         await expect_close(c, 4409)
     d = env.doc()
     assert d.conn_id == "another-instance" and d.disconnected_at is None  # newer owner untouched
@@ -642,7 +642,7 @@ async def test_stale_created_interview_is_refused_and_refunded(tmp_path, *, db_f
     await env.clock.advance(600 + 60 + 1)  # older than AI_MAX_SECONDS + AI_RECONNECT_SECONDS
     async with serve(env.app) as base:
         c = await connect(base)
-        assert await c.recv_json() == {"type": "error", "code": "interview_not_live"}
+        assert await c.recv_json() == {"type": "error", "code": "invalid_state"}
         await expect_close(c, 4409)
     d = env.doc()
     assert d.state == "abandoned" and d.refunded is True
@@ -708,7 +708,7 @@ async def test_oversized_audio_frame_closes_1009_and_is_not_forwarded(tmp_path, 
         await ready(c)
         await c.ws.send(b"\x01\x02" * 501)  # 1002 bytes
         out = await c.drain_json()
-        assert {"type": "error", "code": "frame_too_large"} in out
+        assert {"type": "error", "code": "body_too_large"} in out
         await expect_close(c, 1009)
     assert env.doc().state == "live"  # the client may re-attach; the interview is not settled
 
@@ -737,7 +737,7 @@ async def test_oversized_text_frame_closes_1009(tmp_path, *, db_factory):
         await ready(c)
         await c.ws.send(json.dumps({"type": "end", "pad": "x" * 10_000}))
         out = await c.drain_json()
-        assert {"type": "error", "code": "frame_too_large"} in out
+        assert {"type": "error", "code": "body_too_large"} in out
         await expect_close(c, 1009)
 
 
@@ -746,7 +746,7 @@ async def test_reconnect_cap_ends_the_interview(tmp_path, *, db_factory):
     env.interview(state="live", connects=3, disconnected_at=T0, duration_s=100.0, conn_id="old")
     async with serve(env.app) as base:
         c = await connect(base)
-        assert await c.recv_json() == {"type": "error", "code": "interview_not_live"}
+        assert await c.recv_json() == {"type": "error", "code": "invalid_state"}
         await expect_close(c, 4409)
     assert env.doc().state == "ended" and len(env.voice.opened) == 0
 
@@ -834,7 +834,7 @@ async def test_relay_finish_atomically_guards_duration_and_lease(tmp_path, db_fa
 # ---- edge paths ----
 
 
-NOT_LIVE = {"type": "error", "code": "interview_not_live"}
+NOT_LIVE = {"type": "error", "code": "invalid_state"}
 
 
 # ---- connection setup ----
@@ -943,7 +943,7 @@ async def test_interview_vanishing_between_ownership_check_and_serve(
     monkeypatch.setattr(interview_docs, "get_interview", vanish_after_ownership)
     async with serve(env.app) as base:
         c = await connect(base)
-        assert await c.recv_json() == {"type": "error", "code": "interview_not_found"}
+        assert await c.recv_json() == {"type": "error", "code": "not_found"}
         await expect_close(c, 4404)
     assert env.voice.opened == []
     assert env.app.state.voice_connections == {}

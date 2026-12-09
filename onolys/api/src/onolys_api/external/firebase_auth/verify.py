@@ -41,7 +41,7 @@ def firebase_app(project: str) -> firebase_admin.App:
 
 def _unavailable() -> ApiError:
     """Give callers a generic 503 when signing certificates cannot be fetched."""
-    return ApiError.of(503, ErrorCode.UPSTREAM_UNAVAILABLE, "Service temporarily unavailable.")
+    return ApiError.of(503, ErrorCode.UPSTREAM_UNAVAILABLE)
 
 
 class FirebaseVerifier:

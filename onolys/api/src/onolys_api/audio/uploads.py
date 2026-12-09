@@ -109,9 +109,7 @@ def complete_upload(
         )  # name-deduplicated: a repeated `complete` is harmless
     except Exception:
         # state stays `validating`, so the client can simply call `complete` again
-        raise ApiError.of(
-            503, ErrorCode.UPSTREAM_UNAVAILABLE, "Service temporarily unavailable."
-        ) from None
+        raise ApiError.of(503, ErrorCode.UPSTREAM_UNAVAILABLE) from None
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)

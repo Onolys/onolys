@@ -213,16 +213,16 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):
         known = {
-            401: (ErrorCode.UNAUTHENTICATED, ErrorCode.UNAUTHENTICATED.message),
-            403: (ErrorCode.FORBIDDEN, ErrorCode.FORBIDDEN.message),
-            404: (ErrorCode.NOT_FOUND, ErrorCode.NOT_FOUND.message),
-            405: (ErrorCode.METHOD_NOT_ALLOWED, ErrorCode.METHOD_NOT_ALLOWED.message),
-            409: (ErrorCode.CONFLICT, ErrorCode.CONFLICT.message),
-            413: (ErrorCode.BODY_TOO_LARGE, ErrorCode.BODY_TOO_LARGE.message),
-            415: (ErrorCode.UNSUPPORTED_MEDIA_TYPE, ErrorCode.UNSUPPORTED_MEDIA_TYPE.message),
-            429: (ErrorCode.RATE_LIMITED, "Too many requests."),
-            503: (ErrorCode.UPSTREAM_UNAVAILABLE, "Service temporarily unavailable."),
-            504: (ErrorCode.DEADLINE_EXCEEDED, "The request ran out of time."),
+            401: ErrorCode.UNAUTHENTICATED,
+            403: ErrorCode.FORBIDDEN,
+            404: ErrorCode.NOT_FOUND,
+            405: ErrorCode.METHOD_NOT_ALLOWED,
+            409: ErrorCode.CONFLICT,
+            413: ErrorCode.BODY_TOO_LARGE,
+            415: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+            429: ErrorCode.RATE_LIMITED,
+            503: ErrorCode.UPSTREAM_UNAVAILABLE,
+            504: ErrorCode.DEADLINE_EXCEEDED,
         }
         if exc.status_code == 400:  # undecodable body: same documented 422 as invalid JSON
             return _response(
@@ -230,13 +230,13 @@ def register_error_handlers(app: FastAPI) -> None:
                 [{"code": ErrorCode.INVALID_PARAMETERS.code, "message": "body: invalid parameter"}],
             )  # fmt: skip
         if exc.status_code in known:
-            code, message = known[exc.status_code]
+            code = known[exc.status_code]
         elif exc.status_code >= 500:
-            code, message = ErrorCode.INTERNAL_ERROR, "Internal server error."
+            code = ErrorCode.INTERNAL_ERROR
         else:
-            code, message = ErrorCode.REQUEST_REJECTED, ErrorCode.REQUEST_REJECTED.message
+            code = ErrorCode.REQUEST_REJECTED
         return _response(
-            request, exc.status_code, message, [{"code": code.code, "message": message}]
+            request, exc.status_code, code.message, [{"code": code.code, "message": code.message}]
         )
 
     @app.exception_handler(RequestValidationError)
@@ -258,9 +258,9 @@ def register_error_handlers(app: FastAPI) -> None:
             "unhandled_exception", logging.ERROR, exc_class=type(exc).__name__,
             request_id=_rid(request),
         )  # fmt: skip
-        message = "Internal server error."
+        code = ErrorCode.INTERNAL_ERROR
         return _response(
-            request, 500, message, [{"code": ErrorCode.INTERNAL_ERROR.code, "message": message}]
+            request, 500, code.message, [{"code": code.code, "message": code.message}]
         )
 
 
