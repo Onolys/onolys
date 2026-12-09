@@ -269,7 +269,7 @@ def test_session_refund_follows_the_error_category(repo):  # noqa: F811
     cases = [
         (SessionError(code="no_speech"), False),
         (SessionError(code="speakers_not_separated"), True),
-        (SessionError(code="never_heard_of_it"), True),
+        (SessionError(code="never_heard_of_it"), False),  # unknown code: unit kept
         (SessionError(code="internal_error"), True),
         (None, True),  # error=None always refunds
     ]

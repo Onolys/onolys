@@ -301,10 +301,13 @@ async def test_a_coded_span_over_the_limit_is_rejected_at_create(client):
 
 
 async def test_word_count_does_not_limit_a_transcript(client):
+    # 20 turns of 1,000 words: far over the old word cap, each turn well under the per-turn
+    # character limit, so only the word count is under test.
+    text = " ".join(["w"] * 1_000)
     doc = {
         "turns": [
-            {"id": "t1", "speaker": "A", "text": " ".join(["w"] * 20_000), "role": "clinician"},
-            {"id": "t2", "speaker": "B", "text": "w", "role": "client"},
+            {"id": f"t{i}", "speaker": "AB"[i % 2], "text": text, "role": ("clinician", "client")[i % 2]}
+            for i in range(20)
         ],
     }
     assert (await upload(client, await create(client), json.dumps(doc))).status_code == 202

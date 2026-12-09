@@ -20,7 +20,7 @@ def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, 
     repo = db_factory(blobs)
 
     def reject(ctx):
-        raise UploadFailedError("unsupported_audio")
+        raise UploadFailedError(ErrorCode.UNSUPPORTED_AUDIO)
 
     runner = TaskRunner(
         repo,
