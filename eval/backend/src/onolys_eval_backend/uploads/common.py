@@ -72,6 +72,12 @@ def error(code: ErrorCode, *, field: str | None = None, detail: str | None = Non
     raise HTTPException(code.http_status, detail=body)
 
 
+def failed_update(code: ErrorCode) -> dict:
+    """Stored upload update for a failure: the code and its registry message."""
+    stored: UploadError = {"code": code.code, "message": code.message}
+    return {"status": "failed", "error": stored}
+
+
 def bundle(request):
     """Find the application services shared by upload routes and background tasks."""
     return request.app.state.services

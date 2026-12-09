@@ -34,7 +34,7 @@ def test_task_identity_cannot_access_public_api():
     service_claims = {**TASK_CLAIMS, "sub": "task-service"}
     response = client(claims=service_claims).get("/v1/me", headers=AUTH)
     assert response.status_code == 403
-    assert response.json()["error"]["code"] == "not_allowlisted"
+    assert response.json()["error"]["code"] == "no_access"
 
 
 def test_internal_prefix_cannot_bypass_public_auth():

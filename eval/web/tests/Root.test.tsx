@@ -168,8 +168,8 @@ it('offers avatar signout when access is denied', async () => {
   await screen.findByRole('button', { name: 'Log in' });
 });
 
-it('403 not_allowlisted shows the no-access screen with owner wording and a Sign out button', async () => {
-  const body = JSON.stringify({ error: { code: 'not_allowlisted' } });
+it('403 no_access shows the no-access screen with owner wording and a Sign out button', async () => {
+  const body = JSON.stringify({ error: { code: 'no_access' } });
   render(<Root service={await signedInService()} baseFetch={vi.fn().mockResolvedValue(new Response(body, { status: 403 }))} />);
   expect(await screen.findByText('No access')).toBeTruthy();
   expect(screen.getByText(/Ask the owner/)).toBeTruthy();

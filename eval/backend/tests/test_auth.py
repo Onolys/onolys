@@ -21,8 +21,8 @@ def test_non_allowlisted_is_403():
         "/v1/me", headers=AUTH
     )
     assert response.status_code == 403
-    assert response.json()["error"]["message"] == "Not allowed."
-    assert response.json()["error"]["code"] == "not_allowlisted"
+    assert response.json()["error"]["message"] == ErrorCode.NO_ACCESS.message
+    assert response.json()["error"]["code"] == ErrorCode.NO_ACCESS.code
 
 
 def test_unverified_email_is_403():
@@ -31,6 +31,7 @@ def test_unverified_email_is_403():
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "email_unverified"
+    assert response.json()["error"]["message"] == ErrorCode.EMAIL_UNVERIFIED.message
 
 
 def test_token_without_uid_cannot_create_a_user_session():

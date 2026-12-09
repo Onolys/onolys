@@ -23,6 +23,7 @@ from onolys_eval_backend.uploads.common import (
     bundle,
     discard_candidate,
     error,
+    failed_update,
     read_json,
     utc_now,
     write_json,
@@ -122,13 +123,7 @@ async def dispatch_transcribe(services, body: dict):
     except Exception as exc:
         emit(logger, "transcribe_failed", logging.ERROR,
              upload_id=uid, exc_class=type(exc).__name__)
-        await transition(services, uid, current, {
-            "status": "failed",
-            "error": {
-                "code": ErrorCode.TRANSCRIPTION_FAILED.code,
-                "message": "Transcription failed.",
-            },
-        })
+        await transition(services, uid, current, failed_update(ErrorCode.TRANSCRIPTION_FAILED))
     return {"status": "ok"}
 
 

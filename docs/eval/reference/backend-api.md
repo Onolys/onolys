@@ -12,7 +12,7 @@ An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same
 |---|---|
 | `401 unauthenticated` | Missing or invalid credentials. The response includes `WWW-Authenticate: Bearer`. |
 | `403 email_unverified` | Missing or unverified Firebase email. |
-| `403 not_allowlisted` | Verified account outside the eval allowlist. |
+| `403 no_access` | Verified account outside the eval allowlist. |
 | `503 upstream_unavailable` | The signing certificates cannot be obtained. |
 | `404` | The record is missing or inaccessible to this caller. |
 

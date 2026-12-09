@@ -20,7 +20,7 @@ export function createAuthFetch({ fetch: doFetch, getToken, onUnauthorized, onFo
     if (res.status === 403) {
       const body = await res.clone().json().catch(() => null);
       const code = body?.error?.code;
-      onForbidden(code === 'email_unverified' || code === 'not_allowlisted' ? code : undefined);
+      onForbidden(code === 'email_unverified' || code === 'no_access' ? code : undefined);
     }
     return res;
   };

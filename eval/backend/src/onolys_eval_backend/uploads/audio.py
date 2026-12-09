@@ -24,6 +24,7 @@ from onolys_eval_backend.uploads.common import (
     UploadResponse,
     bundle,
     error,
+    failed_update,
     read_upload,
     response,
     utc_now,
@@ -172,13 +173,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
             services.session_bucket.read_range, saved["input_path"], 0, 16,
         )
     if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.lstrip("."):
-        failed = {
-            "status": "failed",
-            "error": {
-                "code": ErrorCode.UNSUPPORTED_AUDIO.code,
-                "message": ErrorCode.UNSUPPORTED_AUDIO.message,
-            },
-        }
+        failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO)
         changed = await asyncio.to_thread(
             services.repository.transition_upload, upload_id, "awaiting_upload", failed
         )

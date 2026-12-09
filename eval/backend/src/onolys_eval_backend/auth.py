@@ -48,13 +48,11 @@ class EvalAuthMiddleware:
         # Cloud Tasks request headers are metadata, never proof of caller identity.
         token = bearer_token(scope)
         if token is None:
-            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
+            return await deny(send, ErrorCode.UNAUTHENTICATED)
         try:
             await asyncio.to_thread(self.task_verifier.verify, token)
         except InvalidToken:
-            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
+            return await deny(send, ErrorCode.UNAUTHENTICATED)
         except ApiError:  # the verifier raises only 503, when Google's certificates are down
-            return await deny(
-                send, 503, ErrorCode.UPSTREAM_UNAVAILABLE.code, "Service temporarily unavailable."
-            )
+            return await deny(send, ErrorCode.UPSTREAM_UNAVAILABLE)
         return await self.app(scope, receive, send)
