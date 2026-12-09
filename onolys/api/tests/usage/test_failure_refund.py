@@ -78,6 +78,9 @@ def _fail(repo, uid, sid, code, step):  # noqa: F811
         ("transcribing", "transcribe", "transcription_failed"),  # reclassified: refunds
         ("transcribing", "transcribe", "speakers_not_separated"),  # the one user_file refund
         ("transcribing", "transcribe", "output_invalid"),  # generic permanent code
+        ("transcribing", "transcribe", "session_too_long"),  # user_file, now refunds
+        ("transcribing", "transcribe", "invalid_coded_span"),  # user_file, now refunds
+        ("transcribing", "transcribe", "invalid_parameters"),  # user_file, now refunds
     ],
 )
 def test_failure_writer_refunds_once(repo, state, step, code):  # noqa: F811
@@ -101,6 +104,15 @@ def test_no_speech_keeps_the_unit(repo):  # noqa: F811
     uid = _uid()
     sid = _charged(repo, uid, "transcribing")
     _fail(repo, uid, sid, "no_speech", "transcribe")
+    assert _used(repo, uid) == 1
+    sess = sessions_docs.get_session(repo, uid, sid)
+    assert sess.charge.state == "held" and sess.error.counted is True
+
+
+def test_unknown_code_keeps_the_unit(repo):  # noqa: F811
+    uid = _uid()
+    sid = _charged(repo, uid, "transcribing")
+    _fail(repo, uid, sid, "never_heard_of_it", "transcribe")
     assert _used(repo, uid) == 1
     sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.charge.state == "held" and sess.error.counted is True

@@ -23,13 +23,11 @@ def charge_counted(charge: dict | None) -> bool:
 
 
 def refund_applies(failure) -> bool:
-    """The refund rule over a stored failure (anything with `.code` and `.kind`): a known code
-    refunds as its registry entry says. An unknown code refunds unless its stored kind is
-    `user_file`."""
+    """The refund rule over a stored failure (anything with a `.code`): a code in the registry
+    refunds as its entry says; a code that is not in it (unknown or missing) keeps the unit,
+    whatever its stored kind."""
     known = ErrorCode.from_code(failure.code)
-    if known is not None:
-        return known.refund
-    return failure.kind != c.FAILURE_USER_FILE
+    return known.refund if known is not None else False
 
 
 def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float) -> bool:

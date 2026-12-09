@@ -62,11 +62,12 @@ def test_kind_for_code_reads_the_registry():
     assert kind_for_code("upstream_unavailable") == FAILURE_TRANSIENT
 
 
-def test_refund_today_is_everything_but_user_file_plus_speakers_and_upload_checks():
+def test_refund_is_everything_but_no_speech():
     no_refund = {m.code for m in ErrorCode if not m.refund}
-    assert no_refund == {"no_speech", "invalid_coded_span", "session_too_long", "invalid_parameters"}
+    assert no_refund == {"no_speech"}
     for code in (
         "audio_unreadable", "unsupported_audio", "audio_too_large", "audio_too_long",
-        "interview_too_long", "speakers_not_separated",
+        "interview_too_long", "speakers_not_separated", "session_too_long",
+        "invalid_coded_span", "invalid_parameters",
     ):
         assert ErrorCode(code).refund

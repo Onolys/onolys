@@ -56,13 +56,12 @@ class ErrorCode(Enum):
         "invalid_coded_span",
         _U,
         "Choose a valid coded_span within the transcript; time spans require timestamps.",
-        False,
     )
-    SESSION_TOO_LONG = ("session_too_long", _U, SESSION_TOO_LONG_MESSAGE, False)
+    SESSION_TOO_LONG = ("session_too_long", _U, SESSION_TOO_LONG_MESSAGE)
     TRANSCRIPT_INVALID = ("transcript_invalid", _U, "The transcript could not be read.")
     TRANSCRIPT_TOO_LARGE = ("transcript_too_large", _U, "The transcript is too large.")
     INVALID_PARAMETERS = (
-        "invalid_parameters", _U, "The request could not be run with this input.", False,
+        "invalid_parameters", _U, "The request could not be run with this input.",
     )
     OUTPUT_INVALID = (
         "output_invalid", _P, "The engine returned an answer that did not match its schema.",

@@ -59,11 +59,14 @@ def test_charge_counted_is_true_only_for_a_held_charge(charge, expected):
         ("internal_error", "permanent_internal", True),
         ("transcription_failed", "permanent_internal", True),
         ("speakers_not_separated", "user_file", True),
-        ("some_future_code", "permanent_internal", True),
-        ("no_speech", "user_file", False),
-        ("invalid_coded_span", "user_file", False),
-        ("session_too_long", "user_file", False),
-        ("invalid_parameters", "user_file", False),
+        ("no_speech", "user_file", False),  # the only registry code that keeps the unit
+        ("invalid_coded_span", "user_file", True),
+        ("session_too_long", "user_file", True),
+        ("invalid_parameters", "user_file", True),
+        # a code outside the registry keeps the unit, whatever its stored kind
+        ("some_future_code", "permanent_internal", False),
+        ("some_future_code", "transient", False),
+        ("some_future_code", "user_file", False),
     ],
 )
 def test_refund_applies_table(code, kind, expected):
@@ -77,7 +80,8 @@ def test_transcription_failed_is_stored_as_permanent_internal():
 def test_refund_applies_derives_kind_from_code_when_missing():
     assert refund_applies(SessionError(code="no_speech")) is False
     assert refund_applies(SessionError(code="speakers_not_separated")) is True
-    assert refund_applies(SessionError(code="never_heard_of_it")) is True  # unknown: refund
+    assert refund_applies(SessionError(code="never_heard_of_it")) is False  # unknown: kept
+    assert refund_applies(Failure(None, "user_file")) is False  # missing: kept
 
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
