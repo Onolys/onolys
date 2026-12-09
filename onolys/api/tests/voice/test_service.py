@@ -29,6 +29,8 @@ from onolys_api.tasks.handlers import task_name
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import INTERVIEW_MONTHLY_MESSAGE
+from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service as voice_service
@@ -153,7 +155,12 @@ def test_sixth_interview_of_the_month_is_refused(repo):
         iid = f"i{n}"
         assert voice_service.create_interview_reserved(repo, uid, iid, _iv(uid), d) == "ok"
         interview_docs.update_interview(repo, uid, iid, {"state": "ended"})
-    assert voice_service.create_interview_reserved(repo, uid, "i5", _iv(uid), d) == "month_cap"
+    with pytest.raises(ApiError) as exc:
+        voice_service.create_interview_reserved(repo, uid, "i5", _iv(uid), d)
+    assert exc.value.status == 429
+    assert exc.value.details == [
+        {"code": "interview_cap_reached", "message": INTERVIEW_MONTHLY_MESSAGE, "period": "month"}
+    ]
     assert usage_docs.get_usage_month(repo, uid, "2026-11").interviews == 5
 
 
@@ -800,8 +807,11 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
     assert usage_docs.get_usage_month(repo, alice, "2026-11").interviews == 1
     # a capped user: nothing written
     bob = f"bob-{uuid.uuid4().hex[:8]}"
-    assert voice_service.create_interview_reserved(repo, bob, uuid.uuid4().hex, _iv(bob),
-                                          LimitDefaults(10, 0)) == "month_cap"  # fmt: skip
+    with pytest.raises(ApiError) as exc:
+        voice_service.create_interview_reserved(
+            repo, bob, uuid.uuid4().hex, _iv(bob), LimitDefaults(10, 0)
+        )
+    assert exc.value.status == 429
     assert interview_docs.list_open_interviews(repo, bob) == []
 
 

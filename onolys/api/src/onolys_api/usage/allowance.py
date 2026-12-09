@@ -67,7 +67,8 @@ class Usage:
     @classmethod
     def interview(cls, db: Db, txn, uid: str, ref, doc: dict[str, Any]) -> "Usage":
         """The interview unit of the interview doc `doc` (already `backfill_reservation_month`ed):
-        charged at create on `reservation_month`, refunded once (`refunded`)."""
+        charged at create on `reservation_month`, refunded once. `refund` writes only the usage doc:
+        the caller stores the result in the interview doc's `refunded` with its own write."""
         return cls("interview", db, txn, uid, ref, doc)
 
     @property
@@ -99,8 +100,8 @@ class Usage:
     def refund(self, error=None, *, refundable: bool = True) -> bool:
         """Give the held unit back to the usage doc of its own month. A session refunds a `held`
         charge when `refundable` and (`error is None` or `refund_applies(error)`); an interview
-        refunds when `refundable` and not yet refunded. Returns True only when this call refunded;
-        False reads and writes nothing."""
+        refunds when `refundable` and not yet refunded (the interview doc is not written). Returns
+        True only when this call refunded; False reads and writes nothing."""
         if not refundable:
             return False
         if self._kind == "interview":
@@ -134,8 +135,7 @@ class Usage:
         month = self._doc["reservation_month"]
         usage_ref, usage = self._read_usage(month)
         self._add(usage_ref, usage, month, -1)
-        self._txn.set(self._ref, {"refunded": True}, merge=True)
-        self._doc["refunded"] = True
+        self._doc["refunded"] = True  # the caller stores it with its own write of the interview doc
         return True
 
     def _usage_ref(self, month: str):

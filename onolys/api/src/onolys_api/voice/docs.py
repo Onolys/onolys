@@ -81,17 +81,6 @@ class InterviewDoc(Doc):
         return doc
 
 
-def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float) -> bool:
-    """Refund rule for a settling interview: the best known elapsed time is under
-    `threshold_s`. A still-connected relay's last checkpoint is aged by `now - seen_at`, so a stale
-    `duration_s` cannot be used to dodge the charge. `created` (never live) is 0 s."""
-    elapsed = float(data.get("duration_s") or 0.0)
-    seen = data.get("seen_at")
-    if seen is not None and data.get("disconnected_at") is None:
-        elapsed += max(0.0, (now - seen).total_seconds())
-    return elapsed < threshold_s
-
-
 def create_interview(db: Db, uid: str, iid: str, doc: InterviewDoc) -> None:
     """Insert a fresh Firestore record with the caller as owner."""
     create_doc(db, paths.document(c.INTERVIEWS_COLLECTION, iid), doc.to_store(), uid)

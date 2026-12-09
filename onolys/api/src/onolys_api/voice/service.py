@@ -13,11 +13,13 @@ from jsonschema import Draft202012Validator
 from onolys_engine import ConfigError
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
-from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned, uid_query
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.external.voice.provider import allowed_voices
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.usage.limits import ChargeOutcome, LimitDefaults, decide_charge, utc_month
+from onolys_api.usage import slots
+from onolys_api.usage.allowance import Usage, interview_refundable
+from onolys_api.usage.limits import LimitDefaults, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -32,7 +34,7 @@ from onolys_api.utils.constants import (
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
-from onolys_api.voice.docs import InterviewDoc, backfill_reservation_month, interview_refundable
+from onolys_api.voice.docs import InterviewDoc, backfill_reservation_month
 
 
 def settle_interview(
@@ -173,33 +175,20 @@ def end_interview(
 
 def create_interview_reserved(
     db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults
-) -> ChargeOutcome | Literal["open_exists"]:
+) -> Literal["ok", "open_exists"]:
     """In one transaction, reject a second open trial or charge the month's interview unit
-    (`doc.reservation_month`) and write the new record."""
+    (`doc.reservation_month`) and write the new record. Raises 429 `interview_cap_reached` when the
+    month is full."""
     if doc.uid != uid:
         raise ValueError("document uid does not match the caller")
-    month = doc.reservation_month
-    month_ref = db.client.document(paths.usage_month(uid, month))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     iv_ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
-    open_q = uid_query(
-        db.client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
-        uid,
-        where=(("state", "in", list(INTERVIEW_OPEN_STATES)),))
 
     def txn_fn(txn):
-        if any(True for _ in open_q.get(transaction=txn)):
+        if slots.open_interview_exists(db, txn, uid):
             return "open_exists"
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        usage = month_ref.get(transaction=txn).to_dict() or {}
-        outcome = decide_charge(user, usage, "interview", defaults)
-        if outcome != "ok":
-            return outcome
-        field = c.KIND_FIELD["interview"]
-        txn.set(
-            month_ref, {"uid": uid, "month": month, field: usage.get(field, 0) + 1}, merge=True
-        )
-        txn.create(iv_ref, doc.to_store())
+        store = doc.to_store()
+        Usage.interview(db, txn, uid, iv_ref, store).charge(defaults=defaults)
+        txn.create(iv_ref, store)
         return "ok"
 
     return in_transaction(db, txn_fn)
@@ -229,14 +218,8 @@ def transition_interview(
             return None
         data = {**data, **(fields or {}), "state": to_state}
         if refund_rule is not None:
-            data["refunded"] = interview_refundable(data, *refund_rule)
-            if data["refunded"]:
-                field = c.KIND_FIELD["interview"]
-                usage_ref = db.client.document(paths.usage_month(uid, data["reservation_month"]))
-                used = (usage_ref.get(transaction=txn).to_dict() or {}).get(field, 0)
-                month = data["reservation_month"]  # uid/month: the usage doc may not exist yet
-                new = {"uid": uid, "month": month, field: max(0, used - 1)}
-                txn.set(usage_ref, new, merge=True)
+            usage = Usage.interview(db, txn, uid, ref, data)
+            data["refunded"] = usage.refund(refundable=interview_refundable(data, *refund_rule))
         txn.set(ref, data)
         return data
 
@@ -322,5 +305,3 @@ def start_interview(db: Db, settings: Settings, uid: str, iid: str, doc: Intervi
     outcome = create_interview_reserved(db, uid, iid, doc, LimitDefaults.from_settings(settings))
     if outcome == "open_exists":
         raise ApiError.of(409, "conflict", "Another interview is already starting.")
-    if outcome != "ok":
-        raise ApiError.of(429, "interview_cap_reached", c.INTERVIEW_MONTHLY_MESSAGE, period="month")

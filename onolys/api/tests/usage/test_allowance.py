@@ -362,11 +362,13 @@ def test_interview_refund_once_on_the_reservation_month(repo):  # noqa: F811
     uid = _uid()
     _usage(repo, uid, "2026-11", interviews=3)
     iid = _interview(repo, uid)
-    assert _interview_step(repo, uid, iid, lambda u: u.refund()) == (True, False)
-    assert _interview_step(repo, uid, iid, lambda u: u.refund()) == (False, False)
+    assert _interview_step(repo, uid, iid, lambda u: (u.refund(), u.refund())) == (
+        (True, False), False,
+    )  # the second call, on the in-memory doc, is a no-op
     assert _interviews(repo, uid, "2026-11") == 2
     assert _interviews(repo, uid, caps.utc_month()) == 0
-    assert repo.client.document(paths.document("interviews", iid)).get().to_dict()["refunded"]
+    stored = repo.client.document(paths.document("interviews", iid)).get().to_dict()
+    assert "refunded" not in stored  # the caller stores the result with its own write
 
 
 def test_interview_refund_not_refundable_changes_nothing(repo):  # noqa: F811
