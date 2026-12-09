@@ -15,7 +15,7 @@ from helpers.settings import settings_from_env
 from onolys_api.app import create_app
 from onolys_api.external.email.resend import RecordingSender
 from onolys_api.utils.config import Settings
-from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.errors import AdapterCode, AdapterError
 
 pytestmark = pytest.mark.integration
 
@@ -61,7 +61,7 @@ async def test_reset_identical_for_known_repeated_unknown_disabled_and_errors(bl
     assert [m["to"] for m in env.sender.messages] == [env.email, env.email]  # unknown/disabled: nothing
 
     links = auth_emulator.links
-    links.password_reset = Mock(side_effect=AdapterError("auth_links_failed"))
+    links.password_reset = Mock(side_effect=AdapterError(AdapterCode.AUTH_LINKS_FAILED))
     env2 = Env(blobs, auth_emulator, links=links, db_factory=db_factory)
     async with env2.client() as c:
         r = await c.post(RESET, json={"email": env.email})
@@ -74,7 +74,7 @@ async def test_reset_send_failure_after_202_is_only_logged(blobs, caplog, auth_e
         def send(self, *a, **k):
             from requests import Timeout
 
-            e = AdapterError("email_send_failed")
+            e = AdapterError(AdapterCode.EMAIL_SEND_FAILED)
             e.provider_status = 500
             raise e from Timeout("private email")
 
@@ -112,7 +112,7 @@ async def test_verify_repeated_within_minute_sends_and_send_failure_503(blobs, a
 
     class Down(RecordingSender):
         def send(self, *a):
-            raise AdapterError("email_send_failed")
+            raise AdapterError(AdapterCode.EMAIL_SEND_FAILED)
 
     env2 = Env(blobs, auth_emulator, sender=Down(), db_factory=db_factory)
     async with env2.client() as c:

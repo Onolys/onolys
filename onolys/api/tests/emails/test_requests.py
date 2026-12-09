@@ -10,7 +10,7 @@ from helpers.logging import render
 from onolys_api.email.service import deliver_verification, enqueue_password_reset
 from onolys_api.external.email.firebase_links import AuthAccount
 from onolys_api.tasks.handlers import task_name
-from onolys_api.utils.errors import AdapterError, ApiError
+from onolys_api.utils.errors import AdapterCode, AdapterError, ApiError
 
 
 @pytest.mark.parametrize("stage", ["require_configured", "get_account", "send_verification"])
@@ -20,7 +20,7 @@ def test_verification_delivery_failures_keep_public_error_and_private_logs(
 ):
     service = Mock()
     service.get_account.return_value = AuthAccount("private@example.org", False, False)
-    error = AdapterError("email_unconfigured") if adapter_error else RuntimeError("private")
+    error = AdapterError(AdapterCode.EMAIL_UNCONFIGURED) if adapter_error else RuntimeError("private")
     error.provider_status = 503
     getattr(service, stage).side_effect = error
     with caplog.at_level(logging.INFO), pytest.raises(ApiError) as caught:

@@ -98,8 +98,9 @@ def run_sync(coro) -> Any:
 def _provider_error(e: AdapterError, ctx: TaskContext) -> Exception:
     """Retryable provider errors retry once; everything else (and the last attempt) is the
     public `transcription_failed`."""
-    if e.code in RETRYABLE_CODES and ctx.attempt < MAX_ATTEMPTS:
-        return RetryableError(e.code)
+    known = ErrorCode.from_code(e.code)
+    if known is not None and known.code in RETRYABLE_CODES and ctx.attempt < MAX_ATTEMPTS:
+        return RetryableError(known)
     return PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
 

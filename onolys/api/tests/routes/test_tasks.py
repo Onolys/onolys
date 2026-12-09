@@ -12,6 +12,7 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import RetryableError
 from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.utils.config import Settings
+from onolys_api.utils.error_codes import ErrorCode
 
 repo = test_worker.repo
 
@@ -79,7 +80,7 @@ async def test_worker_route_returns_503_then_200_on_retry_header(worker_settings
 
     def fn(ctx):
         if ctx.attempt == 1:
-            raise RetryableError("upstream_unavailable")
+            raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(fn)
     h = {"Authorization": f"Bearer {mint()}"}

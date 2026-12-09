@@ -9,8 +9,8 @@ from onolys_api.utils.error_codes import ErrorCode
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize("exc,code", [(InvalidCodedSpan("private"), "invalid_coded_span"),
-                                     (SessionTooLong("private"), "session_too_long")])
+@pytest.mark.parametrize("exc,code", [(InvalidCodedSpan("private"), ErrorCode.INVALID_CODED_SPAN),
+                                     (SessionTooLong("private"), ErrorCode.SESSION_TOO_LONG)])
 def test_engine_span_errors_keep_public_code(exc, code):
     assert to_public(exc) == (code, False)
 
@@ -89,5 +89,5 @@ async def test_a_bad_run_input_fails_before_any_model_call():
             RunOptions(request_id="r", deadline=time.monotonic() + 60), tx, {"subject": "A"}, params
         )
     assert client.received == []
-    assert to_public(err.value) == (ErrorCode.INVALID_PARAMETERS.code, False)
+    assert to_public(err.value) == (ErrorCode.INVALID_PARAMETERS, False)
     assert ErrorCode.INVALID_PARAMETERS.refund

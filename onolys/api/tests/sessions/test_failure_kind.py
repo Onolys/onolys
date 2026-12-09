@@ -22,11 +22,8 @@ from onolys_api.sessions import state as m
 from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.sweep import settle_if_stale
-from onolys_api.tasks.errors import (
-    PermanentError,
-    RetryableError,
-    kind_for_code,
-)
+from onolys_api.tasks.errors import PermanentError, RetryableError
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 blobs = document_builders.blobs
@@ -36,12 +33,6 @@ repo = document_builders.repo
 
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[2] / "src"
-
-
-def test_kind_for_code_unknown_or_missing_is_permanent_internal():
-    assert kind_for_code("who_knows") == "permanent_internal"
-    assert kind_for_code(None) == "permanent_internal"
-    assert kind_for_code("upstream_unavailable") == "transient"
 
 
 # ---- write sites ----
@@ -60,9 +51,8 @@ def _fail_via_worker(data_repo, exc):
 @pytest.mark.parametrize(
     "exc,code,kind",
     [
-        (PermanentError("no_speech"), "no_speech", "user_file"),
-        (PermanentError("internal_error"), "internal_error", "permanent_internal"),
-        (PermanentError("mystery_code"), "mystery_code", "permanent_internal"),
+        (PermanentError(ErrorCode.NO_SPEECH), "no_speech", "user_file"),
+        (PermanentError(ErrorCode.INTERNAL_ERROR), "internal_error", "permanent_internal"),
         (ValueError("boom"), "internal_error", "permanent_internal"),
     ],
 )
@@ -75,7 +65,7 @@ def test_worker_fail_persists_kind(worker_repo, exc, code, kind):  # noqa: F811
 
 def test_worker_fail_transient_persists_transient_kind(worker_repo):  # noqa: F811
     def fn(ctx):
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     runner = runner_with(worker_repo, fn)
     runner.handle(payload(), retry_count=0)

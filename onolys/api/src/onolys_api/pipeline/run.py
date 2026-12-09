@@ -31,7 +31,7 @@ from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions.lifecycle import write_session_in_transaction
 from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDoc, transcript_sha256
 from onolys_api.sessions.state import stage_fields, transition_plan
-from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded, kind_for_code
+from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import RunAttempt, TaskContext
 from onolys_api.transcription.transcribe import run_sync
@@ -208,25 +208,24 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
 
 
 def fail_run_attempt(
-    attempt: RunAttempt, label: str, code: str, now: datetime, cause: BaseException | None,
+    attempt: RunAttempt, label: str, code: ErrorCode, now: datetime, cause: BaseException | None,
 ) -> None:
     """Fail the run and session and settle the charge under the same claim."""
     db, uid = attempt.db, attempt.uid
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, attempt.sid))
-    kind = kind_for_code(code)
 
     def fail(txn, session, run_snap) -> None:
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
         sess = session.to_dict() or {}
         usage = Usage.session(db, txn, uid, session.reference, sess)
-        error = SessionError(code=code, step=label, kind=kind)
+        error = SessionError(code=code.code, step=label, kind=code.category)
         usage.refund(error, refundable=run.get("status") != c.TASK_DONE)
         error = error.model_copy(update={"counted": usage.counted})
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
-        run_fields = {"status": c.TASK_FAILED, "ended": now, "error": code}
+        run_fields = {"status": c.TASK_FAILED, "ended": now, "error": code.code}
         if isinstance(cause, OutputInvalid):
             run_fields["validation"] = cause.validation
             if cause.usage is not None:

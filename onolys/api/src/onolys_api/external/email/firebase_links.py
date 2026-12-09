@@ -8,7 +8,7 @@ from firebase_admin.auth import EmailNotFoundError, UserDisabledError, UserNotFo
 from firebase_admin.exceptions import FirebaseError
 
 from onolys_api.utils.config import Settings
-from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.errors import AdapterCode, AdapterError
 
 
 @dataclass(frozen=True)
@@ -60,9 +60,9 @@ class FirebaseAuthLinks:
             sdk = self._auth()
             user = sdk.get_user(uid, **self._app_kwargs())
         except (FirebaseError, ValueError):
-            raise AdapterError("auth_links_failed") from None
+            raise AdapterError(AdapterCode.AUTH_LINKS_FAILED) from None
         if not isinstance(user.email, str) or not user.email:
-            raise AdapterError("auth_links_failed")
+            raise AdapterError(AdapterCode.AUTH_LINKS_FAILED)
         return AuthAccount(user.email, user.email_verified, user.disabled)
 
     def _app_kwargs(self) -> dict:
@@ -84,14 +84,14 @@ class FirebaseAuthLinks:
             link = generate(email, action_code_settings=settings, **self._app_kwargs())
             codes = parse_qs(urlsplit(link).query).get("oobCode", [])
             if len(codes) != 1 or not codes[0]:
-                raise AdapterError("auth_links_failed")
+                raise AdapterError(AdapterCode.AUTH_LINKS_FAILED)
             return codes[0]
         except (FirebaseError, ValueError) as exc:
             if kind == "reset" and isinstance(
                 exc, (UserNotFoundError, EmailNotFoundError, UserDisabledError)
             ):
                 return None
-            raise AdapterError("auth_links_failed") from None
+            raise AdapterError(AdapterCode.AUTH_LINKS_FAILED) from None
 
     def verification(self, uid: str) -> str:
         """Generate a code for the address stored on the Firebase account."""

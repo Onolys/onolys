@@ -28,6 +28,7 @@ from starlette.requests import HTTPConnection
 
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import FIELD_CAPS, MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
+from onolys_api.utils.error_codes import ErrorCode
 
 API_FIELDS = frozenset({
     "uid_hash", "session_id", "run_id", "step", "status", "attempt", "duration_ms",
@@ -165,9 +166,12 @@ def _blocked(name: str) -> bool:
 
 
 def clean_value(name: str, value):
-    """Numbers/bools as is; everything else a string capped per field (default MAX_VALUE_CHARS)."""
+    """Numbers/bools as is; an `ErrorCode` as its wire string; everything else a string capped
+    per field (default MAX_VALUE_CHARS)."""
     if isinstance(value, bool | int | float):
         return value
+    if isinstance(value, ErrorCode):
+        value = value.code
     return str(value)[: FIELD_CAPS.get(name, MAX_VALUE_CHARS)]
 
 

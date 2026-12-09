@@ -1,5 +1,6 @@
 """Public error bodies. Messages are fixed text only, never instance values."""
 
+from enum import StrEnum
 from typing import Literal, NotRequired, TypedDict
 
 from onolys_engine import EngineError
@@ -9,11 +10,24 @@ from onolys_api.utils.constants import ERROR_SCHEMA_VERSION
 from onolys_api.utils.error_codes import ErrorCode
 
 
-class AdapterError(EngineError):
-    """A provider call failed with a stable code, without private response text."""
+class AdapterCode(StrEnum):
+    """Provider-failure codes that are not public: they only reach logs and delivery handling,
+    never the API wire, so they are not `ErrorCode` members."""
 
-    def __init__(self, code: ErrorCode | str) -> None:
-        wire = code.code if isinstance(code, ErrorCode) else code
+    EMAIL_UNCONFIGURED = "email_unconfigured"
+    EMAIL_SEND_FAILED = "email_send_failed"
+    AUTH_LINKS_FAILED = "auth_links_failed"
+
+
+class AdapterError(EngineError):
+    """A provider call failed with a stable code, without private response text.
+
+    `code` is the wire string (the `EngineError.code` contract); the constructor takes the enum
+    member: an `ErrorCode` when the code is public, an `AdapterCode` when it is not.
+    """
+
+    def __init__(self, code: ErrorCode | AdapterCode) -> None:
+        wire = code.code if isinstance(code, ErrorCode) else code.value
         super().__init__(wire)
         self.code = wire
 

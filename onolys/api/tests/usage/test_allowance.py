@@ -5,6 +5,7 @@ The pure tests need no database. Db-level tests run against the isolated local F
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,7 +13,6 @@ from pipeline.test_first_run import repo  # noqa: F401  (fixture)
 
 from onolys_api.external.firestore.store import in_transaction
 from onolys_api.sessions.models import SessionError
-from onolys_api.tasks.errors import Failure, kind_for_code
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.allowance import (
@@ -70,18 +70,14 @@ def test_charge_counted_is_true_only_for_a_held_charge(charge, expected):
     ],
 )
 def test_refund_applies_table(code, kind, expected):
-    assert refund_applies(Failure(code, kind)) is expected
-
-
-def test_transcription_failed_is_stored_as_permanent_internal():
-    assert kind_for_code("transcription_failed") == "permanent_internal"
+    assert refund_applies(SessionError(code=code, kind=kind)) is expected
 
 
 def test_refund_applies_derives_kind_from_code_when_missing():
     assert refund_applies(SessionError(code="no_speech")) is False
     assert refund_applies(SessionError(code="speakers_not_separated")) is True
     assert refund_applies(SessionError(code="never_heard_of_it")) is False  # unknown: kept
-    assert refund_applies(Failure(None, "user_file")) is False  # missing: kept
+    assert refund_applies(SimpleNamespace(code=None)) is False  # missing: kept
 
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)

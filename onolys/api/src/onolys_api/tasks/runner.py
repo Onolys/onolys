@@ -34,7 +34,6 @@ from onolys_api.tasks.errors import (
     Superseded,
     TaskError,
     UploadFailedError,
-    kind_for_code,
     to_public,
 )
 from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
@@ -227,7 +226,7 @@ class TaskResult:
     outcome: str
 
 
-type FailRun = Callable[[RunAttempt, str, str, datetime, BaseException | None], None]
+type FailRun = Callable[[RunAttempt, str, ErrorCode, datetime, BaseException | None], None]
 
 
 class TaskRunner:
@@ -379,12 +378,14 @@ class TaskRunner:
         if e.retryable and not last:
             if spec.claim:
                 if spec.scope == "run":
-                    self._record(spec, ctx, status=c.TASK_PENDING, error=e.code)
+                    self._record(spec, ctx, status=c.TASK_PENDING, error=e.code.code)
                 else:
-                    self._safe(self._record, spec, ctx, status=c.TASK_PENDING, error=e.code)
+                    self._safe(
+                        self._record, spec, ctx, status=c.TASK_PENDING, error=e.code.code
+                    )
             log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
-                step=spec.step or c.TASK_RUN, error_code=e.code, exc_class=exc_class,
+                step=spec.step or c.TASK_RUN, error_code=e.code.code, exc_class=exc_class,
                 request_id=p.request_id,
             )  # fmt: skip
             return TaskResult(503, "retry")
@@ -401,7 +402,8 @@ class TaskRunner:
         if isinstance(error, UploadFailedError):
             log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
-                step=label, error_code=code, exc_class=exc_class, request_id=p.request_id,
+                step=label, error_code=code.code, exc_class=exc_class,
+                request_id=p.request_id,
             )  # fmt: skip
             return
         if spec.scope == "run":
@@ -409,15 +411,17 @@ class TaskRunner:
             self.fail_run(ctx.run_attempt, label, code, self.clock(), cause)
         log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
-            run_id=p.run_id, step=label, error_code=code, exc_class=exc_class,
+            run_id=p.run_id, step=label, error_code=code.code, exc_class=exc_class,
             request_id=p.request_id,
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return
-        self._safe(self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code)
+        self._safe(
+            self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code.code
+        )
         self._safe(
             self.advance, self.db, p.uid, p.sid, to=c.SESSION_FAILED, step=label,
-            error=SessionError(code=code, step=label, kind=kind_for_code(code)),
+            error=SessionError(code=code.code, step=label, kind=code.category),
         )  # fmt: skip
 
     @staticmethod

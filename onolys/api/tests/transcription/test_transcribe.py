@@ -21,6 +21,7 @@ from onolys_api.tasks.handlers import task_name
 from onolys_api.transcription import transcribe as tr
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import TRANSCRIPT_ID
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 from onolys_api.utils.paths import canonical_key
 
@@ -155,7 +156,7 @@ class FlakyStartStt(FixtureStt):
     async def start(self, audio, params):
         if self.fail_next:
             self.fail_next = False
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
         return await super().start(audio, params)
 
 

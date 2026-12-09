@@ -28,6 +28,7 @@ from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.allowance import Usage
 from onolys_api.utils import paths
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.integration
@@ -70,7 +71,7 @@ class FlakyEval(RecordingEvaluation):
     async def run(self, *a, **kw):
         if self.calls == 0:
             self.calls += 1
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
         return await super().run(*a, **kw)
 
 
@@ -318,7 +319,7 @@ async def test_retried_run_reruns_everything_and_yields_one_report(env):
 async def test_retryable_failure_on_last_attempt_fails(env):
     class AlwaysDown(RecordingEvaluation):
         async def run(self, *a, **kw):
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     swap_eval(env, AlwaysDown())
     sid = await env.finished()
@@ -355,7 +356,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     class SpendThenBreak(RecordingEvaluation):
         async def run(self, *a, **kw):
             run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     swap_eval(env, SpendThenBreak())
     sid = await env.start()
@@ -443,7 +444,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
     def publish_report(attempt, *a, **kw):
         if not boom:  # the worker dies before the publication commits
             boom.append(1)
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
         assert report_docs.list_reports(env.db, attempt.uid, attempt.sid) == []
         return orig(attempt, *a, **kw)
 
@@ -472,7 +473,7 @@ async def test_redelivered_run_task_is_a_noop(env):
 async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
     class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
-            raise AdapterError("no_speech")
+            raise AdapterError(ErrorCode.NO_SPEECH)
 
     swap_eval(env, BadFile())
     sid = await env.finished()
@@ -520,7 +521,7 @@ async def test_no_report_text_in_session_status(env):
 
 class AlwaysDown(RecordingEvaluation):
     async def run(self, *a, **kw):
-        raise AdapterError("upstream_unavailable")
+        raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
 
 async def test_transient_run_failure_refunds_and_is_not_counted(env):
@@ -544,7 +545,7 @@ async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
 async def test_user_file_failure_after_llm_keeps_the_unit_and_is_counted(env):
     class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
-            raise AdapterError("no_speech")
+            raise AdapterError(ErrorCode.NO_SPEECH)
 
     swap_eval(env, BadFile())
     sid = await env.finished()
@@ -743,7 +744,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
                     "change_goal": "private changed goal", "clinician_speaker": "S2",
                     "language": "zz", "stt": None,
                 })
-                raise AdapterError("upstream_unavailable")
+                raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
             return await super().run(ctx, transcript, speaker_map, params, progress_cb)
     swap_eval(env, EditThenRetry())
     sid = await env.start()

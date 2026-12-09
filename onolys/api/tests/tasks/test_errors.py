@@ -39,12 +39,11 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import (
     RetryableError,
     classify,
-    kind_for_code,
     to_public,
 )
 from onolys_api.utils.constants import MAX_ATTEMPTS
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ERROR_CODES, AdapterError
+from onolys_api.utils.errors import ERROR_CODES, AdapterCode, AdapterError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
 
@@ -78,8 +77,8 @@ CASES = [
     ("all_runs_failed", lambda: AllRunsFailed(SECRET), "run", 1, "internal_error", False),
     ("unknown", lambda: ValueError(SECRET), "run", 1, "internal_error", False),
     ("onolys_base", lambda: EngineError(SECRET), "run", 1, "internal_error", False),
-    ("adapter_upstream", lambda: AdapterError(UPSTREAM), "run", 1, UPSTREAM, True),
-    ("adapter_code", lambda: AdapterError("code_failed"), "run", 1, "internal_error", False),
+    ("adapter_upstream", lambda: AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE), "run", 1, UPSTREAM, True),
+    ("adapter_code", lambda: AdapterError(AdapterCode.EMAIL_SEND_FAILED), "run", 1, "internal_error", False),
     ("run_google_transient", lambda: ServiceUnavailable(SECRET), "run", 1, UPSTREAM, True),
     ("run_google_429", lambda: TooManyRequests(SECRET), "run", 1, UPSTREAM, True),
     ("run_google_transient_last", lambda: ServiceUnavailable(SECRET), "run", 2, UPSTREAM, True),
@@ -90,13 +89,13 @@ CASES = [
     ("stt_flagged_a2", lambda: _transient_provider_error(), "stt", 2, UPSTREAM, True),
     ("stt_permanent", lambda: SttProviderError(SECRET), "stt", 1, TRANSCRIBE, False),
     ("stt_permanent_a2", lambda: SttProviderError(SECRET), "stt", 2, TRANSCRIBE, False),
-    ("stt_adapter_code", lambda: AdapterError(TRANSCRIBE), "stt", 1, TRANSCRIBE, False),
-    ("stt_adapter_upstream", lambda: AdapterError(UPSTREAM), "stt", 1, UPSTREAM, True),
-    ("stt_adapter_upstream_a2", lambda: AdapterError(UPSTREAM), "stt", 2, UPSTREAM, True),
+    ("stt_adapter_code", lambda: AdapterError(ErrorCode.TRANSCRIPTION_FAILED), "stt", 1, TRANSCRIBE, False),
+    ("stt_adapter_upstream", lambda: AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE), "stt", 1, UPSTREAM, True),
+    ("stt_adapter_upstream_a2", lambda: AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE), "stt", 2, UPSTREAM, True),
     ("stt_unknown", lambda: ValueError(SECRET), "stt", 1, "internal_error", False),
     # transcript outcomes carried by adapter codes (checked by the transcribe step)
-    ("no_speech", lambda: AdapterError("no_speech"), "stt", 1, "no_speech", False),
-    ("not_separated", lambda: AdapterError("speakers_not_separated"), "stt", 1,
+    ("no_speech", lambda: AdapterError(ErrorCode.NO_SPEECH), "stt", 1, "no_speech", False),
+    ("not_separated", lambda: AdapterError(ErrorCode.SPEAKERS_NOT_SEPARATED), "stt", 1,
      "speakers_not_separated", False),
 ]  # fmt: skip
 
@@ -148,7 +147,8 @@ IDS = [c[0] for c in CASES]
 
 @pytest.mark.parametrize("make,stage,code,retryable", [(*c[1:3], *c[4:]) for c in CASES], ids=IDS)
 def test_to_public_table(make, stage, code, retryable):
-    assert to_public(make(), stage=stage) == (code, retryable)
+    public, can_retry = to_public(make(), stage=stage)
+    assert (public.code, can_retry) == (code, retryable)
 
 
 def test_every_mapped_code_is_a_public_code_with_fixed_message():
@@ -161,7 +161,7 @@ def test_every_mapped_code_is_a_public_code_with_fixed_message():
 
 def test_message_is_never_the_exception_message():
     code, _ = to_public(InputError(SECRET))
-    assert SECRET not in ErrorCode(code).message
+    assert SECRET not in code.message
 
 
 def test_worker_uses_failure_stage_from_the_handler_policy(repo):
@@ -192,7 +192,7 @@ def test_wrapper_records_code_and_one_failed_line(repo, caplog, make, stage, att
     # the app's attempt counter counts claims: reach attempt N by N-1 earlier deliveries
     # that each claimed, failed transiently and released the record
     def earlier(ctx):
-        raise RetryableError(UPSTREAM)
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     for n in range(attempt - 1):
         assert (
@@ -255,7 +255,7 @@ def test_output_invalid_has_a_fixed_public_message_and_never_retries():
     from onolys_api.utils.errors import ERROR_CODES
 
     failure = _output_invalid()
-    assert to_public(failure) == ("output_invalid", False)
+    assert to_public(failure) == (ErrorCode.OUTPUT_INVALID, False)
     assert "output_invalid" in ERROR_CODES
     assert (
         ErrorCode.OUTPUT_INVALID.message
@@ -267,6 +267,11 @@ def test_output_invalid_has_a_fixed_public_message_and_never_retries():
 
 T, P, U = "transient", "permanent_internal", "user_file"
 INT = "internal_error"
+
+
+def _wire(result):
+    """A `Failure` or `(code, retryable)` pair with the code as its wire string."""
+    return (result[0].code, result[1])
 
 
 def _llm(status=None, etype=None, cls=LLMUnavailable):
@@ -295,10 +300,10 @@ KIND_CASES = [
     ("google_not_found", lambda: NotFound(SECRET), INT, P),
     ("google_precondition", lambda: FailedPrecondition(SECRET), INT, P),
     ("timeout_builtin", lambda: TimeoutError(SECRET), DEADLINE, T),
-    ("adapter_upstream", lambda: AdapterError(UPSTREAM), UPSTREAM, T),
-    ("adapter_deadline", lambda: AdapterError(DEADLINE), DEADLINE, T),
-    ("adapter_rate", lambda: AdapterError("rate_limited"), "rate_limited", T),
-    ("adapter_unknown", lambda: AdapterError("zzz"), INT, P),
+    ("adapter_upstream", lambda: AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE), UPSTREAM, T),
+    ("adapter_deadline", lambda: AdapterError(ErrorCode.DEADLINE_EXCEEDED), DEADLINE, T),
+    ("adapter_rate", lambda: AdapterError(ErrorCode.RATE_LIMITED), "rate_limited", T),
+    ("adapter_unknown", lambda: AdapterError(AdapterCode.AUTH_LINKS_FAILED), INT, P),
     ("unknown", lambda: ValueError(SECRET), INT, P),
     ("all_runs_perm_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(404)), INT, P),
     ("all_runs_transient_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(503)), UPSTREAM, T),
@@ -306,9 +311,9 @@ KIND_CASES = [
     ("step_failed", lambda: StepFailed(SECRET), INT, P),
     ("span", lambda: InvalidCodedSpan(SECRET), "invalid_coded_span", U),
     ("too_long", lambda: SessionTooLong(SECRET), "session_too_long", U),
-    ("no_speech", lambda: AdapterError("no_speech"), "no_speech", U),
-    ("not_separated", lambda: AdapterError("speakers_not_separated"), "speakers_not_separated", U),
-    ("adapter_transcription", lambda: AdapterError(TRANSCRIBE), TRANSCRIBE, P),
+    ("no_speech", lambda: AdapterError(ErrorCode.NO_SPEECH), "no_speech", U),
+    ("not_separated", lambda: AdapterError(ErrorCode.SPEAKERS_NOT_SEPARATED), "speakers_not_separated", U),
+    ("adapter_transcription", lambda: AdapterError(ErrorCode.TRANSCRIPTION_FAILED), TRANSCRIBE, P),
 ]  # fmt: skip
 
 
@@ -324,8 +329,8 @@ def _output_invalid():
 )
 def test_classify_table(make, code, kind, stage):
     f = classify(make(), stage)
-    assert (f.code, f.kind) == (code, kind)
-    assert ErrorCode(f.code).category == kind
+    assert (f.code.code, f.kind) == (code, kind)
+    assert f.code.category == kind
 
 
 @pytest.mark.parametrize("stage", ["validate", "stt", "run"])
@@ -335,35 +340,35 @@ def test_classify_never_reads_provider_error_text(stage):
 
 @pytest.mark.parametrize("stage", ["validate", "run"])
 def test_input_error_outside_stt_is_the_users_invalid_parameters(stage):
-    assert classify(InputError(SECRET), stage) == ("invalid_parameters", U)
+    assert _wire(classify(InputError(SECRET), stage)) == ("invalid_parameters", U)
 
 
 def test_stt_stage_input_error_is_our_config_bug():
     # unknown provider, no Google project, bad handle, no fixture: not the user's input
-    assert classify(InputError(SECRET), "stt") == (INT, P)
-    assert classify(UnknownInputError(SECRET), "stt") == (INT, P)
+    assert _wire(classify(InputError(SECRET), "stt")) == (INT, P)
+    assert _wire(classify(UnknownInputError(SECRET), "stt")) == (INT, P)
 
 
 def test_stt_stage_kinds():
-    assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", P)
-    assert classify(InvalidArgument(SECRET), "stt") == ("transcription_failed", P)
-    assert classify(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, T)
-    assert classify(_transient_provider_error(), "stt") == (UPSTREAM, T)
+    assert _wire(classify(SttProviderError(SECRET), "stt")) == ("transcription_failed", P)
+    assert _wire(classify(InvalidArgument(SECRET), "stt")) == ("transcription_failed", P)
+    assert _wire(classify(ServiceUnavailable(SECRET), "stt")) == (UPSTREAM, T)
+    assert _wire(classify(_transient_provider_error(), "stt")) == (UPSTREAM, T)
 
 
 def test_repeated_transient_stt_stays_upstream_unavailable():
     # classify has no attempt: a repeat failure is classified exactly like the first
-    assert to_public(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, True)
-    assert classify(ServiceUnavailable(SECRET), "stt") == (UPSTREAM, T)
-    assert classify(_transient_provider_error(), "stt") == (UPSTREAM, T)
-    assert classify(SttProviderError(SECRET), "stt") == ("transcription_failed", P)
+    assert _wire(to_public(ServiceUnavailable(SECRET), "stt")) == (UPSTREAM, True)
+    assert _wire(classify(ServiceUnavailable(SECRET), "stt")) == (UPSTREAM, T)
+    assert _wire(classify(_transient_provider_error(), "stt")) == (UPSTREAM, T)
+    assert _wire(classify(SttProviderError(SECRET), "stt")) == ("transcription_failed", P)
 
 
 def test_input_error_is_the_users_in_run_and_validate_but_ours_in_stt():
-    assert classify(InputError(SECRET), "run") == ("invalid_parameters", U)
-    assert classify(InputError(SECRET), "validate") == ("invalid_parameters", U)
-    assert classify(InputError(SECRET), "stt") == (INT, P)
-    assert to_public(InputError(SECRET), "stt") == (INT, False)
+    assert _wire(classify(InputError(SECRET), "run")) == ("invalid_parameters", U)
+    assert _wire(classify(InputError(SECRET), "validate")) == ("invalid_parameters", U)
+    assert _wire(classify(InputError(SECRET), "stt")) == (INT, P)
+    assert _wire(to_public(InputError(SECRET), "stt")) == (INT, False)
 
 
 def test_every_session_state_is_a_valid_status_state():
@@ -376,5 +381,5 @@ def test_every_session_state_is_a_valid_status_state():
 
 
 def test_credits_exhausted_kind_is_permanent_and_has_fixed_message():
-    assert kind_for_code(CREDITS) == P
+    assert ErrorCode(CREDITS).category == P
     assert CREDITS in ERROR_CODES and SECRET not in ErrorCode(CREDITS).message

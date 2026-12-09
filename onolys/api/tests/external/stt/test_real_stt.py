@@ -45,7 +45,7 @@ async def test_unknown_provider_is_a_config_error_mapped_to_internal_error():
     stt = RealStt({"fixture": lambda: fixture_for()})
     with pytest.raises(ConfigError) as ei:
         await stt.start(audio(), PARAMS.model_copy(update={"provider": "nope"}))
-    assert to_public(ei.value, "stt") == (ErrorCode.INTERNAL_ERROR.code, False)
+    assert to_public(ei.value, "stt") == (ErrorCode.INTERNAL_ERROR, False)
     with pytest.raises(ConfigError):
         await stt.poll(json.dumps({"provider": "nope", "handle": "x"}))
     with pytest.raises(ConfigError):

@@ -1,11 +1,12 @@
 """One place that turns any engine exception into one public error code and kind.
 
 `classify(exc, stage) -> Failure(code, kind)`; `to_public(exc, stage="run") ->
-(code, retryable)` is a thin wrapper (retryable == kind is transient). Kinds: `transient` (a blip),
-`permanent_internal` (our fault), `user_file` (the input's fault). Reads only structured fields
-(`LLMError.http_status`/`error_type`, via `is_transient`), never exception or `provider_error`
-text. Codes are the members of `onolys_api.utils.error_codes.ErrorCode`. The user-facing
-text comes from the `ErrorCode` registry (`onolys_api.utils.error_codes`). Engine failures
+(code, retryable)` is a thin wrapper (retryable == kind is transient). The code is an `ErrorCode`
+member; its wire string (`.code`) is taken only where it is stored or logged. Kinds: `transient`
+(a blip), `permanent_internal` (our fault), `user_file` (the input's fault). Reads only
+structured fields (`LLMError.http_status`/`error_type`, via `is_transient`), never exception or
+`provider_error` text. Codes are the members of `onolys_api.utils.error_codes.ErrorCode`, which
+also holds the user-facing text. Engine failures
 (`AllRunsFailed`, `CodePassFailed`, `GlobalsPassFailed`) are matched by the `code` attribute they
 inherit from `EngineError`.
 `stage="stt"` is the transcription path; a transient provider error stays `upstream_unavailable`
@@ -29,7 +30,6 @@ from onolys_engine import (
 
 from onolys_api.external.stt.google_chirp import SttProviderError
 from onolys_api.utils.constants import (
-    FAILURE_PERMANENT,
     FAILURE_TRANSIENT,
     TASK_FAILURE_STT,
     TASK_RUN,
@@ -52,10 +52,9 @@ class TaskError(Exception):
     """Carries a public code for the delivery runner and is terminal by default."""
     retryable = False
 
-    def __init__(self, code: ErrorCode | str) -> None:
-        wire = code.code if isinstance(code, ErrorCode) else code
-        super().__init__(wire)
-        self.code = wire
+    def __init__(self, code: ErrorCode) -> None:
+        super().__init__(code.code)
+        self.code = code
 
 
 class PermanentError(TaskError):
@@ -74,15 +73,8 @@ class RetryableError(TaskError):
 
 class Failure(NamedTuple):
     """Pairs a safe error code with the category used to decide whether a retry may help."""
-    code: str
+    code: ErrorCode
     kind: FailureKind
-
-
-def kind_for_code(code: str | None) -> FailureKind:
-    """The kind of a stored error code; an unknown or missing code is `permanent_internal`:
-    never offer a retry that cannot help."""
-    known = ErrorCode.from_code(code)
-    return known.category if known else FAILURE_PERMANENT
 
 
 # AdapterError codes that already are public codes
@@ -110,11 +102,11 @@ def _stt_transient(exc: BaseException) -> bool:
 
 
 def _failure(code: ErrorCode) -> Failure:
-    """Pair a public code's wire value with its registry category."""
-    return Failure(code.code, code.category)
+    """Pair a public code with its registry category."""
+    return Failure(code, code.category)
 
 
-def to_public(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> tuple[str, bool]:
+def to_public(exc: BaseException, stage: TaskFailureStage = TASK_RUN) -> tuple[ErrorCode, bool]:
     """Public error code and whether another attempt may help (the caller applies the attempt
     limit)."""
     f = classify(exc, stage)

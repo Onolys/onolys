@@ -67,7 +67,7 @@ class SessionError(BaseModel):
     """Describes why processing stopped and how the failure affects usage."""
     code: str
     step: str | None = None
-    kind: FailureKind | None = None  # set by the writer from the code (`kind_for_code`)
+    kind: FailureKind | None = None  # set by the writer from the code (`ErrorCode.category`)
     counted: bool | None = None  # did this failure use a unit of the user's limit (None: n/a)
 
 

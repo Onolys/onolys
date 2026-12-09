@@ -21,6 +21,7 @@ from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.unit
 INFRA = Path(__file__).resolve().parents[3] / "infra/modules/runtime-core/main.tf"
@@ -113,7 +114,7 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
     app = create_app(settings, db=repo, blobs=blobs, audio_tools=StubTools(probe=OK))
 
     def boom(ctx):
-        raise PermanentError("transcription_failed")
+        raise PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
     app.state.runner.handlers["transcribe"] = HandlerSpec(step="transcribe", failure_stage="stt").bind(boom)
     calls: list[str] = []
@@ -146,7 +147,7 @@ async def test_transient_validate_error_keeps_data(settings, repo, blobs):
     sessions_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
 
     def fn(ctx):
-        raise PermanentError("internal_error")
+        raise PermanentError(ErrorCode.INTERNAL_ERROR)
 
     app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(fn)
     app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))

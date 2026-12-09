@@ -12,6 +12,7 @@ import logging
 from typing import Any, Protocol
 
 from onolys_api.external.firebase_auth.verify import EmailNotVerified, InvalidToken
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 from onolys_eval_backend.logs import emit
@@ -72,27 +73,30 @@ class AllowlistMiddleware:
             return await self.app(scope, receive, send)
         token = bearer_token(scope)
         if token is None:
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
         try:
             claims = await asyncio.to_thread(self.verifier.verify_claims, token)
         except EmailNotVerified:
-            emit(log, "eval_auth_denied", error_code="email_unverified")
-            return await deny(send, 403, "email_unverified", "Not allowed.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.EMAIL_UNVERIFIED.code)
+            return await deny(send, 403, ErrorCode.EMAIL_UNVERIFIED.code, "Not allowed.")
         except InvalidToken:
-            emit(log, "eval_auth_denied", error_code="unauthenticated")
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.UNAUTHENTICATED.code)
+            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
         except ApiError:  # the verifier raises only 503, when the signing keys are unreachable
             emit(
-                log, "eval_auth_unavailable", logging.WARNING, error_code="upstream_unavailable"
+                log, "eval_auth_unavailable", logging.WARNING,
+                error_code=ErrorCode.UPSTREAM_UNAVAILABLE.code,
             )
-            return await deny(send, 503, "upstream_unavailable", "Service temporarily unavailable.")
+            return await deny(
+                send, 503, ErrorCode.UPSTREAM_UNAVAILABLE.code, "Service temporarily unavailable."
+            )
         uid = claims.get("sub")
         if not isinstance(uid, str) or not uid.strip():
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
         email = claims.get("email")
         if not isinstance(email, str) or not email:
-            emit(log, "eval_auth_denied", error_code="email_unverified")
-            return await deny(send, 403, "email_unverified", "Not allowed.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.EMAIL_UNVERIFIED.code)
+            return await deny(send, 403, ErrorCode.EMAIL_UNVERIFIED.code, "Not allowed.")
         email = email.strip().lower()
         if email not in self.allowed:
             emit(log, "eval_auth_denied", error_code="not_allowlisted")

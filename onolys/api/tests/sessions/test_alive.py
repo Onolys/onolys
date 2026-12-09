@@ -29,6 +29,7 @@ from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.config import Settings
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.integration
 D = LimitDefaults(eval_month=10, interview_month=5)
@@ -122,7 +123,7 @@ def test_fail_never_overwrites_cancelled(blobs, *, db_factory):
 
     def fn(ctx):
         cancel(repo, UID, SID)
-        raise PermanentError("transcription_failed")
+        raise PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
     r = _runner(repo, fn).handle(P)
     assert r.status_code == 200
@@ -136,7 +137,7 @@ def test_retryable_error_after_cancel_answers_cancelled_not_pending(blobs, *, db
 
     def fn(ctx):
         cancel(repo, UID, SID)
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     r = _runner(repo, fn).handle(P, retry_count=0)
     assert (r.status_code, r.outcome) == (200, "cancelled")

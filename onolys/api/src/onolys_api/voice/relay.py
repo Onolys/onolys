@@ -13,7 +13,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from fastapi import WebSocket
@@ -59,6 +59,12 @@ from onolys_api.voice.service import settle_interview
 
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
+
+# How a connection's work ended, apart from the public error codes (`ErrorCode`): a pump's name
+# when it stops without a more specific reason, or the reason itself.
+type Outcome = Literal[
+    "up", "down", "timer", "poll", "stop", "end", "client_drop", "time_up", "not_live"
+]
 
 
 @dataclass
@@ -111,10 +117,10 @@ class Relay:
         """Forward raw PCM in a binary WebSocket frame."""
         await self._send(self.ws.send_bytes, pcm)
 
-    async def fail(self, code: str, close: int) -> None:
+    async def fail(self, code: ErrorCode, close: int) -> None:
         """Try to send a public error event before closing with the given WebSocket status."""
         with contextlib.suppress(Exception):
-            await self.send_json({"type": "error", "code": code})
+            await self.send_json({"type": "error", "code": code.code})
         await self.close(close)
 
     async def close(self, code: int = 1000) -> None:
@@ -177,7 +183,7 @@ class Relay:
             await _io(interview_docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
             # same for foreign and missing
-            await self.fail(ErrorCode.NOT_FOUND.code, CLOSE_NOT_FOUND)
+            await self.fail(ErrorCode.NOT_FOUND, CLOSE_NOT_FOUND)
             return
 
         registry: dict[str, Connection] = st.voice_connections
@@ -193,7 +199,7 @@ class Relay:
             await self._serve(conn)
         except Exception as e:  # noqa: BLE001
             log.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
-            await self.fail(ErrorCode.INTERNAL_ERROR.code, 1011)
+            await self.fail(ErrorCode.INTERNAL_ERROR, 1011)
         finally:
             if registry.get(self.iid) is conn:
                 del registry[self.iid]
@@ -206,14 +212,14 @@ class Relay:
             doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
             # same for foreign and missing
-            await self.fail(ErrorCode.NOT_FOUND.code, CLOSE_NOT_FOUND)
+            await self.fail(ErrorCode.NOT_FOUND, CLOSE_NOT_FOUND)
             return
         if doc.state not in INTERVIEW_OPEN_STATES:
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         sc_ok = doc.scenario_id in self.ws.app.state.scenarios
         if not sc_ok:
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
 
         resumed = doc.state == INTERVIEW_LIVE
@@ -225,7 +231,7 @@ class Relay:
                 settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ABANDONED,
                 self.clock.wall(),
             )  # fmt: skip
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         if resumed and doc.disconnected_at is not None:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
@@ -234,19 +240,19 @@ class Relay:
                     settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                     self.clock.wall(),
                 )  # fmt: skip
-                await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+                await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
                 settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                 self.clock.wall(),
             )  # fmt: skip
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         carried = doc.duration_s or 0.0
         if carried >= settings.ai_max_seconds:
             await self._finish(carried)
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         self.handle = doc.resumption_handle if resumed else None
         self.conn_id = uuid.uuid4().hex
@@ -270,7 +276,7 @@ class Relay:
             live_fields,
         )  # fmt: skip
         if won is None:
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
 
         timer = ConnectedTimer(self.clock, carried)
@@ -278,7 +284,7 @@ class Relay:
             await self._open_upstream(doc)
         except VoiceProviderError:
             await self._checkpoint(timer, disconnected=True)
-            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE.code, 1011)
+            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE, 1011)
             return
         log.emit("voice_open", outcome="resumed" if resumed else "new")
         try:
@@ -298,7 +304,7 @@ class Relay:
             "poll": asyncio.create_task(self._run_poll(timer), name="poll"),
             "stop": asyncio.create_task(conn.stop.wait(), name="stop"),
         }
-        outcome = "client_drop"
+        outcome: Outcome | ErrorCode = "client_drop"
         try:
             done, _ = await asyncio.wait(tasks.values(), return_when=asyncio.FIRST_COMPLETED)
             for name, t in tasks.items():
@@ -321,16 +327,16 @@ class Relay:
         elapsed = min(timer.elapsed(), float(settings.ai_max_seconds))
         if outcome == "not_live":  # settled elsewhere (End/abandon) or a newer connection owns it
             # no checkpoint: not ours now
-            await self.fail(ErrorCode.INVALID_STATE.code, CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
         elif outcome == "time_up":
             await self._finish(float(settings.ai_max_seconds))
             await self.close(1000)
         elif outcome == "end":
             await self._finish(elapsed)
             await self.close(1000)
-        elif outcome == ErrorCode.UPSTREAM_UNAVAILABLE.code:
+        elif outcome is ErrorCode.UPSTREAM_UNAVAILABLE:
             await self._checkpoint(timer, disconnected=True)
-            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE.code, 1011)
+            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE, 1011)
         elif conn.superseded:
             await self._checkpoint(timer, disconnected=False)
             await self.close(1000)
@@ -380,7 +386,7 @@ class Relay:
             with contextlib.suppress(Exception):
                 await s.close()
 
-    async def _pump_up(self) -> str | None:
+    async def _pump_up(self) -> Outcome | ErrorCode | None:
         """Limit microphone traffic, mute it during AI speech if enabled and watch for end."""
         gate = self.settings.ai_mic_gate
         max_frame = self.settings.ai_max_frame_bytes
@@ -393,15 +399,15 @@ class Relay:
             data = msg.get("bytes")
             if data is not None:
                 if len(data) > max_frame:
-                    await self.fail(ErrorCode.BODY_TOO_LARGE.code, CLOSE_TOO_BIG)
-                    return ErrorCode.BODY_TOO_LARGE.code
+                    await self.fail(ErrorCode.BODY_TOO_LARGE, CLOSE_TOO_BIG)
+                    return ErrorCode.BODY_TOO_LARGE
                 now = self.clock.monotonic()
                 if now - window_start >= 1.0:
                     window_start, window_bytes = now, 0
                 window_bytes += len(data)
                 if window_bytes > max_rate:
-                    await self.fail(ErrorCode.RATE_LIMITED.code, CLOSE_POLICY)
-                    return ErrorCode.RATE_LIMITED.code
+                    await self.fail(ErrorCode.RATE_LIMITED, CLOSE_POLICY)
+                    return ErrorCode.RATE_LIMITED
                 if gate and self.ai_speaking:
                     continue
                 s = self.session
@@ -413,8 +419,8 @@ class Relay:
             if text is None:
                 continue
             if len(text) > RELAY_MAX_TEXT_FRAME_BYTES:
-                await self.fail(ErrorCode.BODY_TOO_LARGE.code, CLOSE_TOO_BIG)
-                return ErrorCode.BODY_TOO_LARGE.code
+                await self.fail(ErrorCode.BODY_TOO_LARGE, CLOSE_TOO_BIG)
+                return ErrorCode.BODY_TOO_LARGE
             try:
                 obj = json.loads(text)
             except ValueError:
@@ -436,7 +442,7 @@ class Relay:
             session = self.session
             reopen = False
             if session is None:
-                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE.code)
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE)
             try:
                 async for ev in session.events():
                     if isinstance(ev, (AudioOut, TurnComplete, Interrupted, ResumptionHandle)):
@@ -467,7 +473,7 @@ class Relay:
                 return None
             fruitless += 1
             if fruitless > RELAY_MAX_REOPENS:
-                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE.code)
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE)
             await self._close_upstream()
             await self._set_speaking(False)
             if fruitless > 1:  # a session that dies right after open: do not hot-loop
@@ -475,7 +481,7 @@ class Relay:
             try:
                 await self._open_upstream(doc)
             except VoiceProviderError:
-                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE.code) from None
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE) from None
 
     # ---- clock ----
 
@@ -501,7 +507,7 @@ class Relay:
             if not current:
                 raise _Fatal("not_live")
 
-    async def _run_timer(self, timer: ConnectedTimer) -> str:
+    async def _run_timer(self, timer: ConnectedTimer) -> Outcome:
         """Warn the client at the configured threshold and signal when connected time runs out."""
         s = self.settings
         if timer.elapsed() < s.ai_warn_seconds:
@@ -513,9 +519,10 @@ class Relay:
 
 
 class _Fatal(Exception):
-    """Carries a relay outcome that stops the current connection's work."""
-    def __init__(self, outcome: str) -> None:
-        super().__init__(outcome)
+    """Carries the outcome that stops the current connection's work: an internal `Outcome`, or
+    the `ErrorCode` the client is told."""
+    def __init__(self, outcome: Outcome | ErrorCode) -> None:
+        super().__init__(outcome.code if isinstance(outcome, ErrorCode) else outcome)
         self.outcome = outcome
 
 

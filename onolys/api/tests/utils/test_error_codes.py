@@ -1,8 +1,10 @@
 """The error code registry is the one source of every public code."""
 
+import re
+from pathlib import Path
+
 import pytest
 
-from onolys_api.tasks.errors import kind_for_code
 from onolys_api.utils.constants import FAILURE_PERMANENT, FAILURE_TRANSIENT, FAILURE_USER_FILE
 from onolys_api.utils.error_codes import RETRYABLE_CODES, ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, ErrorDetailModel
@@ -56,10 +58,10 @@ def test_retryable_codes_are_the_transient_ones():
     assert RETRYABLE_CODES == {"upstream_unavailable", "deadline_exceeded", "rate_limited"}
 
 
-def test_kind_for_code_reads_the_registry():
-    assert kind_for_code("no_speech") == FAILURE_USER_FILE
-    assert kind_for_code("transcription_failed") == FAILURE_PERMANENT
-    assert kind_for_code("upstream_unavailable") == FAILURE_TRANSIENT
+def test_category_reads_the_registry():
+    assert ErrorCode.NO_SPEECH.category == FAILURE_USER_FILE
+    assert ErrorCode.TRANSCRIPTION_FAILED.category == FAILURE_PERMANENT
+    assert ErrorCode.UPSTREAM_UNAVAILABLE.category == FAILURE_TRANSIENT
 
 
 def test_refund_is_everything_but_no_speech():
@@ -71,3 +73,29 @@ def test_refund_is_everything_but_no_speech():
         "invalid_coded_span", "invalid_parameters",
     ):
         assert ErrorCode(code).refund
+
+
+DOC = Path(__file__).resolve().parents[4] / "docs/onolys/reference/error-codes.md"
+ROW = re.compile(r"^\| `(\w+)` \| `(\w+)` \| (.+?) \| (Yes|No|n\.a\.) \| ", re.M)
+
+
+def _doc_rows() -> dict[str, tuple[str, str, str]]:
+    """code -> (category, message, refund cell) from the doc's `## Codes` table."""
+    text = DOC.read_text()
+    section = text.split("\n## Codes\n", 1)[1].split("\n## ", 1)[0]
+    rows = {m[1]: (m[2], m[3], m[4]) for m in ROW.finditer(section)}
+    assert len(rows) == section.count("\n| `"), "a table row did not parse"
+    return rows
+
+
+def test_error_codes_doc_table_matches_the_registry():
+    rows = _doc_rows()
+    assert set(rows) == {m.code for m in ErrorCode}
+    for member in ErrorCode:
+        category, message, refund = rows[member.code]
+        assert category == member.category, member.code
+        assert message == member.message, member.code
+        # `n.a.` (a request error: no session, no unit): the doc says the registry flag is not
+        # read, so it must stay the default, `refund=True`; only `no_speech` is `No`
+        expected = {"Yes": True, "No": False, "n.a.": True}[refund]
+        assert member.refund is expected, member.code

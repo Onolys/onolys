@@ -4,7 +4,7 @@ from typing import Protocol
 
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LOCAL_ENVS, RESEND_EMAIL_URL
-from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.errors import AdapterCode, AdapterError
 
 
 class EmailSender(Protocol):
@@ -39,7 +39,7 @@ class UnconfiguredEmailSender:
         self, to: str, subject: str, html: str, text: str, idempotency_key: str | None = None
     ) -> None:
         """Report missing mail configuration through the adapter error."""
-        raise AdapterError("email_unconfigured")
+        raise AdapterError(AdapterCode.EMAIL_UNCONFIGURED)
 
 
 class ResendEmailSender:
@@ -73,7 +73,7 @@ class ResendEmailSender:
                 allow_redirects=False,
             )
         except requests.RequestException:
-            raise AdapterError("email_send_failed") from None
+            raise AdapterError(AdapterCode.EMAIL_SEND_FAILED) from None
         if response.status_code == 409 and idempotency_key:
             # A retry of the same task (new reset link, so a new body) hits the stored key:
             # the first attempt was already accepted, so this is delivered, not a failure.
@@ -82,7 +82,7 @@ class ResendEmailSender:
             log.emit("auth_email", outcome="duplicate_suppressed", provider_status=409)
             return
         if not 200 <= response.status_code < 300:
-            error = AdapterError("email_send_failed")
+            error = AdapterError(AdapterCode.EMAIL_SEND_FAILED)
             error.provider_status = response.status_code
             raise error
 

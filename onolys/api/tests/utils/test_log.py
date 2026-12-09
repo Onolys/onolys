@@ -42,6 +42,7 @@ from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.http import RequestIdMiddleware
 from onolys_api.utils.log import ALLOWED_FIELDS, PhiFilter
 
@@ -135,7 +136,7 @@ async def test_request_line_for_unmatched_route_has_no_path_or_query(env, caplog
 def test_failed_step_writes_exactly_one_line_with_required_keys(repo, caplog):
 
     def boom(ctx):
-        raise PermanentError("invalid_audio")
+        raise PermanentError(ErrorCode.UNSUPPORTED_AUDIO)
 
     runner = runner_with(repo, boom)
     p = TaskPayload(kind="validate", uid=test_worker.UID, sid=SID, request_id="rid-step")
@@ -145,7 +146,7 @@ def test_failed_step_writes_exactly_one_line_with_required_keys(repo, caplog):
     (f,) = failed(caplog)
     assert {"session_id", "step", "error_code", "exc_class", "request_id"} <= set(f)
     assert (f["session_id"], f["step"], f["error_code"], f["request_id"]) == (
-        SID, "validate", "invalid_audio", "rid-step",
+        SID, "validate", "unsupported_audio", "rid-step",
     )  # fmt: skip
     assert f["exc_class"] == "PermanentError" and f["severity"] == "ERROR"
 
@@ -153,7 +154,7 @@ def test_failed_step_writes_exactly_one_line_with_required_keys(repo, caplog):
 def test_retry_is_not_failed_until_last_attempt(repo, caplog):
 
     def flaky(ctx):
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     runner = runner_with(repo, flaky)
     p = payload()
@@ -436,7 +437,7 @@ def test_handle_lines_carry_all_four_ids_and_context_is_clean_after(repo, cap): 
 
 def test_error_path_lines_carry_ids_and_context_is_clean(repo, cap):  # noqa: F811
     def boom(ctx):
-        raise PermanentError("internal_error")
+        raise PermanentError(ErrorCode.INTERNAL_ERROR)
 
     runner = runner_with(repo, boom)
     runner.handle(payload(run_id="r1"))
@@ -750,6 +751,34 @@ def test_filter_is_safe_to_run_twice_on_one_record():
     f = PhiFilter("v", allowed_fields=ALLOWED_FIELDS)
     assert f.filter(rec) and f.filter(rec)
     assert rec.json_fields == {"event": "ev", "request_id": "r", "calls": 1, "code_version": "v"}
+
+
+def test_an_error_code_member_logs_as_its_wire_string():
+    assert log.clean_value("error_code", ErrorCode.DEADLINE_EXCEEDED) == "deadline_exceeded"
+    rec = logging.LogRecord("onolys_api.events", logging.INFO, "f", 1, "ev", None, None)
+    rec.fields = {"error_code": ErrorCode.NO_SPEECH, "outcome": ErrorCode.RATE_LIMITED}
+    assert PhiFilter("v", allowed_fields=ALLOWED_FIELDS).filter(rec)
+    assert rec.json_fields["error_code"] == "no_speech"
+    assert rec.json_fields["outcome"] == "rate_limited"
+
+
+def test_session_stale_line_carries_the_wire_code(cfg, monkeypatch):
+    from datetime import UTC, datetime
+
+    from onolys_api.sessions import sweep
+    from onolys_api.utils.constants import FAILURES, SESSION_RUNNING
+
+    assert SESSION_RUNNING in FAILURES
+    old = datetime(2020, 1, 1, tzinfo=UTC)
+    stale = SimpleNamespace(
+        id="s1", uid="u1", state=SESSION_RUNNING, stage_started_at=old, updated_at=old
+    )
+    monkeypatch.setattr(sweep, "fail_stale_session", lambda *a, **kw: True)
+    monkeypatch.setattr(sweep.sessions_docs, "get_session", lambda *a, **kw: stale)
+    sweep.settle_if_stale(None, stale, datetime.now(UTC), Settings())
+    (line,) = [d for d in cfg() if d.get("event") == "session_stale"]
+    assert line["error_code"] == "deadline_exceeded"
+    assert line["status"] == "failed" and line["exc_class"] == "StaleSession"
 
 
 # ---- shape, levels, configure ----

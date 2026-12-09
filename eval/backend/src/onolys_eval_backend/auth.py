@@ -8,6 +8,7 @@ from onolys_api.external.firebase_auth.verify import (
     GoogleInvokerVerifier,
     InvalidToken,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 from onolys_eval_backend.allowlist import AllowlistMiddleware, ClaimsVerifier, bearer_token, deny
@@ -47,11 +48,13 @@ class EvalAuthMiddleware:
         # Cloud Tasks request headers are metadata, never proof of caller identity.
         token = bearer_token(scope)
         if token is None:
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
         try:
             await asyncio.to_thread(self.task_verifier.verify, token)
         except InvalidToken:
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            return await deny(send, 401, ErrorCode.UNAUTHENTICATED.code, "Authentication required.")
         except ApiError:  # the verifier raises only 503, when Google's certificates are down
-            return await deny(send, 503, "upstream_unavailable", "Service temporarily unavailable.")
+            return await deny(
+                send, 503, ErrorCode.UPSTREAM_UNAVAILABLE.code, "Service temporarily unavailable."
+            )
         return await self.app(scope, receive, send)

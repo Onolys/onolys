@@ -35,6 +35,7 @@ from onolys_api.usage.allowance import Usage
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
 from onolys_api.utils.constants import SESSION_FAILED
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.unit
 DEFAULTS = LimitDefaults(eval_month=10, interview_month=5)
@@ -124,10 +125,10 @@ def test_fail_run_attempt_refunds_once(repo):  # noqa: F811
     create_running_run(repo, uid, sid, "r1")
     attempt = RunAttempt(repo, uid, sid, "r1", 1)
     now = datetime.now(UTC)
-    fail_run_attempt(attempt, "run", "internal_error", now, None)
+    fail_run_attempt(attempt, "run", ErrorCode.INTERNAL_ERROR, now, None)
     assert _used(repo, uid) == 0 and _charge_state(repo, uid, sid) == "refunded"
     with pytest.raises(Superseded):  # the run is no longer active: the second call is refused
-        fail_run_attempt(attempt, "run", "internal_error", now, None)
+        fail_run_attempt(attempt, "run", ErrorCode.INTERNAL_ERROR, now, None)
     assert _used(repo, uid) == 0
 
 
@@ -135,7 +136,9 @@ def test_fail_run_attempt_with_user_file_error_keeps_the_unit(repo):  # noqa: F8
     uid = _uid()
     sid = _charged(repo, uid, "running")
     create_running_run(repo, uid, sid, "r1")
-    fail_run_attempt(RunAttempt(repo, uid, sid, "r1", 1), "run", "no_speech", datetime.now(UTC), None)
+    fail_run_attempt(
+        RunAttempt(repo, uid, sid, "r1", 1), "run", ErrorCode.NO_SPEECH, datetime.now(UTC), None
+    )
     assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
 
 
