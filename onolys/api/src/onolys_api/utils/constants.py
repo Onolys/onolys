@@ -165,6 +165,7 @@ AUDIO_CHECK_NO_INTERVIEW = "skipped_no_interview"
 AUDIO_DEMUXERS = {"wav": "wav", "mp3": "mp3", "ogg": "ogg", "m4a": "mov", "webm": "matroska,webm"}
 
 # Transcription providers and transcript upload constraints.
+MS_PER_MINUTE = 60_000
 STT_MAX_GAP_MS = 2000
 STT_FIXTURE_VERSION = "fixture-1"
 STUB_FAIL_CODE = "[fail:code]"

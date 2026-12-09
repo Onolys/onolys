@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from onolys_engine import MITI_MAX_CODED_MINUTES, MITI_MAX_CODED_WORDS
+from onolys_engine import MITI_MAX_CODED_MINUTES
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_api.audio import uploads
@@ -122,7 +122,6 @@ class UploadLimits(BaseModel):
     transcript_min_words: int
     session_title_max_chars: int
     coded_max_duration_s: int = Field(description="Longest coded portion, seconds")
-    coded_max_words: int = Field(description="Most words in a coded portion")
 
 
 @limits_router.get(
@@ -136,5 +135,4 @@ def get_upload_limits(request: Request, user: User) -> UploadLimits:
         transcript_min_words=TRANSCRIPT_MIN_WORDS,
         session_title_max_chars=SESSION_TITLE_MAX_CHARS,
         coded_max_duration_s=MITI_MAX_CODED_MINUTES * 60,
-        coded_max_words=MITI_MAX_CODED_WORDS,
     )

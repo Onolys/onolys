@@ -1,11 +1,15 @@
 """The `validate` step: bytes in safely, one canonical format out.
 
 Checks in order: object size, magic bytes, ffprobe (audio stream, no video, at least 1 s, at
-most the STT provider's `max_audio_s`; an AI interview recording has its own, tighter ceiling).
+most the STT provider's `max_audio_s`; an AI interview recording has its own, tighter ceiling),
+then the coded portion: a recording (or time span) over the engine's 25-minute limit is
+`session_too_long` and a time span starting past the end of the recording is
+`invalid_coded_span`, both before any transcription is paid for.
 A passing upload moves to `{uid}/{sid}/audio/original.{ext}`, is transcoded to
 `canonical.flac` (16 kHz mono), the staged object is deleted, the recording doc is written,
 and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,
-`audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`) is an UPLOAD
+`audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`,
+`session_too_long`, `invalid_coded_span`) is an UPLOAD
 failure, the one case that deletes user data: `discard_upload_data()` removes the session's
 audio, `db.discard_failed_upload` deletes the session doc and its subcollections and leaves a
 data-free status stub (state `upload_failed`, the public code, 7 days).
@@ -21,10 +25,13 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
+from onolys_engine import CodedSpan
+
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.store import ConflictError, NotFoundError
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
+from onolys_api.pipeline.engine import coded_span_error
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import discard_upload_data
 from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
@@ -162,13 +169,17 @@ def make_validate_handler(
         return None
 
     def check_duration(
-        ctx: TaskContext, seconds: float, limit: float,
-        too_long: ErrorCode = ErrorCode.AUDIO_TOO_LONG,
+        ctx: TaskContext, seconds: float, limit: float, too_long: ErrorCode,
+        coded_span: CodedSpan | None,
     ) -> None:
+        """Reject a recording that is too long or short, or too long to code with its span,
+        before any transcription is paid for. All are discards, and all refund the unit."""
         if seconds > limit:
             raise fail(ctx, too_long)
         if seconds < MIN_DURATION_S:
             raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
+        if code := coded_span_error(coded_span, round(seconds * 1000)):
+            raise fail(ctx, code)
 
     def _audio_matches_relay(
         ctx: TaskContext, session, seconds: float, fmt: str, probe: ProbeResult
@@ -245,7 +256,7 @@ def make_validate_handler(
                 raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
             seconds = probe.duration_s
             if seconds is not None:
-                check_duration(ctx, seconds, limit, too_long)
+                check_duration(ctx, seconds, limit, too_long, session.coded_span)
 
             try:
                 cap = None if seconds is not None else limit + UNKNOWN_DURATION_MARGIN_S
@@ -256,7 +267,7 @@ def make_validate_handler(
                 raise fail(ctx, ErrorCode.AUDIO_UNREADABLE) from None
             if seconds is None:
                 raise fail(ctx, ErrorCode.AUDIO_UNREADABLE)
-            check_duration(ctx, seconds, limit, too_long)
+            check_duration(ctx, seconds, limit, too_long, session.coded_span)
             ctx.check_deadline()
 
             orig = original_key(uid, sid, fmt)

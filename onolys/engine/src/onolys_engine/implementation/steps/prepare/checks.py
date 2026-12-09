@@ -1,14 +1,12 @@
 """Check the coded portion during preflight and the evaluation inputs during the run."""
 
 from onolys_engine.implementation.core.runner import step
-from onolys_engine.implementation.core.spans import validate_portion_limits
 from onolys_engine.implementation.core.state import State
 from onolys_engine.implementation.scoring.result import ResultWarning
 from onolys_engine.implementation.steps.prepare.prepare import language_of
 from onolys_engine.implementation.utils.constants import (
     LANGUAGE_NOT_VALIDATED_CODE,
     MITI_MAX_CODED_MINUTES,
-    MITI_MAX_CODED_WORDS,
     MITI_MIN_CLIENT_TURNS,
     MITI_MIN_CLINICIAN_TURNS,
     MITI_SHORT_SESSION_MINUTES,
@@ -40,8 +38,7 @@ def _require_duration_limit(state: State) -> None:
 
 @step("checks.portion_limits", reads={"span", "turns"}, early=True)
 def portion_limits(state: State) -> State:
-    """Reject an oversized coded portion: words first, then duration."""
-    validate_portion_limits([rt.turn for rt in state.turns], max_words=MITI_MAX_CODED_WORDS)
+    """Reject a coded portion longer than the duration limit."""
     _require_duration_limit(state)
     return state
 

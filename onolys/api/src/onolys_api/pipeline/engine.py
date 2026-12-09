@@ -6,6 +6,7 @@ from functools import cache
 from typing import Any, Protocol
 
 from onolys_engine import (
+    MITI_MAX_CODED_MINUTES,
     CodedSpan,
     Engine,
     InvalidCodedSpan,
@@ -23,7 +24,12 @@ from onolys_engine import (
 from pydantic import BaseModel, Field
 
 from onolys_api.utils.config import Settings
-from onolys_api.utils.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
+from onolys_api.utils.constants import (
+    MITI_EVALUATION,
+    MS_PER_MINUTE,
+    STUB_HINT_KEY,
+    TASK_DEADLINE_S,
+)
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
@@ -67,6 +73,27 @@ def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> ErrorCo
     except (InvalidCodedSpan, SessionTooLong) as exc:
         return ErrorCode(exc.code)
     return None
+
+
+def coded_span_error(span: CodedSpan | None, audio_ms: int | None = None) -> ErrorCode | None:
+    """Get the failure code for a span or recording the engine would reject, with no transcript.
+
+    A time span longer than the coded limit, or no span over a recording longer than it, is
+    `session_too_long`. A time span that starts at or after the end of the recording selects
+    nothing, so it is `invalid_coded_span`. A span that merely overhangs the end passes, as it
+    does in the engine. A turn span needs the transcript, so it always passes here. The limit is
+    the engine's, measured like the engine measures it (a time span is `end_ms - start_ms`).
+    """
+    limit_ms = MITI_MAX_CODED_MINUTES * MS_PER_MINUTE
+    if span is None:
+        length_ms = audio_ms
+    elif span.start_ms is not None:
+        if audio_ms is not None and span.start_ms >= audio_ms:
+            return ErrorCode.INVALID_CODED_SPAN
+        length_ms = span.end_ms - span.start_ms
+    else:
+        return None
+    return ErrorCode.SESSION_TOO_LONG if length_ms is not None and length_ms > limit_ms else None
 
 
 def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:

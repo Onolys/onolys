@@ -1232,7 +1232,7 @@ dev = [
 
 [[package]]
 name = "onolys-engine"
-version = "0.27.0"
+version = "0.28.0"
 source = { editable = "onolys/engine" }
 dependencies = [
     { name = "jinja2" },

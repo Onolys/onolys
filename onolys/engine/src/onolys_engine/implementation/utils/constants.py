@@ -83,10 +83,8 @@ TRANSCRIPT_MAX_TURN_CHARS = 20_000
 
 # Coded portion limits and MITI input checks.
 MITI_MAX_CODED_MINUTES = 25
-MITI_MAX_CODED_WORDS = 6000
 SESSION_TOO_LONG_MESSAGE = (
-    f"The coded portion exceeds {MITI_MAX_CODED_MINUTES} minutes or {MITI_MAX_CODED_WORDS} words; "
-    "supply a narrower coded_span."
+    f"The coded portion exceeds {MITI_MAX_CODED_MINUTES} minutes; supply a narrower coded_span."
 )
 MITI_SHORT_SESSION_MINUTES = 10
 MITI_MIN_CLINICIAN_TURNS = 5

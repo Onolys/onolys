@@ -8,11 +8,6 @@
       "title": "Coded Max Duration S",
       "type": "integer"
     },
-    "coded_max_words": {
-      "description": "Most words in a coded portion",
-      "title": "Coded Max Words",
-      "type": "integer"
-    },
     "extensions": {
       "items": {
         "type": "string"
@@ -66,8 +61,7 @@
     "transcript_max_bytes",
     "transcript_min_words",
     "session_title_max_chars",
-    "coded_max_duration_s",
-    "coded_max_words"
+    "coded_max_duration_s"
   ],
   "title": "UploadLimits",
   "type": "object"

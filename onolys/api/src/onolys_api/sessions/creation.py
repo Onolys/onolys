@@ -16,6 +16,7 @@ from onolys_api.external.firestore.store import (
     in_transaction,
     owned,
 )
+from onolys_api.pipeline.engine import coded_span_error
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import docs as sessions_docs
@@ -137,7 +138,12 @@ def create_session(
     body_json: str,
     idempotency_key: str | None = None,
 ) -> tuple[SessionRef, bool]:
-    """Create or replay a session; the boolean marks an idempotency-key replay."""
+    """Create or replay a session; the boolean marks an idempotency-key replay.
+    A time span over the coded limit is refused here (422), before anything is stored or
+    charged; its shape (complete range, start before end, no negative bound) is checked by
+    `CodedSpan` when the request is parsed."""
+    if code := coded_span_error(coded_span):
+        raise ApiError.of(422, code)
     body_hash = hashlib.sha256(body_json.encode()).hexdigest()
 
     if idempotency_key:

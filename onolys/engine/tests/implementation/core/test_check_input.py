@@ -35,30 +35,20 @@ def test_a_narrower_span_makes_a_long_session_acceptable(engine):
     engine.check_input(session(3000), CodedSpan(start_ms=0, end_ms=600_000))
 
 
-def test_word_limit_only_counts_the_selected_turns(engine):
-    words = " ".join(["word"] * 6000)
-    transcript = Transcript(turns=[turn("t0", "A", words), turn("t1", "B", "extra")])
-    with pytest.raises(SessionTooLong, match="coded portion exceeds 6000 words") as err:
-        engine.check_input(transcript, None)
-    assert err.value.code == "session_too_long"
-    engine.check_input(transcript, CodedSpan(start_turn=0, end_turn=1))
+def test_word_count_is_never_limited(engine):
+    words = " ".join(["word"] * 20000)
+    engine.check_input(Transcript(turns=[turn("t0", "A", words), turn("t1", "B", "extra")]), None)
 
 
-async def test_error_precedence_for_an_overlong_and_overword_portion(engine):
-    transcript = session(1800)
-    transcript.turns[0].text = " ".join(["word"] * 6001)
-    expected = "coded portion exceeds 6000 words"
-
-    with pytest.raises(SessionTooLong, match=expected):
-        engine.check_input(transcript, None)
-
+async def test_overlong_portion_fails_before_any_model_call(engine):
     client = FixtureClient()
-    with pytest.raises(SessionTooLong, match=expected):
+    with pytest.raises(SessionTooLong, match="duration_max"):
         await engine.run(
-            RunRequest(transcript=transcript, speaker_map={"subject": "A"}),
+            RunRequest(transcript=session(1800), speaker_map={"subject": "A"}),
             RunOptions(llm=client),
         )
     assert client.received == []
+
 
 
 @pytest.mark.parametrize("goal", [None, ""])

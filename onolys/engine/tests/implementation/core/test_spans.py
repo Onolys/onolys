@@ -53,18 +53,3 @@ def test_partial_timing_duration_uses_maximum_end_and_minimum_start():
     tx.turns[1].start_ms = None
     span = {"start_turn": 0, "end_turn": 3}
     assert selected_duration_ms(tx, list(reversed(tx.turns)), span) == 3000
-
-
-@pytest.mark.parametrize("words,allowed", [(6000, True), (6001, False)])
-def test_selected_portion_limits_are_inclusive(words, allowed):
-    from onolys_engine.implementation.core.spans import validate_portion_limits
-    from onolys_engine.implementation.utils.errors import SessionTooLong
-
-    tx = Transcript.model_validate({"turns": [
-        {"id": "a", "speaker": "T", "text": "word\t\n" * words},
-    ]})
-    if allowed:
-        validate_portion_limits(tx.turns, max_words=6000)
-    else:
-        with pytest.raises(SessionTooLong, match="narrower coded_span"):
-            validate_portion_limits(tx.turns, max_words=6000)
