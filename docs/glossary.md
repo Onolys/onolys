@@ -49,7 +49,7 @@
 - **Step** A registered engine function that reads and updates the state of a pipeline run. [Engine internals](onolys/implementation/engine-internals.md)
 - **STT provider** The speech-to-text service selected to transcribe a recording, with its own settings and input limits. [Product provider configuration](onolys/reference/configuration.md#model-and-provider-configuration)
 - **Summary score** A value the engine computes from behavior counts or global ratings using protocol formulas. [Summary formulas](eval/concepts/metrics.md#counts-globals-and-summary-values)
-- **Sweep** A Cloud Scheduler job that runs every 15 minutes to fail stuck sessions, finish interrupted deletes and free leaked run slots. [Sweep](onolys/concepts/session-lifecycle.md#sweep)
+- **Sweep** A Cloud Scheduler job that runs every 15 minutes to fail stuck sessions and finish interrupted deletes. [Sweep](onolys/concepts/session-lifecycle.md#sweep)
 - **Task kind** The product background job type that selects the work to run, such as validation, transcription or coding. [Product task kinds](../onolys/api/src/onolys_api/utils/constants.py)
 - **Tier/effort** A tier selects a model variant and an effort selects a supported reasoning setting for that variant. [Eval model settings](eval/concepts/combos-and-runs.md) · [Model catalog](../onolys/infra/models.yaml)
 - **Tip** A short suggestion for the next session grounded in a quote from the coded transcript. [How a session is coded](onolys/concepts/how-a-session-is-coded.md)

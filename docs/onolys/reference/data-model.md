@@ -18,9 +18,9 @@ session_status/s1                    small progress record the browser listens t
 
 | Path | What it holds |
 | --- | --- |
-| `users/{uid}` | Per-user settings: usage limit overrides (`limits`), `max_active_runs`, and `active_runs`, the number of runs currently holding a slot. |
-| `usage/{uid}_{YYYY-MM}` | Counters for one user in one UTC month: `runs` (upload units charged) and `interviews`. A session's `charge` (`state` `held` or `refunded`, `month`, `units`) records which month doc it was charged to and whether it was given back. An interview records `reservation_month`. Per-user cap overrides live in `users/{uid}.limits.<kind>.month`. Old day-keyed docs are never read. |
-| `sessions/{sid}` | The session: owner, state, step, change goal, retry count, upload details, flags. |
+| `users/{uid}` | Per-user settings: usage limit overrides (`limits`). |
+| `usage/{uid}_{YYYY-MM}` | Counters for one user in one UTC month: `runs` (upload units charged) and `interviews`. A session's `charge` (`state` `held` or `refunded`, `month`, `units`) records which month doc it was charged to and whether it was given back. An interview records `reservation_month`. Per-user cap overrides live in `users/{uid}.limits.<kind>.month`. Old day-keyed docs are never read. See [Usage](../concepts/usage.md). |
+| `sessions/{sid}` | The session: owner, state, step, change goal, upload details, flags. |
 | `sessions/{sid}/recordings/{id}` | Audio metadata: storage address, size, duration, format, hash. The file is in the bucket. |
 | `sessions/{sid}/transcripts/current` | The session's one current transcript, from speech-to-text or from an upload. |
 | `sessions/{sid}/ratings/{id}` | A saved change goal and optional clinician rating card. |
@@ -31,7 +31,6 @@ session_status/s1                    small progress record the browser listens t
 | `interviews/{id}` | A practice interview: scenario, voice, state, duration. |
 | `feature_flags/{name}` | One feature flag, edited by hand in the Firebase console. See [Feature flags](#feature-flags). |
 | `idempotency/{hash}` | The first response to a session-creation request, so a retry with the same `Idempotency-Key` returns the same session. The id is a SHA-256 of the user and the key. Code ignores entries older than 24 hours. |
-| `_maintenance/sweep_active_runs` | The sweep's bookmark, so the next tick continues where the last one stopped. |
 
 `transcripts/current` has a fixed id because a session has only one transcript. A new upload replaces it. It is its own document, not a field on the session, because transcripts are large and the session document is updated often. The `session_status` document gets a Firestore time-to-live (`expire_at`) only for the short record left by a discarded upload, which Firestore deletes after 7 days. Other status documents have no expiry.
 

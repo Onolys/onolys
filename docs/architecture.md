@@ -6,7 +6,7 @@ In the shipped walking-session fixture, speaker A is the clinician and the chang
 
 ## Product
 
-A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. When the transcript, clinician selection and change goal are ready, the API queues the first run. The monthly allowance is charged earlier, when the recording upload is completed or the transcript is submitted; at the cap that request fails with `429 monthly_cap_reached`. The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
+A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. When the transcript, clinician selection and change goal are ready, the API queues the first run. The monthly allowance is charged earlier, when the recording upload is completed or the transcript is submitted; at the cap that request fails with `429 monthly_cap_reached`. See [Usage](onolys/concepts/usage.md). The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
 
 ```mermaid
 flowchart TD
@@ -19,7 +19,7 @@ flowchart TD
     Code -->|"codes, ratings, scores"| Assemble["Generate tips and build report"]
     Assemble -->|"report saved"| Ready["Report ready"]
 ```
-Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcript and speaker confirmation](../onolys/api/src/onolys_api/routes/transcript.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [first-run queueing](../onolys/api/src/onolys_api/pipeline/start.py), [Start action](../onolys/web/src/features/session/SessionPage.tsx), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
+Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcript and speaker confirmation](../onolys/api/src/onolys_api/routes/transcript.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [first-run queueing](../onolys/api/src/onolys_api/pipeline/start.py), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
 
 The engine marks roles (`prepare.mark_roles`), selects the coded span (`prepare.select_span`), runs input checks and groups turns (`segment.volleys`). It proposes behavior codes and global ratings in parallel (`llm.code_batches` and `llm.rate_globals`), then reviews reflection labels (`llm.judge_reflections`). A client response ends a clinician volley when the preceding clinician turn's final coded utterance is a reflection (`segment.split_on_reflection`). The engine then applies caps and coding rules (`globals.cap` and `rules.apply`) before `score.count` and `score.formulas`. After `aggregate.runs`, `llm.tips` proposes transcript-based tips and `report.build` assembles the report. [Volley splitting](../onolys/engine/src/onolys_engine/implementation/steps/segment/segment.py)
 
@@ -32,7 +32,7 @@ The engine marks roles (`prepare.mark_roles`), selects the coded span (`prepare.
 
 The API and eval backend share service adapters for Firestore, Cloud Storage, Firebase Authentication, Cloud Tasks and speech-to-text. The API also uses adapters for transactional email and Gemini Live. [Service adapters](../onolys/api/src/onolys_api/external/)
 
-The sessions feature owns Firestore records for sessions, recordings, transcripts and idempotency. The usage feature owns user quota and monthly usage records. [Session documents](../onolys/api/src/onolys_api/sessions/docs.py) · [Usage documents](../onolys/api/src/onolys_api/usage/docs.py)
+The sessions feature owns Firestore records for sessions, recordings, transcripts and idempotency. The usage feature owns user quota and monthly usage records, and takes and refunds every unit in one place; see [Usage](onolys/concepts/usage.md). [Session documents](../onolys/api/src/onolys_api/sessions/docs.py) · [Usage documents](../onolys/api/src/onolys_api/usage/docs.py)
 
 ## Eval
 
