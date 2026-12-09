@@ -16,7 +16,6 @@ function doc(over: Partial<SessionStatusDoc>): SessionStatusDoc {
     error_code: null,
     latest_report_version: null,
     error_kind: null,
-    retries_left: null,
     counted: null,
     updated_at: iso(T0),
     started_at: iso(T0 - 30_000),

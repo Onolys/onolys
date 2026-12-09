@@ -1,7 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
-const { retryFailedRun } = require("./session-fixtures.cjs");
 
 test.beforeEach(({ page }) => observeApi(page));
 
@@ -22,11 +21,17 @@ test("default journey: signup, verify, goal and audio, clinician, one final repo
   expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(1);
 });
 
-test("default journey: system failure and real Retry starts a second run", async ({ page }) => {
-  await signUpVerified(page, "journey-retry@example.com");
-  const sid = await uploadSession(page, { title: "Retry fixture [fail:code]" });
+test("default journey: system failure is final, offers a new session and no Retry", async ({ page }) => {
+  await signUpVerified(page, "journey-failure@example.com");
+  const sid = await uploadSession(page, { title: "Failure fixture [fail:code]" });
   await confirmSpeaker(page);
-  await retryFailedRun(page, sid);
+  const card = page.getByRole("alert");
+  await expect(card).toContainText(`Reference: ${sid}`, { timeout: 60_000 });
+  await expect(card.getByRole("link", { name: "Start a new session", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  const runs = (await (await api(page, `/sessions/${sid}/runs`)).json()).items;
+  expect(runs).toHaveLength(1);
+  expect(runs[0].status).toBe("failed");
 });
 
 test("deletion journey: sessions to report to confirmed deletion persists after reload", async ({ page }) => {
@@ -87,7 +92,6 @@ test("user-file failure: real no-speech transcription stops with a final actiona
   expect(detail.status).toBe("failed");
   expect(detail.error.code).toBe("no_speech");
   expect(detail.error_kind).toBe("user_file");
-  expect(detail.retries_left).toBe(0);
   await expect(page.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
   expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(0);
 });

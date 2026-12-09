@@ -218,15 +218,4 @@ describe("deriveTimeline: extras", () => {
     expect(t.steps.find((s) => s.key === "run")?.subLabel).toBe("Writing tips");
     expect(t.steps.filter((s) => s.subLabel)).toHaveLength(1);
   });
-
-  it("a start held by an active run offers Start with the concurrent message", () => {
-    const t = deriveTimeline({ ...base, state: "awaiting_input", error_code: "concurrent_runs" });
-    expect(t.capReached).toBe(true);
-    expect(t.lines).toEqual(["You already have a coding run in progress. Wait for it to finish."]);
-    expect(t.lines.join(" ")).not.toMatch(/limit/i);
-  });
-
-  it("does not offer Start for a concurrent_runs code outside awaiting_input", () => {
-    expect(deriveTimeline({ ...base, state: "failed", error_code: "concurrent_runs" }).capReached).toBe(false);
-  });
 });

@@ -39,7 +39,6 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
     progress: d.progress,
     error_code: d.error?.code,
     error_kind: d.error_kind,
-    retries_left: d.retries_left,
     counted: d.counted,
     latest_report_version: d.latest_report_version,
     updated_at: d.updated_at,

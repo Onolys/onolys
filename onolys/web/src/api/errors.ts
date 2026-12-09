@@ -35,7 +35,6 @@ const MESSAGES = {
   upstream_unavailable: "A service we depend on is busy right now. Please try again in a minute.",
   monthly_cap_reached: "You've reached this month's limit.",
   interview_cap_reached: "You've reached this month's AI interview limit.",
-  concurrent_runs: "You already have a coding run in progress. Wait for it to finish.",
   email_unverified: "Verify your email address to continue. Open Verify email from the menu.",
   invalid_state: "That isn't possible at this stage of the session. Refresh and try again.",
   rate_limited: "You're going a little fast. Wait a moment and try again.",
@@ -119,9 +118,9 @@ export function cancelErrorMessage(err: unknown): string {
 export type FailureKind = "transient" | "permanent_internal" | "user_file";
 
 /** The status-doc fields `failureView` reads, derived from `SessionStatusDoc`. */
-export type FailureDoc = Partial<Pick<SessionStatusDoc, "error_code" | "error_kind" | "retries_left" | "counted">>;
+export type FailureDoc = Partial<Pick<SessionStatusDoc, "error_code" | "error_kind" | "counted">>;
 
-export type FailureAction = "retry" | "new_session" | "upload_different";
+export type FailureAction = "new_session" | "upload_different";
 
 export interface FailureView {
   action: FailureAction;
@@ -141,13 +140,7 @@ export function failureView(doc: FailureDoc, ctx: MessageContext = {}): FailureV
   const code = doc.error_code ?? undefined;
   switch (doc.error_kind) {
     case "transient":
-      if ((doc.retries_left ?? 0) > 0) {
-        return { action: "retry", message: messageForCode(code, ctx), note: NOT_COUNTED };
-      }
-      return {
-        action: "new_session",
-        message: "We couldn't finish this after several tries. Start a new session.",
-      };
+      return { action: "new_session", message: messageForCode(code, ctx), note: NOT_COUNTED };
     case "user_file":
       return {
         action: "upload_different",

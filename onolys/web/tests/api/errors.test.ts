@@ -86,12 +86,6 @@ describe("messageForCode", () => {
     expect(messageForCode("interview_cap_reached")).toBe("You've reached this month's AI interview limit.");
   });
 
-  it("concurrent_runs: tells the user to wait for the running rating", () => {
-    expect(messageForCode("concurrent_runs")).toBe(
-      "You already have a coding run in progress. Wait for it to finish.",
-    );
-  });
-
   it("email_unverified: points the user at email verification", () => {
     expect(messageForCode("email_unverified")).toBe(
       "Verify your email address to continue. Open Verify email from the menu.",
@@ -214,7 +208,7 @@ describe("enum parity with the public schema", () => {
   const item = schema.properties.details.items.properties;
 
   it("includes the cap codes", () => {
-    for (const code of ["monthly_cap_reached", "interview_cap_reached", "concurrent_runs", "email_unverified"]) {
+    for (const code of ["monthly_cap_reached", "interview_cap_reached", "email_unverified"]) {
       expect(item.code.enum).toContain(code);
     }
   });
@@ -239,24 +233,17 @@ describe("isNotFoundError / describeLookupError", () => {
 describe("failureView", () => {
   const doc = (o: Record<string, unknown>) => ({ error_code: null, ...o }) as Parameters<typeof failureView>[0];
 
-  it("transient with retries left: code message, not-counted note, retry action", () => {
-    const v = failureView(doc({ error_code: "upstream_unavailable", error_kind: "transient", retries_left: 2, counted: false }));
+  it("transient: code message, not-counted note, new-session action", () => {
+    const v = failureView(doc({ error_code: "upstream_unavailable", error_kind: "transient", counted: false }));
     expect(v).toEqual({
-      action: "retry",
+      action: "new_session",
       message: messageForCode("upstream_unavailable"),
       note: "This did not count toward your limit.",
     });
   });
 
-  it("transient with no retries left: start a new session", () => {
-    const v = failureView(doc({ error_code: "upstream_unavailable", error_kind: "transient", retries_left: 0 }));
-    expect(v.action).toBe("new_session");
-    expect(v.message).toBe("We couldn't finish this after several tries. Start a new session.");
-    expect(v.note).toBeUndefined();
-  });
-
-  it("permanent_internal: our-side copy, new session, no retry", () => {
-    const v = failureView(doc({ error_code: "internal_error", error_kind: "permanent_internal", retries_left: 0 }));
+  it("permanent_internal: our-side copy, new session", () => {
+    const v = failureView(doc({ error_code: "internal_error", error_kind: "permanent_internal" }));
     expect(v.action).toBe("new_session");
     expect(v.message).toBe(
       "Something went wrong on our side. This did not count toward your limit. Please start a new session.",
@@ -264,7 +251,7 @@ describe("failureView", () => {
   });
 
   it("user_file: per-code text and upload action; counted sentence only when counted", () => {
-    const base = { error_code: "no_speech", error_kind: "user_file", retries_left: 0 };
+    const base = { error_code: "no_speech", error_kind: "user_file" };
     const no = failureView(doc({ ...base, counted: false }));
     expect(no).toEqual({ action: "upload_different", message: messageForCode("no_speech"), note: undefined });
     const yes = failureView(doc({ ...base, counted: true }));
@@ -280,7 +267,7 @@ describe("failureView", () => {
   });
 
   it("counted=true never adds the sentence outside user_file", () => {
-    expect(failureView(doc({ error_kind: "transient", error_code: "run_failed", retries_left: 1, counted: true })).note).toBe(
+    expect(failureView(doc({ error_kind: "transient", error_code: "run_failed", counted: true })).note).toBe(
       "This did not count toward your limit.",
     );
   });

@@ -27,7 +27,7 @@ beforeEach(() => server.use(
 ));
 const failed = (extra: Partial<SessionStatusDoc>): SessionStatusDoc => statusDoc({
   uid: UID, state: "failed", progress: 40, error_code: "transcription_failed",
-  error_kind: "transient", retries_left: 1, transcript_ready: true, ...extra,
+  error_kind: "transient", transcript_ready: true, ...extra,
 });
 const mount = (sid: string, doc: SessionStatusDoc) => renderPage(<SpeakerGateSlot sessionId={sid} doc={doc} />, "/x", { user: USER });
 

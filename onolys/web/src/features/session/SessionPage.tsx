@@ -6,22 +6,20 @@
  */
 import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed } from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
-import { cancelErrorMessage, describeError, failureView, isUploadLimitError } from "../../api/errors";
+import { cancelErrorMessage, failureView, isUploadLimitError } from "../../api/errors";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
 import { reasonForError, track } from "../../app/analytics";
 import { codePointLength, sliceCodePoints } from "../report/codepoints";
-import { formatResetDate } from "../usage/usage";
-import { USAGE_KEY, useUsage } from "../usage/useUsage";
+import { USAGE_KEY } from "../usage/useUsage";
 import { CancelLink, isCancellable } from "./CancelLink";
 import { CancelledView } from "./CancelledView";
 import { DeleteSession } from "./DeleteSession";
 import { ErrorCard } from "../../api/ErrorCard";
-import { RetryButton } from "./RetryButton";
 import { UploadFailedView } from "./UploadFailedView";
 import { GoalSlot, SpeakerGateSlot, UploadSlot } from "./slots";
 import { deriveTimeline } from "./timeline";
@@ -84,37 +82,6 @@ function SessionView({ id }: { id: string }) {
     onError: (error) => track("session_cancel", { outcome: "error", reason: reasonForError(error) }),
   });
 
-  const run = useMutation({
-    mutationFn: async () => unwrap(await client.POST("/sessions/{id}/runs", { params: { path: { id } } })),
-    onSuccess: () => {
-      track("coding_start", { outcome: "success" });
-      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-    },
-    onError: (error) => {
-      track("coding_start", { outcome: "error", reason: reasonForError(error) });
-      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-    },
-  });
-  // Retry of a failed step.
-  const retry = useMutation({
-    mutationFn: async () => unwrap(await client.POST("/sessions/{id}/retry", { params: { path: { id } } })),
-    onSuccess: () => track("coding_retry", { outcome: "success" }),
-    onError: (error) => track("coding_retry", { outcome: "error", reason: reasonForError(error) }),
-  });
-  // Only a refused start or retry needs the reset date, for the cap error copy.
-  const usage = useUsage({ enabled: run.isError || retry.isError });
-
-  // A successful POST keeps the buttons locked until the status doc moves on (else a second POST races it).
-  const { reset: resetRun } = run;
-  const docState = doc?.state;
-  // A merged failed -> failed snapshot keeps the state but changes retries_left: also a move-on.
-  const retriesLeft = doc?.retries_left;
-  const { reset: resetRetry } = retry;
-  useEffect(() => {
-    resetRun();
-    resetRetry();
-  }, [docState, retriesLeft, resetRun, resetRetry]);
-
   const reportVersion = doc?.latest_report_version ?? detail.data?.latest_report_version;
   if (reportVersion != null) return <Navigate to={reportPath(id, reportVersion)} replace />;
 
@@ -154,10 +121,6 @@ function SessionView({ id }: { id: string }) {
   const cancelledCounted = doc?.state === "cancelled" ? doc.counted : cancel.data?.counted;
   const timeline = doc ? deriveTimeline(doc) : null;
   const failure = doc?.state === "failed" ? failureView(doc, { limits }) : null;
-  // A 429 at submit leaves the session as it was and shows the cap error with its reset date.
-  const resetsAt = formatResetDate(usage.data?.eval.month.resets_at);
-  const runError = run.error ? describeError(run.error, { resetsAt }) : null;
-  const retryError = retry.error ? describeError(retry.error, { resetsAt }) : null;
 
   return (
     <div className={PAGE}>
@@ -241,23 +204,9 @@ function SessionView({ id }: { id: string }) {
             </div>
           ) : null}
 
-          {timeline.capReached ? (
-            <div>
-              <Button
-                type="button"
-                disabled={run.isPending || run.isSuccess}
-                onClick={() => run.mutate()}
-              >
-                Start
-              </Button>
-            </div>
-          ) : null}
-
           {failure ? (
             <ErrorCard code={doc.error_code ?? undefined} message={failure.message} note={failure.note} reference={id}>
-              {failure.action === "retry" ? (
-                <RetryButton pending={retry.isPending || retry.isSuccess} onRetry={() => retry.mutate()} />
-              ) : failure.action === "upload_different" ? (
+              {failure.action === "upload_different" ? (
                 <Button asChild>
                   <Link to={`${ROUTES.sessionNew}?from=${encodeURIComponent(id)}`} data-track="upload_different">Upload a different file</Link>
                 </Button>
@@ -269,9 +218,6 @@ function SessionView({ id }: { id: string }) {
             </ErrorCard>
           ) : null}
           {failure ? <DeleteSession id={id} onBusyChange={(busy) => { quiet.current = busy; }} /> : null}
-
-          {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} resetsAt={resetsAt} /> : null}
-          {runError ? <ErrorCard code={runError.code} reference={runError.requestId} resetsAt={resetsAt} /> : null}
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
           <GoalSlot sessionId={id} doc={doc} />

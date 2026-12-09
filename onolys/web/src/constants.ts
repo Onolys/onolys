@@ -108,8 +108,6 @@ export const QUERY_MAX_RETRIES = 1;
 export const QUERY_GC_TIME_MS = 2 * 60 * 1000;
 export const QUERY_STALE_TIME_MS = 0;
 
-/** Seconds the Retry button stays locked after its card mounts. */
-export const RETRY_COUNTDOWN_S = 5;
 /** How often a held-back status update is checked for release. */
 export const STATUS_QUIET_CHECK_MS = 250;
 /** Expected seconds for a timed stage when the server sent no `stage_expected_s`. */

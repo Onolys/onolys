@@ -77,20 +77,20 @@ describe("401 handling", () => {
   it("replays a request body on the retry", async () => {
     const bodies: unknown[] = [];
     server.use(
-      http.post(`${BASE}/sessions/s1/runs`, async ({ request }) => {
+      http.post(`${BASE}/sessions/s1/speakers/confirm`, async ({ request }) => {
         bodies.push(await request.json());
         if (request.headers.get("authorization") === "Bearer stale")
           return HttpResponse.json(errBody(401, "unauthenticated"), { status: 401 });
-        return HttpResponse.json({ run_id: "r1" }, { status: 202 });
+        return HttpResponse.json({ session: { id: "s1", status: "running" } }, { status: 202 });
       }),
     );
     const { client } = setup();
-    const res = await client.POST("/sessions/{id}/runs", {
+    const res = await client.POST("/sessions/{id}/speakers/confirm", {
       params: { path: { id: "s1" } },
-      body: { n_runs: 1 },
+      body: { clinician_speaker: "spk_0" },
     });
-    expect(res.data?.run_id).toBe("r1");
-    expect(bodies).toEqual([{ n_runs: 1 }, { n_runs: 1 }]);
+    expect(res.data?.session.id).toBe("s1");
+    expect(bodies).toEqual([{ clinician_speaker: "spk_0" }, { clinician_speaker: "spk_0" }]);
   });
 
   it("signs out (once) after a second 401 and never retries a third time", async () => {
@@ -160,9 +160,8 @@ describe("Idempotency-Key", () => {
   it("is never sent on any other request, even if a caller passes one", async () => {
     const seen = capture();
     const { client } = setup();
-    await client.POST("/sessions/{id}/runs", {
+    await client.POST("/sessions/{id}/cancel", {
       params: { path: { id: "s1" }, header: { "Idempotency-Key": "nope" } } as never,
-      body: {},
     });
     await client.POST("/sessions/{id}/audio", {
       params: { path: { id: "s1" } },
@@ -212,12 +211,12 @@ describe("unwrap", () => {
 
   it("throws an ApiError carrying code, status and request id", async () => {
     server.use(
-      http.post(`${BASE}/sessions/s1/runs`, () =>
+      http.post(`${BASE}/sessions/s1/cancel`, () =>
         HttpResponse.json(errBody(429, "monthly_cap_reached"), { status: 429 }),
       ),
     );
     const { client } = setup();
-    const res = await client.POST("/sessions/{id}/runs", { params: { path: { id: "s1" } } });
+    const res = await client.POST("/sessions/{id}/cancel", { params: { path: { id: "s1" } } });
     try {
       unwrap(res);
       expect.unreachable();

@@ -61,7 +61,6 @@ describe("analytics error reasons", () => {
     ["invalid_state", "invalid_state"],
     ["conflict", "invalid_state"],
     ["rating_final", "invalid_state"],
-    ["concurrent_runs", "invalid_state"],
   ])("maps ApiError %s to %s", (code, reason) => {
     expect(reasonForError(new ApiError(422, code, []))).toBe(reason);
   });
