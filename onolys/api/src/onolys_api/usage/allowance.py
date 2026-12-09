@@ -11,7 +11,7 @@ from typing import Any
 from onolys_api.external.firestore.store import Db
 from onolys_api.usage.limits import Kind, LimitDefaults, decide_charge, utc_month
 from onolys_api.utils import constants as c
-from onolys_api.utils import paths
+from onolys_api.utils import log, paths
 from onolys_api.utils.constants import CHARGE_HELD, CHARGE_REFUNDED
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
@@ -98,15 +98,18 @@ class Usage:
         self._doc["charge"] = charge
         return True
 
-    def refund(self, error=None, *, refundable: bool = True) -> bool:
+    def refund(
+        self, error=None, *, refundable: bool = True, reason: str | None = None
+    ) -> bool:
         """Give the held unit back to the usage doc of its own month. A session refunds a `held`
         charge when `refundable` and (`error is None` or `refund_applies(error)`); an interview
         refunds when `refundable` and not yet refunded (the interview doc is not written). Returns
-        True only when this call refunded; False reads and writes nothing."""
+        True only when this call refunded; False reads and writes nothing. Every actual refund
+        logs one `usage_refund` event (`error_code` from `error`, else the caller's `reason`)."""
         if not refundable:
             return False
         if self._kind == "interview":
-            return self._refund_interview()
+            return self._refund_interview(reason)
         charge = self._doc.get("charge") or {}
         if not charge_counted(charge) or not charge.get("month"):
             return False
@@ -116,6 +119,7 @@ class Usage:
         self._add(usage_ref, usage, charge["month"], -charge.get("units", 1))
         self._txn.set(self._ref, {"charge": {"state": CHARGE_REFUNDED}}, merge=True)
         self._doc["charge"] = {"state": CHARGE_REFUNDED}
+        self._log_refund(charge["month"], error, reason)
         return True
 
     # --- private raw helpers ---
@@ -128,14 +132,27 @@ class Usage:
         self._add(usage_ref, usage, month, 1)
         return True
 
-    def _refund_interview(self) -> bool:
+    def _refund_interview(self, reason: str | None) -> bool:
         if self._doc.get("refunded"):
             return False
         month = self._doc["reservation_month"]
         usage_ref, usage = self._read_usage(month)
         self._add(usage_ref, usage, month, -1)
         self._doc["refunded"] = True  # `doc` is the caller's dict: it stores it with its own write
+        self._log_refund(month, None, reason)
         return True
+
+    def _log_refund(self, month: str, error, reason: str | None) -> None:
+        """The `usage_refund` event, for Cloud Logging queries on refund patterns. The id field
+        is `session_id` or `interview_id` by kind."""
+        interview = self._kind == "interview"
+        ids = {"interview_id" if interview else "session_id": self._ref.id}
+        log.emit(
+            "usage_refund", uid_hash=log.uid_hash(self._uid),
+            kind="interview" if interview else "session",
+            error_code=getattr(error, "code", None), reason=reason,
+            reservation_month=month, **ids,
+        )  # fmt: skip
 
     def _usage_ref(self, month: str):
         return self._db.client.document(paths.usage_month(self._uid, month))

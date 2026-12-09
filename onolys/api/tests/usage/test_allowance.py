@@ -3,6 +3,7 @@
 The pure tests need no database. Db-level tests run against the isolated local Firestore emulator.
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -22,7 +23,7 @@ from onolys_api.usage.allowance import (
     refund_applies,
 )
 from onolys_api.usage.limits import LimitDefaults
-from onolys_api.utils import paths
+from onolys_api.utils import log, paths
 from onolys_api.utils.errors import ApiError
 
 pytestmark = pytest.mark.unit
@@ -386,3 +387,69 @@ def test_interview_refund_creates_a_missing_usage_doc_and_clamps_at_zero(repo): 
     doc = usage_docs.get_usage_month(repo, uid, "2026-11")
     assert (doc.uid, doc.month, doc.interviews) == (uid, "2026-11", 0)
     assert repo.client.document(paths.usage_month(uid, "2026-11")).get().exists
+
+
+# --- The `usage_refund` event: one per actual refund, none otherwise (no database needed).
+
+
+def _mock_usage(kind, doc, ref_id):
+    db = MagicMock()
+    db.client.document.return_value.get.return_value.to_dict.return_value = {}
+    ref = SimpleNamespace(id=ref_id)
+    build = Usage.session if kind == "eval" else Usage.interview
+    return build(db, MagicMock(), "uid1", ref, doc)
+
+
+def _refund_events(caplog) -> list[dict]:
+    return [r.fields for r in caplog.records if r.getMessage() == "usage_refund"]
+
+
+def test_session_refund_logs_one_usage_refund_event(caplog):
+    usage = _mock_usage("eval", {"charge": dict(HELD)}, "s1")
+    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
+        assert usage.refund(SessionError(code="upstream_unavailable")) is True
+        assert usage.refund(SessionError(code="upstream_unavailable")) is False  # already refunded
+    (event,) = _refund_events(caplog)
+    assert event["kind"] == "session"
+    assert event["session_id"] == "s1"
+    assert event["error_code"] == "upstream_unavailable"
+    assert event["reservation_month"] == PRIOR
+    assert event["uid_hash"] == log.uid_hash("uid1")
+
+
+def test_session_refund_without_error_logs_the_reason(caplog):
+    usage = _mock_usage("eval", {"charge": dict(HELD)}, "s1")
+    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
+        usage.refund(reason="audio_unreadable")
+    (event,) = _refund_events(caplog)
+    assert event["reason"] == "audio_unreadable"
+    assert "error_code" not in event
+
+
+def test_interview_refund_logs_one_usage_refund_event(caplog):
+    usage = _mock_usage("interview", {"reservation_month": "2026-11"}, "i1")
+    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
+        assert usage.refund(reason="abandoned") is True
+        assert usage.refund(reason="abandoned") is False
+    (event,) = _refund_events(caplog)
+    assert event["kind"] == "interview"
+    assert event["interview_id"] == "i1"
+    assert event["reason"] == "abandoned"
+    assert event["reservation_month"] == "2026-11"
+
+
+@pytest.mark.parametrize(
+    ("kind", "doc", "kwargs"),
+    [
+        ("eval", {"charge": dict(HELD)}, {"refundable": False}),
+        ("eval", {"charge": dict(HELD)}, {"error": SessionError(code="no_speech")}),
+        ("eval", {"charge": {"month": PRIOR, "state": "refunded"}}, {}),
+        ("eval", {}, {}),
+        ("interview", {"reservation_month": "2026-11"}, {"refundable": False}),
+        ("interview", {"reservation_month": "2026-11", "refunded": True}, {}),
+    ],
+)
+def test_no_refund_logs_no_event(caplog, kind, doc, kwargs):
+    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
+        assert _mock_usage(kind, doc, "x").refund(**kwargs) is False
+    assert _refund_events(caplog) == []

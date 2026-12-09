@@ -120,7 +120,7 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
         iid = sess.get("interview_id")
         iref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid)) if iid else None
         iv = (iref.get(transaction=txn).to_dict() or {}) if iref is not None else {}
-        Usage.session(db, txn, uid, sref, sess).refund()  # a rejected file costs nothing
+        Usage.session(db, txn, uid, sref, sess).refund(reason=code)  # a rejected file costs nothing
         now = utcnow()
         stub = upload_failed_stub(uid, code, now)
         txn.set(stref, stub.to_store())  # overwrite: no leftover fields
