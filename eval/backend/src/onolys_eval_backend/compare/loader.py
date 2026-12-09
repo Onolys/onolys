@@ -111,7 +111,7 @@ def _tip_failure(engine: str, run_id: str, error: InvalidReportTip) -> ParsedRun
     """Log an invalid tip and mark the whole saved report unparseable."""
     emit(
         logger, "report_tip_invalid", logging.WARNING,
-        run_id=run_id, exc_class=type(error).__name__,
+        run_id=run_id, exc=error,
     )
     return ParsedRun(engine=engine, status="unparseable", reason=str(error))
 

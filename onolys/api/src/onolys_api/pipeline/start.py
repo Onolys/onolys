@@ -33,7 +33,7 @@ def maybe_start_first_run(
     except Exception as e:
         log.failed(
             "run_failed", session_id=sid, run_id=run_id, step=c.TASK_RUN,
-            error_code=ErrorCode.UPSTREAM_UNAVAILABLE.code, exc_class=type(e).__name__,
+            error_code=ErrorCode.UPSTREAM_UNAVAILABLE.code, exc=e,
             request_id=request_id,
         )  # fmt: skip
         _compensate(db, uid, sid, run_id)

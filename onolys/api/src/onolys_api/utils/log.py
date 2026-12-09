@@ -47,6 +47,8 @@ API_FIELDS = frozenset({
 })  # fmt: skip
 ALLOWED_FIELDS = LOG_FIELDS | API_FIELDS
 
+LogException = BaseException | type[BaseException] | str
+
 log = logging.getLogger("onolys_api.events")
 _state = {"key": b"", "code_version": "dev"}
 _lock = threading.Lock()
@@ -109,32 +111,30 @@ def uid_hash(uid: str) -> str:
 
 
 def emit(
-    event: str, level: int = logging.INFO, *, exc_info: BaseException | None = None, **fields
+    event: str, level: int = logging.INFO, *, exc: LogException | None = None, **fields
 ) -> None:
-    """Log one line. None values are omitted; `code_version` is always added. `exc_info` is the
-    standard logging argument: the handler's filters reduce it to the exception class."""
-    kept = {k: v for k, v in fields.items() if v is not None}
-    kept.setdefault("code_version", _state["code_version"])
-    log.log(level, "%s", event, extra={"fields": kept}, exc_info=exc_info)
+    """Log an API event with the current code version and an optional exception class."""
+    if fields.get("code_version") is None:
+        fields["code_version"] = _state["code_version"]
+    emit_event(log, event, level, fields, exc=exc)
 
 
-def exception_class(error: BaseException) -> str:
-    """Report the class of a wrapped failure without its text."""
+def unwrap_exception(error: BaseException) -> BaseException:
+    """Select an explicit cause or the exception hidden by `raise ... from None`."""
     cause = error.__cause__
     if cause is None and error.__suppress_context__:
         cause = error.__context__
-    return type(cause or error).__name__
+    return cause or error
 
 
 def failed(
-    event: str, *, session_id, step, error_code, exc_class, request_id=None, run_id=None,
-    detail=None, exc_info=None,
+    event: str, *, session_id, step, error_code, exc: LogException, request_id=None, run_id=None,
+    detail=None,
 ) -> None:
     """The one `status=failed` line of a failed step or run (the alert and runbook match it)."""
     emit(
         event, logging.ERROR, status="failed", session_id=session_id, run_id=run_id, step=step,
-        error_code=error_code, exc_class=exc_class, request_id=request_id, detail=detail,
-        exc_info=exc_info,
+        error_code=error_code, exc=exc, request_id=request_id, detail=detail,
     )  # fmt: skip
 
 
@@ -162,6 +162,27 @@ _BLOCKED_PARTS = ("text", "body", "transcript", "excerpt", "message")
 FIRST_PARTY_PREFIXES = ("onolys",)
 _HANDLER_MARK = "_onolys_json"
 _PROPAGATING = ("onolys_engine", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
+
+
+def emit_event(
+    logger: logging.Logger,
+    event: str,
+    level: int,
+    fields: Mapping[str, Any],
+    *,
+    exc: LogException | None = None,
+) -> None:
+    """Keep only the exception class before passing an event to Python logging."""
+    if "exc_info" in fields or "exc_class" in fields:
+        raise TypeError("Pass exceptions through exc")
+    kept = {name: value for name, value in fields.items() if value is not None}
+    if isinstance(exc, str):
+        kept["exc_class"] = exc
+    elif isinstance(exc, type):
+        kept["exc_class"] = exc.__name__
+    elif exc is not None:
+        kept["exc_class"] = type(exc).__name__
+    logger.log(level, "%s", event, extra={"fields": kept}, stacklevel=2)
 
 
 def _blocked(name: str) -> bool:

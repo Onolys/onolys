@@ -217,7 +217,7 @@ def log_failure(exc: Exception, dataset_id: str | None) -> str:
         "dataset_catalog_failed",
         logging.ERROR,
         dataset_id=dataset_id if dataset_id and IDENTIFIER.fullmatch(dataset_id) else None,
-        exc_class=type(exc).__name__,
+        exc=exc,
     )
     return failure_reason(exc)
 

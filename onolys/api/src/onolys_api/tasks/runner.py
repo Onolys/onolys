@@ -286,7 +286,7 @@ class TaskRunner:
         if spec.scope == "run" and not payload.run_id:
             log.failed(
                 "run_failed", session_id=payload.sid, step=spec.step or c.TASK_RUN,
-                error_code=ErrorCode.INTERNAL_ERROR.code, exc_class=PermanentError.__name__,
+                error_code=ErrorCode.INTERNAL_ERROR.code, exc=PermanentError,
                 request_id=payload.request_id,
             )  # fmt: skip
             return TaskResult(200, "failed")
@@ -340,7 +340,7 @@ class TaskRunner:
             return False
         except (GoogleAPIError, ValidationError) as exc:
             log.emit(
-                "cancellation_check_failed", logging.WARNING, exc_class=log.exception_class(exc),
+                "cancellation_check_failed", logging.WARNING, exc=log.unwrap_exception(exc),
             )
             return False
 
@@ -374,7 +374,7 @@ class TaskRunner:
     ) -> TaskResult:  # fmt: skip
         """Release any claim for a retry when attempts remain. Otherwise record terminal failure."""
         p = ctx.payload
-        exc_class = type(cause or e.exc or e.__context__ or e).__name__
+        logged_exc = cause or e.exc or e.__context__ or e
         if e.retryable and not last:
             if spec.claim:
                 if spec.scope == "run":
@@ -385,15 +385,15 @@ class TaskRunner:
                     )
             log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
-                step=spec.step or c.TASK_RUN, error_code=e.code.code, exc_class=exc_class,
-                request_id=p.request_id, detail=e.detail, exc_info=e.exc,
+                step=spec.step or c.TASK_RUN, error_code=e.code.code, exc=logged_exc,
+                request_id=p.request_id, detail=e.detail,
             )  # fmt: skip
             return TaskResult(503, "retry")
-        self._fail(spec, ctx, e, exc_class, cause)
+        self._fail(spec, ctx, e, logged_exc, cause)
         return TaskResult(200, "failed")
 
     def _fail(
-        self, spec: HandlerSpec, ctx: TaskContext, error: TaskError, exc_class: str,
+        self, spec: HandlerSpec, ctx: TaskContext, error: TaskError, logged_exc: BaseException,
         cause: BaseException | None,
     ) -> None:
         """Record the final run or step failure, or just log an already-discarded upload."""
@@ -402,8 +402,8 @@ class TaskRunner:
         if isinstance(error, UploadFailedError):
             log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
-                step=label, error_code=code.code, exc_class=exc_class,
-                request_id=p.request_id, detail=error.detail, exc_info=error.exc,
+                step=label, error_code=code.code, exc=logged_exc,
+                request_id=p.request_id, detail=error.detail,
             )  # fmt: skip
             return
         if spec.scope == "run":
@@ -411,8 +411,8 @@ class TaskRunner:
             self.fail_run(ctx.run_attempt, label, code, self.clock(), cause or error.exc)
         log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
-            run_id=p.run_id, step=label, error_code=code.code, exc_class=exc_class,
-            request_id=p.request_id, detail=error.detail, exc_info=error.exc,
+            run_id=p.run_id, step=label, error_code=code.code, exc=logged_exc,
+            request_id=p.request_id, detail=error.detail,
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return
@@ -433,4 +433,4 @@ class TaskRunner:
             pass
         except (ApiError, GoogleAPIError) as exc:
             if not isinstance(exc, ApiError) or exc.status != 409:
-                log.emit("bookkeeping_failed", logging.ERROR, exc_class=log.exception_class(exc))
+                log.emit("bookkeeping_failed", logging.ERROR, exc=log.unwrap_exception(exc))

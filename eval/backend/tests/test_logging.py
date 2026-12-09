@@ -97,15 +97,16 @@ def test_exception_and_plain_library_messages_are_sanitized(configure, capsys):
     ]
 
 
-def test_event_with_exception_keeps_name_and_fields(configure, capsys):
+def test_event_with_exception_keeps_only_the_class_before_handlers(configure, capsys, monkeypatch):
     configure("abc123")
-    emit(
-        logging.getLogger("onolys_eval_backend.read_runs"),
-        "api_error",
-        logging.ERROR,
-        exc_info=KeyError(SENTINEL),
-        error_code="not_found",
-    )
+    logger = logging.getLogger("onolys_eval_backend.read_runs")
+    unfiltered = io.StringIO()
+    monkeypatch.setattr(logger, "handlers", [logging.StreamHandler(unfiltered)])
+    try:
+        raise KeyError(SENTINEL)
+    except KeyError as exc:
+        emit(logger, "api_error", logging.ERROR, exc=exc, error_code="not_found")
+    assert unfiltered.getvalue() == "api_error\n"
     captured = capsys.readouterr()
     assert SENTINEL not in captured.err
     line = json.loads(captured.err.splitlines()[-1])

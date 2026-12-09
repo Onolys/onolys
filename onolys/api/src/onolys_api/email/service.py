@@ -145,7 +145,7 @@ def _failure_fields(exc: Exception) -> dict:
 def _verify_failed(exc: Exception, uid_hash: str):
     """Log verification failure with a hashed user ID and raise a generic 503."""
     log.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
-              exc_class=log.exception_class(exc),
+              exc=log.unwrap_exception(exc),
               **_failure_fields(exc))  # fmt: skip
     raise ApiError(ErrorCode.EMAIL_UNAVAILABLE) from None
 
@@ -181,7 +181,7 @@ def deliver_password_reset(
     except Exception as exc:
         log.emit(
             "auth_email", logging.ERROR, email_kind="reset",
-            exc_class=log.exception_class(exc), **_failure_fields(exc),
+            exc=log.unwrap_exception(exc), **_failure_fields(exc),
         )
         return
     log.emit("auth_email", email_kind="reset", outcome="sent" if sent else "unknown_account")
@@ -197,7 +197,7 @@ def enqueue_password_reset(
         return None
     except Exception as exc:  # noqa: BLE001 - preserve the reset response when queueing fails
         log.emit("auth_email", logging.ERROR, email_kind="reset", outcome="enqueue_failed",
-                  exc_class=type(exc).__name__)  # fmt: skip
+                  exc=exc)  # fmt: skip
     # Keep the delivery key in case Cloud Tasks accepted the timed-out request.
     return task_name(payload)
 
@@ -218,7 +218,7 @@ def make_reset_email_handler(get_service: Callable[[], AuthEmailService]) -> Han
             final = ctx.attempt >= MAX_ATTEMPTS or unconfigured
             log.emit(
                 "auth_email", logging.ERROR if final else logging.WARNING, email_kind="reset",
-                exc_class=log.exception_class(exc), **fields,
+                exc=log.unwrap_exception(exc), **fields,
             )  # fmt: skip
             if final:
                 return  # nothing more to try; the 2xx stops the queue

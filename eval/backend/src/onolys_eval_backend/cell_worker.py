@@ -126,7 +126,7 @@ class CellWorker:
             await asyncio.to_thread(drop, self.repository.db.blobs, pointer)
         except Exception as error:
             emit(logger, "report_blob_cleanup_failed", logging.WARNING,
-                 run_id=cell_id, exc_class=type(error).__name__)
+                 run_id=cell_id, exc=error)
 
     async def execute(self, cell_id: str) -> str:
         """Claim an attempt, validate its output, and retry after transient storage errors."""
@@ -181,7 +181,7 @@ class CellWorker:
                 raise
             except Exception as error:
                 emit(logger, "cell_failed", logging.ERROR, **fields,
-                     error_code=_error_code(error), exc_class=type(error).__name__)
+                     error_code=_error_code(error), exc=error)
                 updates = {"status": "failed", "error": {"code": _error_code(error)},
                            "usage": _usage(metrics), "report": None, "report_pointer": None}
             updates["timing"] = {"elapsed_s": round(monotonic() - started, 3)}

@@ -88,7 +88,7 @@ def make_delete_handler(blobs: BlobStore) -> Handler:
         except Exception as e:
             log.emit(
                 "session_delete_failed", logging.WARNING, session_id=ctx.sid,
-                exc_class=type(e).__name__, request_id=ctx.request_id,
+                exc=e, request_id=ctx.request_id,
             )  # fmt: skip
             raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
 
@@ -150,7 +150,7 @@ def request_delete(
     except Exception as e:
         log.emit(
             "session_delete_failed", logging.ERROR, session_id=sid,
-            exc_class=type(e).__name__, request_id=request_id,
+            exc=e, request_id=request_id,
         )
         try:
             # A unique attempt name keeps Cloud Tasks from dropping a repeated cleanup.
@@ -160,7 +160,7 @@ def request_delete(
         except Exception as qe:
             log.emit(
                 "delete_enqueue_failed", logging.ERROR, session_id=sid,
-                exc_class=type(qe).__name__, request_id=request_id,
+                exc=qe, request_id=request_id,
             )
         raise ApiError(
             ErrorCode.UPSTREAM_UNAVAILABLE,

@@ -125,7 +125,7 @@ async def dispatch_transcribe(services, body: dict):
     except SttEnqueueError:
         raise  # Delivery stays retryable; it must not become a provider failure.
     except Exception as exc:
-        emit(logger, "transcribe_failed", logging.ERROR, exc_info=exc, upload_id=uid)
+        emit(logger, "transcribe_failed", logging.ERROR, exc=exc, upload_id=uid)
         await transition(services, uid, current, failed_update(ErrorCode.TRANSCRIPTION_FAILED))
     return {"status": "ok"}
 

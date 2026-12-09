@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import hmac
+import io
 import json
 import logging
 import subprocess
@@ -661,11 +662,12 @@ def cfg(capsys, monkeypatch):
 def test_failed_line_has_top_level_status_failed_and_request_id(cfg):
     log.failed(
         "run_failed", session_id="s1", run_id="r1", step="run", error_code="llm_failed",
-        exc_class="LLMError", request_id="rq-7",
+        exc="LLMError", request_id="rq-7",
     )
     (d,) = cfg()
     # Cloud Logging exposes these as jsonPayload.status / jsonPayload.request_id
     assert d["status"] == "failed" and d["request_id"] == "rq-7"
+    assert d["exc_class"] == "LLMError"
     assert d["severity"] == "ERROR" and d["message"] == d["event"] == "run_failed"
     assert d["session_id"] == "s1" and d["run_id"] == "r1" and d["code_version"] == "abc123"
 
@@ -739,12 +741,18 @@ def test_exception_reduced_to_class_name_for_all_loggers(cfg):
     assert "SENTINEL" not in raw and "SECRET-ARG" not in raw and "Traceback" not in raw
 
 
-def test_event_with_exception_keeps_name_and_fields_but_not_exception_text(cfg):
-    log.emit("api_error", logging.ERROR, error_code="not_found", exc_info=KeyError("secret"))
+def test_event_with_exception_keeps_only_the_class_before_handlers(cfg, monkeypatch):
+    unfiltered = io.StringIO()
+    monkeypatch.setattr(log.log, "handlers", [logging.StreamHandler(unfiltered)])
+    try:
+        raise KeyError(SENTINEL)
+    except KeyError as exc:
+        log.emit("api_error", logging.ERROR, error_code="not_found", exc=exc)
+    assert unfiltered.getvalue() == "api_error\n"
     (d,) = cfg()
     assert d["event"] == d["message"] == "api_error"
     assert d["error_code"] == "not_found" and d["exc_class"] == "KeyError"
-    assert "secret" not in json.dumps(d)
+    assert SENTINEL not in json.dumps(d)
 
 
 def test_message_is_one_line_and_capped(cfg):

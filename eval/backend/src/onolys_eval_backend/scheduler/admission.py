@@ -56,7 +56,7 @@ def isolated(
         raise
     except Exception as error:
         doc.update(backup)
-        emit(logger, "tick_cell_error", logging.ERROR, cell=key, exc_class=type(error).__name__)
+        emit(logger, "tick_cell_error", logging.ERROR, cell=key, exc=error)
         wait = doc["cells_wait"].setdefault(key, {"internal_retries": 0})
         wait["handler_errors"] = wait.get("handler_errors", 0) + 1
         entry = doc["sessions"][sid]
@@ -160,7 +160,7 @@ def sweep_slots(services, doc: dict, eval_run_id: str) -> None:
             except Exception as exc:
                 emit(
                     logger, "tick_slot_lookup_error", logging.ERROR,
-                    run_id=run_id, exc_class=type(exc).__name__,
+                    run_id=run_id, exc=exc,
                 )
                 continue  # one unreadable holder must not stop unrelated providers/sessions
             if dead:

@@ -54,7 +54,7 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
     except Exception as exc:
         emit(
             logger, "eval_run_delete_failed", logging.ERROR,
-            exc_info=exc, eval_run_id=eval_run_id, n=n,
+            exc=exc, eval_run_id=eval_run_id, n=n,
         )
         repository.update_run(
             eval_run_id, {"delete_error": ErrorCode.INTERNAL_ERROR.code, "delete_n": n},

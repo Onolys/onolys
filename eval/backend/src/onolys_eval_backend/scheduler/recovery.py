@@ -106,7 +106,7 @@ def run_sweep(services, cursor: str | None = None) -> int:
         except Exception as exc:
             emit(
                 logger, "eval_sweep_group_failed", logging.ERROR,
-                eval_run_id=saved.id, exc_class=type(exc).__name__,
+                eval_run_id=saved.id, exc=exc,
             )
     if page.next_cursor:
         epoch = int(utc_now().timestamp() // STALE_TICK_S)

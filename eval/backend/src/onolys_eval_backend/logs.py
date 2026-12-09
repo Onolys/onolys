@@ -2,7 +2,13 @@
 
 import logging
 
-from onolys_api.utils.log import PhiFilter, install_handler, make_structured_handler
+from onolys_api.utils.log import (
+    LogException,
+    PhiFilter,
+    emit_event,
+    install_handler,
+    make_structured_handler,
+)
 from onolys_engine import LOG_FIELDS
 
 # The engine can log a provider message in the product. In eval, keep only its diagnostic codes
@@ -40,10 +46,8 @@ def emit(
     event: str,
     level: int = logging.INFO,
     *,
-    exc_info: BaseException | None = None,
+    exc: LogException | None = None,
     **fields,
 ) -> None:
-    """Log a fixed event name and content-free fields. `exc_info` is the standard logging
-    argument: the handler's filters reduce it to the exception class."""
-    kept = {name: value for name, value in fields.items() if value is not None}
-    logger.log(level, event, extra={"fields": kept}, exc_info=exc_info)
+    """Log an Eval event with content-free fields and an optional exception class."""
+    emit_event(logger, event, level, fields, exc=exc)

@@ -28,7 +28,7 @@ def _log(code: ErrorCode, detail: str | None, exc: BaseException | None) -> None
         return
     emit(
         logger, "api_error", logging.ERROR if code.http_status >= 500 else logging.WARNING,
-        exc_info=exc, status=code.http_status, error_code=code, detail=detail,
+        exc=exc, status=code.http_status, error_code=code, detail=detail,
     )  # fmt: skip
 
 

@@ -150,7 +150,7 @@ class Relay:
             )
         except (ApiError, GoogleAPIError, ConnectionError, TimeoutError) as exc:
             if not isinstance(exc, ApiError) or exc.status >= 500:
-                log.emit("relay_auth_failed", logging.WARNING, exc_class=log.exception_class(exc))
+                log.emit("relay_auth_failed", logging.WARNING, exc=log.unwrap_exception(exc))
             return None
         return user.uid
 
@@ -198,7 +198,7 @@ class Relay:
         try:
             await self._serve(conn)
         except Exception as e:  # noqa: BLE001
-            log.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
+            log.emit("voice_error", logging.ERROR, exc=e)
             await self.fail(ErrorCode.INTERNAL_ERROR, 1011)
         finally:
             if registry.get(self.iid) is conn:

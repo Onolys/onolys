@@ -114,7 +114,7 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
         return s
     if failed:
         log.failed("session_stale", session_id=s.id, step=step, error_code=code,
-                    exc_class="StaleSession")  # fmt: skip
+                    exc="StaleSession")  # fmt: skip
     return sessions_docs.get_session(db, s.uid, s.id)
 
 
@@ -145,7 +145,7 @@ def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
                     settled += 1
             except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
                 log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="settle",
-                          exc_class=type(e).__name__)  # fmt: skip
+                          exc=e)  # fmt: skip
     return settled
 
 
@@ -159,7 +159,7 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
     except GoogleAPIError as exc:
         log.emit(
             "sweep_item_failed", logging.WARNING, session_id=s.id, step="defer_delete",
-            exc_class=log.exception_class(exc),
+            exc=log.unwrap_exception(exc),
         )
 
 
@@ -176,7 +176,7 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
             deleted += 1
         except Exception as e:  # noqa: BLE001 - retried by a later sweep
             log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="delete",
-                      exc_class=type(e).__name__)  # fmt: skip
+                      exc=e)  # fmt: skip
             _back_of_queue(db, s, now)
     return deleted
 

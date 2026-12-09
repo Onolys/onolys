@@ -214,7 +214,7 @@ def register_error_handlers(app: FastAPI) -> None:
         if exc.detail is not None or exc.exc is not None:
             log.emit(
                 "api_error", logging.ERROR if exc.status >= 500 else logging.WARNING,
-                status=exc.status, error_code=exc.code, detail=exc.detail, exc_info=exc.exc,
+                status=exc.status, error_code=exc.code, detail=exc.detail, exc=exc.exc,
                 request_id=_rid(request),
             )  # fmt: skip
         return _response(request, exc.status, exc.message, exc.details)
@@ -244,7 +244,7 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _any(request: Request, exc: Exception):
         log.emit(
-            "unhandled_exception", logging.ERROR, exc_class=type(exc).__name__,
+            "unhandled_exception", logging.ERROR, exc=exc,
             request_id=_rid(request),
         )  # fmt: skip
         code = ErrorCode.INTERNAL_ERROR

@@ -73,7 +73,7 @@ def _enqueue_tick(services, rid):
     except Exception as exc:
         emit(
             logger, "tick_enqueue_failed", logging.ERROR,
-            eval_run_id=rid, exc_class=type(exc).__name__,
+            eval_run_id=rid, exc=exc,
         )
         services.repository.update_run(
             rid, {"status": "failed", "finished_at": now(), "error": {"code": "enqueue_failed"}}

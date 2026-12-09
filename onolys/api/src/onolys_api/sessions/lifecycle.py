@@ -273,7 +273,7 @@ def request_cancel(db: Db, uid: str, sid: str) -> bool:
     except NotFoundError:
         raise
     except Exception as e:
-        log.emit("session_cancel_failed", logging.ERROR, exc_class=type(e).__name__)
+        log.emit("session_cancel_failed", logging.ERROR, exc=e)
         raise
     if outcome[0] == "invalid":
         raise invalid_state()

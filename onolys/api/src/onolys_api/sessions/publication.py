@@ -78,4 +78,4 @@ def _discard_candidates(db: Db, prefix: str, discard_report: Callable[[], object
         try:
             discard()
         except Exception as exc:
-            log.emit("run_blob_cleanup_failed", logging.WARNING, exc_class=type(exc).__name__)
+            log.emit("run_blob_cleanup_failed", logging.WARNING, exc=exc)

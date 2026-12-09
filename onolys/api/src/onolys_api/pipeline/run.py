@@ -153,7 +153,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         except (NotFoundError, Cancelled, Superseded):
             raise
         except Exception as exc:
-            log.emit("progress_write_failed", logging.WARNING, exc_class=type(exc).__name__)
+            log.emit("progress_write_failed", logging.WARNING, exc=exc)
 
     rctx = RunOptions(
         llm=None, metrics=None, request_id=ctx.request_id or "",
@@ -179,7 +179,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
                 raise
             except Exception as exc:
                 log.emit("run_metrics_write_failed", logging.WARNING,
-                          session_id=sid, run_id=run_id, exc_class=type(exc).__name__)
+                          session_id=sid, run_id=run_id, exc=exc)
         raise
 
     doc = ReportDoc(

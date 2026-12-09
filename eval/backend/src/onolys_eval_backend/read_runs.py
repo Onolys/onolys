@@ -119,7 +119,7 @@ def run_detail(request: Request, run_id: str):
         except Exception as exc:
             emit(
                 logger, "tick_reenqueue_failed", logging.ERROR,
-                eval_run_id=run_id, exc_class=type(exc).__name__,
+                eval_run_id=run_id, exc=exc,
             )
     units = eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.
