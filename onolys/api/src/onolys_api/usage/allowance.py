@@ -12,6 +12,7 @@ from onolys_api.external.firestore.store import Db
 from onolys_api.usage.limits import Kind, LimitDefaults, decide_charge, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
+from onolys_api.utils.constants import CHARGE_HELD, CHARGE_REFUNDED
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
@@ -19,7 +20,7 @@ from onolys_api.utils.errors import ApiError
 def charge_counted(charge: dict | None) -> bool:
     """Whether the session still holds a unit of the month's allowance: the one derivation of
     every `counted` (status doc, `SessionError`, cancel result). `refunded` and no charge: False."""
-    return (charge or {}).get("state") == "held"
+    return (charge or {}).get("state") == CHARGE_HELD
 
 
 def refund_applies(failure) -> bool:
@@ -66,7 +67,7 @@ class Usage:
 
     @classmethod
     def interview(cls, db: Db, txn, uid: str, ref, doc: dict[str, Any]) -> "Usage":
-        """The interview unit of the interview doc `doc` (already `backfill_reservation_month`ed):
+        """The interview unit of the interview doc `doc`:
         charged at create on `reservation_month`, refunded once. `refund` writes only the usage doc
         and sets `refunded` on `doc`; the caller stores `doc` with its own write."""
         return cls("interview", db, txn, uid, ref, doc)
@@ -92,7 +93,7 @@ class Usage:
         if decide_charge(user, usage, "eval", defaults, units) != "ok":
             raise ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, units)
-        charge = {"month": month, "units": units, "state": "held"}
+        charge = {"month": month, "units": units, "state": CHARGE_HELD}
         self._txn.set(self._ref, {"charge": charge}, merge=True)
         self._doc["charge"] = charge
         return True
@@ -113,8 +114,8 @@ class Usage:
             return False
         usage_ref, usage = self._read_usage(charge["month"])
         self._add(usage_ref, usage, charge["month"], -charge.get("units", 1))
-        self._txn.set(self._ref, {"charge": {"state": "refunded"}}, merge=True)
-        self._doc["charge"] = {"state": "refunded"}
+        self._txn.set(self._ref, {"charge": {"state": CHARGE_REFUNDED}}, merge=True)
+        self._doc["charge"] = {"state": CHARGE_REFUNDED}
         return True
 
     # --- private raw helpers ---

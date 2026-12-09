@@ -339,6 +339,10 @@ INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ENDED, INTERVIEW_ABANDONED, INTERVI
 )
 INTERVIEW_OPEN_STATES = (INTERVIEW_CREATED, INTERVIEW_LIVE)
 INTERVIEW_SWEEP_GRACE_S = 60
+
+# State of the monthly-allowance unit a session holds (`SessionDoc.charge.state`).
+ChargeState = Literal["held", "refunded"]
+CHARGE_HELD, CHARGE_REFUNDED = get_args(ChargeState)
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 
 # Direct transcript upload and speaker selection.

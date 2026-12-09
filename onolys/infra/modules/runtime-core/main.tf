@@ -70,7 +70,7 @@ resource "google_cloud_tasks_queue" "steps" {
 }
 
 # --- Server sweep ---
-# Settles stale sessions, resumes stuck deletions and repairs leaked run slots without anyone
+# Settles stale sessions and resumes stuck deletions without anyone
 # reading the page. Same OIDC as Cloud Tasks (tasks-invoker SA, audience = worker URL); the SA
 # already holds run.invoker on the worker. Idempotent and bounded: a missed or doubled tick is
 # harmless. Needs cloudscheduler.googleapis.com in the caller's root.
@@ -78,7 +78,7 @@ resource "google_cloud_scheduler_job" "sweep" {
   project          = var.project
   region           = var.region
   name             = "sweep-${var.env}"
-  description      = "Onolys server sweep: stale sessions, stuck deletes, leaked run slots"
+  description      = "Onolys server sweep: stale sessions, stuck deletes"
   schedule         = "*/15 * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "180s"

@@ -5,8 +5,8 @@ through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE db 
 (`lifecycle.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
-The first-run gate and manual starts use pipeline reservation transactions because they
-also reserve usage.
+The first run starts automatically once the session's inputs are ready (`pipeline.start`, via a
+pipeline reservation transaction); there is no manual start, no retry and no concurrency limit.
 """
 
 from collections.abc import Callable, Mapping

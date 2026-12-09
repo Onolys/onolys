@@ -3,11 +3,11 @@
 The handler calls the `Evaluation` adapter in-process. `progress_cb(stage, status)` writes
 `session_status.step` (the stage last `started`) and adds a finished stage's weight to `progress`
 (a failed stage counts too); the value is `45 + sum(weights of finished stages)`, capped at 99 and
-never lower than what is already shown, so a retry (which re-runs everything) stays flat until it
-catches up. 100 belongs to `report_ready`.
+never lower than what is already shown, so a task re-delivery (which re-runs everything) stays flat
+until it catches up. 100 belongs to `report_ready`.
 
 The claimed attempt can publish one report and its artifacts. Publication marks the run done,
-moves the session to report_ready, and releases the cap slot together.
+and moves the session to report_ready together.
 """
 
 import json

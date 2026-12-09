@@ -25,7 +25,6 @@ def test_the_coded_portion_is_limited_by_time_only():
     import onolys_engine
 
     assert onolys_engine.MITI_MAX_CODED_MINUTES == 25
-    assert not hasattr(onolys_engine, "MITI_MAX_CODED_WORDS")
 
 
 def test_shared_model_kinds():

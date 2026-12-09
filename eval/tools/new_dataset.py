@@ -3,8 +3,7 @@
 The header (title, licence, source files, ...) lives only in ``manifest.yaml``: pass it once
 as ``--header header.yaml`` (every manifest field except ``sessions``), or omit ``--header`` to
 refresh the sessions of an existing manifest. The converter subclass must already be registered
-(``onolys_eval/convert/<dataset>.py``) and define ``session_specs``. A session whose text
-exceeds the engine's 6,000-word coded cap gets a ``coded_span`` that stops before the cap.
+(``onolys_eval/convert/<dataset>.py``) and define ``session_specs``.
 
     uv run python tools/new_dataset.py <dataset_id> --header header.yaml [--cache DIR]
 """
@@ -15,24 +14,7 @@ import yaml
 from onolys_eval.convert import converter_class
 from onolys_eval.convert.base import DATASETS_DIR
 from onolys_eval.fetch import fetch_dataset
-from onolys_eval.manifest import DatasetManifest, SessionManifest
-
-MAX_WORDS = 6000
-
-
-def _capped(converter, source, session: SessionManifest) -> SessionManifest:
-    """The session with a ``coded_span`` limiting its coded text to ``MAX_WORDS``."""
-    if session.coded_span is not None:
-        return session
-    words = 0
-    for index, turn in enumerate(converter.turns(source, session)):
-        words += len(turn["text"].split())
-        if words > MAX_WORDS:
-            data = session.model_dump()
-            data["coded_span"] = {"start_turn": 0, "end_turn": index}
-            data["notes"] += f"; coded_span limits the coded text to the {MAX_WORDS}-word engine cap"
-            return SessionManifest.model_validate(data)
-    return session
+from onolys_eval.manifest import DatasetManifest
 
 
 def _yaml_data(manifest: DatasetManifest) -> dict:
@@ -67,11 +49,8 @@ def new_dataset(dataset_id: str, header_file: Path | None = None, *,
     header.setdefault("dataset_id", dataset_id)
     # A header-only manifest that derives its sessions at convert time: fetch, read, list.
     stub = DatasetManifest.model_validate({**header, "sessions_from_source": True})
-    raw = fetch_dataset(stub, cache)
-    converter = converter_class(stub)(datasets_dir)
-    listed = converter.resolve_sessions(stub, cache).sessions
-    source = converter.read(raw)
-    sessions = [_capped(converter, source, session) for session in listed]
+    fetch_dataset(stub, cache)
+    sessions = converter_class(stub)(datasets_dir).resolve_sessions(stub, cache).sessions
     manifest = DatasetManifest.model_validate(
         {**header, "sessions": [s.model_dump() for s in sessions]})
     path.parent.mkdir(parents=True, exist_ok=True)

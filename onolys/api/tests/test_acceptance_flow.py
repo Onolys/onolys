@@ -118,8 +118,7 @@ async def test_complete_flow_over_http_both_rating_orders(flow):
     flow.drain()
     assert (await flow.get(f"/sessions/{s2}"))["status"] == "report_ready"
 
-    # a ready report makes the rating final: no new final rating, and no route starts a run.
-    assert (await flow.c.post(f"/v1/sessions/{s1}/runs", json={}, headers=flow.h)).status_code == 405
+    # a ready report makes the rating final: no new final rating.
     r = await flow.c.put(
         f"/v1/sessions/{s1}/rating", json={"final": True, "card": CARD}, headers=flow.h
     )

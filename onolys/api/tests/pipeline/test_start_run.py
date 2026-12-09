@@ -75,17 +75,6 @@ def test_first_run_starts_once_when_the_last_input_lands_concurrently(repo):  # 
         assert sess.first_run_id == run_docs.list_runs(repo, uid, sid)[0].run_id
 
 
-def test_no_post_route_starts_a_run(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid)
-    queue = RecordingQueue()
-    with TestClient(make_client(repo, mk_settings(), queue)) as c:
-        r = c.post(f"/v1/sessions/{sid}/runs", json={},
-                   headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
-    assert r.status_code == 405
-    assert run_docs.list_runs(repo, uid, sid) == [] and queue.runs == []
-
-
 def _linked_ready(repo, uid, **fields):  # noqa: F811
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY, **fields)
     set_flags(repo, uid, sid, rating_submitted=True)

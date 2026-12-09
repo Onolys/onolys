@@ -35,7 +35,7 @@ from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
-from onolys_api.voice.docs import InterviewDoc, backfill_reservation_month
+from onolys_api.voice.docs import InterviewDoc
 
 
 def settle_interview(
@@ -208,7 +208,7 @@ def transition_interview(
     owned(ref, uid)
 
     def txn_fn(txn) -> dict | None:
-        data = backfill_reservation_month(ref.get(transaction=txn).to_dict() or {})
+        data = ref.get(transaction=txn).to_dict() or {}
         if data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") not in from_states:

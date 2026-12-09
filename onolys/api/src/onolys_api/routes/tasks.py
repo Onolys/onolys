@@ -41,7 +41,7 @@ def run_sweep_route(
     request: Request, authorization: str | None = Header(default=None)
 ) -> dict[str, int]:
     """The periodic server sweep (Cloud Scheduler, same OIDC as the task routes): settle stale
-    sessions, resume stuck deletions, repair leaked run slots. Bounded and idempotent."""
+    sessions, resume stuck deletions. Bounded and idempotent."""
     check_oidc(request, authorization)
     return request.app.state.run_sweep()
 

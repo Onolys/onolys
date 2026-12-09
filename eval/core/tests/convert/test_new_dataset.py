@@ -19,10 +19,9 @@ DATASET_FIELDS = {
     "dataset_id": "tiny", "title": "Tiny synthetic set", "license_note": "Synthetic.",
     "source_page": "https://example.org", "miti_version": None, "source_media": ["transcript"],
     "source_format": "tiny_csv", "source_files": ["https://example.org/tiny.csv"]}
-LONG = " ".join(["word"] * 2500)
 ROWS = ("session,speaker,text\n"
         "s1,doc,Synthetic one\ns1,pat,Synthetic two\n"
-        f"s2,doc,{LONG}\ns2,pat,{LONG}\ns2,doc,{LONG}\ns2,pat,tail\n")
+        "s2,doc,Synthetic three\ns2,pat,Synthetic four\n")
 
 
 @pytest.fixture
@@ -74,13 +73,6 @@ def test_writes_a_valid_manifest_from_session_specs(tiny, env):
     data = yaml.safe_load(path.read_text())
     assert list(data)[:2] == ["dataset_id", "title"] and list(data)[-1] == "sessions"
     assert "language" not in data and "sessions_from_source" not in data
-
-
-def test_long_session_gets_a_word_cap_span(tiny, env):
-    datasets, cache, header = env
-    long = new_dataset.new_dataset("tiny", header, datasets_dir=datasets, cache=cache).sessions[1]
-    assert (long.coded_span.start_turn, long.coded_span.end_turn) == (0, 2)
-    assert "6000-word" in long.notes
 
 
 def test_header_is_reused_from_the_existing_manifest(tiny, env):

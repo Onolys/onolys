@@ -1,7 +1,7 @@
 /**
  * The optional coded span on New session: start and end as mm:ss, sent as `coded_span` in milliseconds
  * (half-open: the end is not included). Blank means the whole session. The length limit comes from the
- * served upload limits; the word limit can only be checked by the server once it has the transcript.
+ * served upload limits.
  */
 import type { ApiError } from "@/api/errors";
 import { ErrorCode, hasErrorCode } from "@/api/errorCodes";

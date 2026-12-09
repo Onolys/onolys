@@ -6,7 +6,7 @@
 import hashlib
 import json
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ from onolys_api.utils.constants import (
     SESSION_CREATED,
     TASK_PENDING,
     UPLOAD_FAILED_TTL,
+    ChargeState,
     FailureKind,
     SessionState,
     StatusState,
@@ -83,7 +84,7 @@ class SessionCharge(BaseModel):
 
     month: str  # UTC `YYYY-MM` of the usage doc that was charged (a refund decrements this one)
     units: int
-    state: Literal["held", "refunded"]
+    state: ChargeState
 
 
 class SessionDoc(Doc):
