@@ -219,6 +219,6 @@ def test_rejection_message_is_the_registry_text_and_detail_is_only_logged(servic
         response = upload(client(services=services), raw=json.dumps(data).encode())
     error = response.json()["error"]
     assert error["message"] == "The transcript could not be read."
-    assert "detail" not in error and "cannot be both" not in response.text
+    assert "detail" not in error and "belong to the clinician" not in response.text
     (record,) = [r for r in caplog.records if r.getMessage() == "upload_rejected"]
-    assert "cannot be both" in record.fields["detail"]
+    assert "belong to the clinician" in record.fields["detail"]

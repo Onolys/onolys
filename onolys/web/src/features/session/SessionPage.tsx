@@ -10,7 +10,7 @@ import { useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { cancelErrorMessage, failureView } from "../../api/errors";
-import { ErrorCode, hasErrorCode, isUploadLimitError } from "../../api/errorCodes";
+import { ApiErrorCode, hasErrorCode, isUploadLimitError } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
@@ -93,13 +93,13 @@ function SessionView({ id }: { id: string }) {
         {/* A failed upload with a stub shows UploadFailedView; a missing session without one is generic not-found. */}
         <ErrorCard
           code={view.error.code}
-          message={hasErrorCode(view.error, ErrorCode.NOT_FOUND) ? NOT_FOUND_MESSAGE : undefined}
+          message={hasErrorCode(view.error, ApiErrorCode.NOT_FOUND) ? NOT_FOUND_MESSAGE : undefined}
           reference={view.error.requestId}
         >
           <Link to={ROUTES.sessions} className={LINK}>
             Back to your sessions
           </Link>
-          {hasErrorCode(view.error, ErrorCode.NOT_FOUND) ? (
+          {hasErrorCode(view.error, ApiErrorCode.NOT_FOUND) ? (
             <Link to={ROUTES.sessionNew} className={LINK}>
               Start a new session
             </Link>

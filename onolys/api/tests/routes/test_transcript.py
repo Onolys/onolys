@@ -111,27 +111,25 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
 
 
 @pytest.mark.parametrize(
-    "body,media,code,field",
+    "body,media,code",
     [
-        ("", "text/plain", "empty_transcript", "turns"),
-        ("{}", "application/json", "transcript_invalid", "turns"),
-        ("{secret", "application/json", "transcript_invalid", "$"),
-        ("\xff", "text/plain", "transcript_invalid", "$"),
-        ("T: short", "text/plain", "empty_transcript", "turns"),
-        ("x" * (1024 * 1024 + 1), "text/plain", "transcript_too_large", "$"),
+        ("", "text/plain", "empty_transcript"),
+        ("{}", "application/json", "transcript_invalid"),
+        ("{secret", "application/json", "transcript_invalid"),
+        ("\xff", "text/plain", "transcript_invalid"),
+        ("T: short", "text/plain", "empty_transcript"),
+        ("x" * (1024 * 1024 + 1), "text/plain", "transcript_too_large"),
         (
             json.dumps(
                 {"turns": [{"id": str(i), "speaker": "s", "text": "x"} for i in range(5001)]}
             ),
             "application/json",
             "transcript_invalid",
-            "turns",
         ),
         (
             json.dumps({"turns": [{"id": "1", "speaker": "s", "text": "x" * 20001}]}),
             "application/json",
             "transcript_invalid",
-            "turns/0/text",
         ),
         (
             json.dumps(
@@ -139,17 +137,16 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
             ),
             "application/json",
             "transcript_invalid",
-            "turns",
         ),
     ],
 )
-async def test_invalid_uploads_leave_session_created(client, app, queue, body, media, code, field):
+async def test_invalid_uploads_leave_session_created(client, app, queue, body, media, code):
     sid = await create(client)
     body = body.encode("latin1") if body == "\xff" else body
     r = await upload(client, sid, body, media)
     assert r.status_code == (413 if code == "transcript_too_large" else 422), r.text
     detail = r.json()["details"][0]
-    assert detail["code"] == code and detail["field"] == field and detail["issue"]
+    assert detail["code"] == code and detail["issue"] and "field" not in detail
     assert "secret" not in r.text
     assert sessions_docs.get_session(app.state.db, "upload-user", sid).state == "created"
     with pytest.raises(NotFoundError):
@@ -174,9 +171,8 @@ async def test_conflicting_roles_rejected_even_with_unlabeled_turns(client, app,
     response = await upload(client, sid, json.dumps(doc))
     assert response.status_code == 422, response.text
     detail = response.json()["details"][0]
-    assert (detail["code"], detail["field"], detail["issue"]) == (
-        "transcript_invalid", "turns", "invalid",
-    )
+    assert (detail["code"], detail["issue"]) == ("transcript_invalid", "invalid")
+    assert "field" not in detail
     assert not sessions_docs.get_session(app.state.db, "upload-user", sid).transcript_ready
     with pytest.raises(NotFoundError):
         sessions_docs.get_transcript(app.state.db, "upload-user", sid, "current")

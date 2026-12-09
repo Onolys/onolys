@@ -158,12 +158,12 @@ def test_status_and_message_come_from_the_registry(member):
     assert err.details == [{"code": member.code, "message": member.message}]
 
 
-def test_field_and_issue_are_structured(schema):
-    err = ApiError(ErrorCode.INVALID_PARAMETERS, field="preset", issue="invalid")
+def test_issue_is_structured(schema):
+    err = ApiError(ErrorCode.INVALID_PARAMETERS, issue="invalid")
     assert err.details == [
         {
             "code": "invalid_parameters", "message": ErrorCode.INVALID_PARAMETERS.message,
-            "field": "preset", "issue": "invalid",
+            "issue": "invalid",
         }
     ]
     jsonschema.validate(error_body(err.status, err.message, err.details), schema)
@@ -180,11 +180,13 @@ def cap():
     root.setLevel(old)
 
 
-async def test_detail_and_exc_are_logged_and_never_in_the_response(client, schema, app, cap):
+async def test_detail_and_exc_are_logged_together_and_never_in_the_response(
+    client, schema, app, cap
+):
     @app.get("/v1/_detail")
     async def d():
         raise ApiError(
-            ErrorCode.INVALID_PARAMETERS, field="preset", detail="unknown preset 'x-1'",
+            ErrorCode.INVALID_PARAMETERS, detail="unknown preset 'x-1'",
             exc=KeyError("secret-exc-text"),
         )
 
@@ -192,11 +194,40 @@ async def test_detail_and_exc_are_logged_and_never_in_the_response(client, schem
     assert r.status_code == 422
     jsonschema.validate(r.json(), schema)
     assert r.json()["message"] == ErrorCode.INVALID_PARAMETERS.message
-    assert r.json()["details"][0]["field"] == "preset"
+    assert "field" not in r.json()["details"][0]
     assert "unknown preset" not in r.text and "secret-exc-text" not in r.text
     assert "detail" not in r.json() and "detail" not in r.json()["details"][0]
-    (line,) = [d for d in cap.out if d.get("event") == "api_error"]
+    (line,) = [d for d in cap.out if d.get("error_code") == "invalid_parameters"]
+    # one record carries the constructed detail and the exception class
     assert line["detail"] == "unknown preset 'x-1'"
-    assert line["error_code"] == "invalid_parameters" and line["exc_class"] == "KeyError"
-    assert line["request_id"] == "rid"
-    assert "secret-exc-text" not in str(cap.out)
+    assert line["exc_class"] == "KeyError" and line["request_id"] == "rid"
+    # the PHI filter reduces exception output to its class: no message, no traceback
+    assert "secret-exc-text" not in str(cap.out) and "Traceback" not in str(cap.out)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "has_detail", "exc_class"),
+    [
+        ({"detail": "size 5 exceeds limit 4"}, True, None),
+        ({"exc": ValueError("private")}, False, "ValueError"),
+    ],
+)
+async def test_detail_or_exc_alone_is_logged(client, app, cap, kwargs, has_detail, exc_class):
+    @app.get("/v1/_one")
+    async def d():
+        raise ApiError(ErrorCode.CONFLICT, **kwargs)
+
+    assert (await client.get("/v1/_one")).status_code == 409
+    (line,) = [d for d in cap.out if d.get("error_code") == "conflict"]
+    assert ("detail" in line) is has_detail
+    assert line.get("exc_class") == exc_class
+    assert "private" not in str(cap.out)
+
+
+async def test_no_detail_no_exc_is_not_logged(client, app, cap):
+    @app.get("/v1/_none")
+    async def d():
+        raise ApiError(ErrorCode.CONFLICT)
+
+    assert (await client.get("/v1/_none")).status_code == 409
+    assert not [d for d in cap.out if d.get("error_code") == "conflict"]

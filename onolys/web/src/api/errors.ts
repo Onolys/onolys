@@ -3,7 +3,7 @@
  * from it. Error codes and their user copy live in `errorCodes.ts`; nothing here compares a code to a string.
  */
 import type { components } from "./schema";
-import { ClientErrorCode, ErrorCode, GENERIC_MESSAGE, hasErrorCode, messageFor, type MessageContext } from "./errorCodes";
+import { ClientErrorCode, ApiErrorCode, GENERIC_MESSAGE, hasErrorCode, messageFor, type MessageContext } from "./errorCodes";
 import type { SessionStatusDoc } from "./statusListener";
 
 /** Cancel copy: a 409 means the session already ended; anything else is a retryable failure. */
@@ -101,7 +101,7 @@ export function parseErrorBody(status: number, body: unknown): ApiError {
     if (typeof body.request_id === "string") requestId = body.request_id;
   }
   let code: string | undefined = details[0]?.code;
-  if (code === undefined) code = status === 429 ? ErrorCode.RATE_LIMITED : ClientErrorCode.UNKNOWN;
+  if (code === undefined) code = status === 429 ? ApiErrorCode.RATE_LIMITED : ClientErrorCode.UNKNOWN;
   return new ApiError(status, code, details, requestId);
 }
 
@@ -110,13 +110,13 @@ export function parseErrorBody(status: number, body: unknown): ApiError {
  * malformed, non-32-hex id). Pages with a session or report id show the same "not found" for both.
  */
 export function isNotFoundError(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 404 || (err.status === 422 && hasErrorCode(err, ErrorCode.INVALID_PARAMETERS)));
+  return err instanceof ApiError && (err.status === 404 || (err.status === 422 && hasErrorCode(err, ApiErrorCode.INVALID_PARAMETERS)));
 }
 
 /** Like `describeError`, but a not-found-style error (see `isNotFoundError`) always reads as `not_found`. */
 export function describeLookupError(err: unknown, ctx: MessageContext = {}): ErrorDescription {
   const d = describeError(err, ctx);
-  return isNotFoundError(err) ? { ...d, code: ErrorCode.NOT_FOUND, message: messageFor(ErrorCode.NOT_FOUND) } : d;
+  return isNotFoundError(err) ? { ...d, code: ApiErrorCode.NOT_FOUND, message: messageFor(ApiErrorCode.NOT_FOUND) } : d;
 }
 
 export interface ErrorDescription {

@@ -27,8 +27,8 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 def _public_error(error: TranscriptInputError) -> ApiError:
-    """Keep the input issue (field path and issue code) in the API response; its text is logged."""
-    return ApiError(error.code, field=error.field, issue=error.issue, detail=error.detail)
+    """Keep the input issue code in the API response; its constructed detail is logged."""
+    return ApiError(error.code, issue=error.issue, detail=error.detail)
 
 
 @router.put(
@@ -60,7 +60,8 @@ async def upload_transcript(
     media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media not in ("application/json", "text/plain"):
         raise ApiError(
-            ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail="use application/json or text/plain"
+            ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+            detail=f"unsupported content type {media!r}; use application/json or text/plain",
         )
 
     # Keep the transcript-specific size error and validate the whole body before parsing.
@@ -69,8 +70,8 @@ async def upload_transcript(
         transcript, clinician = decode_transcript(bytes(raw), media)
     except BodyTooLarge:
         raise _public_error(TranscriptInputError(
-            ErrorCode.TRANSCRIPT_TOO_LARGE, "The transcript may contain at most 1 MiB.",
-            "$", "too_large",
+            ErrorCode.TRANSCRIPT_TOO_LARGE,
+            f"transcript body exceeds {MAX_TRANSCRIPT_BYTES} bytes", "too_large",
         )) from None
     except TranscriptInputError as error:
         raise _public_error(error) from None

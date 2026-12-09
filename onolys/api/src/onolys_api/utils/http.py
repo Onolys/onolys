@@ -207,8 +207,7 @@ def register_error_handlers(app: FastAPI) -> None:
         if exc.detail is not None or exc.exc is not None:
             log.emit(
                 "api_error", logging.ERROR if exc.status >= 500 else logging.WARNING,
-                status=exc.status, error_code=exc.code, detail=exc.detail,
-                exc_class=type(exc.exc).__name__ if exc.exc is not None else None,
+                status=exc.status, error_code=exc.code, detail=exc.detail, exc_info=exc.exc,
                 request_id=_rid(request),
             )  # fmt: skip
         return _response(request, exc.status, exc.message, exc.details)
@@ -230,7 +229,7 @@ def register_error_handlers(app: FastAPI) -> None:
         if exc.status_code == 400:  # undecodable body: same documented 422 as invalid JSON
             code = ErrorCode.INVALID_PARAMETERS
             return _response(
-                request, code.http_status, code.message, [error_detail(code, field="body")]
+                request, code.http_status, code.message, [error_detail(code)]
             )
         if exc.status_code in known:
             code = known[exc.status_code]
@@ -244,15 +243,27 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        # paths only: pydantic messages can embed input values
-        details: list[ErrorDetail] = [
-            error_detail(
-                ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
-                else ErrorCode.INVALID_PARAMETERS,
-                field="/".join(str(p) for p in e["loc"]),
-            )
-            for e in exc.errors()[:5]
-        ] or [error_detail(ErrorCode.INVALID_PARAMETERS)]
+        # locations and error types only: pydantic messages can embed input values, and the
+        # last part of an extra key's location is the key itself (arbitrary user text)
+        errors = exc.errors()[:5]
+        paths = [
+            "/".join(
+                str(p) for p in (e["loc"][:-1] if e["type"] == "extra_forbidden" else e["loc"])
+            ) + f" ({e['type']})"
+            for e in errors
+        ]
+        log.emit(
+            "request_invalid", logging.WARNING, status=422, request_id=_rid(request),
+            detail=f"{len(exc.errors())} invalid: {'; '.join(paths)}",
+        )  # fmt: skip
+        codes = dict.fromkeys(
+            ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
+            else ErrorCode.INVALID_PARAMETERS
+            for e in errors
+        )
+        details: list[ErrorDetail] = [error_detail(c) for c in codes] or [
+            error_detail(ErrorCode.INVALID_PARAMETERS)
+        ]
         code = ErrorCode.INVALID_PARAMETERS
         return _response(request, code.http_status, code.message, details)
 

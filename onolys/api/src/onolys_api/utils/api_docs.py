@@ -7,7 +7,7 @@ DESCRIPTION = (
     "Documentation endpoints are available only in local/test environments. The contract is this "
     "document. The machine-readable schemas live in `docs/contracts/public/`.\n\n"
     "Errors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. "
-    "Each detail has a stable `code` and, for `rating_invalid`, the card `field` path. "
+    "Each detail has a stable `code` and, for `rating_invalid`, the `issue`. "
     "Mutations return `202` immediately. The session `status` moves `created` → `uploading` "
     "(→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → "
     "`running` → `report_ready` (or `failed`)."

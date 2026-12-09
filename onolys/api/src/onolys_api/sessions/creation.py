@@ -62,7 +62,11 @@ def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[SessionRef, bool]:
     """Use the saved response only when the new request has the same body hash."""
     if doc.body_hash != body_hash:
         raise ApiError(
-            ErrorCode.CONFLICT, detail="Idempotency-Key was used with a different request"
+            ErrorCode.CONFLICT,
+            detail=(
+                "Idempotency-Key reused with a different request: "
+                f"stored body hash {doc.body_hash[:12]}, new {body_hash[:12]}"
+            ),
         )
     return SessionRef.model_validate(doc.response.get("session")), True
 
@@ -73,7 +77,8 @@ def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: st
     scenario = scenarios.get(interview.scenario_id)
     if scenario is None:
         raise ApiError(
-            ErrorCode.INVALID_PARAMETERS, field="interview_id", detail="its scenario is gone"
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"interview {iid} scenario {interview.scenario_id!r} no longer exists",
         )
     return scenario
 
@@ -98,16 +103,18 @@ def _create_for_interview(
     draft = RatingDraftDoc(card={"change_goal": scenario["change_goal"]}, updated_at=now)
     outcome = create_session_for_interview(db, uid, iid, sid, session, status, draft)
     if outcome == "not_ended":
-        raise ApiError(ErrorCode.INVALID_STATE, detail="the interview has not ended yet")
+        raise ApiError(ErrorCode.INVALID_STATE, detail=f"interview {iid} has not ended yet")
     if outcome == "refunded":
         raise ApiError(
-            ErrorCode.INVALID_STATE, detail="a refunded (very short) interview cannot be used"
+            ErrorCode.INVALID_STATE, detail=f"interview {iid} was refunded (very short)"
         )
     if outcome == "already_linked":
         existing = _linked_session(db, uid, iid)
         if existing is not None:
             return existing
-        raise ApiError(ErrorCode.CONFLICT, detail="the interview already has a session")
+        raise ApiError(
+            ErrorCode.CONFLICT, detail=f"interview {iid} already has a session, not new {sid}"
+        )
     return None
 
 
@@ -168,7 +175,8 @@ def create_session(
         preset, stt = presets.resolve(preset, stt_language)
     except UnknownPreset as e:
         raise ApiError(
-            ErrorCode.INVALID_PARAMETERS, field="preset", detail=str(e), exc=e
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"unknown preset {preset!r} for language {stt_language!r}", exc=e,
         ) from None
 
     sid = uuid4().hex

@@ -426,7 +426,7 @@ describe("live interview", () => {
     evaluation();
     server.use(
       http.put(`${BASE}/sessions/${SID}/rating`, () =>
-        errorResponse(422, "rating_invalid", { field: "change_goal", issue: "too_long" }),
+        errorResponse(422, "rating_invalid", { issue: "too_long" }),
       ),
     );
     const u = userEvent.setup();

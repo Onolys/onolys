@@ -2,7 +2,7 @@
 import { Label, Textarea } from "@ds";
 import { useId } from "react";
 import { unwrap } from "@/api/client";
-import { ErrorCode, hasErrorCode } from "@/api/errorCodes";
+import { ApiErrorCode, hasErrorCode } from "@/api/errorCodes";
 import type { ApiClient } from "@/api/client";
 import { goalCard } from "./goal";
 
@@ -19,7 +19,7 @@ export async function saveGoal(client: ApiClient, sessionId: string, goal: strin
       }),
     );
   } catch (e) {
-    if (!hasErrorCode(e, ErrorCode.RATING_FINAL)) throw e;
+    if (!hasErrorCode(e, ApiErrorCode.RATING_FINAL)) throw e;
   }
 }
 

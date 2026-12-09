@@ -386,7 +386,7 @@ class TaskRunner:
             log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
                 step=spec.step or c.TASK_RUN, error_code=e.code.code, exc_class=exc_class,
-                request_id=p.request_id, detail=e.detail,
+                request_id=p.request_id, detail=e.detail, exc_info=e.exc,
             )  # fmt: skip
             return TaskResult(503, "retry")
         self._fail(spec, ctx, e, exc_class, cause)
@@ -403,7 +403,7 @@ class TaskRunner:
             log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
                 step=label, error_code=code.code, exc_class=exc_class,
-                request_id=p.request_id, detail=error.detail,
+                request_id=p.request_id, detail=error.detail, exc_info=error.exc,
             )  # fmt: skip
             return
         if spec.scope == "run":
@@ -412,7 +412,7 @@ class TaskRunner:
         log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
             run_id=p.run_id, step=label, error_code=code.code, exc_class=exc_class,
-            request_id=p.request_id, detail=error.detail,
+            request_id=p.request_id, detail=error.detail, exc_info=error.exc,
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return

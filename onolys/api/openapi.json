@@ -514,22 +514,13 @@
               "email_unavailable",
               "feature_disabled",
               "no_access",
-              "provider_credits_exhausted"
+              "provider_credits_exhausted",
+              "email_unconfigured",
+              "email_send_failed",
+              "auth_links_failed"
             ],
             "title": "Code",
             "type": "string"
-          },
-          "field": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`/`-joined path of the offending field in the request, rating card or transcript (e.g. `preset`, `globals/cct/reason`); `$` is the whole input. Set when an error names a field, such as `invalid_parameters`, `rating_invalid` or transcript upload errors. A path only, never user text.",
-            "title": "Field"
           },
           "issue": {
             "anyOf": [
@@ -550,7 +541,7 @@
                 "type": "null"
               }
             ],
-            "description": "What is wrong at `field`. Set on rating or transcript upload errors.",
+            "description": "What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors.",
             "title": "Issue"
           },
           "message": {
@@ -2159,7 +2150,7 @@
     }
   },
   "info": {
-    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the card `field` path. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
+    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
     "title": "Onolys API",
     "version": "0.1.0"
   },

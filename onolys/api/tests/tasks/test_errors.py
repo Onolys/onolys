@@ -42,7 +42,7 @@ from onolys_api.tasks.errors import (
     to_public,
 )
 from onolys_api.utils.constants import MAX_ATTEMPTS
-from onolys_api.utils.error_codes import AdapterCode, ErrorCode
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, AdapterError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
@@ -78,7 +78,7 @@ CASES = [
     ("unknown", lambda: ValueError(SECRET), "run", 1, "internal_error", False),
     ("onolys_base", lambda: EngineError(SECRET), "run", 1, "internal_error", False),
     ("adapter_upstream", lambda: AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE), "run", 1, UPSTREAM, True),
-    ("adapter_code", lambda: AdapterError(AdapterCode.EMAIL_SEND_FAILED), "run", 1, "internal_error", False),
+    ("adapter_code", lambda: AdapterError(ErrorCode.EMAIL_SEND_FAILED), "run", 1, "internal_error", False),
     ("run_google_transient", lambda: ServiceUnavailable(SECRET), "run", 1, UPSTREAM, True),
     ("run_google_429", lambda: TooManyRequests(SECRET), "run", 1, UPSTREAM, True),
     ("run_google_transient_last", lambda: ServiceUnavailable(SECRET), "run", 2, UPSTREAM, True),
@@ -303,7 +303,7 @@ KIND_CASES = [
     ("adapter_upstream", lambda: AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE), UPSTREAM, T),
     ("adapter_deadline", lambda: AdapterError(ErrorCode.DEADLINE_EXCEEDED), DEADLINE, T),
     ("adapter_rate", lambda: AdapterError(ErrorCode.RATE_LIMITED), "rate_limited", T),
-    ("adapter_unknown", lambda: AdapterError(AdapterCode.AUTH_LINKS_FAILED), INT, P),
+    ("adapter_unknown", lambda: AdapterError(ErrorCode.AUTH_LINKS_FAILED), INT, P),
     ("unknown", lambda: ValueError(SECRET), INT, P),
     ("all_runs_perm_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(404)), INT, P),
     ("all_runs_transient_cause", lambda: _chained(AllRunsFailed(SECRET), _llm(503)), UPSTREAM, T),

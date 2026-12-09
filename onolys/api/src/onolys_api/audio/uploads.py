@@ -37,9 +37,15 @@ def request_upload(
     """Reserve a staging key, replace any earlier upload and sign a size-limited PUT."""
     fmt = resolve_format(content_type, filename_ext)
     if fmt is None:
-        raise ApiError(ErrorCode.UNSUPPORTED_AUDIO)
+        raise ApiError(
+            ErrorCode.UNSUPPORTED_AUDIO,
+            detail=f"unsupported file type {filename_ext!r}, content type {content_type!r}",
+        )
     if size_bytes > MAX_UPLOAD_BYTES:
-        raise ApiError(ErrorCode.AUDIO_TOO_LARGE)
+        raise ApiError(
+            ErrorCode.AUDIO_TOO_LARGE,
+            detail=f"recording size {size_bytes} exceeds limit {MAX_UPLOAD_BYTES}",
+        )
     owned_open(db, uid, id)
     upload_id = uuid4().hex
     canonical = CANONICAL_TYPES[fmt]
@@ -83,7 +89,10 @@ def complete_upload(
     ):
         raise invalid_state()
     if not blobs.exists(staging_key(uid, id, session.upload.upload_id)):
-        raise ApiError(ErrorCode.INVALID_STATE, detail="no uploaded audio found for this session")
+        raise ApiError(
+            ErrorCode.INVALID_STATE,
+            detail=f"no staged audio for upload {session.upload.upload_id} of session {id}",
+        )
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 

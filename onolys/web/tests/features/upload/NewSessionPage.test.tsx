@@ -421,7 +421,7 @@ describe("New session form: change goal + one submit (flag off)", () => {
   it("422 rating_invalid shows a field message and registers no audio", async () => {
     acceptSession();
     server.use(
-      http.put(`${BASE}/sessions/${SID}/rating`, () => errorResponse(422, "rating_invalid", { field: "change_goal", issue: "too_long" }), { once: true }),
+      http.put(`${BASE}/sessions/${SID}/rating`, () => errorResponse(422, "rating_invalid", { issue: "too_long" }), { once: true }),
     );
     const { router } = await open();
     await choose(mp3());

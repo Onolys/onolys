@@ -163,5 +163,7 @@ def request_delete(
                 exc_class=type(qe).__name__, request_id=request_id,
             )
         raise ApiError(
-            ErrorCode.UPSTREAM_UNAVAILABLE, detail="deletion is in progress; it will finish shortly"
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail=f"deletion of session {sid} failed with {type(e).__name__}; a retry is queued",
+            exc=e,
         ) from None

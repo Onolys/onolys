@@ -108,11 +108,14 @@ def uid_hash(uid: str) -> str:
     return hmac.new(_state["key"], uid.encode(), hashlib.sha256).hexdigest()[:16]
 
 
-def emit(event: str, level: int = logging.INFO, **fields) -> None:
-    """Log one line. None values are omitted; `code_version` is always added."""
+def emit(
+    event: str, level: int = logging.INFO, *, exc_info: BaseException | None = None, **fields
+) -> None:
+    """Log one line. None values are omitted; `code_version` is always added. `exc_info` is the
+    standard logging argument: the handler's filters reduce it to the exception class."""
     kept = {k: v for k, v in fields.items() if v is not None}
     kept.setdefault("code_version", _state["code_version"])
-    log.log(level, "%s", event, extra={"fields": kept})
+    log.log(level, "%s", event, extra={"fields": kept}, exc_info=exc_info)
 
 
 def exception_class(error: BaseException) -> str:
@@ -125,12 +128,13 @@ def exception_class(error: BaseException) -> str:
 
 def failed(
     event: str, *, session_id, step, error_code, exc_class, request_id=None, run_id=None,
-    detail=None,
+    detail=None, exc_info=None,
 ) -> None:
     """The one `status=failed` line of a failed step or run (the alert and runbook match it)."""
     emit(
         event, logging.ERROR, status="failed", session_id=session_id, run_id=run_id, step=step,
         error_code=error_code, exc_class=exc_class, request_id=request_id, detail=detail,
+        exc_info=exc_info,
     )  # fmt: skip
 
 

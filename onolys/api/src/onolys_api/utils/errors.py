@@ -6,20 +6,19 @@ from onolys_engine import EngineError
 from pydantic import BaseModel, Field
 
 from onolys_api.utils.constants import ERROR_SCHEMA_VERSION
-from onolys_api.utils.error_codes import AdapterCode, ErrorCode
+from onolys_api.utils.error_codes import ErrorCode
 
 
 class AdapterError(EngineError):
     """A provider call failed with a stable code, without private response text.
 
-    `code` is the wire string (the `EngineError.code` contract); the constructor takes the enum
-    member: an `ErrorCode` when the code is public, an `AdapterCode` when it is not.
+    `code` is the wire string (the `EngineError.code` contract); the constructor takes the
+    `ErrorCode` member.
     """
 
-    def __init__(self, code: ErrorCode | AdapterCode) -> None:
-        wire = code.code if isinstance(code, ErrorCode) else code.value
-        super().__init__(wire)
-        self.code = wire
+    def __init__(self, code: ErrorCode) -> None:
+        super().__init__(code.code)
+        self.code = code.code
 
 
 # Wire values of the registry: the enum of
@@ -32,7 +31,6 @@ class ErrorDetail(TypedDict):
     """One structured failure reason, with optional information about what the caller can fix."""
     code: str
     message: str
-    field: NotRequired[str]
     issue: NotRequired[str]
     period: NotRequired[Literal["month"]]
 
@@ -41,15 +39,6 @@ class ErrorDetailModel(BaseModel):
     """One failure reason exposed to API clients, with a stable code and optional context."""
     code: ErrorCodeLiteral
     message: str
-    field: str | None = Field(
-        None,
-        description=(
-            "`/`-joined path of the offending field in the request, rating card or transcript "
-            "(e.g. `preset`, `globals/cct/reason`); `$` is the whole input. Set when an error "
-            "names a field, such as `invalid_parameters`, `rating_invalid` or transcript upload "
-            "errors. A path only, never user text."
-        ),
-    )
     issue: (
         Literal[
             "invalid_type",
@@ -63,7 +52,11 @@ class ErrorDetailModel(BaseModel):
         ]
         | None
     ) = Field(
-        None, description="What is wrong at `field`. Set on rating or transcript upload errors."
+        None,
+        description=(
+            "What is wrong with the rating card or transcript. "
+            "Set on `rating_invalid` and transcript upload errors."
+        ),
     )
     period: Literal["month"] | None = Field(
         None,
@@ -92,15 +85,12 @@ ERROR_RESPONSES = {"default": {"model": ErrorResponse, "description": "Error"}}
 def error_detail(
     code: ErrorCode,
     *,
-    field: str | None = None,
     issue: str | None = None,
     period: Literal["month"] | None = None,
 ) -> ErrorDetail:
     """One failure reason: the registry message of the code, plus the optional structured
-    `field`, `issue` and `period`. Never free text."""
+    `issue` and `period`. Never free text."""
     reason: ErrorDetail = {"code": code.code, "message": code.message}
-    if field is not None:
-        reason["field"] = field
     if issue is not None:
         reason["issue"] = issue
     if period is not None:
@@ -111,17 +101,18 @@ def error_detail(
 class ApiError(Exception):
     """A client-safe failure. Its status and its message come from the `ErrorCode` registry.
 
-    `field`, `issue` and `period` are structured and go in the response. `detail` (a short note
-    with ids or counts, never transcript text) and `exc` (the underlying exception) are internal:
-    they are logged, never in the response body. `details` replaces the single reason when one
-    request fails for several (build each with `error_detail`).
+    `issue` and `period` are structured and go in the response. `detail` (a message built with
+    the real instance values, e.g. `f"recording size {size} exceeds limit {limit}"`; never
+    transcript text, filenames, emails or raw uids) and `exc` (the underlying exception) are
+    internal: they are logged together in one event, never in the response body.
+    `details` replaces the single reason when one request fails for several (build each with
+    `error_detail`).
     """
 
     def __init__(
         self,
         code: ErrorCode,
         *,
-        field: str | None = None,
         issue: str | None = None,
         period: Literal["month"] | None = None,
         details: list[ErrorDetail] | None = None,
@@ -133,7 +124,7 @@ class ApiError(Exception):
         self.code = code
         self.status = code.http_status
         self.message = code.message
-        self.details = details or [error_detail(code, field=field, issue=issue, period=period)]
+        self.details = details or [error_detail(code, issue=issue, period=period)]
         self.detail = detail
         self.exc = exc
         self.request_id = request_id

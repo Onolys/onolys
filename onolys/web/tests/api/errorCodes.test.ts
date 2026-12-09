@@ -5,7 +5,7 @@ import { uploadLimits } from "tests/helpers/api";
 import { ApiError } from "@/api/errors";
 import {
   ClientErrorCode,
-  ErrorCode,
+  ApiErrorCode,
   GENERIC_MESSAGE,
   LiveErrorCode,
   errorCodeOf,
@@ -28,17 +28,17 @@ const ERROR_CODES: string[] = schema.properties.details.items.properties.code.en
 
 const FEATURE_DISABLED_MESSAGE = "This feature isn't available for your account right now.";
 
-describe("ErrorCode", () => {
+describe("ApiErrorCode", () => {
   it("lists exactly the codes of the public error schema", () => {
-    expect([...Object.values(ErrorCode)].sort()).toEqual([...ERROR_CODES].sort());
+    expect([...Object.values(ApiErrorCode)].sort()).toEqual([...ERROR_CODES].sort());
   });
 
   it("names every code by its upper-case wire value", () => {
-    for (const [name, value] of Object.entries(ErrorCode)) expect(name).toBe(value.toUpperCase());
+    for (const [name, value] of Object.entries(ApiErrorCode)) expect(name).toBe(value.toUpperCase());
   });
 
   it("does not reuse a wire value for a client-only code", () => {
-    const api = new Set<string>(Object.values(ErrorCode));
+    const api = new Set<string>(Object.values(ApiErrorCode));
     for (const value of Object.values(ClientErrorCode)) expect(api.has(value)).toBe(false);
   });
 });
@@ -145,10 +145,10 @@ describe("messageFor for every code", () => {
 
 describe("errorCodeOf", () => {
   it("reads the code from an ApiError, a status doc, a session detail and a bare string", () => {
-    expect(errorCodeOf(new ApiError(422, ErrorCode.NO_SPEECH, []))).toBe(ErrorCode.NO_SPEECH);
-    expect(errorCodeOf({ error_code: ErrorCode.AUDIO_UNREADABLE })).toBe(ErrorCode.AUDIO_UNREADABLE);
-    expect(errorCodeOf({ error: { code: ErrorCode.MONTHLY_CAP_REACHED } })).toBe(ErrorCode.MONTHLY_CAP_REACHED);
-    expect(errorCodeOf(ErrorCode.INVALID_STATE)).toBe(ErrorCode.INVALID_STATE);
+    expect(errorCodeOf(new ApiError(422, ApiErrorCode.NO_SPEECH, []))).toBe(ApiErrorCode.NO_SPEECH);
+    expect(errorCodeOf({ error_code: ApiErrorCode.AUDIO_UNREADABLE })).toBe(ApiErrorCode.AUDIO_UNREADABLE);
+    expect(errorCodeOf({ error: { code: ApiErrorCode.MONTHLY_CAP_REACHED } })).toBe(ApiErrorCode.MONTHLY_CAP_REACHED);
+    expect(errorCodeOf(ApiErrorCode.INVALID_STATE)).toBe(ApiErrorCode.INVALID_STATE);
   });
 
   it("returns undefined when there is no string code", () => {
@@ -158,32 +158,32 @@ describe("errorCodeOf", () => {
   });
 
   it("hasErrorCode compares the code from any shape", () => {
-    expect(hasErrorCode(new ApiError(409, ErrorCode.RATING_FINAL, []), ErrorCode.RATING_FINAL)).toBe(true);
-    expect(hasErrorCode(new ApiError(409, ErrorCode.CONFLICT, []), ErrorCode.RATING_FINAL)).toBe(false);
-    expect(hasErrorCode(undefined, ErrorCode.RATING_FINAL)).toBe(false);
+    expect(hasErrorCode(new ApiError(409, ApiErrorCode.RATING_FINAL, []), ApiErrorCode.RATING_FINAL)).toBe(true);
+    expect(hasErrorCode(new ApiError(409, ApiErrorCode.CONFLICT, []), ApiErrorCode.RATING_FINAL)).toBe(false);
+    expect(hasErrorCode(undefined, ApiErrorCode.RATING_FINAL)).toBe(false);
   });
 });
 
 describe("code flags", () => {
   it("marks the codes that fail a session at Transcribe", () => {
-    const flagged = Object.values(ErrorCode).filter(failsTranscription);
+    const flagged = Object.values(ApiErrorCode).filter(failsTranscription);
     expect(flagged.sort()).toEqual(
-      [ErrorCode.NO_SPEECH, ErrorCode.SPEAKERS_NOT_SEPARATED, ErrorCode.TRANSCRIPTION_FAILED].sort(),
+      [ApiErrorCode.NO_SPEECH, ApiErrorCode.SPEAKERS_NOT_SEPARATED, ApiErrorCode.TRANSCRIPTION_FAILED].sort(),
     );
     expect(failsTranscription(null)).toBe(false);
     expect(failsTranscription("constructor")).toBe(false);
   });
 
   it("marks the codes whose copy can name the served upload limits", () => {
-    const flagged = Object.values(ErrorCode).filter(isUploadLimitError);
+    const flagged = Object.values(ApiErrorCode).filter(isUploadLimitError);
     expect(flagged.sort()).toEqual(
       [
-        ErrorCode.TRANSCRIPT_TOO_LARGE,
-        ErrorCode.EMPTY_TRANSCRIPT,
-        ErrorCode.UNSUPPORTED_AUDIO,
-        ErrorCode.AUDIO_TOO_LARGE,
-        ErrorCode.SESSION_TOO_LONG,
-        ErrorCode.INTERVIEW_TOO_LONG,
+        ApiErrorCode.TRANSCRIPT_TOO_LARGE,
+        ApiErrorCode.EMPTY_TRANSCRIPT,
+        ApiErrorCode.UNSUPPORTED_AUDIO,
+        ApiErrorCode.AUDIO_TOO_LARGE,
+        ApiErrorCode.SESSION_TOO_LONG,
+        ApiErrorCode.INTERVIEW_TOO_LONG,
       ].sort(),
     );
     expect(isUploadLimitError(undefined)).toBe(false);

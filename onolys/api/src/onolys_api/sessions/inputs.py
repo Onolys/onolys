@@ -139,9 +139,11 @@ def confirm_speakers(
     else:
         if session.state not in SPEAKER_CONFIRM_STATES:
             raise invalid_state()
-        if clinician not in {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}:
+        speakers = {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}
+        if clinician not in speakers:  # a speaker label is transcript text: log only the count
             raise ApiError(
-                ErrorCode.INVALID_PARAMETERS, field="clinician_speaker", detail="unknown speaker"
+                ErrorCode.INVALID_PARAMETERS,
+                detail=f"clinician speaker is none of the {len(speakers)} speakers in session {sid}"
             )
     outcome = sessions_lifecycle.confirm_speaker(db, uid, sid, clinician, SPEAKER_CONFIRM_STATES)
     if outcome == "conflict":

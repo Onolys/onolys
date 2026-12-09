@@ -20,7 +20,7 @@ from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_ATTEMPTS
-from onolys_api.utils.error_codes import AdapterCode, ErrorCode
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError, ApiError
 
 EmailKind = Literal["verify", "reset"]
@@ -96,7 +96,7 @@ class AuthEmailService:
     def require_configured(self) -> None:
         """Reject delivery when the public web URL needed for action links is missing."""
         if not self._settings.app_base_url:  # same path as a missing RESEND_API_KEY
-            raise AdapterError(AdapterCode.EMAIL_UNCONFIGURED)
+            raise AdapterError(ErrorCode.EMAIL_UNCONFIGURED)
 
     def get_account(self, uid: str) -> AuthAccount:
         """Look up the trusted address and verification state in Firebase."""
@@ -137,7 +137,7 @@ def _failure_fields(exc: Exception) -> dict:
         return {"outcome": "send_failed"}
     code = getattr(exc, "code", None)
     return {
-        "outcome": "unconfigured" if code == AdapterCode.EMAIL_UNCONFIGURED else "send_failed",
+        "outcome": "unconfigured" if code == ErrorCode.EMAIL_UNCONFIGURED.code else "send_failed",
         "provider_status": getattr(exc, "provider_status", None),
     }
 
@@ -214,7 +214,7 @@ def make_reset_email_handler(get_service: Callable[[], AuthEmailService]) -> Han
             sent = service.send_password_reset(email, idempotency_key=task_name(ctx.payload))
         except Exception as exc:  # noqa: BLE001
             fields = _failure_fields(exc)
-            unconfigured = getattr(exc, "code", None) == AdapterCode.EMAIL_UNCONFIGURED
+            unconfigured = getattr(exc, "code", None) == ErrorCode.EMAIL_UNCONFIGURED.code
             final = ctx.attempt >= MAX_ATTEMPTS or unconfigured
             log.emit(
                 "auth_email", logging.ERROR if final else logging.WARNING, email_kind="reset",

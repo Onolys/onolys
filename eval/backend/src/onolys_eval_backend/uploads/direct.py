@@ -153,7 +153,7 @@ async def upload(request: Request):
         await asyncio.to_thread(services.repository.create_upload, uid, saved)
         return response(uid, saved)
     except TranscriptInputError as exc:
-        error(exc.code, field=exc.field, detail=exc.detail)
+        error(exc.code, detail=exc.detail)
     except (
         InvalidCodedSpan,
         SessionTooLong,

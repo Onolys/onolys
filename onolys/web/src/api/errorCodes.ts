@@ -2,7 +2,7 @@
  * The one place the web reads error codes. The API sends `{code, message, ...}`; the web never shows the
  * server text. It picks its own copy and handling from the code alone, here.
  *
- * - `ErrorCode`: every code the API can send, derived from the generated schema (a code removed from the API
+ * - `ApiErrorCode`: every code the API can send (it comes from the API's registry), checked against the from the generated schema (a code removed from the API
  *   is a type error, and so is one added but not listed).
  * - `ClientErrorCode`: codes the web raises itself (upload transfer failures, unknown).
  * - `LiveErrorCode`: codes for the live-interview relay connection.
@@ -18,9 +18,9 @@ import type { UploadLimits } from "./types";
 import { formatMinutes, formatUploadSize, formatUploadTypes } from "./uploadLimits";
 
 /** Every code in the API's public error response, as generated from the OpenAPI schema. */
-export type ApiErrorCode = components["schemas"]["ErrorDetailModel"]["code"];
+export type SchemaErrorCode = components["schemas"]["ErrorDetailModel"]["code"];
 
-export const ErrorCode = {
+export const ApiErrorCode = {
   UNSUPPORTED_MEDIA_TYPE: "unsupported_media_type",
   EMPTY_TRANSCRIPT: "empty_transcript",
   INVALID_CODED_SPAN: "invalid_coded_span",
@@ -60,12 +60,15 @@ export const ErrorCode = {
   FEATURE_DISABLED: "feature_disabled",
   NO_ACCESS: "no_access",
   PROVIDER_CREDITS_EXHAUSTED: "provider_credits_exhausted",
-} as const satisfies Record<string, ApiErrorCode>;
-export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+  EMAIL_UNCONFIGURED: "email_unconfigured",
+  EMAIL_SEND_FAILED: "email_send_failed",
+  AUTH_LINKS_FAILED: "auth_links_failed",
+} as const satisfies Record<string, SchemaErrorCode>;
+export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
 
-/** Compile-time exhaustiveness: this fails to type-check if the schema has a code that `ErrorCode` leaves out. */
+/** Compile-time exhaustiveness: this fails to type-check if the schema has a code that `ApiErrorCode` leaves out. */
 type AssertNever<T extends never> = T;
-export type ErrorCodeCoverage = AssertNever<Exclude<ApiErrorCode, ErrorCode>>;
+export type ErrorCodeCoverage = AssertNever<Exclude<SchemaErrorCode, ApiErrorCode>>;
 
 /** Codes the web raises itself: a failed upload transfer to storage, and "no usable code". */
 export const ClientErrorCode = {
@@ -116,40 +119,40 @@ interface Presentation {
 /** Keep the user copy for server-side failures generic: internal detail never reaches the user. */
 const GENERIC: Presentation = { message: GENERIC_MESSAGE };
 
-const PRESENTATION: Record<ErrorCode | ClientErrorCode, Presentation> = {
-  [ErrorCode.TRANSCRIPT_INVALID]: { message: "We couldn't read this transcript. Check its format and upload it again." },
-  [ErrorCode.TRANSCRIPT_TOO_LARGE]: {
+const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
+  [ApiErrorCode.TRANSCRIPT_INVALID]: { message: "We couldn't read this transcript. Check its format and upload it again." },
+  [ApiErrorCode.TRANSCRIPT_TOO_LARGE]: {
     message: "This transcript is larger than the upload limit. Upload a smaller file.",
     withLimits: (limits) =>
       `This transcript is over ${formatUploadSize(limits.transcript_max_bytes)}. Upload a smaller file.`,
   },
-  [ErrorCode.EMPTY_TRANSCRIPT]: {
+  [ApiErrorCode.EMPTY_TRANSCRIPT]: {
     message: "The transcript needs more dialogue. Upload a longer transcript.",
     withLimits: (limits) =>
       `The transcript needs at least ${limits.transcript_min_words.toLocaleString("en-US")} words. Upload a longer transcript.`,
   },
-  [ErrorCode.SESSION_TOO_LONG]: {
+  [ApiErrorCode.SESSION_TOO_LONG]: {
     message:
       "This session is too long to code. Upload a shorter recording or transcript, or set a narrower coded span on New session.",
     withLimits: (limits) =>
       `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes. Upload a shorter recording or transcript, or set a narrower coded span on New session.`,
   },
-  [ErrorCode.INVALID_CODED_SPAN]: { message: "The coded range is invalid. Check the range and try again." },
-  [ErrorCode.UNSUPPORTED_AUDIO]: {
+  [ApiErrorCode.INVALID_CODED_SPAN]: { message: "The coded range is invalid. Check the range and try again." },
+  [ApiErrorCode.UNSUPPORTED_AUDIO]: {
     message: "We can't use this file type. Choose a supported recording format.",
     withLimits: (limits) =>
       `We can't use this file type. Choose a recording in ${formatUploadTypes(limits.extensions)} format.`,
   },
-  [ErrorCode.AUDIO_TOO_LONG]: {
+  [ApiErrorCode.AUDIO_TOO_LONG]: {
     message: "This recording is too long to upload. Upload a shorter recording.",
     withDuration: (limitSeconds) =>
       `Recordings can be up to ${formatMinutes(limitSeconds)} minutes long. Upload a shorter recording.`,
   },
-  [ErrorCode.AUDIO_TOO_LARGE]: {
+  [ApiErrorCode.AUDIO_TOO_LARGE]: {
     message: "This recording is larger than the upload limit. Upload a smaller file.",
     withLimits: (limits) => `This file is over ${formatUploadSize(limits.max_bytes)}. Upload a smaller file.`,
   },
-  [ErrorCode.AUDIO_UNREADABLE]: { message: "We couldn't read this audio file. Try exporting it again." },
+  [ApiErrorCode.AUDIO_UNREADABLE]: { message: "We couldn't read this audio file. Try exporting it again." },
   [ClientErrorCode.UPLOAD_NETWORK]: {
     message: "The connection dropped during the upload. Check your connection and try again.",
   },
@@ -157,56 +160,59 @@ const PRESENTATION: Record<ErrorCode | ClientErrorCode, Presentation> = {
   [ClientErrorCode.UPLOAD_TARGET_EXPIRED]: { message: "The upload link expired. Retry the upload to get a new link." },
   [ClientErrorCode.UPLOAD_UNAVAILABLE]: { message: "The upload service is busy right now. Try again in a minute." },
   [ClientErrorCode.UPLOAD_REJECTED]: { message: "The upload service rejected this recording. Try uploading again." },
-  [ErrorCode.NO_SPEECH]: { message: "We couldn't hear enough speech in this recording", transcribeFailure: true },
-  [ErrorCode.SPEAKERS_NOT_SEPARATED]: {
+  [ApiErrorCode.NO_SPEECH]: { message: "We couldn't hear enough speech in this recording", transcribeFailure: true },
+  [ApiErrorCode.SPEAKERS_NOT_SEPARATED]: {
     message: "We couldn't tell the two speakers apart in this recording",
     transcribeFailure: true,
   },
-  [ErrorCode.TRANSCRIPTION_FAILED]: { message: "Transcription didn't finish", transcribeFailure: true },
-  [ErrorCode.RATING_INVALID]: { message: "Some of your rating needs a change. Check the highlighted fields." },
-  [ErrorCode.UPSTREAM_UNAVAILABLE]: {
+  [ApiErrorCode.TRANSCRIPTION_FAILED]: { message: "Transcription didn't finish", transcribeFailure: true },
+  [ApiErrorCode.RATING_INVALID]: { message: "Some of your rating needs a change. Check the highlighted fields." },
+  [ApiErrorCode.UPSTREAM_UNAVAILABLE]: {
     message: "A service we depend on is busy right now. Please try again in a minute.",
   },
-  [ErrorCode.MONTHLY_CAP_REACHED]: {
+  [ApiErrorCode.MONTHLY_CAP_REACHED]: {
     message: "You've reached this month's limit.",
     withReset: (resetsAt) => `You've reached this month's limit. It resets on ${resetsAt}.`,
   },
-  [ErrorCode.INTERVIEW_CAP_REACHED]: {
+  [ApiErrorCode.INTERVIEW_CAP_REACHED]: {
     message: "You've reached this month's AI interview limit.",
     withReset: (resetsAt) => `You've reached this month's AI interview limit. It resets on ${resetsAt}.`,
   },
-  [ErrorCode.EMAIL_UNVERIFIED]: {
+  [ApiErrorCode.EMAIL_UNVERIFIED]: {
     message: "Verify your email address to continue. Open Verify email from the menu.",
   },
-  [ErrorCode.INVALID_STATE]: {
+  [ApiErrorCode.INVALID_STATE]: {
     message: "That isn't possible at this stage of the session. Refresh and try again.",
   },
-  [ErrorCode.RATE_LIMITED]: { message: "You're going a little fast. Wait a moment and try again." },
-  [ErrorCode.UNAUTHENTICATED]: { message: "Your sign-in has expired. Please sign in again." },
-  [ErrorCode.FORBIDDEN]: { message: "You don't have access to do that." },
-  [ErrorCode.NO_ACCESS]: { message: "You don't have access yet. Contact us." },
-  [ErrorCode.FEATURE_DISABLED]: { message: "This feature isn't available for your account right now." },
-  [ErrorCode.NOT_FOUND]: { message: "We couldn't find that. It may have been deleted." },
-  [ErrorCode.INTERVIEW_TOO_LONG]: {
+  [ApiErrorCode.RATE_LIMITED]: { message: "You're going a little fast. Wait a moment and try again." },
+  [ApiErrorCode.UNAUTHENTICATED]: { message: "Your sign-in has expired. Please sign in again." },
+  [ApiErrorCode.FORBIDDEN]: { message: "You don't have access to do that." },
+  [ApiErrorCode.NO_ACCESS]: { message: "You don't have access yet. Contact us." },
+  [ApiErrorCode.FEATURE_DISABLED]: { message: "This feature isn't available for your account right now." },
+  [ApiErrorCode.NOT_FOUND]: { message: "We couldn't find that. It may have been deleted." },
+  [ApiErrorCode.INTERVIEW_TOO_LONG]: {
     message: "This interview recording is longer than allowed. Start a new practice interview.",
     withLimits: (limits) =>
       `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
   },
-  [ErrorCode.RATING_FINAL]: { message: "Your rating is final. It can't be changed or run again." },
-  [ErrorCode.CONFLICT]: { message: "That request clashes with an earlier one. Refresh and try again." },
+  [ApiErrorCode.RATING_FINAL]: { message: "Your rating is final. It can't be changed or run again." },
+  [ApiErrorCode.CONFLICT]: { message: "That request clashes with an earlier one. Refresh and try again." },
   // Server-side and transport-level failures: no detail for the user.
-  [ErrorCode.INTERNAL_ERROR]: GENERIC,
-  [ErrorCode.OUTPUT_INVALID]: GENERIC,
-  [ErrorCode.DEADLINE_EXCEEDED]: GENERIC,
-  [ErrorCode.RUN_FAILED]: GENERIC,
-  [ErrorCode.PROVIDER_CREDITS_EXHAUSTED]: GENERIC,
-  [ErrorCode.UNSUPPORTED_MEDIA_TYPE]: GENERIC,
-  [ErrorCode.INVALID_PARAMETERS]: GENERIC,
-  [ErrorCode.BODY_TOO_LARGE]: GENERIC,
-  [ErrorCode.METHOD_NOT_ALLOWED]: GENERIC,
-  [ErrorCode.CORS_REJECTED]: GENERIC,
-  [ErrorCode.REQUEST_REJECTED]: GENERIC,
-  [ErrorCode.EMAIL_UNAVAILABLE]: GENERIC,
+  [ApiErrorCode.INTERNAL_ERROR]: GENERIC,
+  [ApiErrorCode.OUTPUT_INVALID]: GENERIC,
+  [ApiErrorCode.DEADLINE_EXCEEDED]: GENERIC,
+  [ApiErrorCode.RUN_FAILED]: GENERIC,
+  [ApiErrorCode.PROVIDER_CREDITS_EXHAUSTED]: GENERIC,
+  [ApiErrorCode.UNSUPPORTED_MEDIA_TYPE]: GENERIC,
+  [ApiErrorCode.INVALID_PARAMETERS]: GENERIC,
+  [ApiErrorCode.BODY_TOO_LARGE]: GENERIC,
+  [ApiErrorCode.METHOD_NOT_ALLOWED]: GENERIC,
+  [ApiErrorCode.CORS_REJECTED]: GENERIC,
+  [ApiErrorCode.REQUEST_REJECTED]: GENERIC,
+  [ApiErrorCode.EMAIL_UNAVAILABLE]: GENERIC,
+  [ApiErrorCode.EMAIL_UNCONFIGURED]: GENERIC,
+  [ApiErrorCode.EMAIL_SEND_FAILED]: GENERIC,
+  [ApiErrorCode.AUTH_LINKS_FAILED]: GENERIC,
   [ClientErrorCode.UNKNOWN]: GENERIC,
 };
 
@@ -242,7 +248,7 @@ export function errorCodeOf(err: unknown): string | undefined {
 }
 
 /** Whether an error carries exactly this code. */
-export function hasErrorCode(err: unknown, code: ErrorCode | ClientErrorCode): boolean {
+export function hasErrorCode(err: unknown, code: ApiErrorCode | ClientErrorCode): boolean {
   return errorCodeOf(err) === code;
 }
 

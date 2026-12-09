@@ -27,7 +27,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, pageLoadError } from "../../api/errors";
-import { ErrorCode, errorCodeOf, hasErrorCode, isUploadLimitError, liveMessageFor } from "../../api/errorCodes";
+import { ApiErrorCode, errorCodeOf, hasErrorCode, isUploadLimitError, liveMessageFor } from "../../api/errorCodes";
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
@@ -185,7 +185,7 @@ function InterviewView({ id }: { id: string }) {
             await saveGoal(client, sessionId.current, goal);
           } catch (e) {
             // 422: leave the goal unset; the session page shows the setup form while unsubmitted.
-            if (!hasErrorCode(e, ErrorCode.RATING_INVALID)) throw e;
+            if (!hasErrorCode(e, ApiErrorCode.RATING_INVALID)) throw e;
           }
         } // else: no draft goal, the session page shows the fallback form
         goalSaved.current = true;

@@ -243,7 +243,8 @@ def list_sessions(
         page = sessions_docs.list_sessions(db, uid, limit=limit, cursor=cursor)
     except NotFoundError:
         raise ApiError(
-            ErrorCode.INVALID_PARAMETERS, field="cursor", detail="invalid cursor"
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"cursor of {len(cursor or '')} characters matches no session (limit {limit})",
         ) from None
     now = clock()
     sessions = [settle_if_stale(db, s, now, settings) for s in page.items]

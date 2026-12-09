@@ -51,8 +51,9 @@ class Superseded(RunAborted):
 class TaskError(Exception):
     """Carries a public code for the delivery runner and is terminal by default.
 
-    `detail` (a short note with ids or counts, never transcript text) and `exc` (the underlying
-    exception) are internal: the runner logs them, they are never stored on the session or shown.
+    `detail` (a message built with the real instance values; never transcript text, filenames,
+    emails or raw uids) and `exc` (the underlying exception) are internal: the runner logs them
+    together in one event, they are never stored on the session or shown.
     """
     retryable = False
 

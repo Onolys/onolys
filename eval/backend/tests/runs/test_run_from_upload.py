@@ -64,7 +64,7 @@ def test_run_rejects_unresolved_or_conflicting_roles(services, invalid_speakers)
     assert response.status_code == 422
     expected = "Unresolved speakers"
     if invalid_speakers == "contradictory":
-        expected = "A speaker cannot be both clinician and client."
+        expected = "1 client turns belong to the clinician speaker"
     assert response.json()["detail"] == expected
     assert list_runs(services.repository) == {} and queued(services) == []
 

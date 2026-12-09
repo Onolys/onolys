@@ -27,12 +27,17 @@ from onolys_api.utils.errors import ApiError, ErrorDetail, error_detail
 
 
 def _invalid(issues: list[Issue]) -> ApiError:
-    """422 `rating_invalid`: one detail per issue (card path + issue code, never card text)."""
-    details: list[ErrorDetail] = []
-    for path, code in sorted({(i.path, i.code) for i in issues})[:RATING_MAX_ISSUES]:
-        field = path or "$"
-        details.append(error_detail(ErrorCode.RATING_INVALID, field=field, issue=code))
-    return ApiError(ErrorCode.RATING_INVALID, details=details)
+    """422 `rating_invalid`: one detail per issue code in the response; the logged `detail` names
+    each card path with its issue (never card text)."""
+    found = sorted({(i.path, i.code) for i in issues})[:RATING_MAX_ISSUES]
+    details: list[ErrorDetail] = [
+        error_detail(ErrorCode.RATING_INVALID, issue=code)
+        for code in dict.fromkeys(c for _, c in found)
+    ]
+    where = "; ".join(f"{path or '$'}: {code}" for path, code in found)
+    return ApiError(
+        ErrorCode.RATING_INVALID, details=details, detail=f"invalid rating card: {where}"
+    )
 
 
 def save_rating(

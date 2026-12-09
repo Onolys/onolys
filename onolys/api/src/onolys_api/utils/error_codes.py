@@ -1,10 +1,10 @@
-"""The one registry of error codes: public `ErrorCode` members, plus the internal `AdapterCode`.
+"""The one registry of error codes: every code the API, its tasks and its adapters can fail with.
 
 Each `ErrorCode` member carries, beside the wire value, everything the API knows about the code:
 
 - `code`: the wire value, a lowercase string. It is public API: it never changes.
 - `http_status`: the HTTP status of the response when a request fails with this code (also the
-  natural status for codes that only fail a session).
+  natural status for codes that only fail a session or only reach the logs).
 - `category`: `transient` (a blip), `permanent_internal` (our fault, or a request no retry can
   fix) or `user_file` (the input's fault).
 - `message`: the one user-facing wording, fixed text with no instance values. Every API response
@@ -16,7 +16,7 @@ task failures, and the retryable codes all derive from this table. Member order 
 the enum in docs/contracts/public/errors/public-error-response.schema.json.
 """
 
-from enum import Enum, StrEnum
+from enum import Enum
 
 from onolys_engine import SESSION_TOO_LONG_MESSAGE
 
@@ -131,15 +131,9 @@ class ErrorCode(Enum):
     PROVIDER_CREDITS_EXHAUSTED = (
         "provider_credits_exhausted", 503, _P, "Something went wrong on our side. Try again later.",
     )
-
-
-class AdapterCode(StrEnum):
-    """Internal provider-failure codes. They never reach the public API: they only appear in logs
-    and delivery handling, so they are not `ErrorCode` members and have no category or message."""
-
-    EMAIL_UNCONFIGURED = "email_unconfigured"
-    EMAIL_SEND_FAILED = "email_send_failed"
-    AUTH_LINKS_FAILED = "auth_links_failed"
+    EMAIL_UNCONFIGURED = ("email_unconfigured", 503, _P, "Email is not configured.")
+    EMAIL_SEND_FAILED = ("email_send_failed", 503, _P, "The email could not be sent.")
+    AUTH_LINKS_FAILED = ("auth_links_failed", 503, _P, "The sign-in link could not be created.")
 
 
 _BY_CODE = {member.code: member for member in ErrorCode}

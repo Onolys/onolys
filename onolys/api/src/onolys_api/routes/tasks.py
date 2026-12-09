@@ -60,7 +60,8 @@ def run_task(
         raise ApiError(ErrorCode.NOT_FOUND)
     if payload.kind != kind:
         raise ApiError(
-            ErrorCode.INVALID_PARAMETERS, field="kind", detail="does not match the path"
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"payload kind {payload.kind!r} does not match path kind {kind!r}",
         )
     try:
         retry = max(0, int(x_cloudtasks_taskretrycount or 0))
