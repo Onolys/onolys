@@ -1,4 +1,4 @@
-"""The `run` task, progress, partial failure, versioned reports, `POST /runs`. Stub flow over HTTP, in-memory queue.
+"""The `run` task, progress, partial failure, versioned reports. Stub flow over HTTP, in-memory queue.
 """
 
 import json

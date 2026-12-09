@@ -182,18 +182,27 @@ class ExplodingEval(RecordingEvaluation):
         raise ValueError("SENTINEL-EVAL-MESSAGE")
 
 
+async def submit_rating(env, sid, request_id):
+    """Confirm the speaker and submit the final rating: the rating PUT auto-starts the first run."""
+    await env.c.post(
+        f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h
+    )
+    return await env.c.put(
+        f"/v1/sessions/{sid}/rating",
+        json={"final": True, "card": CARD},
+        headers={**env.h, "X-Request-ID": request_id},
+    )
+
+
 async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
     test_run.swap_eval(env, ExplodingEval())
-    sid = await env.start(rate=False)
-    env.drain()  # the first run fails
+    sid = await env.new_session()
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await env.c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={**env.h, "X-Request-ID": "rid-run"}
-        )
-        assert r.status_code == 202
-        run_id = r.json()["run_id"]
+        r = await submit_rating(env, sid, "rid-run")
+        assert r.status_code in (200, 202)
         env.drain()
+    run_id = sessions_docs.get_session(env.db, env.uid, sid).first_run_id
     (f,) = failed(caplog)
     assert REQUIRED_FAILED <= set(f)
     assert (f["session_id"], f["run_id"], f["step"]) == (sid, run_id, "run")
@@ -204,7 +213,7 @@ async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
 
 
 async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
-    sid = await env.start(rate=False)  # a first run held back: the only manual start left
+    sid = await env.new_session()
 
     class Down:
         def enqueue(self, payload, delay_s=0.0):
@@ -213,10 +222,7 @@ async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
     env.app.state.queue = Down()
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await env.c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={**env.h, "X-Request-ID": "rid-q"}
-        )
-    assert r.status_code == 503
+        await submit_rating(env, sid, "rid-q")
     (f,) = failed(caplog)
     assert REQUIRED_FAILED <= set(f)
     assert (f["exc_class"], f["error_code"], f["request_id"]) == (
