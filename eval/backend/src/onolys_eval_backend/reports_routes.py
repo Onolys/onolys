@@ -206,14 +206,14 @@ def _engines(v):
 
 
 @contextmanager
-def _source_errors(sid):
+def _source_errors():
     """Single-session routes: a changed or absent source is the registry's 409 or 404."""
     try:
         yield
     except TranscriptChanged as exc:
-        error(ErrorCode.CONFLICT, detail=f"the transcript of session {sid} changed", exc=exc)
+        error(ErrorCode.CONFLICT, detail="the selected session transcript changed", exc=exc)
     except SourceNotFound as exc:
-        error(ErrorCode.NOT_FOUND, detail=f"the transcript of session {sid} is absent", exc=exc)
+        error(ErrorCode.NOT_FOUND, detail="the requested transcript is unavailable", exc=exc)
 
 
 def _session(v, sid):
@@ -281,7 +281,7 @@ def _all_sessions(projection, build):
 def lines(v: CompareView, session: str | None = None):
     """Get transcript turns and coding disagreements for one session or all available sessions."""
     if session not in (None, "all"):
-        with _source_errors(session):
+        with _source_errors():
             return _session_lines(v, session)
     return _all_sessions(v.projection, lambda sid: _session_lines(v, sid))
 
@@ -291,9 +291,9 @@ def globals_view(view: SavedView, session: str | None = None,
                  global_ids: str | None = Query(None, alias="globals")):
     """Compare global ratings and evidence for selected sessions and rating IDs."""
     selected = global_ids.split(",") if global_ids else GLOBAL_IDS
-    if any(key not in GLOBAL_IDS for key in selected):
-        bad = [key for key in selected if key not in GLOBAL_IDS]
-        error(ErrorCode.INVALID_PARAMETERS, detail=f"unknown global ids {bad}")
+    unknown = sum(key not in GLOBAL_IDS for key in selected)
+    if unknown:
+        error(ErrorCode.INVALID_PARAMETERS, detail=f"{unknown} unknown global ids in selection")
     loader, projection, run_ids = view
 
     def build(sid):
@@ -301,7 +301,7 @@ def globals_view(view: SavedView, session: str | None = None,
         return session_globals(projection, sid, run_ids, selected, turns)
 
     if session not in (None, "all"):
-        with _source_errors(session):
+        with _source_errors():
             return {"sessions": [build(session)]}
     return _all_sessions(projection, build)
 
@@ -309,11 +309,11 @@ def globals_view(view: SavedView, session: str | None = None,
 @compare_router.get("/turn", response_model=CompareTurn)
 def turn_popup(v: CompareView, session: str, turn_id: str):
     """Get one transcript turn with human codes and model coding evidence where available."""
-    with _source_errors(session):
+    with _source_errors():
         s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
     if turn is None:
-        error(ErrorCode.NOT_FOUND, detail=f"session {session} has no turn {turn_id!r}")
+        error(ErrorCode.NOT_FOUND, detail="the requested turn is absent from the transcript")
     human = next((row for row in s.human.utterance_codes or () if row.turn_id == turn_id), None)
     engines = _engines(v)
     combos_out = {}

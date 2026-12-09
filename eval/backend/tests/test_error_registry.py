@@ -86,6 +86,21 @@ def test_request_validation_logs_request_invalid_without_the_users_keys(caplog):
     assert SECRET not in record.fields["detail"] and SECRET not in response.text
 
 
+def test_selection_error_logs_only_safe_detail_and_exception_class(caplog, capsys):
+    response = client().post("/v1/runs", headers=AUTH, json={
+        "input": {"dataset_id": "dataset", "session_ids": ["one"]},
+        "engines": ["miti"],
+        "selection": {"models": [SECRET]},
+    })
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    (record,) = _api_errors(caplog)
+    assert record.fields["detail"] == "run creation rejected: invalid model selection"
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    (event,) = [row for row in events if row.get("event") == "api_error"]
+    assert event["exc_class"] == "SelectionError"
+    assert SECRET not in json.dumps(event)
+
+
 def test_framework_bad_request_keeps_eval_response_code():
     test_client = client()
 

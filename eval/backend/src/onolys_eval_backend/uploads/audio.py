@@ -209,7 +209,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
         head = await asyncio.to_thread(
             services.session_bucket.read_range, saved["input_path"], 0, 16,
         )
-    if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext:
+    if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.removeprefix("."):
         failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO)
         changed = await asyncio.to_thread(
             services.repository.transition_upload, upload_id, "awaiting_upload", failed

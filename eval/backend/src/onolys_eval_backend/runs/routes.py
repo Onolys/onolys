@@ -48,9 +48,13 @@ def post_run(request: Request, body: RunRequest):
         return {"launch_id": launch_id, "runs": runs}
     except HTTPException:
         raise
-    except (
-        SelectionError, RunTooLarge, ModelKindMismatch, RunInputError, SessionImportError
-    ) as exc:
+    except SelectionError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: invalid model selection",
+            exc=exc,
+        )
+    except (RunTooLarge, ModelKindMismatch, RunInputError, SessionImportError) as exc:
         error(ErrorCode.INVALID_PARAMETERS, detail=f"run creation rejected: {exc}", exc=exc)
     except DuplicateRuns as exc:
         error(

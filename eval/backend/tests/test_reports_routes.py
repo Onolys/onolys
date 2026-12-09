@@ -58,6 +58,24 @@ def test_missing_group_and_session_are_404(routes):
     assert c(reports(base) + "/overview", params={"runs": "no-such-run"}).status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("path", "parameter", "code"),
+    [
+        ("/lines", "session", ErrorCode.NOT_FOUND),
+        ("/turn", "turn_id", ErrorCode.NOT_FOUND),
+        ("/globals", "globals", ErrorCode.INVALID_PARAMETERS),
+    ],
+)
+def test_compare_errors_do_not_log_unrecognised_query_values(routes, caplog, path, parameter, code):
+    seeded, _, get, base = routes("lines")
+    private = "PRIVATE-REQUEST-TEXT"
+    params = {"session": seeded.items[0], parameter: private}
+
+    assert_registry_error(get(base + path, params=params), code)
+    (event,) = [record for record in caplog.records if record.getMessage() == "api_error"]
+    assert private not in event.fields["detail"]
+
+
 def test_no_human_keeps_operational_results(routes):
     _, _, c, base = routes(with_gold=False)
     data = c(reports(base) + "/overview", headers=AUTH).json()
