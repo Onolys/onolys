@@ -31,12 +31,12 @@ it("keeps cloud vendor names out of the legal pages", () => {
 
 it("keeps AI vendor and model names out of public API message tables", () => {
   const tables = [
-    { path: "tasks/errors.py", name: "PUBLIC_MESSAGES" },
-    { path: "utils/errors.py", name: "STATUS_TEXT" },
+    { path: "utils/error_codes.py", name: "ErrorCode", pattern: /^class ErrorCode\(Enum\):\n([\s\S]*?)^\S/m },
+    { path: "utils/errors.py", name: "STATUS_TEXT", pattern: /^STATUS_TEXT(?:\s*:[^=\n]+)?\s*=\s*\{([\s\S]*?)^\}/m },
   ];
-  for (const { path, name } of tables) {
+  for (const { path, name, pattern } of tables) {
     const source = readFileSync(resolve(apiSource, path), "utf8");
-    const table = source.match(new RegExp(`^${name}(?:\\s*:[^=\\n]+)?\\s*=\\s*\\{([\\s\\S]*?)^\\}`, "m"));
+    const table = source.match(pattern);
     expect(table, `${path} must define ${name}`).not.toBeNull();
     expect(table?.[1].match(aiVendors), `${path} ${name}`).toBeNull();
   }

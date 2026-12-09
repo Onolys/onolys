@@ -522,7 +522,7 @@ describe("Transcript upload", () => {
   });
   it.each([
     ['transcript_invalid', /couldn't read this transcript/i], ['transcript_too_large', /over 1 MB/i],
-    ['empty_transcript', /at least 50 words/i], ['session_too_long', /25 minutes or 6,000 words.*narrower coded span/i],
+    ['empty_transcript', /at least 50 words/i], ['session_too_long', /25 minutes\..*narrower coded span/i],
   ] as const)("shows the shared error card for %s", async (code, message) => {
     acceptSession();
     const removed = vi.fn();

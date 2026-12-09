@@ -129,7 +129,7 @@ describe("session_too_long copy (C20)", () => {
     expect(msg).not.toMatch(/coded_span|API/);
     expect(msg).toMatch(/shorter/i);
     expect(msg).toMatch(/narrower coded span/i);
-    expect(messageFor("session_too_long", { limits: uploadLimits() })).toMatch(/25 minutes or 6,000 words/);
+    expect(messageFor("session_too_long", { limits: uploadLimits() })).toMatch(/over 25 minutes\./);
   });
 });
 

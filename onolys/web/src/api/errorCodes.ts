@@ -132,7 +132,7 @@ const PRESENTATION: Record<ErrorCode | ClientErrorCode, Presentation> = {
     message:
       "This session is too long to code. Upload a shorter recording or transcript, or set a narrower coded span on New session.",
     withLimits: (limits) =>
-      `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes or ${limits.coded_max_words.toLocaleString("en-US")} words. Upload a shorter recording or transcript, or set a narrower coded span on New session.`,
+      `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes. Upload a shorter recording or transcript, or set a narrower coded span on New session.`,
   },
   [ErrorCode.INVALID_CODED_SPAN]: { message: "The coded range is invalid. Check the range and try again." },
   [ErrorCode.UNSUPPORTED_AUDIO]: {
