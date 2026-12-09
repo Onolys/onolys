@@ -152,13 +152,12 @@ async def test_storage_failure_leaves_deleting_then_cleanup_task_finishes(env, c
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "deleting"
     assert sessions_docs.get_status(env.db, env.uid, sid).state == "deleting"
     assert deleted_lines(caplog) == []
-    # blocked while deleting: reads, listing, new runs
+    # blocked while deleting: reads and listing
     for method, path in (
         ("GET", f"/v1/sessions/{sid}"),
         ("GET", f"/v1/sessions/{sid}/runs"),
         ("GET", f"/v1/sessions/{sid}/reports/1"),
         ("GET", f"/v1/sessions/{sid}/transcript"),
-        ("POST", f"/v1/sessions/{sid}/runs"),
     ):
         assert (await env.c.request(method, path, headers=env.h)).status_code == 404, path
     listed = (await env.c.get("/v1/sessions", headers=env.h)).json()["items"]

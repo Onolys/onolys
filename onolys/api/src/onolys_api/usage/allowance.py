@@ -67,8 +67,8 @@ class Usage:
     @classmethod
     def interview(cls, db: Db, txn, uid: str, ref, doc: dict[str, Any]) -> "Usage":
         """The interview unit of the interview doc `doc` (already `backfill_reservation_month`ed):
-        charged at create on `reservation_month`, refunded once. `refund` writes only the usage doc:
-        the caller stores the result in the interview doc's `refunded` with its own write."""
+        charged at create on `reservation_month`, refunded once. `refund` writes only the usage doc
+        and sets `refunded` on `doc`; the caller stores `doc` with its own write."""
         return cls("interview", db, txn, uid, ref, doc)
 
     @property
@@ -135,7 +135,7 @@ class Usage:
         month = self._doc["reservation_month"]
         usage_ref, usage = self._read_usage(month)
         self._add(usage_ref, usage, month, -1)
-        self._doc["refunded"] = True  # the caller stores it with its own write of the interview doc
+        self._doc["refunded"] = True  # `doc` is the caller's dict: it stores it with its own write
         return True
 
     def _usage_ref(self, month: str):

@@ -91,7 +91,7 @@ def test_second_cancel_same_counted_usage_unchanged(repo):  # noqa: F811
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json() == {"counted": True}
     assert units_used(repo, uid) == used
-    assert used[1] == 1
+    assert used == 1
 
 
 def test_cancel_does_not_settle_stale(repo, monkeypatch):  # noqa: F811
@@ -119,7 +119,6 @@ def test_writes_409_on_cancelled_reads_work(repo):  # noqa: F811
             c.post(
                 f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=h
             ),
-            c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h),
             c.post(
                 f"/v1/sessions/{sid}/audio",
                 json={"content_type": "audio/wav", "size_bytes": 100},

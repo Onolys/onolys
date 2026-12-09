@@ -219,7 +219,9 @@ def transition_interview(
         data = {**data, **(fields or {}), "state": to_state}
         if refund_rule is not None:
             usage = Usage.interview(db, txn, uid, ref, data)
-            data["refunded"] = usage.refund(refundable=interview_refundable(data, *refund_rule))
+            # Usage sets `refunded` on `data` when it refunds
+            usage.refund(refundable=interview_refundable(data, *refund_rule))
+            data.setdefault("refunded", False)
         txn.set(ref, data)
         return data
 

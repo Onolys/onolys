@@ -69,7 +69,7 @@ def test_each_state_outcome_and_charge(repo, state, held):  # noqa: F811
     assert s.stage_started_at is not None
     st = sessions_docs.get_status(repo, uid, sid)
     assert (st.state, st.counted) == ("cancelled", held)
-    assert units_used(repo, uid) == (0, int(held))  # unchanged: no refund, no charge
+    assert units_used(repo, uid) == int(held)  # unchanged: no refund, no charge
     # nothing deleted: the transcript blob/doc is intact
     assert len(sessions_docs.get_transcript(repo, uid, sid, "current").transcript.turns) > 0
 

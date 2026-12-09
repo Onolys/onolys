@@ -19,7 +19,7 @@ def maybe_start_first_run(
     db: Db, queue: TaskQueue, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
-    """Queue the automatic evaluation when inputs are ready and quota permits it."""
+    """Queue the automatic evaluation when inputs are ready."""
     run_id = uuid4().hex
     outcome = pipeline_reservations.start_run(
         db, uid, sid, run_id, settings.git_sha, RUN_START_PROGRESS

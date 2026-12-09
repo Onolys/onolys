@@ -1,7 +1,6 @@
 """A run through the REAL `Evaluation` adapter over fixtures leaves its
 evidence where the run flow says: run artifacts (`code.json`, `tips.json`) in the blob store, `run_info`
-on the run doc, `stt` / `preset` / `code_version` in the report header. The run has no rating
-input: a submitted card and none leave the same artifacts.
+on the run doc, `stt` / `preset` / `code_version` in the report header.
 
 No network: the engine's coding stage and tips generator return canned fixtures; everything else
 (`run_miti`, report assembly, schema validation, the run task) is real. Data access uses the isolated local Firestore emulator.
@@ -64,15 +63,10 @@ class Env:
         await self.c.post(
             f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
         )
-        if rating is not None:
-            r = await self.c.put(
-                f"/v1/sessions/{sid}/rating", json={"final": True, "card": rating}, headers=self.h
-            )
-            assert r.status_code in (200, 202), r.text
-        else:  # awaiting input: start the run without a rating (the session still has a goal)
-            sessions_docs.update_session(self.db, self.uid, sid, {"change_goal": "Reduce evening drinking"})
-            r = await self.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=self.h)
-            assert r.status_code == 202, r.text
+        r = await self.c.put(
+            f"/v1/sessions/{sid}/rating", json={"final": True, "card": rating}, headers=self.h
+        )
+        assert r.status_code in (200, 202), r.text
         self.app.state.queue.drain()
         return sid
 
@@ -123,13 +117,3 @@ async def test_submitted_card_run_leaves_artifacts_run_info_and_header(env):
     assert header["code_version"] == "abc123" and header["preset"] == "default"
     assert header["stt"] == sessions_docs.get_session(env.db, env.uid, sid).stt.run.model_dump()
     assert r.json()["report"]["run_info"] == {k: ri[k] for k in ("evaluation", "miti")}
-
-
-async def test_no_rating_run_leaves_the_same_artifacts(env):
-    sid = await env.run(None)
-    (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.status == "done"
-    prefix = artifact_prefix(env, run)
-    assert env.blobs.list_keys(prefix) == [paths.artifact_key(prefix, name) for name in FILES]
-    report = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()["report"]
-    assert report["scorecard"] and report["run_info"]

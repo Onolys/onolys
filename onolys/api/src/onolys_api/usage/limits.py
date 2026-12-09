@@ -1,4 +1,4 @@
-"""Per-kind monthly quotas, charge and run-start rules, and usage views."""
+"""Per-kind monthly quotas, charge rule, and usage views."""
 
 from __future__ import annotations
 

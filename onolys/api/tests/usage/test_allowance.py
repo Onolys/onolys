@@ -368,7 +368,7 @@ def test_interview_refund_once_on_the_reservation_month(repo):  # noqa: F811
     assert _interviews(repo, uid, "2026-11") == 2
     assert _interviews(repo, uid, caps.utc_month()) == 0
     stored = repo.client.document(paths.document("interviews", iid)).get().to_dict()
-    assert "refunded" not in stored  # the caller stores the result with its own write
+    assert "refunded" not in stored  # the caller stores the doc with its own write
 
 
 def test_interview_refund_not_refundable_changes_nothing(repo):  # noqa: F811

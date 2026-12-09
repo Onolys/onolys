@@ -54,28 +54,6 @@ def test_seam_has_no_pack_or_rating():
         assert names == ["self", "ctx", "transcript", "speaker_map", "params", "progress_cb"]
 
 
-async def test_rating_ignored(env):  # noqa: F811
-    cap = Capture()
-    swap_eval(env, cap)
-    rated = await env.finished("same")
-    with_card = dict(cap.seen)
-    unrated = await env.start("same", rate=False)
-    assert (await env.c.post(f"/v1/sessions/{unrated}/runs", json={}, headers=env.h)).status_code == 202
-    env.drain()
-    assert "rating" not in with_card["params"] and "rating" not in cap.seen["params"]
-
-    def body(sid):
-        rep = dict(report_docs.get_report_by_version(env.db, env.uid, sid, 1).report)
-        rep.pop("request_id", None)
-        rep["header"] = {**rep["header"], "change_goal": ""}  # only the card carries a goal
-        rep.pop("created_at", None)
-        for info in rep["run_info"].values():
-            info.pop("usage", None)
-        return rep
-
-    assert body(rated) == body(unrated)
-
-
 @pytest.mark.parametrize("span", [{"start_turn": 0, "end_turn": 18},
                                  {"start_ms": 0, "end_ms": 180000}])
 async def test_caller_span_reaches_worker_and_report(env, span):  # noqa: F811
