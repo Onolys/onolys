@@ -14,7 +14,7 @@ from pipeline.test_first_run import (
     mk_settings,
     new_session,
     repo,  # noqa: F401  (fixture)
-    user_counters,
+    units_used,
 )
 from pipeline.test_start_run import READY
 from sessions.test_cancel_session import SEVEN
@@ -86,11 +86,11 @@ def test_second_cancel_same_counted_usage_unchanged(repo):  # noqa: F811
     charge_session(repo, uid, sid)
     app = mk(repo)
     first = cancel(app, uid, sid)
-    used = user_counters(repo, uid)
+    used = units_used(repo, uid)
     second = cancel(app, uid, sid)
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json() == {"counted": True}
-    assert user_counters(repo, uid) == used
+    assert units_used(repo, uid) == used
     assert used[1] == 1
 
 

@@ -29,7 +29,6 @@ from onolys_api.sessions.models import SttInfo
 from onolys_api.sessions.state import advance
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
-from onolys_api.usage.charge import release_run_slot
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 
@@ -105,10 +104,9 @@ def set_flags(repo, uid, sid, **flags):
     sessions_docs.update_session(repo, uid, sid, dict(flags), status=dict(flags))
 
 
-def user_counters(repo, uid):
-    """`(active_runs, upload units charged this month)`."""
-    u = usage_docs.get_user(repo, uid)
-    return (u.active_runs if u else 0), usage_docs.get_usage_month(repo, uid, caps.utc_month()).runs
+def units_used(repo, uid):
+    """Upload units charged this month."""
+    return usage_docs.get_usage_month(repo, uid, caps.utc_month()).runs
 
 
 def charge_session(repo, uid, sid, units=1):
@@ -169,7 +167,7 @@ def test_starts_run_when_all_three_inputs_present(repo):
     assert [(c.kind, c.run_id, c.uid, c.sid) for c in queue.calls] == [
         ("run", run.run_id, uid, sid)
     ]
-    assert user_counters(repo, uid) == (1, 0)
+    assert units_used(repo, uid) == 0
 
 
 @pytest.mark.parametrize("missing", ["transcript_ready", "speaker_confirmed", "rating_submitted"])
@@ -184,7 +182,7 @@ def test_nothing_starts_while_an_input_is_missing(repo, missing):
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert sessions_docs.get_session(repo, uid, sid).state == "awaiting_input"
     assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid) == (0, 0)
+    assert units_used(repo, uid) == 0
 
 
 def test_no_rating_revision_still_starts_with_null_rating_id(repo):
@@ -203,29 +201,7 @@ def test_second_call_is_a_noop(repo):
     for _ in range(3):
         maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert len(run_docs.list_runs(repo, uid, sid)) == 1 and len(queue.runs) == 1
-    assert user_counters(repo, uid) == (1, 0)
-
-
-@pytest.mark.parametrize(
-    ("kw", "code"),
-    [({"max_active_runs": 0}, "concurrent_runs")],
-)
-def test_cap_hit_leaves_awaiting_input_with_error_code_and_leaks_nothing(repo, kw, code):
-    uid, queue = "u5" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, speaker_confirmed=True, clinician_speaker="S1", rating_submitted=True)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(**kw))
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "awaiting_input" and sess.first_run_id is None
-    assert sess.error is not None and sess.error.code == code
-    assert sessions_docs.get_status(repo, uid, sid).error_code == code
-    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid) == (0, 0)
-    # the cap clears: the next trigger starts the run and clears the code
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "running" and sess.error is None
-    assert sessions_docs.get_status(repo, uid, sid).error_code is None and len(queue.runs) == 1
+    assert units_used(repo, uid) == 0
 
 
 def _ready(repo, uid, **fields):
@@ -234,66 +210,18 @@ def _ready(repo, uid, **fields):
     return sid
 
 
-def test_linked_first_run_is_blocked_by_max_active_runs(repo):
-    uid, queue = "uy" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = _ready(repo, uid, interview_id="iv1")
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=0))
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "awaiting_input" and sess.first_run_id is None
-    assert sess.error is not None and sess.error.code == "concurrent_runs"
-    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert user_counters(repo, uid) == (0, 0)
-
-
-def test_first_run_takes_one_slot_and_charges_nothing(repo):
+def test_first_run_charges_nothing(repo):
     uid, queue = "uz" + uuid.uuid4().hex[:6], RecordingQueue()
     sid = _ready(repo, uid)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.status == "pending"
-    assert user_counters(repo, uid) == (1, 0)
+    assert units_used(repo, uid) == 0
 
 
-def _counted_run(repo, uid, queue):
-    sid = _ready(repo, uid)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(max_active_runs=2))
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert not run.released
-    return sid, run
-
-
-def test_release_persists_the_flag_and_releases_exactly_once(repo):
-
-    uid, queue = "ur" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid, run = _counted_run(repo, uid, queue)
-    _counted_run(repo, uid, queue)  # a second run: a stray second release would eat its slot
-    assert user_counters(repo, uid) == (2, 0)
-    release_run_slot(repo, uid, sid, run.run_id)
-    assert run_docs.get_run(repo, uid, sid, run.run_id).released is True
-    assert user_counters(repo, uid) == (1, 0)
-    release_run_slot(repo, uid, sid, run.run_id)
-    assert user_counters(repo, uid) == (1, 0)
-
-
-def test_concurrent_release_hands_the_slot_back_once(repo):
-
-    uid, queue = "uc" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid, run = _counted_run(repo, uid, queue)
-    _counted_run(repo, uid, queue)
-    barrier = threading.Barrier(2)
-
-    def release(_):
-        barrier.wait(timeout=30)
-        return release_run_slot(repo, uid, sid, run.run_id)
-
-    with ThreadPoolExecutor(2) as pool:
-        list(pool.map(release, range(2)))
-    assert user_counters(repo, uid) == (1, 0)
-
-
-def test_slot_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
+def test_two_sessions_same_user_both_start(repo):
     uid, queue = "u6" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings(max_active_runs=1)
+    s = mk_settings()
     sids = []
     for _ in range(2):
         sid = new_session(repo, uid, state="awaiting_input", ready=True)
@@ -310,8 +238,8 @@ def test_slot_race_two_sessions_same_user_exactly_one_starts_no_leak(repo):
     with ThreadPoolExecutor(2) as ex:
         list(ex.map(go, sids))
     states = sorted(sessions_docs.get_session(repo, uid, sid).state for sid in sids)
-    assert states == ["awaiting_input", "running"] and len(queue.runs) == 1
-    assert user_counters(repo, uid) == (1, 0)
+    assert states == ["running", "running"] and len(queue.runs) == 2
+    assert units_used(repo, uid) == 0
 
 
 def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
@@ -324,7 +252,7 @@ def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
     assert sess.error.code == "upstream_unavailable"
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.status == "failed"
-    assert user_counters(repo, uid) == (0, 0)
+    assert units_used(repo, uid) == 0
 
 
 # ---------------------------------------------------------------- the race
@@ -351,7 +279,7 @@ def _assert_one_run(repo, queue, uid, sid):
     assert len(runs) == 1 and len(queue.runs) == 1
     assert sess.first_run_id == runs[0].run_id == queue.runs[0].run_id
     assert sess.state == "running"
-    assert user_counters(repo, uid) == (1, 0)
+    assert units_used(repo, uid) == 0
 
 
 @pytest.mark.parametrize("order", ORDERS, ids=["-".join(o) for o in ORDERS])

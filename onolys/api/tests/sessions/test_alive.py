@@ -394,7 +394,6 @@ async def test_late_run_noops_with_cancelled(env):  # noqa: F811
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.error is None
     assert report_docs.list_reports(env.db, env.uid, sid) == []
-    assert env.counters()[0] == 0
 
 
 async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  # noqa: F811
@@ -419,8 +418,7 @@ async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  
     assert report_docs.list_reports(env.db, env.uid, sid) == []
     assert sessions_docs.get_status(env.db, env.uid, sid).state == "cancelled"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.error == "cancelled" and run.released
-    assert env.counters()[0] == 0  # slot released once, by the cancel
+    assert run.error == "cancelled"
     assert env.blobs.exists(f"{env.uid}/{sid}/audio/canonical.flac")  # data kept
 
 

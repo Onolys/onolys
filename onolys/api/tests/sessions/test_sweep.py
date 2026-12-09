@@ -1,25 +1,20 @@
-"""Recovery: stale settlement + slot release in ONE transaction, transient stale
-failures, `active_runs` self-repair on a refused start, the server-side sweep and unique delete-task names. Real emulator, controlled clock, no sleeps."""
+"""Recovery: stale settlement + run failure in ONE transaction, transient stale
+failures, the server-side sweep and unique delete-task names. Real emulator, controlled clock, no sleeps."""
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.auth import emulator_token
-from helpers.document_builders import take_slot
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
 from onolys_api.external.cloud_tasks.queue import TaskPayload
-from onolys_api.pipeline import start as pipeline_start
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.handlers import task_name
-from onolys_api.usage import charge as usage_charge
-from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.constants import MAX_SESSION_RETRIES
 
 pytestmark = pytest.mark.unit
@@ -39,8 +34,8 @@ def repo(blobs, *, db_factory):
     return db_factory(blobs)
 
 
-def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot=True, **extra):
-    """A session in `state` since `at`; for `running` also a run holding the user's cap slot."""
+def seed(repo, settings, n=1, state="running", run_status="running", at=T0, **extra):
+    """A session in `state` since `at`; for `running` also its run."""
     sid = sid_of(n)
     steps = {"transcribe": StepRecord(status="pending", stt_limit_s=60.0)}
     sessions_docs.create_session(repo,
@@ -50,8 +45,6 @@ def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot
         SessionStatusDoc(uid=UID, state=state, progress=50, updated_at=at),
     )  # fmt: skip
     if run_status:
-        if slot:
-            take_slot(repo, UID)
         run_docs.create_run(repo,
             UID, sid, f"run{n}",
             RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=UID, session_id=sid, run_id=f"run{n}", status=run_status),
@@ -59,27 +52,15 @@ def seed(repo, settings, n=1, state="running", run_status="running", at=T0, slot
     return sid
 
 
-def active(repo) -> int:
-    return usage_docs.get_user(repo, UID).active_runs
+# ---- the stale fail also fails the session's run in the same transaction ----
 
 
-# ---- the stale fail releases the slot in the same transaction ----
-
-
-def test_stale_fail_releases_the_slot_even_when_a_separate_release_would_raise(
-    repo, settings, monkeypatch
-):
+def test_stale_fail_fails_the_run_with_the_session(repo, settings):
     sid = seed(repo, settings)
-
-    def boom(db, *a, **kw):
-        raise RuntimeError("firestore down")
-
-    monkeypatch.setattr(usage_charge, "release_run_slot", boom)  # the old second step
     settle_if_stale(repo, sessions_docs.get_session(repo, UID, sid), LATE, settings)
     assert sessions_docs.get_session(repo, UID, sid).state == "failed"
     run = run_docs.get_run(repo, UID, sid, "run1")
-    assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
-    assert active(repo) == 0
+    assert (run.status, run.error) == ("failed", "run_failed")
 
 
 # ---- a stale failure is a lost task: transient, retryable, honest copy ----
@@ -96,57 +77,12 @@ def test_stale_failures_are_transient_and_retryable(repo, settings, state, step)
     assert (st.error_kind, st.retries_left) == ("transient", MAX_SESSION_RETRIES)
 
 
-# ---- refused start repairs a leaked slot ----
-
-
-def leak(repo, settings, n=1):
-    """A failed session whose run still holds the slot (a release that never happened)."""
-    sid = seed(repo, settings, n=n, state="failed", run_status="failed")
-    return sid
-
-
-def test_reconcile_frees_a_leaked_slot_but_keeps_a_live_run(repo, settings):
-    seed(repo, settings, n=1)  # live: running session, running run
-    leak(repo, settings, n=2)
-    assert active(repo) == 2
-    assert sessions_sweep.reconcile_active_runs(repo, UID) == 1
-    assert active(repo) == 1
-    assert run_docs.get_run(repo, UID, sid_of(2), "run2").released is True
-    assert run_docs.get_run(repo, UID, sid_of(1), "run1").released is False
-    assert sessions_sweep.reconcile_active_runs(repo, UID) == 0  # idempotent
-
-
-def test_a_refused_start_reconciles_and_retries_once(repo, settings):
-    leak(repo, settings)
-    calls = []
-
-    def start():
-        calls.append(1)
-        return "concurrent" if active(repo) >= 1 else "started"
-
-    assert pipeline_start.start_with_repair(repo, UID, start) == "started"
-    assert len(calls) == 2
-
-
-def test_a_refused_start_with_a_live_run_stays_refused(repo, settings):
-    seed(repo, settings)
-    calls = []
-
-    def start():
-        calls.append(1)
-        return "concurrent"
-
-    assert pipeline_start.start_with_repair(repo, UID, start) == "concurrent"
-    assert len(calls) == 1 and active(repo) == 1
-
-
 # ---- the sweep ----
 
 
-def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, settings, blobs):
+def test_sweep_settles_stale_sessions_and_resumes_deletes(repo, settings, blobs):
     stale = seed(repo, settings, n=1)  # running, stale
     fresh = seed(repo, settings, n=2, at=LATE - timedelta(seconds=10))  # not stale yet
-    leak(repo, settings, n=3)
     gone = seed(repo, settings, n=4, state="deleting", run_status=None)
     young = seed(repo, settings, n=5, state="deleting", run_status=None,
                  at=LATE - timedelta(seconds=10))  # fmt: skip
@@ -156,17 +92,16 @@ def test_sweep_settles_stale_sessions_resumes_deletes_and_repairs_leaks(repo, se
 
     assert sessions_docs.get_session(repo, UID, stale).state == "failed"
     assert sessions_docs.get_session(repo, UID, fresh).state == "running"
-    assert run_docs.get_run(repo, UID, sid_of(3), "run3").released is True
-    assert run_docs.get_run(repo, UID, stale, "run1").released is True
-    assert active(repo) == 1  # only the fresh run's slot is left
+    assert run_docs.get_run(repo, UID, stale, "run1").status == "failed"
+    assert run_docs.get_run(repo, UID, fresh, "run2").status == "running"
     with pytest.raises(Exception, match="not found"):
         sessions_docs.get_session(repo, UID, gone)
     assert not blobs.list_keys(f"{UID}/{gone}/")
     assert sessions_docs.get_session(repo, UID, young).state == "deleting"  # inside the grace window
-    assert (out.settled, out.deleted) == (1, 1) and out.repaired >= 1
+    assert (out.settled, out.deleted) == (1, 1)
 
     again = run_sweep(repo, blobs, settings, LATE)  # idempotent
-    assert (again.settled, again.deleted, again.repaired) == (0, 0, 0)
+    assert (again.settled, again.deleted) == (0, 0)
 
 
 def test_sweep_batch_is_bounded(repo, settings, blobs):
@@ -189,7 +124,7 @@ async def test_sweep_endpoint(settings, blobs, repo, client_for):
     app.state.clock = lambda: LATE
     r = await client.post("/tasks/sweep")
     assert r.status_code == 200 and r.json()["deleted"] == 1
-    assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0, "repaired": 0}
+    assert (await client.post("/tasks/sweep")).json() == {"settled": 0, "deleted": 0}
     assert session_paths(repo, sid) == []  # nothing of it is left
 
 

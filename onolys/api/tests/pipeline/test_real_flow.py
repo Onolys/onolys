@@ -247,8 +247,7 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
     assert run.status == "failed" and run.error == "output_invalid"
-    assert run.released and sessions_docs.get_session(env.db, env.uid, sid).error.counted is False
-    assert usage_docs.get_user(env.db, env.uid).active_runs == 0
+    assert sessions_docs.get_session(env.db, env.uid, sid).error.counted is False
     assert usage_docs.get_usage_month(env.db, env.uid, utc_month()).runs == 0
     assert len(calls) == 1 and run.attempts == 1
     assert detail["validation"]["attempts"] == 1

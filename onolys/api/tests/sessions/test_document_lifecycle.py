@@ -392,7 +392,7 @@ def test_update_run_on_deleted_session_is_not_found_and_creates_nothing(repo):
     )
     sessions_docs.delete_session(repo, uid, sid)
     with pytest.raises(NotFoundError):
-        run_docs.update_run(repo, uid, sid, "run1", {"released": True})
+        run_docs.update_run(repo, uid, sid, "run1", {"status": "failed"})
     assert session_paths(repo, sid) == []
 
 

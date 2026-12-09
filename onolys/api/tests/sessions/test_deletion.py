@@ -2,7 +2,7 @@
 
 Enumerated proof: after a full flow (audio, transcript, big report to the blob store, two runs'
 artifacts, a draft + final rating) nothing under either bucket prefix and no document in any
-collection or subcollection of the session remains. The delete race / mid-run cancel is deferred, so the in-flight cases here only prove the cap slot is released exactly once.
+collection or subcollection of the session remains. The delete race / mid-run cancel is deferred, so the in-flight cases here only prove usage counts stay.
 """
 
 import json
@@ -18,7 +18,6 @@ from pipeline.test_run import BigEval, Env, swap_eval
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
-from onolys_api.sessions import deletion as sessions_deletion
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
 
@@ -97,7 +96,7 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
     docs = remaining_docs(env, sid)
     for coll in ("recordings", "transcripts", "ratings", "runs", "reports"):
         assert any(f"/{coll}/" in p for p in docs), (coll, docs)
-    usage_before = env.counters()
+    usage_before = env.units_used()
 
     r = await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)
     assert r.status_code == 204 and r.content == b""
@@ -111,7 +110,7 @@ async def test_full_flow_delete_leaves_nothing_anywhere(env, caplog):
     # the other session and per-user counters are untouched
     assert sessions_docs.get_session(env.db, env.uid, other).state == "report_ready"
     assert session_blob_keys(env, other)
-    assert env.counters() == usage_before
+    assert env.units_used() == usage_before
 
     # exactly one content-free log line
     (line,) = deleted_lines(caplog)
@@ -229,7 +228,7 @@ async def test_client_retry_of_delete_finishes_it_and_the_task_adds_no_second_li
     assert (await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)).status_code == 404
 
 
-async def test_stuck_cleanup_survives_both_attempts_failing_without_leaking_slots(env, monkeypatch):
+async def test_stuck_cleanup_survives_both_attempts_failing(env, monkeypatch):
     sid = await env.finished()
     monkeypatch.setattr(
         env.blobs, "delete_prefix", lambda p: (_ for _ in ()).throw(RuntimeError("down"))
@@ -239,40 +238,23 @@ async def test_stuck_cleanup_survives_both_attempts_failing_without_leaking_slot
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "deleting"  # still there to retry
 
 
-def count_releases(monkeypatch, env: Env) -> list:
-    calls: list = []
-    orig = sessions_deletion.release_run_slot
-
-    def release_run_slot(db, uid, sid, run_id):
-        released = orig(db, uid, sid, run_id)
-        if released:  # only a real release counts: a repeat is a no-op
-            calls.append(True)
-        return released
-
-    monkeypatch.setattr(sessions_deletion, "release_run_slot", release_run_slot)
-    return calls
-
-
-async def test_delete_with_a_queued_run_releases_its_slot_once_and_never_refunds(monkeypatch, env):
-    calls = count_releases(monkeypatch, env)
+async def test_delete_with_a_queued_run_never_refunds(env):
     sid = await env.start()  # first run reserved + enqueued, not delivered
-    assert env.counters() == (1, 1)
+    assert env.units_used() == 1
     assert (await env.c.delete(f"/v1/sessions/{sid}", headers=env.h)).status_code == 204
-    assert calls == [True]  # the slot is released
-    assert env.counters() == (0, 1)  # a delete after submit never refunds
-    env.drain()  # the run task finds nothing and must not release again
-    assert calls == [True] and env.counters() == (0, 1)
+    assert env.units_used() == 1  # a delete after submit never refunds
+    env.drain()  # the run task finds nothing
+    assert env.units_used() == 1
     assert remaining_docs(env, sid) == []
 
 
-async def test_delete_mid_run_releases_once_and_usage_counters_stay(monkeypatch, env):
-    calls = count_releases(monkeypatch, env)
+async def test_delete_mid_run_keeps_usage_counters(env):
     holder: dict = {}
 
     class DeletesItself(RecordingEvaluation):
         async def run(self, *a, **kw):
             # the user deletes while the evaluation is in flight (the write-after-delete race
-            # is deferred; only the cap slot is accounted for)
+            # is deferred; only the usage count is checked)
             delete_session_data(env.db, env.blobs, env.uid, holder["sid"])
             return await super().run(*a, **kw)
 
@@ -280,8 +262,7 @@ async def test_delete_mid_run_releases_once_and_usage_counters_stay(monkeypatch,
     sid = holder["sid"] = await env.start()
     env.drain()
     assert sid
-    assert calls == [True]  # released once by the delete, not again
-    assert env.counters() == (0, 1)  # usage count kept: it is per user, not per session
+    assert env.units_used() == 1  # usage count kept: it is per user, not per session
 
 
 async def test_delete_mid_run_leaves_no_blobs_or_docs_behind(env):

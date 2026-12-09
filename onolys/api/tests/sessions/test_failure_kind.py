@@ -130,7 +130,7 @@ def test_fail_stale_session_mirrors_kind_to_status(repo):  # noqa: F811
 
 async def test_compensate_write_site_persists_transient(repo):  # noqa: F811
     queue = RecordingQueue(fail=True)
-    app = make_client(repo, mk_settings(max_active_runs=2), queue)
+    app = make_client(repo, mk_settings(), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
     set_flags(repo, uid, sid, rating_submitted=True)

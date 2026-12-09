@@ -149,22 +149,21 @@ def confirm_speaker(
     return in_transaction(db, txn_fn)
 
 
-def _unreleased_run(db: Db, sid: str, txn):
-    """Read the first unreleased run after checking its parent owner in the transaction."""
+def _open_run(db: Db, sid: str, txn):
+    """Read the first run still in flight (`pending` or `running`) in the transaction."""
     runs = db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION))
     for rs in runs.stream(transaction=txn):
         rd = rs.to_dict() or {}
-        if not rd.get("released"):
+        if rd.get("status") in (c.TASK_PENDING, c.TASK_RUNNING):
             return rs.reference, rd
     return None, None
 
 
 def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
-    """Stop processing and free the run slot atomically. A cancel neither charges nor refunds:
+    """Stop processing atomically. A cancel neither charges nor refunds:
     `counted` reports whether the session holds a charge, and repeat calls answer the same."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     done: dict[str, Any] = {}  # filled by the committing pass; logged after the commit
 
     def txn_fn(txn) -> CancelOutcome:
@@ -180,18 +179,15 @@ def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
             return ("invalid",)
         # all reads before any write
         owned(stref, uid, missing_ok=True, transaction=txn)
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        run_ref, run = None, None
+        run_ref = None
         if state == SESSION_RUNNING:
-            run_ref, run = _unreleased_run(db, sid, txn)
+            run_ref, _ = _open_run(db, sid, txn)
         charge = sess.get("charge") or {}
         held = usage_charge.charge_counted(charge)
         units = charge.get("units", 0) if held else 0
         now = utcnow()
-        if run is not None and run_ref is not None:
-            if run.get("status") != "done":
-                txn.update(run_ref, {"status": "failed", "error": "cancelled", "ended": now})
-            usage_charge.release_run_in_transaction(txn, run_ref, run, user_ref, user)
+        if run_ref is not None:
+            txn.update(run_ref, {"status": "failed", "error": "cancelled", "ended": now})
         txn.update(
             sref,
             {"state": SESSION_CANCELLED, "updated_at": now, "stage_started_at": now,

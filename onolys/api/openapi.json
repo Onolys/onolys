@@ -508,7 +508,6 @@
               "rating_invalid",
               "monthly_cap_reached",
               "interview_cap_reached",
-              "concurrent_runs",
               "email_unverified",
               "conflict",
               "interview_too_long",
@@ -2314,7 +2313,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2386,7 +2385,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2504,7 +2503,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2603,7 +2602,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2719,7 +2718,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2786,7 +2785,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2885,7 +2884,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2952,7 +2951,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3060,7 +3059,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3177,7 +3176,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3269,7 +3268,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3376,7 +3375,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3475,7 +3474,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3592,7 +3591,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3705,7 +3704,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3814,7 +3813,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3913,7 +3912,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4020,7 +4019,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4119,7 +4118,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4229,7 +4228,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4255,7 +4254,7 @@
     },
     "/v1/sessions/{id}/retry": {
       "post": {
-        "description": "Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, re-charging the month when a refund released the unit (429 `monthly_cap_reached` or `concurrent_runs`; a refused retry is not counted).",
+        "description": "Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, re-charging the month when a refund released the unit (429 `monthly_cap_reached`; a refused retry is not counted).",
         "operationId": "retrySession",
         "parameters": [
           {
@@ -4328,7 +4327,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4427,7 +4426,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4451,7 +4450,7 @@
         ]
       },
       "post": {
-        "description": "Needs the transcript and the confirmed speaker; uses the stored final rating revision or runs as no-rating. `preset` changes LLM routes only (the transcript is reused). A run costs `n_runs` units of the monthly allowance: a bigger `n_runs` than the submit charges the difference, 429 `monthly_cap_reached` at the cap (nothing is written). 429 `concurrent_runs` while another run is in progress. 409 `rating_final` once a report exists (the rating is final: no re-run, interview sessions included). 409 `invalid_state` while a run is in progress, before the inputs exist, or on a failed session (use `POST /sessions/{id}/retry`).",
+        "description": "Needs the transcript and the confirmed speaker; uses the stored final rating revision or runs as no-rating. `preset` changes LLM routes only (the transcript is reused). A run costs `n_runs` units of the monthly allowance: a bigger `n_runs` than the submit charges the difference, 429 `monthly_cap_reached` at the cap (nothing is written). 409 `rating_final` once a report exists (the rating is final: no re-run, interview sessions included). 409 `invalid_state` while a run is in progress, before the inputs exist, or on a failed session (use `POST /sessions/{id}/retry`).",
         "operationId": "startRun",
         "parameters": [
           {
@@ -4551,7 +4550,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4670,7 +4669,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4789,7 +4788,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4898,7 +4897,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5010,7 +5009,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5077,7 +5076,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5144,7 +5143,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {

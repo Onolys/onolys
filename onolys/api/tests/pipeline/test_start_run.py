@@ -1,4 +1,4 @@
-"""`POST /runs` starts a run atomically: the state check, the cap reservation, the run creation,
+"""`POST /runs` starts a run atomically: the state check, the run creation,
 `first_run_id` and the move to `running` are one repo transaction (`Db.start_run`), so two
 concurrent starts, or a manual start against the auto first run, cannot both win.
 
@@ -19,7 +19,6 @@ from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionError
 from onolys_api.sessions.state import advance
-from onolys_api.usage.charge import release_run_slot
 from onolys_api.usage.limits import utc_month
 from onolys_api.utils import paths
 from pipeline.test_first_run import (
@@ -31,7 +30,7 @@ from pipeline.test_first_run import (
     rate,
     repo,  # noqa: F401  (fixture)
     set_flags,
-    user_counters,
+    units_used,
 )
 
 pytestmark = pytest.mark.unit
@@ -52,7 +51,7 @@ def _fail_run_step(repo_, uid, sid):
 @pytest.mark.parametrize("state", ["awaiting_input", "failed"])
 def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F811
     queue = RecordingQueue()
-    app = make_client(repo, mk_settings(max_active_runs=2), queue)
+    app = make_client(repo, mk_settings(), queue)
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": "Bearer " + emulator_token(uid)}
     sid = new_session(repo, uid, state=state, ready=True, **READY)
@@ -69,11 +68,11 @@ def test_two_concurrent_manual_starts_exactly_one_wins(repo, state):  # noqa: F8
     assert len(run_docs.list_runs(repo, uid, sid)) == 1
     assert len(queue.runs) == 1
     assert sessions_docs.get_session(repo, uid, sid).state == "running"
-    assert user_counters(repo, uid) == (1, 1 if state == "failed" else 0)  # the loser holds no slot; a retry charges once
+    assert units_used(repo, uid) == (1 if state == "failed" else 0)  # a retry charges once
 
 
 def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
-    s = mk_settings(max_active_runs=2)
+    s = mk_settings()
     for _ in range(3):
         queue = RecordingQueue()
         app = make_client(repo, s, queue)
@@ -98,7 +97,7 @@ def test_manual_start_vs_auto_first_run_exactly_one_run(repo):  # noqa: F811
         assert len(queue.runs) == 1
         sess = sessions_docs.get_session(repo, uid, sid)
         assert sess.first_run_id == run_docs.list_runs(repo, uid, sid)[0].run_id
-        assert user_counters(repo, uid) == (1, 0)
+        assert units_used(repo, uid) == 0
 
 
 def test_manual_start_sets_first_run_id_when_unset(repo):  # noqa: F811
@@ -115,20 +114,6 @@ def test_manual_start_sets_first_run_id_when_unset(repo):  # noqa: F811
     set_flags(repo, uid, sid, rating_submitted=True)
     maybe_start_first_run(repo, queue, uid, sid, mk_settings())
     assert len(run_docs.list_runs(repo, uid, sid)) == 1
-
-
-def test_refused_start_reserves_nothing(repo):  # noqa: F811
-    queue = RecordingQueue()
-    app = make_client(repo, mk_settings(max_active_runs=0), queue)
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    h = {"Authorization": "Bearer " + emulator_token(uid)}
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
-    with TestClient(app) as c:
-        r = c.post(f"/v1/sessions/{sid}/runs", json={}, headers=h)
-    assert r.status_code == 429 and r.json()["details"][0]["code"] == "concurrent_runs"
-    assert sessions_docs.get_session(repo, uid, sid).state == "awaiting_input"
-    assert run_docs.list_runs(repo, uid, sid) == []
-    assert user_counters(repo, uid) == (0, 0)
 
 
 # ---- the free first run of an interview-linked session also works through POST /runs
@@ -152,32 +137,6 @@ def _linked_ready(repo, uid, **fields):  # noqa: F811
     return sid
 
 
-def test_linked_first_run_held_by_active_limit_starts_free_via_post_runs(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid, interview_id="iv1")
-    full = mk_settings()
-    held = mk_settings(max_active_runs=0)
-    maybe_start_first_run(repo, RecordingQueue(), uid, sid, held)  # held by MAX_ACTIVE_RUNS
-    assert sessions_docs.get_session(repo, uid, sid).first_run_id is None
-    queue = RecordingQueue()
-    r = _post_run(make_client(repo, full, queue), uid, sid)
-    assert r.status_code == 202, r.text
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "running" and sess.first_run_id == r.json()["run_id"]
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert len(queue.runs) == 1
-    assert user_counters(repo, uid) == (1, 0)  # a slot, but no usage
-
-
-def test_linked_post_runs_still_obeys_the_active_limit(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid, interview_id="iv1")
-    r = _post_run(make_client(repo, mk_settings(max_active_runs=0)), uid, sid)
-    assert r.status_code == 429
-    assert run_docs.list_runs(repo, uid, sid) == []
-    assert user_counters(repo, uid) == (0, 0)
-
-
 # ---- a rating is final once its report is ready; only a system failure may retry
 
 
@@ -189,8 +148,6 @@ def test_post_runs_after_a_successful_report_is_refused(repo, fields):  # noqa: 
     sid = _linked_ready(repo, uid, **fields)
     app = make_client(repo, mk_settings(), RecordingQueue())
     assert _post_run(app, uid, sid).status_code == 202
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    release_run_slot(repo, uid, sid, run.run_id)  # the run finished
     sessions_docs.update_session(repo, uid, sid, {"state": "report_ready"})
     r = _post_run(app, uid, sid)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final", r.text
@@ -236,15 +193,6 @@ def test_post_runs_after_a_bad_file_failure_is_refused(repo, code):  # noqa: F81
     assert run_docs.list_runs(repo, uid, sid) == []
 
 
-def test_unlinked_post_runs_obeys_the_active_limit(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid)
-    assert _post_run(make_client(repo, mk_settings(max_active_runs=0)), uid, sid).status_code == 429
-    r = _post_run(make_client(repo, mk_settings()), uid, sid)
-    assert r.status_code == 202
-    assert user_counters(repo, uid) == (1, 0)
-
-
 def test_session_detail_exposes_interview_id(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     linked = _linked_ready(repo, uid, interview_id="iv1")
@@ -265,16 +213,14 @@ def _charged_ready(repo, uid, units=1, **fields):  # noqa: F811
     return sid
 
 
-def test_n_runs_start_takes_one_slot_and_no_extra_usage_when_already_charged(repo):  # noqa: F811
+def test_n_runs_start_adds_no_usage_when_already_charged(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _charged_ready(repo, uid, units=3)
     with TestClient(make_client(repo, mk_settings(), RecordingQueue())) as c:
         r = c.post(f"/v1/sessions/{sid}/runs", json={"n_runs": 3},
                    headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
     assert r.status_code == 202, r.text
-    assert user_counters(repo, uid) == (1, 3)  # one slot; same units, nothing more charged
-    release_run_slot(repo, uid, sid, r.json()["run_id"])
-    assert user_counters(repo, uid) == (0, 3)
+    assert units_used(repo, uid) == 3  # same units, nothing more charged
 
 
 def test_bigger_n_runs_charges_the_difference_and_refund_returns_all(repo):  # noqa: F811
@@ -282,18 +228,16 @@ def test_bigger_n_runs_charges_the_difference_and_refund_returns_all(repo):  # n
     sid = _charged_ready(repo, uid, units=1)
     r = _post_run_n(make_client(repo, mk_settings(), RecordingQueue()), uid, sid, 5)
     assert r.status_code == 202, r.text
-    assert user_counters(repo, uid) == (1, 5)
+    assert units_used(repo, uid) == 5
     assert sessions_docs.get_session(repo, uid, sid).charge.model_dump() == {
         "month": utc_month(), "units": 5, "state": "held"}  # fmt: skip
-    run_id = r.json()["run_id"]
-    release_run_slot(repo, uid, sid, run_id)
     sessions_docs.update_session(repo, uid, sid, {"state": "running"})
     advance(  # the failure hook refunds the held charge
         repo, uid, sid, to="failed", step="run",
         error=SessionError(code="upstream_unavailable", step="run", kind="transient"),
     )  # fmt: skip
     assert sessions_docs.get_session(repo, uid, sid).charge.state == "refunded"
-    assert user_counters(repo, uid)[1] == 0
+    assert units_used(repo, uid) == 0
 
 
 def test_bigger_n_runs_at_the_cap_is_429_and_writes_nothing(repo):  # noqa: F811
@@ -307,7 +251,7 @@ def test_bigger_n_runs_at_the_cap_is_429_and_writes_nothing(repo):  # noqa: F811
     s = sessions_docs.get_session(repo, uid, sid)
     assert s.state == "awaiting_input" and s.charge.units == 1 and s.charge.state == "held"
     assert run_docs.list_runs(repo, uid, sid) == []
-    assert user_counters(repo, uid) == (0, 9)
+    assert units_used(repo, uid) == 9
 
 
 def test_interview_linked_bigger_n_runs_is_never_charged(repo):  # noqa: F811
@@ -315,7 +259,7 @@ def test_interview_linked_bigger_n_runs_is_never_charged(repo):  # noqa: F811
     sid = _linked_ready(repo, uid, interview_id="iv1")
     r = _post_run_n(make_client(repo, mk_settings(), RecordingQueue()), uid, sid, 5)
     assert r.status_code == 202, r.text
-    assert user_counters(repo, uid) == (1, 0)
+    assert units_used(repo, uid) == 0
     assert sessions_docs.get_session(repo, uid, sid).charge is None
 
 
@@ -325,11 +269,11 @@ def _post_run_n(app, uid, sid, n):
                       headers={"Authorization": "Bearer " + emulator_token(uid)})  # fmt: skip
 
 
-def test_auto_first_run_takes_one_slot_for_n_runs(repo):  # noqa: F811
+def test_auto_first_run_charges_nothing_for_n_runs(repo):  # noqa: F811
     uid = f"u{uuid.uuid4().hex[:10]}"
     sid = _linked_ready(repo, uid, n_runs=2)
     maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())
-    assert user_counters(repo, uid) == (1, 0)
+    assert units_used(repo, uid) == 0
 
 
 # ---- Try again after a failed FREE interview run stays free -------------------------
@@ -338,7 +282,6 @@ def test_auto_first_run_takes_one_slot_for_n_runs(repo):  # noqa: F811
 def _fail_system(repo_, uid, sid, run_id):
 
     run_docs.update_run(repo_, uid, sid, run_id, {"status": "failed", "error": "upstream_unavailable"})
-    release_run_slot(repo_, uid, sid, run_id)  # refund: free run, nothing given
     sessions_docs.update_session(repo_,
         uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
     )
@@ -352,16 +295,3 @@ def test_session_detail_exposes_free_run(repo):  # noqa: F811
     with TestClient(make_client(repo)) as c:
         got = [c.get(f"/v1/sessions/{s}", headers=h).json()["free_run"] for s in (free, plain)]
     assert got == [True, False]
-
-
-# ---- an auto-start held by an active run says so -------------------
-
-
-def test_auto_start_held_by_active_run_records_concurrent_runs(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = _linked_ready(repo, uid)
-    maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings(max_active_runs=0))
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.first_run_id is None and sess.state == "awaiting_input"
-    assert sess.error is not None and sess.error.code == "concurrent_runs"
-    assert sessions_docs.get_status(repo, uid, sid).error_code == "concurrent_runs"

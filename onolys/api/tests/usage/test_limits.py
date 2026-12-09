@@ -67,16 +67,6 @@ def _d():
     return LimitDefaults.from_settings(Settings())
 
 
-def test_decide_start_obeys_only_the_active_limit():
-    from onolys_api.usage.limits import decide_start
-
-    # user=None means no active runs; a real user at the limit is refused
-    assert decide_start(None, 1) == "ok"
-    assert decide_start({"active_runs": 1}, 1) == "concurrent"
-    assert decide_start({"active_runs": 1, "max_active_runs": 5}, 1) == "ok"
-    assert decide_start({"active_runs": 0}, 0) == "concurrent"
-
-
 def test_effective_cap_override_branches():
     from onolys_api.usage.limits import effective_cap
 

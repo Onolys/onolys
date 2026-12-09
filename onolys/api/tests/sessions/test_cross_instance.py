@@ -142,42 +142,31 @@ def test_discard_failed_upload_unlinks_the_interview(repos):
         sessions_docs.get_session(repos[2], uid, sid)
 
 
-def test_stale_fail_releases_runs_in_one_txn_and_reconcile_repairs_a_leak(repos):
-    """`fail_stale_session(release_runs=True)` writes the failure and the slot releases of
-    every unreleased run (two here: no two-writes-to-one-doc trouble) in ONE transaction;
-    `reconcile_active_runs` lowers `active_runs` to the runs that really hold a slot."""
+def test_stale_fail_fails_runs_in_one_txn(repos):
+    """`fail_stale_session(fail_runs=True)` writes the failure and the failure of every open
+    run (two here: no two-writes-to-one-doc trouble) in ONE transaction."""
     from datetime import timedelta
 
     from onolys_api.sessions.models import SessionError
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
-    from helpers.document_builders import take_slot
     from pipeline.test_first_run import charge_session
 
     charge_session(repos[0], uid, sid, units=2)
     for rid in ("r1", "r2"):
-        take_slot(repos[0], uid)
         run_docs.create_run(repos[0],
             uid, sid, rid, RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=rid, status="running"),
         )  # fmt: skip
     err = SessionError(code="deadline_exceeded", step="run", kind="transient")
     future = datetime.now(UTC) + timedelta(days=1)
-    assert sessions_sweep.fail_stale_session(repos[1], uid, sid, "running", future, err, release_runs=True)
+    assert sessions_sweep.fail_stale_session(repos[1], uid, sid, "running", future, err, fail_runs=True)
     assert sessions_docs.get_session(repos[2], uid, sid).state == "failed"
-    assert usage_docs.get_user(repos[2], uid).active_runs == 0
     for rid in ("r1", "r2"):
         run = run_docs.get_run(repos[2], uid, sid, rid)
-        assert (run.status, run.released, run.error) == ("failed", True, "run_failed")
+        assert (run.status, run.error) == ("failed", "run_failed")
     assert usage_docs.get_usage_month(repos[2], uid, caps.utc_month()).runs == 0  # a crash refunds the units
 
-    # a leak: the counter claims a slot no run holds any more
-    take_slot(repos[0], uid)
-    assert usage_docs.get_user(repos[0], uid).active_runs == 1
-    assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 1
-    assert usage_docs.get_user(repos[2], uid).active_runs == 0
-    assert sessions_sweep.reconcile_active_runs(repos[1], uid) == 0  # idempotent
-    assert uid not in sessions_sweep.list_uids_with_active_runs(repos[2], 500)
     assert sid not in [s.id for s in sessions_sweep.list_sessions_stuck(repos[2], "running", future, 500)]
 
 

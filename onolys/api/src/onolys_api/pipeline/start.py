@@ -1,6 +1,5 @@
 """Start evaluations after input arrives, by hand, or by retrying a failed step."""
 
-from collections.abc import Callable
 from uuid import uuid4
 
 from onolys_engine import CodedSpan
@@ -13,7 +12,6 @@ from onolys_api.pipeline.engine import validate_coded_input
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions import sweep as sessions_sweep
 from onolys_api.sessions.models import SessionDoc, SessionError, retry_allowed
 from onolys_api.sessions.state import (
     advance,
@@ -23,7 +21,6 @@ from onolys_api.sessions.state import (
     rating_final,
 )
 from onolys_api.tasks.errors import kind_for_code
-from onolys_api.usage.charge import release_run_slot
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
@@ -47,21 +44,11 @@ def maybe_start_first_run(
 ) -> None:  # fmt: skip
     """Queue the automatic evaluation when inputs are ready and quota permits it."""
     run_id = uuid4().hex
-    outcome = start_with_repair(
-        db, uid,
-        lambda: pipeline_reservations.start_run(db,
-            uid, sid, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
-            pipeline_reservations.FIRST_RUN,
-        ),
-    )  # fmt: skip
+    outcome = pipeline_reservations.start_run(
+        db, uid, sid, run_id, settings.git_sha, RUN_START_PROGRESS,
+        pipeline_reservations.FIRST_RUN,
+    )
     if outcome != "started":
-        if outcome == "concurrent":
-            log.emit(
-                "first_run_held",
-                session_id=sid,
-                error_code=c.HELD_ERROR_CODE[outcome],
-                request_id=request_id,
-            )
         return
     try:
         queue.enqueue(
@@ -127,24 +114,19 @@ def create_run(
         raise invalid_state()
     validate_coded_input(transcript, span)
     run_id = run_id or uuid4().hex
-    # One transaction: state check, slot reservation, run creation, first_run_id and `running`.
-    # The loser of a race gets 409 and holds no slot.
-    outcome = start_with_repair(
-        db, uid,
-        lambda: pipeline_reservations.start_run(db,
-            uid, id, run_id, settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
-            pipeline_reservations.StartPolicy(
-                allowed_states=allowed, n_runs=n_runs, preset=preset,
-                coded_span=span.model_dump(exclude_none=True) if span else None,
-                retry_max=retry_max,
-                charge=LimitDefaults.from_settings(settings),
-            ),
+    # One transaction: state check, run creation, first_run_id and `running`.
+    # The loser of a race gets 409.
+    outcome = pipeline_reservations.start_run(
+        db, uid, id, run_id, settings.git_sha, RUN_START_PROGRESS,
+        pipeline_reservations.StartPolicy(
+            allowed_states=allowed, n_runs=n_runs, preset=preset,
+            coded_span=span.model_dump(exclude_none=True) if span else None,
+            retry_max=retry_max,
+            charge=LimitDefaults.from_settings(settings),
         ),
-    )  # fmt: skip
+    )
     if outcome == "not_ready":
         raise invalid_state()
-    if outcome == "concurrent":
-        raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
     try:
         queue.enqueue(
             TaskPayload(
@@ -171,16 +153,12 @@ def create_run(
 
 
 def _compensate(db, uid: str, sid: str, run_id: str) -> None:
-    """The run never started: mark it failed and give its `active_runs` slot back. The upload
-    unit is refunded by the failure hook of the `advance(FAILED)` that follows."""
+    """The run never started: mark it failed. The upload unit is refunded by the failure hook
+    of the `advance(FAILED)` that follows."""
     try:
         run_docs.update_run(
             db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
         )
-    except NotFoundError:
-        pass
-    try:
-        release_run_slot(db, uid, sid, run_id)
     except NotFoundError:
         pass
 
@@ -242,12 +220,3 @@ def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
         return True
     return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
 
-
-def start_with_repair(db: Db, uid: str, start: Callable[[], str]) -> str:
-    """Run a start transaction; when it is refused for the concurrent-run cap, first reconcile
-    the user's `active_runs` against the runs that really hold a slot (a leaked slot would
-    otherwise 429 the user forever) and try once more if that freed any."""
-    outcome = start()
-    if outcome == "concurrent" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
-        outcome = start()
-    return outcome

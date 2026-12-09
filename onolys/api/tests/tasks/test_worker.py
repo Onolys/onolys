@@ -266,9 +266,7 @@ def test_late_run_delivery_cannot_change_the_new_claim(repo, caplog, error):
     result = runner.handle(payload("run", run_id=RUN))
     assert (result.status_code, result.outcome) == (200, "superseded")
     run = run_docs.get_run(repo, UID, SID, RUN)
-    assert (run.status, run.attempts, run.error, run.ended, run.released) == (
-        "running", 2, None, None, False,
-    )
+    assert (run.status, run.attempts, run.error, run.ended) == ("running", 2, None, None)
     assert sessions_docs.get_session(repo, UID, SID).state == "running"
     assert sessions_docs.get_status(repo, UID, SID).state == "running"
     assert "run_failed" not in caplog.text and "task_retry" not in caplog.text

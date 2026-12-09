@@ -130,10 +130,8 @@ class Env:
         self.drain()
         return sid
 
-    def counters(self):
-        uid = self.uid
-        u = usage_docs.get_user(self.db, uid)
-        return (u.active_runs if u else 0), usage_docs.get_usage_month(self.db, uid, caps.utc_month()).runs
+    def units_used(self):
+        return usage_docs.get_usage_month(self.db, self.uid, caps.utc_month()).runs
 
 
 @pytest.fixture
@@ -191,7 +189,7 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     assert run.artifacts_prefix
     for name in ("code", "tips"):
         assert env.blobs.exists(paths.artifact_key(artifact_prefix(env, run), name))
-    assert env.counters() == (0, 1)  # released once, no refund (the LLM was called)
+    assert env.units_used() == 1  # no refund (the LLM was called)
 
     r = await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)
     assert r.status_code == 200
@@ -210,7 +208,7 @@ async def test_a_ready_report_is_final_post_runs_is_refused(env):
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json() == v1
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/2", headers=env.h)).status_code == 404
-    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 1 and env.counters() == (0, 1)
+    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 1 and env.units_used() == 1
     lst = (await env.c.get(f"/v1/sessions/{sid}/reports", headers=env.h)).json()
     assert [(x["version"], x["run_id"]) for x in lst["items"]] == [(1, v1["run_id"])]
     assert {"version", "report_id", "run_id", "created_at"} <= set(lst["items"][0])
@@ -239,7 +237,7 @@ async def test_code_failure_fails_run_and_session_and_refunds_the_system_failure
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == s.error.code
     assert report_docs.list_reports(env.db, env.uid, sid) == []
-    assert env.counters() == (0, 0)  # system failure after the LLM call: slot and unit refunded
+    assert env.units_used() == 0  # system failure after the LLM call: unit refunded
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).status_code == 404
 
 
@@ -247,26 +245,26 @@ async def test_failed_run_and_refund_roll_back_together(env, monkeypatch):
     sid = await env.start("[fail:code]")
     runner = env.app.state.runner
     payload = env.q.pending.pop()
-    release = usage_charge.release_run_in_transaction
+    settle = usage_charge.settle_failure_charge
 
     def fail_before_commit(*args, **kwargs):
-        release(*args, **kwargs)
+        settle(*args, **kwargs)
         raise RuntimeError("Firestore write did not commit")
 
     with monkeypatch.context() as patch:
-        patch.setattr(usage_charge, "release_run_in_transaction", fail_before_commit)
+        patch.setattr(usage_charge, "settle_failure_charge", fail_before_commit)
         with pytest.raises(RuntimeError, match="did not commit"):
             runner.handle(payload)
 
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.status == "running" and not run.released and env.counters() == (1, 1)
+    assert run.status == "running" and env.units_used() == 1
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "running"
     assert sessions_docs.get_status(env.db, env.uid, sid).state == "running"
 
     monkeypatch.setattr(runner, "clock", lambda: run.started + timedelta(hours=1))
     assert runner.handle(payload).outcome == "failed"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.status == "failed" and run.released and env.counters() == (0, 0)
+    assert run.status == "failed" and env.units_used() == 0
 
 
 async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env):
@@ -290,7 +288,7 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)
     assert r.status_code == 202
     assert sessions_docs.get_session(env.db, env.uid, sid).retry_count == 1
-    assert env.counters() == (1, 1)  # the retry holds a slot and charged the refunded unit again
+    assert env.units_used() == 1  # the retry charged the refunded unit again
     assert sessions_docs.get_status(env.db, env.uid, sid).progress == 45  # a retry restarts at 45
     env.drain()
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
@@ -301,7 +299,7 @@ async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env
     assert (run.preset, run.n_runs) == (first.preset, first.n_runs)
     rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert rep["header"]["preset"] == first.preset != "fast"
-    assert env.counters() == (0, 1)  # refunded at failure, charged on retry: one unit per report
+    assert env.units_used() == 1  # refunded at failure, charged on retry: one unit per report
 
 
 async def test_tips_failure_ships_report_with_warning(env):
@@ -309,7 +307,7 @@ async def test_tips_failure_ships_report_with_warning(env):
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert rep["tips"] == [] and "tips_failed" in {w["code"] for w in rep["warnings"]}
-    assert env.counters() == (0, 1)  # a report was delivered: the unit stays spent
+    assert env.units_used() == 1  # a report was delivered: the unit stays spent
 
 
 async def test_report_over_500kb_is_served_unchanged_from_gcs(env):
@@ -332,10 +330,10 @@ async def test_retried_run_reruns_everything_and_yields_one_report(env):
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done" and run.attempts == 2
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    assert env.counters() == (0, 1)
+    assert env.units_used() == 1
 
 
-async def test_retryable_failure_on_last_attempt_fails_and_releases_once(env):
+async def test_retryable_failure_on_last_attempt_fails(env):
     class AlwaysDown(RecordingEvaluation):
         async def run(self, *a, **kw):
             raise AdapterError("upstream_unavailable")
@@ -344,7 +342,7 @@ async def test_retryable_failure_on_last_attempt_fails_and_releases_once(env):
     sid = await env.finished()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "upstream_unavailable"
-    assert env.counters()[0] == 0
+    assert env.units_used() == 0
 
 
 @pytest.mark.parametrize("missing", ["schema_version", "run_info"])
@@ -363,9 +361,9 @@ async def test_malformed_evaluation_fails_without_publishing_and_refunds(env, mi
     session = sessions_docs.get_session(env.db, env.uid, sid)
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert session.state == "failed" and session.error.code == "output_invalid"
-    assert run.status == "failed" and run.attempts == 1 and run.released
+    assert run.status == "failed" and run.attempts == 1
     assert report_docs.list_reports(env.db, env.uid, sid) == []
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0
 
 
 async def test_retry_within_the_task_refunds_once_never_twice(env):
@@ -383,11 +381,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "internal_error"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.released is True
-    assert env.counters() == (0, 0)  # refunded once (a double refund would clamp or go negative)
-    for _ in range(2):  # a redelivered release is a no-op
-        usage_charge.release_run_slot(env.db, env.uid, sid, run.run_id)
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0  # refunded once (a double refund would clamp or go negative)
 
 
 async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
@@ -465,25 +459,6 @@ async def test_run_without_a_usable_rating_still_runs(env):
     assert run2.rating_id and run2.status == "done"
 
 
-async def test_slot_is_kept_while_a_retry_is_pending_and_released_after(env):
-    seen = {}
-
-    class DownOnce(RecordingEvaluation):
-        async def run(self, *a, **kw):
-            if self.calls == 0:
-                self.calls += 1
-                raise AdapterError("upstream_unavailable")
-            (run,) = run_docs.list_runs(env.db, env.uid, sid)
-            seen["released"], seen["counters"] = run.released, env.counters()
-            return await super().run(*a, **kw)
-
-    swap_eval(env, DownOnce())
-    sid = await env.start()
-    env.drain()
-    assert seen == {"released": False, "counters": (1, 1)}  # attempt 1 left it held
-    assert env.counters() == (0, 1)
-
-
 async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(monkeypatch, env):
     ev = Capture()
     swap_eval(env, ev)
@@ -503,7 +478,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "report_ready" and s.latest_report_version == 1
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.stage is None and run.status == "done" and env.counters() == (0, 1)
+    assert run.stage is None and run.status == "done" and env.units_used() == 1
 
 
 async def test_redelivered_run_task_is_a_noop(env):
@@ -515,7 +490,7 @@ async def test_redelivered_run_task_is_a_noop(env):
         TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=run.run_id)
     )
     assert res.outcome == "duplicate"
-    assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1 and env.counters() == (0, 1)
+    assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1 and env.units_used() == 1
 
 
 async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
@@ -527,7 +502,7 @@ async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
     sid = await env.finished()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "no_speech"
-    assert env.counters() == (0, 1)  # user-side failure: the unit stays spent
+    assert env.units_used() == 1  # user-side failure: the unit stays spent
 
 
 async def test_failure_before_the_llm_is_refunded(env):
@@ -536,7 +511,7 @@ async def test_failure_before_the_llm_is_refunded(env):
     run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
     env.drain()
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "failed"
-    assert env.counters() == (0, 0)  # refunded: runs back to 0, slot freed
+    assert env.units_used() == 0  # refunded: runs back to 0
 
 
 async def test_post_runs_state_and_input_checks(env):
@@ -601,7 +576,7 @@ async def test_transient_run_failure_refunds_and_is_not_counted(env):
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.kind == "transient" and s.error.counted is False
     assert sessions_docs.get_status(env.db, env.uid, sid).counted is False
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0
 
 
 async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
@@ -610,7 +585,7 @@ async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
     env.drain()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.error.kind == "permanent_internal" and s.error.counted is False
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0
 
 
 async def test_user_file_failure_after_llm_keeps_the_unit_and_is_counted(env):
@@ -623,7 +598,7 @@ async def test_user_file_failure_after_llm_keeps_the_unit_and_is_counted(env):
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.error.kind == "user_file" and s.error.counted is True
     assert sessions_docs.get_status(env.db, env.uid, sid).counted is True
-    assert env.counters() == (0, 1)
+    assert env.units_used() == 1
 
 
 async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypatch):
@@ -644,7 +619,7 @@ async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypat
     assert env.blobs.list_keys(prefix) == []
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.latest_report_version is None
-    assert env.counters() == (0, 1)
+    assert env.units_used() == 1
 
 
 def artifact_prefix(env, run):
@@ -680,8 +655,8 @@ async def test_late_publication_cleans_only_losing_report_and_artifacts(env, mon
     assert (late.status_code, late.outcome) == (200, "superseded")
     assert newer[0].outcome == "done"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert (run.attempts, run.status, run.released) == (2, "done", True)
-    assert env.counters() == (0, 1)
+    assert (run.attempts, run.status) == (2, "done")
+    assert env.units_used() == 1
     (listed,) = report_docs.list_reports(env.db, env.uid, sid)
     assert listed.version == 1
     report = report_docs.get_report(env.db, env.uid, sid, run.run_id, resolve=False)
@@ -730,7 +705,7 @@ async def test_reclaimed_attempt_cannot_update_evaluation_state(env, late_effect
     assert run.status == "running" and run.run_info == {"metrics": {"newer_attempt": True}}
     assert sessions_docs.get_status(env.db, env.uid, sid) == before
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "running"
-    assert env.counters() == (1, 1)
+    assert env.units_used() == 1
     assert "run_failed" not in caplog.text
 
 
@@ -796,13 +771,13 @@ async def test_worker_rejects_corrupt_pinned_inputs(env, fault, caplog):
     env.drain()
     session = sessions_docs.get_session(env.db, env.uid, sid)
     assert session.state == "failed" and session.error.code == "internal_error"
-    assert session.error.counted is False and env.counters() == (0, 0)
+    assert session.error.counted is False and env.units_used() == 0
     assert env.evaluation.calls == 0 and report_docs.list_reports(env.db, env.uid, sid) == []
     records = [r.fields for r in caplog.records if getattr(r, "fields", {}).get("reason") == "run_input_mismatch"]
     assert records and all(r["session_id"] == sid and r["run_id"] == run.run_id for r in records)
     stored = []
     raw_doc(env, f"sessions/{sid}/runs/{run.run_id}", lambda d: stored.append(d) or d)
-    assert stored[0]["status"] == "failed" and stored[0]["released"] is True
+    assert stored[0]["status"] == "failed"
 
 
 async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):

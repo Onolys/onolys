@@ -1,6 +1,6 @@
 """Cancel vs first-run reservation race.
 
-One transaction wins. Run wins: cancel then reports the run's `counted` and releases the slot.
+One transaction wins. Run wins: cancel then reports the run's `counted`.
 Cancel wins: the run start returns `not_ready` and nothing is reserved. The poll-vs-cancel race
 is covered by `sessions/test_alive.py` (`test_cancel_mid_poll_*`, `test_backstop_*`).
 
@@ -17,7 +17,7 @@ from pipeline.test_first_run import (
     new_session,
     repo,  # noqa: F401  (fixture)
     set_flags,
-    user_counters,
+    units_used,
 )
 
 from onolys_api.pipeline import reservations as pipeline_reservations
@@ -38,16 +38,16 @@ def _ready(repo, uid):  # noqa: F811
 
 def _start(repo, uid, sid):  # noqa: F811
     return pipeline_reservations.start_run(
-        repo, uid, sid, "r1", 3, "v", 10, pipeline_reservations.FIRST_RUN)
+        repo, uid, sid, "r1", "v", 10, pipeline_reservations.FIRST_RUN)
 
 
-def test_run_wins_then_cancel_reports_counted_and_releases(repo):  # noqa: F811
+def test_run_wins_then_cancel_reports_counted(repo):  # noqa: F811
     uid = "rc" + uuid.uuid4().hex[:8]
     sid = _ready(repo, uid)
     assert _start(repo, uid, sid) == "started"
-    assert user_counters(repo, uid) == (1, 1)
+    assert units_used(repo, uid) == 1
     assert sessions_lifecycle.cancel_session(repo, uid, sid) == ("cancelled", True)
-    assert user_counters(repo, uid) == (0, 1)  # slot released, unit kept, no second charge
+    assert units_used(repo, uid) == 1  # unit kept, no second charge
     assert sessions_docs.get_session(repo, uid, sid).state == "cancelled"
 
 
@@ -57,7 +57,7 @@ def test_cancel_wins_then_run_start_is_not_ready(repo):  # noqa: F811
     assert sessions_lifecycle.cancel_session(repo, uid, sid) == ("cancelled", True)
     assert _start(repo, uid, sid) == "not_ready"
     assert run_docs.list_runs(repo, uid, sid) == []
-    assert user_counters(repo, uid) == (0, 1)  # the submit's charge, untouched
+    assert units_used(repo, uid) == 1  # the submit's charge, untouched
 
 
 @pytest.mark.parametrize("round_", range(4))
@@ -81,9 +81,9 @@ def test_concurrent_cancel_and_first_run_have_one_consistent_winner(repo, round_
     s = sessions_docs.get_session(repo, uid, sid)
     assert s.state == "cancelled"  # cancel always lands; nothing ends up running
     assert cancelled == ("cancelled", True)  # the session's held charge
-    assert user_counters(repo, uid) == (0, 1)  # one unit still spent, no leaked slot
+    assert units_used(repo, uid) == 1  # one unit still spent
     runs = run_docs.list_runs(repo, uid, sid)
-    if started == "started":  # run won: its run doc is failed/released by the cancel
-        assert [(r.status, r.error, r.released) for r in runs] == [("failed", "cancelled", True)]
+    if started == "started":  # run won: its run doc is failed by the cancel
+        assert [(r.status, r.error) for r in runs] == [("failed", "cancelled")]
     else:  # cancel won
         assert started == "not_ready" and runs == []

@@ -209,8 +209,6 @@ def fail_run_attempt(
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
         sess = session.to_dict() or {}
-        user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-        user = user_ref.get(transaction=txn).to_dict() or {}
         usage_ref, usage = usage_charge.read_failure_charge(db, txn, uid, sess)
         error = SessionError(code=code, step=label, kind=kind)
         counted = usage_charge.settle_failure_charge(
@@ -228,7 +226,6 @@ def fail_run_attempt(
                 run_fields["run_info"] = {
                     **(run.get("run_info") or {}), "usage": cause.usage.model_dump(mode="json"),
                 }
-        usage_charge.release_run_in_transaction(txn, run_snap.reference, run, user_ref, user)
         txn.update(run_snap.reference, run_fields)
         write_session_in_transaction(txn, session.reference, stref, uid, fields, status_fields, now)
 

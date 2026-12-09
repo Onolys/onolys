@@ -9,7 +9,7 @@ from onolys_api.pipeline import reservations
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
-from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
+from pipeline.test_first_run import new_session, repo, units_used  # noqa: F401
 
 DATE = "2026-11-28"
 
@@ -28,7 +28,7 @@ def ready(repo, operation):
 
 
 def reserve(repo, uid, sid, operation):
-    args = (repo, uid, sid, "run", 3, "sha", 45)
+    args = (repo, uid, sid, "run", "sha", 45)
     if operation == "first":
         return reservations.start_run(*args, reservations.FIRST_RUN)
     if operation == "manual":
@@ -47,7 +47,7 @@ def test_foreign_owner_is_refused_before_any_reservation_or_retry(repo, operatio
     with pytest.raises(NotFoundError):
         reserve(repo, uid, sid, operation)
     assert ref.get().to_dict() == before
-    assert user_counters(repo, uid) == (0, 0)
+    assert units_used(repo, uid) == 0
     assert not list(repo.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream())
     assert repo.client.document(paths.session(sid)).get().to_dict().get("retry_count", 0) == 0
 
@@ -62,4 +62,4 @@ def test_missing_status_mirror_is_recreated_when_the_operation_commits(repo, ope
     assert status.uid == uid
     assert status.state == ("transcribing" if operation == "retry" else "running")
     assert sessions_docs.get_session(repo, uid, sid).state == status.state
-    assert user_counters(repo, uid) == (0, 0) if operation == "retry" else (1, 0)
+    assert units_used(repo, uid) == 0

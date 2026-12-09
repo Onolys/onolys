@@ -82,18 +82,6 @@ def decide_charge(
     return "ok" if used + units <= effective_cap(user, kind, d) else "month_cap"
 
 
-def _at_active_limit(user: dict[str, Any], max_active: int) -> bool:
-    """Check whether occupied evaluation slots have reached the account's ceiling."""
-    eff = user.get("max_active_runs")
-    return user.get("active_runs", 0) >= (max_active if eff is None else eff)
-
-
-def decide_start(user: dict[str, Any] | None, max_active: int) -> Literal["ok", "concurrent"]:
-    """Run-start rule: only the concurrent-run limit (`users/{uid}.max_active_runs` overrides).
-    Usage is charged at submit, not here."""
-    return "concurrent" if _at_active_limit(user or {}, max_active) else "ok"
-
-
 class PeriodUsage(NamedTuple):
     """Current consumption, applicable ceiling and reset time for one quota."""
     used: int

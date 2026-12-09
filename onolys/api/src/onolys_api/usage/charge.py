@@ -1,13 +1,12 @@
-"""Usage charge/refund transactions on the session `charge`, and run slot release.
+"""Usage charge/refund transactions on the session `charge`.
 
 A session's upload unit is charged at submit and refunded inside the transaction that writes
-`failed` (`settle_failure_charge`); releasing a run's `active_runs` slot never touches usage.
+`failed` (`settle_failure_charge`).
 """
 
-from google.api_core.exceptions import NotFound as GoogleNotFound
 from pydantic import ValidationError
 
-from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.external.firestore.store import Db
 from onolys_api.tasks.errors import kind_for_code
 from onolys_api.usage.limits import LimitDefaults, decide_charge
 from onolys_api.utils import constants as c
@@ -22,37 +21,6 @@ def invalid_run_snapshot(exc: ValidationError) -> bool:
     return exc.title == "RunDoc" and bool(errors) and all(
         error["loc"] and error["loc"][0] in fields for error in errors
     )
-
-
-def release_run_in_transaction(txn, run_ref, run: dict, user_ref, user: dict) -> bool:
-    """Give the run's `active_runs` slot back, once (all reads already done): shared by
-    `release_run_slot`, cancel, the sweep, publication and the failure writers. Never touches
-    usage: refunds live on the session `charge`. False when the run was already released."""
-    if run.get("released"):
-        return False
-    txn.update(run_ref, {"released": True})
-    if user.get("active_runs", 0) > 0:
-        txn.set(user_ref, {"active_runs": user["active_runs"] - 1}, merge=True)
-    return True
-
-
-def release_run_slot(db: Db, uid: str, sid: str, run_id: str) -> bool:
-    """Release a run's slot once. Raises NotFoundError when the run or its session is gone."""
-    owned(db.client.document(paths.session(sid)), uid)
-    run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-
-    def txn_fn(txn) -> bool:
-        run_snap = run_ref.get(transaction=txn)
-        if not run_snap.exists:
-            raise NotFoundError()
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        return release_run_in_transaction(txn, run_ref, run_snap.to_dict() or {}, user_ref, user)
-
-    try:
-        return in_transaction(db, txn_fn)
-    except GoogleNotFound:  # the run's session was deleted under it
-        raise NotFoundError() from None
 
 
 # --- Monthly charge on the session doc (`session.charge = {month, units, state}`) ---

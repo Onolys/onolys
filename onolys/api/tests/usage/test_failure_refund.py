@@ -1,5 +1,5 @@
 """The refund hook of the failure writers (`transition_session`/`advance`, `fail_run_attempt`,
-`fail_stale_session`) and slot-only release (enqueue failure, cancel, delete).
+`fail_stale_session`).
 
 A refund decrements the session's `charge.month` usage once, inside the transaction that writes
 `failed`; a second invocation changes nothing. Db-level tests run against the Firestore emulator.
@@ -16,7 +16,7 @@ from pipeline.test_first_run import (
     new_session,
     repo,  # noqa: F401  (fixture)
     set_flags,
-    user_counters,
+    units_used,
 )
 
 from onolys_api.external.firestore.store import NotFoundError, in_transaction
@@ -63,7 +63,7 @@ def _charged(repo, uid, state, **fields):  # noqa: F811
 
 
 def _used(repo, uid) -> int:  # noqa: F811
-    return user_counters(repo, uid)[1]
+    return units_used(repo, uid)
 
 
 def _charge_state(repo, uid, sid):  # noqa: F811
@@ -131,21 +131,21 @@ def test_fail_run_attempt_with_user_file_error_keeps_the_unit(repo):  # noqa: F8
     assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
 
 
-def test_run_enqueue_failure_releases_slot_and_refunds_once(repo):  # noqa: F811
+def test_run_enqueue_failure_refunds_once(repo):  # noqa: F811
     uid = _uid()
     sid = _charged(repo, uid, "awaiting_input", ready=True, **READY)
     set_flags(repo, uid, sid, rating_submitted=True)
-    maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings(max_active_runs=3))
+    maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings())
     sess = sessions_docs.get_session(repo, uid, sid)
     assert sess.state == "failed" and sess.error.code == "upstream_unavailable"
-    assert user_counters(repo, uid) == (0, 0)  # slot freed, unit refunded
+    assert units_used(repo, uid) == 0  # unit refunded
     assert _charge_state(repo, uid, sid) == "refunded"
     # a repeat of the failure write changes nothing
     try:
         _fail(repo, uid, sid, "upstream_unavailable", None)
     except Exception as e:
         assert not isinstance(e, AssertionError), e
-    assert user_counters(repo, uid) == (0, 0)
+    assert units_used(repo, uid) == 0
 
 
 def test_stale_sweep_refunds_once(repo):  # noqa: F811
@@ -153,9 +153,9 @@ def test_stale_sweep_refunds_once(repo):  # noqa: F811
     sid = _charged(repo, uid, "transcribing")
     before = datetime.now(UTC) + timedelta(hours=1)
     err = SessionError(code="deadline_exceeded", step="transcribe")
-    assert fail_stale_session(repo, uid, sid, "transcribing", before, err, release_runs=True)
+    assert fail_stale_session(repo, uid, sid, "transcribing", before, err, fail_runs=True)
     assert _used(repo, uid) == 0 and _charge_state(repo, uid, sid) == "refunded"
-    assert not fail_stale_session(repo, uid, sid, "transcribing", before, err, release_runs=True)
+    assert not fail_stale_session(repo, uid, sid, "transcribing", before, err, fail_runs=True)
     assert _used(repo, uid) == 0
 
 
@@ -168,7 +168,7 @@ def test_stale_sweep_keeps_the_unit_when_a_run_is_done(repo):  # noqa: F811
     run_docs.update_run(repo, uid, sid, "r1", {"status": "done"})
     before = datetime.now(UTC) + timedelta(hours=1)
     err = SessionError(code="deadline_exceeded", step="run")
-    assert fail_stale_session(repo, uid, sid, "running", before, err, release_runs=True)
+    assert fail_stale_session(repo, uid, sid, "running", before, err, fail_runs=True)
     assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
 
 

@@ -15,9 +15,8 @@ from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import TranscriptDoc
-from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
-from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
+from pipeline.test_first_run import new_session, repo, units_used  # noqa: F401
 
 D = LimitDefaults(eval_month=20, interview_month=5)
 DATE = "2026-11-24"
@@ -28,7 +27,7 @@ def raw(repo, path, value):
 
 
 def start(repo, uid, sid, entry, rid="r1", **kw):
-    args = (uid, sid, rid, 5, "test-version", 45)
+    args = (uid, sid, rid, "test-version", 45)
     if entry == "first":
         return pipeline_reservations.start_run(repo, *args, pipeline_reservations.FIRST_RUN)
     return pipeline_reservations.start_run(
@@ -137,7 +136,7 @@ def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
         raw(repo, f"sessions/{sid}/transcripts/current", doc)
     assert start(repo, uid, sid, entry) == "not_ready"
     assert run_docs.list_runs(repo, uid, sid) == []
-    assert user_counters(repo, uid) == (0, 0)
+    assert units_used(repo, uid) == 0
 
 
 def test_manual_start_without_rating_snapshots_empty_goal(repo):
@@ -152,7 +151,6 @@ def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed
     uid, sid = ready(repo)
     assert start(repo, uid, sid, "first") == "started"
     run_docs.update_run(repo, uid, sid, "r1", {"status": "failed"})
-    usage_charge.release_run_slot(repo, uid, sid, "r1")
     sessions_docs.update_session(repo,
         uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
     )
@@ -171,4 +169,4 @@ def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed
         new = run_docs.get_run(repo, uid, sid, "r2")
         for field in ("change_goal", "clinician_speaker", "language", "transcript_sha256"):
             assert getattr(new, field) == getattr(old, field)
-    assert user_counters(repo, uid) == ((0, 0) if changed else (1, 0))
+    assert units_used(repo, uid) == 0

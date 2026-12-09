@@ -4,14 +4,10 @@
 `delete` task when the inline attempt failed. Every step is safe to repeat:
 
 1. mark the session `deleting` (blocks reads and new runs; a no-op when already marked);
-2. release the cap slot of every run that still holds one (queued or running), exactly once, via
-   the run's `released` flag. The run task never releases a slot for a session that no longer
-   exists, so this is the single owner. Usage counters (`usage/*`, `users/*`) are per user and
-   stay;
-3. list-and-delete every object under `{uid}/{sid}/` and `uploads/{uid}/{sid}/`, then verify both
+2. list-and-delete every object under `{uid}/{sid}/` and `uploads/{uid}/{sid}/`, then verify both
    prefixes are empty (else raise: the session stays `deleting`);
-4. recursive delete of the session doc, its subcollections and `session_status/{sid}`;
-5. one content-free `session_deleted` log line, only by the call that removed the document, so
+3. recursive delete of the session doc, its subcollections and `session_status/{sid}`;
+4. one content-free `session_deleted` log line, only by the call that removed the document, so
    retries and duplicate tasks never add a second line. No tombstone is kept.
 
 An in-flight validate or run task that writes blobs after the delete is covered by
@@ -32,7 +28,6 @@ from onolys_api.external.firestore.store import (
     owned,
 )
 from onolys_api.external.gcs.blobs import BlobStore
-from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import upload_failed_stub
 from onolys_api.sessions.state import advance
@@ -42,7 +37,6 @@ from onolys_api.tasks.runner import TaskContext
 from onolys_api.usage.charge import (
     read_failure_charge,
     refund_in_transaction,
-    release_run_slot,
 )
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
@@ -59,17 +53,6 @@ def session_prefixes(uid: str, sid: str) -> tuple[str, str]:
     return paths.session_prefix(uid, sid), paths.upload_prefix(uid, sid)
 
 
-def _release_run_slots(db: Db, uid: str, sid: str) -> None:
-    """Release the `active_runs` slot of unfinished jobs. A delete never refunds usage."""
-    for run in run_docs.list_runs(db, uid, sid):
-        if run.released or run.status not in ("pending", "running"):
-            continue  # finished runs already gave their slot back
-        try:
-            release_run_slot(db, uid, sid, run.run_id)
-        except NotFoundError:  # session deleted under the run: the delete already freed the slot
-            pass
-
-
 def delete_session_data(
     db: Db, blobs: BlobStore, uid: str, sid: str, request_id: str | None = None
 ) -> bool:
@@ -81,7 +64,6 @@ def delete_session_data(
     if session is not None:
         if session.state != SESSION_DELETING:
             advance(db, uid, sid, to=SESSION_DELETING)
-        _release_run_slots(db, uid, sid)
 
     prefixes = session_prefixes(uid, sid)
     for prefix in prefixes:

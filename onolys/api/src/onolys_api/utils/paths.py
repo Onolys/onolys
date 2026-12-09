@@ -46,11 +46,6 @@ def idempotency(uid: str, key: str) -> str:
     return document(c.IDEMPOTENCY_COLLECTION, digest)
 
 
-def active_scan() -> str:
-    """Locate the Firestore checkpoint used to resume the active-run sweep."""
-    return document(c.MAINTENANCE_COLLECTION, c.ACTIVE_SCAN_ID)
-
-
 def staging_key(uid: str, sid: str, upload_id: str) -> str:
     """Address a pending audio upload in the separate uploads namespace."""
     return c.STAGING_BLOB_KEY.format(uid=uid, sid=sid, upload_id=upload_id)

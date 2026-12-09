@@ -5,7 +5,6 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from google.cloud.firestore import Increment
 from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.external.cloud_tasks.queue import InProcessQueue
@@ -22,8 +21,6 @@ from onolys_api.sessions.publication import publish_report
 from onolys_api.sessions.state import transition_plan
 from onolys_api.tasks.handlers import task_name
 from onolys_api.tasks.runner import RunAttempt
-from onolys_api.utils import constants as c
-from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 
 
@@ -61,13 +58,6 @@ def transcript(n=3, text="hello"):
         turns=[TranscriptTurn(id=f"t{i}", speaker="A" if i % 2 else "B", text=text) for i in range(n)],
         language="en",
         duration_ms=1000,
-    )
-
-
-def take_slot(repo, uid):
-    """Occupy one of the user's concurrent-run slots (what a started run does)."""
-    repo.client.document(paths.document(c.USERS_COLLECTION, uid)).set(
-        {"active_runs": Increment(1)}, merge=True
     )
 
 

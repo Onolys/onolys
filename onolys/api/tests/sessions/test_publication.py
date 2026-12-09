@@ -1,4 +1,4 @@
-"""Report publication: report, run, session and slot land in one transaction."""
+"""Report publication: report, run and session land in one transaction."""
 
 import pytest
 
@@ -63,7 +63,7 @@ def publish(repo, run_id="r1", report=None):
     )  # fmt: skip
 
 
-def test_publish_is_one_unit_report_run_session_and_slot(repo):
+def test_publish_is_one_unit_report_run_and_session(repo):
     make(repo)
     run_doc(repo)
     doc = publish(repo)
@@ -72,7 +72,7 @@ def test_publish_is_one_unit_report_run_session_and_slot(repo):
     s, st = sessions_docs.get_session(repo, UID, SID), sessions_docs.get_status(repo, UID, SID)
     assert (s.state, s.latest_report_version, st.progress) == ("report_ready", 1, 100)
     run = run_docs.get_run(repo, UID, SID, "r1")
-    assert run.released and run.run_info == {"a": 1}
+    assert run.status == "done" and run.run_info == {"a": 1}
 
 
 def test_publish_after_a_cancel_stores_nothing(repo):

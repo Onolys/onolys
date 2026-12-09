@@ -178,7 +178,6 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
         UID,
         SID,
         "r1",
-        5,
         "v",
         p.RUN_START_PROGRESS,
         pipeline_reservations.FIRST_RUN)

@@ -28,7 +28,7 @@ UID = "u-create-run"
 
 @pytest.fixture(autouse=True)
 def _unique_uid(monkeypatch):
-    """The emulator persists across tests: a shared uid leaks `active_runs` slots between them."""
+    """The emulator persists across tests: a shared uid leaks usage between them."""
     monkeypatch.setattr(sys.modules[__name__], "UID", f"u-create-run-{uuid4().hex}")
 
 

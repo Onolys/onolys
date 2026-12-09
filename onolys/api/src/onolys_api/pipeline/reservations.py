@@ -9,7 +9,7 @@ from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
 from onolys_api.sessions.state import entry_fields
 from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, decide_start, utc_month
+from onolys_api.usage.limits import LimitDefaults, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import (
@@ -19,7 +19,7 @@ from onolys_api.utils.constants import (
     SESSION_RUNNING,
 )
 
-StartOutcome = Literal["started", "not_ready", "already", "concurrent"]
+StartOutcome = Literal["started", "not_ready", "already"]
 
 
 @dataclass(frozen=True)
@@ -41,10 +41,10 @@ _READY_FIELDS = ("transcript_ready", "speaker_confirmed", "clinician_speaker")
 
 
 def start_run(
-    db: Db, uid: str, sid: str, run_id: str, max_active: int,
+    db: Db, uid: str, sid: str, run_id: str,
     code_version: str, start_progress: int, policy: StartPolicy,
 ) -> StartOutcome:  # fmt: skip
-    """The one transaction that reserves a run: checks, `active_runs` slot, run doc, `running`
+    """The one transaction that reserves a run: checks, run doc, `running`
     transition. The run's units are charged at submit; here a retry re-charges them when a refund
     released them, and a run bigger than the held charge pays the difference (429
     `monthly_cap_reached` writes nothing)."""
@@ -110,12 +110,6 @@ def start_run(
             usage_charge.read_charge_usage(db, txn, uid, usage_charge.charge_month(sess, month))
             if charged else (None, {})
         )
-        if decide_start(user, max_active) != "ok":
-            if policy.first_run:  # feedback for the session the user is looking at
-                code = c.HELD_ERROR_CODE["concurrent"]
-                txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
-                txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
-            return "concurrent"
         if charged:
             usage_charge.charge_in_transaction(
                 txn, sref, sess, usage_ref, usage, user, uid, month, units, policy.charge
@@ -146,7 +140,6 @@ def start_run(
         if policy.retry_max is not None:
             fields["retry_count"] = sess.get("retry_count", 0) + 1
         txn.create(run_ref, run.to_store())
-        txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
         txn.update(sref, fields)
         txn.set(
             stref,

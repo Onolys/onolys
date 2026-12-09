@@ -45,8 +45,6 @@ USAGE_COLLECTION = "usage"
 INTERVIEWS_COLLECTION = "interviews"
 FEATURE_FLAGS_COLLECTION = "feature_flags"
 IDEMPOTENCY_COLLECTION = "idempotency"
-MAINTENANCE_COLLECTION = "_maintenance"
-ACTIVE_SCAN_ID = "sweep_active_runs"
 RATING_DRAFT_ID = "draft"
 TRANSCRIPT_ID = "current"
 
@@ -124,10 +122,7 @@ _CANCEL_EARLY = frozenset({
     SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
 })
 CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
-# The session error code a held first run exposes.
-HELD_ERROR_CODE = {"concurrent": "concurrent_runs"}
 MONTHLY_MESSAGE = "Monthly run limit reached."
-CONCURRENT_MESSAGE = "Too many runs in progress."
 INTERVIEW_MONTHLY_MESSAGE = "AI interview limit reached for this month."
 
 AUTH_CLOCK_SKEW_S = 10

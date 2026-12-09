@@ -115,7 +115,7 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
         d = run.to_dict() or {}
         claim = decide_claim(d.get("status"), d.get("started"), d.get("attempts", 0), now, lease_s)
         if claim.outcome in ("claimed", "busy"):
-            _require_active_run(session, run)
+            _require_active_run(session)
         if claim.outcome == "claimed":
             txn.update(
                 run.reference,
@@ -131,12 +131,12 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
     return in_transaction(db, txn_fn)
 
 
-def _require_active_run(session: DocumentSnapshot, run: DocumentSnapshot) -> None:
-    """Stop work after cancellation, when the session stops running or when the run is released."""
+def _require_active_run(session: DocumentSnapshot) -> None:
+    """Stop work after cancellation or when the session stops running."""
     state = session.get("state")
     if state == c.SESSION_CANCELLED:
         raise Cancelled()
-    if state != c.SESSION_RUNNING or (run.to_dict() or {}).get("released"):
+    if state != c.SESSION_RUNNING:
         raise Superseded()
 
 
@@ -160,7 +160,7 @@ class RunAttempt:
         session, run = _owned_run(self.db, self.uid, self.sid, self.run_id, txn)
         if run.get("attempts") != self.number:
             raise Superseded()
-        _require_active_run(session, run)
+        _require_active_run(session)
         if run.get("status") != c.TASK_RUNNING:
             raise Superseded()
         return effect(txn, session, run)

@@ -51,7 +51,6 @@ ERROR_CODES = (
     "rating_invalid",
     "monthly_cap_reached",
     "interview_cap_reached",
-    "concurrent_runs",
     "email_unverified",
     "conflict",
     "interview_too_long",
@@ -160,8 +159,7 @@ STATUS_TEXT = {
         "`audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
     ),
     429: (
-        "`monthly_cap_reached` (monthly cap), `concurrent_runs` (a run is already in progress) "
-        "or `rate_limited`"
+        "`monthly_cap_reached` (monthly cap) or `rate_limited`"
     ),
     500: "`internal_error`",
     503: "`upstream_unavailable`: retry shortly",

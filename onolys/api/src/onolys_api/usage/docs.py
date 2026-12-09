@@ -18,12 +18,10 @@ from onolys_api.utils import paths
 
 
 class UserDoc(Doc):
-    """Account-level quota overrides and the count of occupied evaluation slots."""
+    """Account-level quota overrides."""
     created_at: datetime = Field(default_factory=utcnow)
     # Raw console values: any shape loads (never a 500); `effective_cap` validates.
     limits: Any = None  # {eval|interview: {month: int}}
-    max_active_runs: int | None = None  # per-user override of MAX_ACTIVE_RUNS
-    active_runs: int = 0  # runs reserved and not yet released (concurrent-run limit)
 
 
 class UsageDoc(Doc):
