@@ -77,14 +77,21 @@ def test_deleting_is_terminal_and_reachable_from_everywhere(repo):
     assert m.TRANSITIONS["deleting"] == frozenset()
 
 
-def test_rerun_goes_from_report_ready_or_failed_and_restarts_at_45(repo):
+def test_rerun_goes_from_report_ready_and_restarts_at_45(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
     walk(repo, "report_ready")
     m.advance(repo, UID, SID, to="running")
     assert sessions_docs.get_status(repo, UID, SID).progress == 45
-    m.advance(repo, UID, SID, to="failed", error=SessionError(code="x"))
-    m.advance(repo, UID, SID, to="running")
-    assert sessions_docs.get_status(repo, UID, SID).progress == 45
+
+
+def test_failed_is_terminal_only_delete_leaves_it(repo):
+    assert m.TRANSITIONS["failed"] == frozenset({"deleting"})
+    walk(repo, "uploading", "validating", "failed")
+    for to in ("running", "validating", "transcribing", "awaiting_input", "uploading"):
+        with pytest.raises(ApiError) as e:
+            m.advance(repo, UID, SID, to=to)
+        assert e.value.status == 409 and e.value.details[0]["code"] == "invalid_state"
+    assert sessions_docs.get_session(repo, UID, SID).state == "failed"
 
 
 def test_failed_keeps_last_progress_and_needs_an_error(repo):
@@ -99,12 +106,6 @@ def test_failed_keeps_last_progress_and_needs_an_error(repo):
     assert sessions_docs.get_session(repo, UID, SID).error == SessionError(
         code="audio_unreadable", step="validate", counted=False
     )
-
-
-def test_error_is_cleared_when_leaving_failed(repo):
-    walk(repo, "uploading", "validating", "failed", "running")
-    assert sessions_docs.get_status(repo, UID, SID).error_code is None
-    assert sessions_docs.get_session(repo, UID, SID).error is None
 
 
 def test_stage_weights_keys_match_engine_stages():

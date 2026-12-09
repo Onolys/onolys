@@ -37,8 +37,7 @@ def _ready(repo, uid):  # noqa: F811
 
 
 def _start(repo, uid, sid):  # noqa: F811
-    return pipeline_reservations.start_run(
-        repo, uid, sid, "r1", "v", 10, pipeline_reservations.FIRST_RUN)
+    return pipeline_reservations.start_run(repo, uid, sid, "r1", "v", 10)
 
 
 def test_run_wins_then_cancel_reports_counted(repo):  # noqa: F811

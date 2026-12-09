@@ -23,34 +23,29 @@ def ready(repo):
     return uid, sid
 
 
-def reserve(repo, uid, sid, operation):
-    args = (repo, uid, sid, "run", "sha", 45)
-    if operation == "first":
-        return reservations.start_run(*args, reservations.FIRST_RUN)
-    return reservations.start_run(*args, reservations.StartPolicy())
+def reserve(repo, uid, sid):
+    return reservations.start_run(repo, uid, sid, "run", "sha", 45)
 
 
-@pytest.mark.parametrize("operation", ["first", "manual"])
 @pytest.mark.parametrize("target", ["session", "status"])
-def test_foreign_owner_is_refused_before_any_reservation(repo, operation, target):  # noqa: F811
+def test_foreign_owner_is_refused_before_any_reservation(repo, target):  # noqa: F811
     uid, sid = ready(repo)
     path = paths.session(sid) if target == "session" else paths.document(c.SESSION_STATUS_COLLECTION, sid)
     ref = repo.client.document(path)
     ref.update({"uid": "other-owner"})
     before = ref.get().to_dict()
     with pytest.raises(NotFoundError):
-        reserve(repo, uid, sid, operation)
+        reserve(repo, uid, sid)
     assert ref.get().to_dict() == before
     assert units_used(repo, uid) == 0
     assert not list(repo.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream())
 
 
-@pytest.mark.parametrize("operation", ["first", "manual"])
-def test_missing_status_mirror_is_recreated_when_the_reservation_commits(repo, operation):  # noqa: F811
+def test_missing_status_mirror_is_recreated_when_the_reservation_commits(repo):  # noqa: F811
     uid, sid = ready(repo)
     mirror = repo.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     mirror.delete()
-    assert reserve(repo, uid, sid, operation) == "started"
+    assert reserve(repo, uid, sid) == "started"
     status = sessions_docs.get_status(repo, uid, sid)
     assert status.uid == uid
     assert status.state == "running"

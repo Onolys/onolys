@@ -1,4 +1,4 @@
-"""Caller span survives API storage and rejects errors before reserving a run."""
+"""Caller span survives API storage and rejects errors before the first run is reserved."""
 
 import json
 
@@ -33,79 +33,22 @@ async def test_create_span_survives_rating_and_first_run(client, app, span):
     assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
 
 
-@pytest.mark.parametrize("span", SPANS + [None])
-async def test_run_override_is_snapshotted_without_changing_session(client, app, span):
-    app.state.queue = Queue()
-    sid = await create(client, coded_span=SPANS[0])
-    await upload(client, sid, json.dumps(timed_document()))
-    r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": span})
-    assert r.status_code == 202, r.text
-    run = run_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
-    assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
-    assert sessions_docs.get_session(app.state.db, "upload-user", sid).coded_span.start_turn == 0
-
-
-@pytest.mark.parametrize("span", SPANS + [None])
-async def test_manual_first_run_defaults_to_session_span(client, app, span):
-    app.state.queue = Queue()
-    sid = await create(client, coded_span=span)
-    assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
-    r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={})
-    assert r.status_code == 202, r.text
-    run = run_docs.get_run(app.state.db, "upload-user", sid, r.json()["run_id"])
-    assert (run.coded_span.model_dump(exclude_none=True) if run.coded_span else None) == span
-
-
-@pytest.mark.parametrize("prior_span", [SPANS[1], None], ids=["override", "whole-session"])
-async def test_failed_run_is_terminal_and_keeps_span(client, app, prior_span):
-    """`POST /runs` on a failed session is 409: the failed run and the saved span stay as they were."""
-    sid = await create(client, coded_span=SPANS[0])
-    assert (await upload(client, sid, json.dumps(timed_document()))).status_code == 202
-    app.state.queue = None  # A dispatch failure creates and refunds a failed run snapshot.
-    failed = await client.post(
-        f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": prior_span}
-    )
-    assert failed.status_code == 503, failed.text
-    repo = app.state.db
-    (prior,) = run_docs.list_runs(repo, "upload-user", sid)
-    assert prior.status == "failed"
-    snapshot = prior.model_dump()
-
-    app.state.queue = Queue()
-    refused = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={})
-    assert refused.status_code == 409, refused.text  # a failed session is terminal
-    assert run_docs.list_runs(repo, "upload-user", sid) == [prior]
-    assert run_docs.get_run(repo, "upload-user", sid, prior.run_id).model_dump() == snapshot
-    assert sessions_docs.get_session(repo, "upload-user", sid).coded_span.model_dump(exclude_none=True) == SPANS[0]
-
-
 @pytest.mark.parametrize("span", [{}, {"start_turn": 0}, {"start_turn": 0, "end_turn": 0},
     {"start_turn": True, "end_turn": 2}, {"start_ms": 0.5, "end_ms": 1000},
     {"start_turn": 0, "end_turn": 1, "start_ms": 0, "end_ms": 1000}])
-@pytest.mark.parametrize("boundary", ["create", "run"])
-async def test_bad_shape_returns_specific_422(client, app, span, boundary):
+async def test_bad_shape_returns_specific_422(client, app, span):
     app.state.queue = Queue()
-    url = "/v1/sessions"
-    if boundary == "run":
-        sid = await create(client)
-        await upload(client, sid, json.dumps(document()))
-        url += f"/{sid}/runs"
-    r = await client.post(url, headers=auth_headers(), json={"coded_span": span})
+    r = await client.post("/v1/sessions", headers=auth_headers(), json={"coded_span": span})
     assert r.status_code == 422, r.text
     assert r.json()["details"][0]["code"] == "invalid_coded_span"
 
 
 @pytest.mark.parametrize("span", [{"start_turn": 0, "end_turn": 3}, SPANS[1],
                                    {"start_ms": 9999, "end_ms": 10000}])
-@pytest.mark.parametrize("boundary", ["upload", "run"])
-async def test_content_error_rejected_before_usage(client, app, span, boundary):
+async def test_content_error_rejected_before_usage(client, app, span):
     app.state.queue = Queue()
-    sid = await create(client, **({"coded_span": span} if boundary == "upload" else {}))
-    if boundary == "upload":
-        r = await upload(client, sid, json.dumps(document()))
-    else:
-        await upload(client, sid, json.dumps(document()))
-        r = await client.post(f"/v1/sessions/{sid}/runs", headers=auth_headers(), json={"coded_span": span})
+    sid = await create(client, coded_span=span)
+    r = await upload(client, sid, json.dumps(document()))
     assert r.status_code == 422, r.text
     assert r.json()["details"][0]["code"] == "invalid_coded_span"
     assert not app.state.queue.calls

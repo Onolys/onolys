@@ -40,13 +40,6 @@ def refund_applies(failure) -> bool:
     return kind != c.FAILURE_USER_FILE or failure.code == "speakers_not_separated"
 
 
-def charge_month(session: dict, current: str) -> str:
-    """The month whose usage doc a charge on this session touches: a `held` charge keeps its own
-    month (so a top-up and its refund land on the same doc), anything else the `current` one."""
-    charge = session.get("charge") or {}
-    return charge["month"] if charge.get("state") == "held" and charge.get("month") else current
-
-
 def read_charge_usage(db: Db, txn, uid: str, month: str | None):
     """Read the usage doc of `month` (a charge's month, never the current one). Call before any
     write in the transaction. Returns `(ref, data)`; `(None, {})` when there is no month."""
@@ -60,26 +53,17 @@ def charge_in_transaction(
     txn, session_ref, session: dict, usage_ref, usage: dict, user: dict, uid: str, month: str,
     units: int, defaults: LimitDefaults,
 ) -> bool:
-    """Make the session's charge cover `units` of the month's upload allowance, in the caller's
-    transaction (all reads, incl. `read_charge_usage` of `charge_month`, already done): takes all
-    `units` when nothing is held, or only the difference when a `held` charge covers fewer (a run
-    bigger than the submit). Returns False with nothing written when the held charge already covers
-    `units` or the session is linked to an interview (never charged); raises 429
-    `monthly_cap_reached` when the units do not fit."""
-    if session.get("interview_id"):
+    """Charge the session's `units` of the month's upload allowance, in the caller's
+    transaction (all reads, incl. `read_charge_usage`, already done). Returns False with nothing
+    written when a charge is already held (idempotent) or the session is linked to an interview
+    (never charged); raises 429 `monthly_cap_reached` when the units do not fit."""
+    if session.get("interview_id") or (session.get("charge") or {}).get("state") == "held":
         return False
-    held = session.get("charge") or {}
-    if held.get("state") == "held":
-        month, extra = held["month"], units - held.get("units", 1)
-    else:
-        extra = units
-    if extra <= 0:
-        return False
-    if decide_charge(user, usage, "eval", defaults, extra) != "ok":
+    if decide_charge(user, usage, "eval", defaults, units) != "ok":
         raise ApiError.of(429, "monthly_cap_reached", c.MONTHLY_MESSAGE, period="month")
     field = c.KIND_FIELD["eval"]
     txn.set(
-        usage_ref, {"uid": uid, "month": month, field: usage.get(field, 0) + extra}, merge=True
+        usage_ref, {"uid": uid, "month": month, field: usage.get(field, 0) + units}, merge=True
     )
     txn.set(
         session_ref, {"charge": {"month": month, "units": units, "state": "held"}}, merge=True

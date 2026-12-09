@@ -134,7 +134,7 @@ def _build_fields(
     """Compute private and client-visible updates together, including stage timing and progress."""
     new_state = to or session.state
     progress = status.progress
-    if to == c.SESSION_RUNNING and session.state in (c.SESSION_REPORT_READY, c.SESSION_FAILED):
+    if to == c.SESSION_RUNNING and session.state == c.SESSION_REPORT_READY:
         progress = RUN_START_PROGRESS  # a re-run restarts
     elif to is not None:
         progress = next_progress(progress, to)
