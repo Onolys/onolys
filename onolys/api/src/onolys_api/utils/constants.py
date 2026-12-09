@@ -114,6 +114,7 @@ ERROR_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
 ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
 ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
 ERROR_INTERNAL = "internal_error"
+ERROR_CREDITS_EXHAUSTED = "provider_credits_exhausted"
 RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
 
 # Usage quotas and their refusal states.

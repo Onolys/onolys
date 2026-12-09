@@ -58,6 +58,7 @@ ERROR_CODES = (
     "email_unavailable",
     "feature_disabled",
     "no_access",
+    "provider_credits_exhausted",
 )
 ErrorCode = Literal[ERROR_CODES]  # type: ignore[valid-type]
 

@@ -19,6 +19,7 @@ from .implementation.llm import (
     make_client,
 )
 from .implementation.llm.errors import (
+    LLMCreditsExhausted,
     LLMError,
     LLMRateLimited,
     LLMTimeout,
@@ -120,6 +121,7 @@ __all__ = [
     "InvalidCodedSpan",
     "LLMBadOutput",
     "LLMConfig",
+    "LLMCreditsExhausted",
     "LLMError",
     "LLMRateLimited",
     "LLMTimeout",

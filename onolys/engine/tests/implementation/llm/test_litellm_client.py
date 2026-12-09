@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from onolys_engine.implementation.llm import (
     LLMBadOutput,
+    LLMCreditsExhausted,
     LLMRateLimited,
     LLMRequest,
     LLMTimeout,
@@ -24,6 +25,8 @@ from onolys_engine.implementation.llm.litellm_client import _cost
 from onolys_engine.implementation.llm.prices import PriceBook, price_book
 from onolys_engine.implementation.utils.constants import PRICES_ENV
 from onolys_engine.implementation.utils.errors import ConfigError
+
+from .fixtures import provider_errors as fx
 
 pytestmark = pytest.mark.unit
 
@@ -427,3 +430,12 @@ async def test_request_can_disable_only_response_parse_retries(call_log, mock):
     assert call_log.calls[0]["max_retries"] == 2
     assert metrics.records[0]["attempts"] == 1
     assert metrics.records[0]["input_tokens"] == 10
+
+
+# --- credits exhausted ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("make", [fx.openai_insufficient_quota, fx.anthropic_credit_balance_low])
+async def test_credits_exhausted_is_classified_from_the_final_exception(make):
+    with pytest.raises(LLMCreditsExhausted):
+        await client(one(route(make(), max_retries=3, backoff_s=5))).send(req())

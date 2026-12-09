@@ -52,6 +52,7 @@ describe("analytics error reasons", () => {
     ["internal_error", "upstream"],
     ["output_invalid", "upstream"],
     ["run_failed", "upstream"],
+    ["provider_credits_exhausted", "upstream"],
     ["rate_limited", "cap_reached"],
     ["unauthenticated", "not_allowed"],
     ["forbidden", "not_allowed"],

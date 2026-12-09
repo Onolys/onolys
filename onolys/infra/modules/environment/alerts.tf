@@ -1,4 +1,4 @@
-# Failure alerts: two per env, to the owner's email channel.
+# Failure alerts: three per env, to the owner's email channel.
 # Metric always exists; the policies are gated by var.alerts_enabled (prod on, staging behind var.staging_alerts).
 
 resource "google_logging_metric" "api_5xx" {
@@ -30,6 +30,39 @@ resource "google_monitoring_alert_policy" "failed" {
         resource.type="cloud_run_revision"
         resource.labels.service_name=("onolys-api-${var.env}" OR "onolys-worker-${var.env}")
         jsonPayload.status="failed"
+      EOT
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "300s"
+    }
+    auto_close = "1800s"
+  }
+
+  notification_channels = var.notification_channel_ids
+}
+
+# Error codes that email the owner at once (in addition to the generic failed alert). Add a code here to alert on it.
+locals {
+  immediate_alert_codes = ["provider_credits_exhausted"]
+}
+
+resource "google_monitoring_alert_policy" "immediate" {
+  count        = var.alerts_enabled ? 1 : 0
+  project      = var.project
+  display_name = "Onolys immediate action needed (${var.env})"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "failed log line with an immediate-alert error_code"
+    condition_matched_log {
+      filter = <<-EOT
+        resource.type="cloud_run_revision"
+        resource.labels.service_name=("onolys-api-${var.env}" OR "onolys-worker-${var.env}")
+        jsonPayload.status="failed"
+        jsonPayload.error_code=(${join(" OR ", [for c in local.immediate_alert_codes : "\"${c}\""])})
       EOT
     }
   }
