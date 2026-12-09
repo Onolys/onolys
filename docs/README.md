@@ -80,6 +80,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Data model](onolys/reference/data-model.md) explains the Firestore collections, the session bucket layout, and the upload flow.
 - [Product API](onolys/reference/public-api.md) covers authentication, endpoints, and how clients follow session progress.
 - [Transcript format](onolys/reference/transcript-format.md) describes speakers, turns, and timestamps.
+- [Error codes](onolys/reference/error-codes.md) lists every public error code with its message, whether the monthly unit is refunded, and when it happens.
 - [Report warnings](onolys/reference/warnings.md) explains warnings about input quality and the resulting codes.
 - [Email action links](onolys/reference/web-email-actions.md) explains how the web app handles email verification and password resets.
 
