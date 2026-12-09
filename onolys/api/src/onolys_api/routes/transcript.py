@@ -27,19 +27,8 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 def _public_error(error: TranscriptInputError) -> ApiError:
-    """Keep the input issue in the API response and use 413 for oversized input."""
-    return ApiError(
-        413 if error.code is ErrorCode.TRANSCRIPT_TOO_LARGE else 422,
-        error.message,
-        [
-            {
-                "code": error.code.code,
-                "message": error.message,
-                "field": error.field,
-                "issue": error.issue,
-            }
-        ],
-    )
+    """Keep the input issue (field path and issue code) in the API response; its text is logged."""
+    return ApiError(error.code, field=error.field, issue=error.issue, detail=error.detail)
 
 
 @router.put(
@@ -70,8 +59,8 @@ async def upload_transcript(
     session = await run_in_threadpool(transcript_upload_session, db, user.uid, id)
     media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media not in ("application/json", "text/plain"):
-        raise ApiError.of(
-            415, ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Use application/json or text/plain."
+        raise ApiError(
+            ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail="use application/json or text/plain"
         )
 
     # Keep the transcript-specific size error and validate the whole body before parsing.

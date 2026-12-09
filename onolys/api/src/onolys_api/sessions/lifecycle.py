@@ -242,7 +242,9 @@ def list_sessions(
     try:
         page = sessions_docs.list_sessions(db, uid, limit=limit, cursor=cursor)
     except NotFoundError:
-        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "cursor: invalid cursor") from None
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS, field="cursor", detail="invalid cursor"
+        ) from None
     now = clock()
     sessions = [settle_if_stale(db, s, now, settings) for s in page.items]
     visible = [s for s in sessions if s.state != SESSION_DELETING]

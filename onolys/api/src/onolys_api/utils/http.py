@@ -23,7 +23,7 @@ from onolys_api.utils.constants import (
     MAX_JSON_BODY_BYTES,
 )
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ApiError, ErrorDetail, error_body
+from onolys_api.utils.errors import ApiError, ErrorDetail, error_body, error_detail
 from onolys_api.utils.log import bind, reset, snapshot
 from onolys_api.utils.request_body import BodyLimitMiddleware
 
@@ -89,12 +89,11 @@ def _body_limit_exempt(scope: Scope) -> bool:
 
 def _body_limit_response(scope: Scope) -> JSONResponse:
     """Reject oversized bodies with a 413 and include the middleware request ID."""
-    message = "Request body is too large."
+    code = ErrorCode.BODY_TOO_LARGE
     body = error_body(
-        413, message, [{"code": ErrorCode.BODY_TOO_LARGE.code, "message": message}],
-        _request_id(scope),
+        code.http_status, code.message, [error_detail(code)], _request_id(scope)
     )
-    return JSONResponse(body, status_code=413)
+    return JSONResponse(body, status_code=code.http_status)
 
 
 class RequestLogMiddleware:
@@ -182,11 +181,8 @@ class ContractCORSMiddleware(CORSMiddleware):
                 status_code=resp.status_code,
                 content=error_body(
                     resp.status_code,
-                    "Cross-origin request blocked.",
-                    [{
-                        "code": ErrorCode.CORS_REJECTED.code,
-                        "message": ErrorCode.CORS_REJECTED.message,
-                    }],
+                    ErrorCode.CORS_REJECTED.message,
+                    [error_detail(ErrorCode.CORS_REJECTED)],
                 ),
             )
         return resp
@@ -208,6 +204,13 @@ def register_error_handlers(app: FastAPI) -> None:
     """Install the exception handlers that enforce the public JSON error format."""
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):
+        if exc.detail is not None or exc.exc is not None:
+            log.emit(
+                "api_error", logging.ERROR if exc.status >= 500 else logging.WARNING,
+                status=exc.status, error_code=exc.code, detail=exc.detail,
+                exc_class=type(exc.exc).__name__ if exc.exc is not None else None,
+                request_id=_rid(request),
+            )  # fmt: skip
         return _response(request, exc.status, exc.message, exc.details)
 
     @app.exception_handler(StarletteHTTPException)
@@ -225,10 +228,10 @@ def register_error_handlers(app: FastAPI) -> None:
             504: ErrorCode.DEADLINE_EXCEEDED,
         }
         if exc.status_code == 400:  # undecodable body: same documented 422 as invalid JSON
+            code = ErrorCode.INVALID_PARAMETERS
             return _response(
-                request, 422, "Request rejected: invalid parameters.",
-                [{"code": ErrorCode.INVALID_PARAMETERS.code, "message": "body: invalid parameter"}],
-            )  # fmt: skip
+                request, code.http_status, code.message, [error_detail(code, field="body")]
+            )
         if exc.status_code in known:
             code = known[exc.status_code]
         elif exc.status_code >= 500:
@@ -236,21 +239,22 @@ def register_error_handlers(app: FastAPI) -> None:
         else:
             code = ErrorCode.REQUEST_REJECTED
         return _response(
-            request, exc.status_code, code.message, [{"code": code.code, "message": code.message}]
+            request, exc.status_code, code.message, [error_detail(code)]
         )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
         # paths only: pydantic messages can embed input values
         details: list[ErrorDetail] = [
-            {
-                "code": (ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
-                         else ErrorCode.INVALID_PARAMETERS).code,
-                "message": f"{'/'.join(str(p) for p in e['loc'])}: invalid parameter",
-            }
+            error_detail(
+                ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
+                else ErrorCode.INVALID_PARAMETERS,
+                field="/".join(str(p) for p in e["loc"]),
+            )
             for e in exc.errors()[:5]
-        ] or [{"code": ErrorCode.INVALID_PARAMETERS.code, "message": "invalid parameter"}]
-        return _response(request, 422, "Request rejected: invalid parameters.", details)
+        ] or [error_detail(ErrorCode.INVALID_PARAMETERS)]
+        code = ErrorCode.INVALID_PARAMETERS
+        return _response(request, code.http_status, code.message, details)
 
     @app.exception_handler(Exception)
     async def _any(request: Request, exc: Exception):
@@ -260,7 +264,7 @@ def register_error_handlers(app: FastAPI) -> None:
         )  # fmt: skip
         code = ErrorCode.INTERNAL_ERROR
         return _response(
-            request, 500, code.message, [{"code": code.code, "message": code.message}]
+            request, code.http_status, code.message, [error_detail(code)]
         )
 
 

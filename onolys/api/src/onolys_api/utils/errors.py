@@ -1,4 +1,4 @@
-"""Public error bodies. Messages are fixed text only, never instance values."""
+"""Public error bodies. Messages are the registry text of the code, never instance values."""
 
 from typing import Literal, NotRequired, TypedDict
 
@@ -44,10 +44,10 @@ class ErrorDetailModel(BaseModel):
     field: str | None = Field(
         None,
         description=(
-            "`/`-joined path of the offending field in the rating card or transcript (e.g. "
-            "`globals/cct/reason`); `$` is the whole input. Set on `rating_invalid` "
-            "or transcript upload errors. A path only, "
-            "never user text."
+            "`/`-joined path of the offending field in the request, rating card or transcript "
+            "(e.g. `preset`, `globals/cct/reason`); `$` is the whole input. Set when an error "
+            "names a field, such as `invalid_parameters`, `rating_invalid` or transcript upload "
+            "errors. A path only, never user text."
         ),
     )
     issue: (
@@ -89,32 +89,54 @@ class ErrorResponse(BaseModel):
 ERROR_RESPONSES = {"default": {"model": ErrorResponse, "description": "Error"}}
 
 
-class ApiError(Exception):
-    """A client-safe failure that carries an HTTP status and structured reasons."""
-    def __init__(
-        self, status: int, message: str, details: list[ErrorDetail], request_id: str | None = None
-    ):
-        super().__init__(message)
-        self.status = status
-        self.message = message
-        self.details = details
-        self.request_id = request_id
+def error_detail(
+    code: ErrorCode,
+    *,
+    field: str | None = None,
+    issue: str | None = None,
+    period: Literal["month"] | None = None,
+) -> ErrorDetail:
+    """One failure reason: the registry message of the code, plus the optional structured
+    `field`, `issue` and `period`. Never free text."""
+    reason: ErrorDetail = {"code": code.code, "message": code.message}
+    if field is not None:
+        reason["field"] = field
+    if issue is not None:
+        reason["issue"] = issue
+    if period is not None:
+        reason["period"] = period
+    return reason
 
-    @classmethod
-    def of(
-        cls,
-        status: int,
+
+class ApiError(Exception):
+    """A client-safe failure. Its status and its message come from the `ErrorCode` registry.
+
+    `field`, `issue` and `period` are structured and go in the response. `detail` (a short note
+    with ids or counts, never transcript text) and `exc` (the underlying exception) are internal:
+    they are logged, never in the response body. `details` replaces the single reason when one
+    request fails for several (build each with `error_detail`).
+    """
+
+    def __init__(
+        self,
         code: ErrorCode,
-        message: str | None = None,
+        *,
+        field: str | None = None,
+        issue: str | None = None,
         period: Literal["month"] | None = None,
-    ) -> "ApiError":
-        """Build a failure with one reason and an optional usage period. A missing message is the
-        registry message of the code."""
-        message = message or code.message
-        detail: ErrorDetail = {"code": code.code, "message": message}
-        if period is not None:
-            detail["period"] = period
-        return cls(status, message, [detail])
+        details: list[ErrorDetail] | None = None,
+        detail: str | None = None,
+        exc: BaseException | None = None,
+        request_id: str | None = None,
+    ):
+        super().__init__(code.message)
+        self.code = code
+        self.status = code.http_status
+        self.message = code.message
+        self.details = details or [error_detail(code, field=field, issue=issue, period=period)]
+        self.detail = detail
+        self.exc = exc
+        self.request_id = request_id
 
 
 STATUS_TEXT = {

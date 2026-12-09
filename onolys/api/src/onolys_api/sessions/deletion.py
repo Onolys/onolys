@@ -162,6 +162,6 @@ def request_delete(
                 "delete_enqueue_failed", logging.ERROR, session_id=sid,
                 exc_class=type(qe).__name__, request_id=request_id,
             )
-        raise ApiError.of(
-            503, ErrorCode.UPSTREAM_UNAVAILABLE, "Deletion is in progress; it will finish shortly."
+        raise ApiError(
+            ErrorCode.UPSTREAM_UNAVAILABLE, detail="deletion is in progress; it will finish shortly"
         ) from None

@@ -133,10 +133,12 @@ def create_interview(
     """Validate the selection and atomically reserve a practice trial, with a delayed sweep."""
     scenario = scenarios.get(scenario_id)
     if scenario is None:
-        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "scenario_id: unknown scenario")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS, field="scenario_id", detail="unknown scenario"
+        )
     voice = voice or scenario["voice"]
     if voice not in voices:
-        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "voice: unknown voice")
+        raise ApiError(ErrorCode.INVALID_PARAMETERS, field="voice", detail="unknown voice")
     now = clock()
     abandon_open_interviews(db, settings, uid, now)
     iid = uuid4().hex
@@ -307,4 +309,4 @@ def start_interview(db: Db, settings: Settings, uid: str, iid: str, doc: Intervi
     when the caller already has an open one."""
     outcome = create_interview_reserved(db, uid, iid, doc, LimitDefaults.from_settings(settings))
     if outcome == "open_exists":
-        raise ApiError.of(409, ErrorCode.CONFLICT, "Another interview is already starting.")
+        raise ApiError(ErrorCode.CONFLICT, detail="another interview is already starting")

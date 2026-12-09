@@ -37,9 +37,9 @@ def request_upload(
     """Reserve a staging key, replace any earlier upload and sign a size-limited PUT."""
     fmt = resolve_format(content_type, filename_ext)
     if fmt is None:
-        raise ApiError.of(422, ErrorCode.UNSUPPORTED_AUDIO)
+        raise ApiError(ErrorCode.UNSUPPORTED_AUDIO)
     if size_bytes > MAX_UPLOAD_BYTES:
-        raise ApiError.of(422, ErrorCode.AUDIO_TOO_LARGE)
+        raise ApiError(ErrorCode.AUDIO_TOO_LARGE)
     owned_open(db, uid, id)
     upload_id = uuid4().hex
     canonical = CANONICAL_TYPES[fmt]
@@ -83,9 +83,7 @@ def complete_upload(
     ):
         raise invalid_state()
     if not blobs.exists(staging_key(uid, id, session.upload.upload_id)):
-        raise ApiError.of(
-            409, ErrorCode.INVALID_STATE, "No uploaded audio was found for this session."
-        )
+        raise ApiError(ErrorCode.INVALID_STATE, detail="no uploaded audio found for this session")
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 
@@ -109,7 +107,7 @@ def complete_upload(
         )  # name-deduplicated: a repeated `complete` is harmless
     except Exception:
         # state stays `validating`, so the client can simply call `complete` again
-        raise ApiError.of(503, ErrorCode.UPSTREAM_UNAVAILABLE) from None
+        raise ApiError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)

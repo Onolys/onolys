@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from onolys_api.external.firestore.store import Db
 from onolys_api.external.gcs.blobs import BlobStore, build_blobs
 from onolys_api.external.stt.providers import FixtureStt, RealStt, load_stt_config, select_stt
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.http import NoStoreMiddleware
 from onolys_api.utils.request_body import BodyLimitMiddleware
 from onolys_engine import PriceBook
@@ -55,9 +56,9 @@ def _body_limit_exempt(scope: Scope) -> bool:
 
 def _body_limit_response(_scope: Scope) -> JSONResponse:
     """Send the standard 413 error for a request above the body limit."""
+    code = ErrorCode.BODY_TOO_LARGE
     return JSONResponse(
-        {"error": {"code": "upload_too_large", "message": "Request body exceeds the size limit."}},
-        status_code=413,
+        {"error": {"code": code.code, "message": code.message}}, status_code=code.http_status
     )
 
 

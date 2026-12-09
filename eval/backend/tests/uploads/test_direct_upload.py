@@ -52,8 +52,8 @@ def test_conflicting_speaker_roles_reject_transcript_upload_before_writes(servic
     response = upload(client(services=services), raw=json.dumps(data).encode())
     assert response.status_code == 422, response.text
     error = response.json()["error"]
-    assert error["code"] == "upload_invalid"
-    assert error["message"] == "A speaker cannot be both clinician and client."
+    assert error["code"] == "transcript_invalid"
+    assert error["message"] == "The transcript could not be read."
     assert services.session_bucket.list_keys("") == [] and services.enqueued == []
 
 
@@ -130,8 +130,8 @@ def test_malformed_multipart_has_no_writes(services):
         headers={**AUTH, "Content-Type": "multipart/form-data; charset=utf-8"},
         content=b"missing boundary",
     )
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "multipart_invalid"
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_parameters"
     assert services.session_bucket.list_keys("") == []
 
 
@@ -145,7 +145,9 @@ def test_oversized_gold_has_no_writes(services):
         },
     )
     assert response.status_code == 413
-    assert response.json()["error"]["message"] == "Gold file exceeds the size limit."
+    assert response.json()["error"] == {
+        "code": "body_too_large", "message": "Request body too large.", "field": "gold"
+    }
     assert services.session_bucket.list_keys("") == []
 
 
@@ -162,7 +164,7 @@ def test_streamed_body_limit_without_content_length(services):
         content=iter(chunks),
     )
     assert response.status_code == 413
-    assert response.json()["error"]["message"] == "Upload exceeds the size limit."
+    assert response.json()["error"]["message"] == "Request body too large."
     assert services.session_bucket.list_keys("") == []
 
 
@@ -208,3 +210,15 @@ def test_multipart_rejects_recordings_without_writes(services, name, mime, raw):
     assert response.json()["error"]["code"] == "unsupported_media_type"
     assert {doc.id for doc in services.repository.uploads.stream()} == before
     assert services.session_bucket.list_keys("") == [] and services.enqueued == []
+
+
+def test_rejection_message_is_the_registry_text_and_detail_is_only_logged(services, caplog):
+    data = transcript()
+    data["turns"].append({**data["turns"][0], "id": "t3", "role": "client"})
+    with caplog.at_level("WARNING"):
+        response = upload(client(services=services), raw=json.dumps(data).encode())
+    error = response.json()["error"]
+    assert error["message"] == "The transcript could not be read."
+    assert "detail" not in error and "cannot be both" not in response.text
+    (record,) = [r for r in caplog.records if r.getMessage() == "upload_rejected"]
+    assert "cannot be both" in record.fields["detail"]

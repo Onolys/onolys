@@ -1,6 +1,9 @@
+import logging
+
 import jsonschema
 import pytest
 from fastapi import HTTPException
+from helpers.logging import Capture
 
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, ApiError, error_body
@@ -46,15 +49,17 @@ def test_error_body_validates(schema):
 @pytest.mark.parametrize("code", ["monthly_cap_reached", "interview_cap_reached"])
 @pytest.mark.parametrize("period", ["month"])
 def test_cap_codes_accept_period(schema, code, period):
-    err = ApiError.of(429, ErrorCode(code), "Cap.", period=period)
-    assert err.details == [{"code": code, "message": "Cap.", "period": period}]
-    body = error_body(429, "Cap.", err.details)
+    member = ErrorCode(code)
+    err = ApiError(member, period=period)
+    assert err.status == 429
+    assert err.details == [{"code": code, "message": member.message, "period": period}]
+    body = error_body(err.status, err.message, err.details)
     assert body["details"][0]["period"] == period
     jsonschema.validate(body, schema)
 
 
 def test_period_omitted_by_default(schema):
-    assert "period" not in ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, "x").details[0]
+    assert "period" not in ApiError(ErrorCode.MONTHLY_CAP_REACHED).details[0]
 
 
 @pytest.mark.parametrize("bad", ["week", "year", "", None, 1])
@@ -67,14 +72,14 @@ def test_schema_rejects_bad_period(schema, bad):
 async def test_period_serialised_in_response(client, schema, app):
     @app.get("/v1/_cap")
     async def cap():
-        raise ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, "Month.", period="month")
+        raise ApiError(ErrorCode.MONTHLY_CAP_REACHED, period="month")
 
     r = await client.get("/v1/_cap")
     assert r.status_code == 429
     jsonschema.validate(r.json(), schema)
     assert r.json()["details"][0] == {
         "code": "monthly_cap_reached",
-        "message": "Month.",
+        "message": ErrorCode.MONTHLY_CAP_REACHED.message,
         "period": "month",
     }
 
@@ -107,7 +112,7 @@ async def test_validation_error_is_422_without_values(client, schema, app):
 async def test_api_error_http_exception_and_unhandled(client, schema, app):
     @app.get("/v1/_api")
     async def a():
-        raise ApiError.of(409, ErrorCode.CONFLICT)
+        raise ApiError(ErrorCode.CONFLICT)
 
     @app.get("/v1/_auth")
     async def b():
@@ -143,3 +148,55 @@ async def test_cors_preflight_rejected_has_error_body(client, schema):
     assert r.status_code == 400
     jsonschema.validate(r.json(), schema)
     assert r.json()["details"][0]["code"] == "cors_rejected"
+
+
+@pytest.mark.parametrize("member", list(ErrorCode), ids=lambda m: m.name)
+def test_status_and_message_come_from_the_registry(member):
+    err = ApiError(member)
+    assert err.status == member.http_status
+    assert err.message == member.message
+    assert err.details == [{"code": member.code, "message": member.message}]
+
+
+def test_field_and_issue_are_structured(schema):
+    err = ApiError(ErrorCode.INVALID_PARAMETERS, field="preset", issue="invalid")
+    assert err.details == [
+        {
+            "code": "invalid_parameters", "message": ErrorCode.INVALID_PARAMETERS.message,
+            "field": "preset", "issue": "invalid",
+        }
+    ]
+    jsonschema.validate(error_body(err.status, err.message, err.details), schema)
+
+
+@pytest.fixture
+def cap():
+    handler, root = Capture(), logging.getLogger()
+    old = root.level
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    yield handler
+    root.removeHandler(handler)
+    root.setLevel(old)
+
+
+async def test_detail_and_exc_are_logged_and_never_in_the_response(client, schema, app, cap):
+    @app.get("/v1/_detail")
+    async def d():
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS, field="preset", detail="unknown preset 'x-1'",
+            exc=KeyError("secret-exc-text"),
+        )
+
+    r = await client.get("/v1/_detail", headers={"X-Request-ID": "rid"})
+    assert r.status_code == 422
+    jsonschema.validate(r.json(), schema)
+    assert r.json()["message"] == ErrorCode.INVALID_PARAMETERS.message
+    assert r.json()["details"][0]["field"] == "preset"
+    assert "unknown preset" not in r.text and "secret-exc-text" not in r.text
+    assert "detail" not in r.json() and "detail" not in r.json()["details"][0]
+    (line,) = [d for d in cap.out if d.get("event") == "api_error"]
+    assert line["detail"] == "unknown preset 'x-1'"
+    assert line["error_code"] == "invalid_parameters" and line["exc_class"] == "KeyError"
+    assert line["request_id"] == "rid"
+    assert "secret-exc-text" not in str(cap.out)

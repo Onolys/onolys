@@ -91,7 +91,7 @@ def coded_span_error(span: CodedSpan | None, audio_ms: int | None = None) -> Err
 def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
     """Raise a public 422 when the requested transcript selection cannot be scored."""
     if code := coded_input_error(transcript, span):
-        raise ApiError.of(422, code)
+        raise ApiError(code)
 
 
 def _llm_from_preset(preset: str | None) -> Any:

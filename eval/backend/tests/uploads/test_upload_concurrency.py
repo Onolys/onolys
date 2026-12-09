@@ -250,7 +250,7 @@ def test_concurrent_different_speaker_choice_returns_conflict_and_cleans_loser(s
     services.session_bucket.put_bytes = competing_choice
     response = c.post(f"/v1/uploads/{uid}/speakers", headers=AUTH, json={"clinician_speaker": "T"})
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "speaker_conflict"
+    assert response.json()["error"]["code"] == "conflict"
     assert services.repository.get_upload(uid)["clinician_speaker"] == "C"
     assert services.session_bucket.list_keys(f"eval-uploads/{uid}/transcripts/") == [published]
 

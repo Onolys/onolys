@@ -147,7 +147,7 @@ def _verify_failed(exc: Exception, uid_hash: str):
     log.emit("auth_email", logging.ERROR, email_kind="verify", uid_hash=uid_hash,
               exc_class=log.exception_class(exc),
               **_failure_fields(exc))  # fmt: skip
-    raise ApiError.of(503, ErrorCode.EMAIL_UNAVAILABLE) from None
+    raise ApiError(ErrorCode.EMAIL_UNAVAILABLE) from None
 
 
 def deliver_verification(

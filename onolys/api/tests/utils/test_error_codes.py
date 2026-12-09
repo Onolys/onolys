@@ -35,6 +35,7 @@ def test_member_shape(member):
     assert member.name == member.code.upper()
     assert member.code == member.code.lower()
     assert member.message.strip()
+    assert 400 <= member.http_status <= 599
     assert member.category in {FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE}
     assert isinstance(member.refund, bool)
     assert ErrorCode.from_code(member.code) is member
@@ -76,14 +77,14 @@ def test_refund_is_everything_but_no_speech():
 
 
 DOC = Path(__file__).resolve().parents[4] / "docs/onolys/reference/error-codes.md"
-ROW = re.compile(r"^\| `(\w+)` \| `(\w+)` \| (.+?) \| (Yes|No|n\.a\.) \| ", re.M)
+ROW = re.compile(r"^\| `(\w+)` \| (\d{3}) \| `(\w+)` \| (.+?) \| (Yes|No|n\.a\.) \| ", re.M)
 
 
-def _doc_rows() -> dict[str, tuple[str, str, str]]:
-    """code -> (category, message, refund cell) from the doc's `## Codes` table."""
+def _doc_rows() -> dict[str, tuple[int, str, str, str]]:
+    """code -> (http status, category, message, refund cell) from the doc's `## Codes` table."""
     text = DOC.read_text()
     section = text.split("\n## Codes\n", 1)[1].split("\n## ", 1)[0]
-    rows = {m[1]: (m[2], m[3], m[4]) for m in ROW.finditer(section)}
+    rows = {m[1]: (int(m[2]), m[3], m[4], m[5]) for m in ROW.finditer(section)}
     assert len(rows) == section.count("\n| `"), "a table row did not parse"
     return rows
 
@@ -92,7 +93,8 @@ def test_error_codes_doc_table_matches_the_registry():
     rows = _doc_rows()
     assert set(rows) == {m.code for m in ErrorCode}
     for member in ErrorCode:
-        category, message, refund = rows[member.code]
+        status, category, message, refund = rows[member.code]
+        assert status == member.http_status, member.code
         assert category == member.category, member.code
         assert message == member.message, member.code
         # `n.a.` (a request error: no session, no unit): the doc says the registry flag is not

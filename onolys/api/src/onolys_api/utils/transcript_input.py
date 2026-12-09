@@ -19,10 +19,10 @@ from onolys_api.utils.error_codes import ErrorCode
 class TranscriptInputError(ValueError):
     """Transport-independent upload error, with no transcript content in its details."""
 
-    def __init__(self, code: ErrorCode, message: str, field: str, issue: str):
-        super().__init__(message)
+    def __init__(self, code: ErrorCode, detail: str, field: str, issue: str):
+        super().__init__(detail)
         self.code = code
-        self.message = message
+        self.detail = detail
         self.field = field
         self.issue = issue
 

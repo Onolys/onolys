@@ -29,7 +29,7 @@ _bearer = HTTPBearer(auto_error=False, description="Identity Platform ID token")
 
 def _unauthenticated() -> ApiError:
     """Use the same 401 for missing and invalid bearer credentials."""
-    return ApiError.of(401, ErrorCode.UNAUTHENTICATED)
+    return ApiError(ErrorCode.UNAUTHENTICATED)
 
 
 @dataclass(frozen=True)
@@ -77,13 +77,13 @@ class Authenticator:
         try:
             claims = self._verifier.verify_claims(bearer, allow_unverified=allow_unverified)
         except EmailNotVerified:
-            raise ApiError.of(403, ErrorCode.EMAIL_UNVERIFIED) from None
+            raise ApiError(ErrorCode.EMAIL_UNVERIFIED) from None
         except InvalidToken:
             raise _unauthenticated() from None
         uid = claims["sub"]
         email = _verified_email(claims)
         if not allow_unverified and not self._flags.evaluate("app_access", email):
-            raise ApiError.of(403, ErrorCode.NO_ACCESS)
+            raise ApiError(ErrorCode.NO_ACCESS)
         self._ensure_user(uid)
         return AuthUser(uid, email)
 

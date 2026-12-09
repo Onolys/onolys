@@ -66,25 +66,27 @@ async def upload(request: Request):
     form = await bounded_form(request)
     try:
         if len(form) != len(form.multi_items()) or set(form) - _FORM_FIELDS.keys():
-            error(422, "upload_invalid", "Invalid upload fields.")
+            error(ErrorCode.INVALID_PARAMETERS, detail="invalid upload fields")
         file, gold_file = form.get("file"), form.get("gold")
         if not isinstance(file, UploadFile) or (
             gold_file is not None and not isinstance(gold_file, UploadFile)
         ):
-            error(422, "upload_invalid", "An input file is required.")
+            error(ErrorCode.INVALID_PARAMETERS, field="file", detail="an input file is required")
         ext = Path(file.filename or "").suffix.lower()
         media = (file.content_type or "").split(";", 1)[0].strip().lower()
         allowed = {".json": "application/json", ".txt": "text/plain"}
         if ext not in allowed or (media and media != allowed[ext]):
             error(
-                415, ErrorCode.UNSUPPORTED_MEDIA_TYPE.code,
-                "Use a JSON or plain-text transcript.",
+                ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail="use a JSON or plain-text transcript"
             )
         raw = await file.read(MAX_TRANSCRIPT_BYTES + 1)
         if len(raw) > MAX_TRANSCRIPT_BYTES:
-            error(413, "upload_too_large", "Input file exceeds the size limit.")
+            error(
+                ErrorCode.TRANSCRIPT_TOO_LARGE, field="file",
+                detail="input file exceeds the size limit",
+            )
         if not raw:
-            error(422, "upload_invalid", "The input file is empty.")
+            error(ErrorCode.EMPTY_TRANSCRIPT, field="file", detail="the input file is empty")
         change_goal, language = form.get("change_goal", ""), form.get("language", "auto")
         if (
             not isinstance(change_goal, str)
@@ -92,7 +94,7 @@ async def upload(request: Request):
             or len(change_goal) > MAX_CHANGE_GOAL_CHARS
             or not 1 <= len(language) <= MAX_UPLOAD_LANGUAGE_CHARS
         ):
-            error(422, "upload_invalid", "Invalid change goal or language.")
+            error(ErrorCode.INVALID_PARAMETERS, detail="invalid change goal or language")
         span_value = form.get("coded_span")
         span = UPLOAD_SPAN.validate_python(json.loads(span_value) if span_value else None)
         transcript = (
@@ -105,7 +107,10 @@ async def upload(request: Request):
         if gold_file is not None:
             gold_raw = await gold_file.read(MAX_GOLD_BYTES + 1)
             if len(gold_raw) > MAX_GOLD_BYTES:
-                error(413, "upload_too_large", "Gold file exceeds the size limit.")
+                error(
+                    ErrorCode.BODY_TOO_LARGE, field="gold",
+                    detail="gold file exceeds the size limit",
+                )
             gold = Gold.model_validate_json(gold_raw)
             validate_gold(gold, transcript)
         services = bundle(request)
@@ -148,7 +153,7 @@ async def upload(request: Request):
         await asyncio.to_thread(services.repository.create_upload, uid, saved)
         return response(uid, saved)
     except TranscriptInputError as exc:
-        error(422, "upload_invalid", exc.message)
+        error(exc.code, field=exc.field, detail=exc.detail)
     except (
         InvalidCodedSpan,
         SessionTooLong,
@@ -158,6 +163,6 @@ async def upload(request: Request):
         RecursionError,
         TypeError,
     ):
-        error(422, "upload_invalid", "Invalid transcript, gold, or coded span.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="invalid transcript, gold, or coded span")
     finally:
         await form.close()

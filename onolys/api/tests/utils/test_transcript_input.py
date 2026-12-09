@@ -24,7 +24,7 @@ def assert_error(call, code, field, issue):
     with pytest.raises(TranscriptInputError) as caught:
         call()
     assert (caught.value.code.code, caught.value.field, caught.value.issue) == (code, field, issue)
-    assert caught.value.message
+    assert caught.value.detail
 
 
 def test_text_roles_names_and_ids():

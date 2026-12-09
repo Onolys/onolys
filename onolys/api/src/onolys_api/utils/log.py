@@ -39,7 +39,7 @@ API_FIELDS = frozenset({
     "audio_ms", "stt_provider", "stt_model", "job_id",
     "voice_provider", "voice_model", "voice", "frames",
     "final", "issues", "no_rating",
-    "flag", "kind", "reservation_month",
+    "flag", "kind", "reservation_month", "detail",
     # interview audio check and version fields
     "interview_id", "uploaded_s", "relay_s", "diff_s", "threshold_s", "result",
     "revision", "relay_version", "relay_revision", "web_version", "user_agent", "recorder_mime",
@@ -124,12 +124,13 @@ def exception_class(error: BaseException) -> str:
 
 
 def failed(
-    event: str, *, session_id, step, error_code, exc_class, request_id=None, run_id=None
+    event: str, *, session_id, step, error_code, exc_class, request_id=None, run_id=None,
+    detail=None,
 ) -> None:
     """The one `status=failed` line of a failed step or run (the alert and runbook match it)."""
     emit(
         event, logging.ERROR, status="failed", session_id=session_id, run_id=run_id, step=step,
-        error_code=error_code, exc_class=exc_class, request_id=request_id,
+        error_code=error_code, exc_class=exc_class, request_id=request_id, detail=detail,
     )  # fmt: skip
 
 

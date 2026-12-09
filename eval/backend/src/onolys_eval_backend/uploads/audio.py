@@ -68,19 +68,19 @@ async def start_audio_upload(request: Request):
     try:
         body = await request.json()
     except ValueError:
-        error(422, "upload_invalid", "A JSON body is required.")
+        error(ErrorCode.INVALID_PARAMETERS, field="body", detail="a JSON body is required")
     if not isinstance(body, dict) or set(body) - _AUDIO_FIELDS.keys():
-        error(422, "upload_invalid", "Invalid upload fields.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="invalid upload fields")
     ext = Path(str(body.get("filename") or "")).suffix.lower()
     media = str(body.get("content_type") or "").split(";", 1)[0].strip().lower()
     types = media_types(ext.lstrip("."))
     if not types or (media and media not in types):
-        error(415, ErrorCode.UNSUPPORTED_MEDIA_TYPE.code, "Unsupported file type.")
+        error(ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail="unsupported file type")
     size = body.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size < 1:
-        error(422, "upload_invalid", "The recording size is required.")
+        error(ErrorCode.INVALID_PARAMETERS, field="size", detail="the recording size is required")
     if size > MAX_UPLOAD_BYTES:
-        error(413, "upload_too_large", "Input file exceeds the size limit.")
+        error(ErrorCode.AUDIO_TOO_LARGE, field="size", detail="input file exceeds the size limit")
     change_goal, language = body.get("change_goal", ""), body.get("language", "en")
     if (
         not isinstance(change_goal, str)
@@ -88,17 +88,20 @@ async def start_audio_upload(request: Request):
         or len(change_goal) > MAX_CHANGE_GOAL_CHARS
         or not 1 <= len(language) <= MAX_UPLOAD_LANGUAGE_CHARS
     ):
-        error(422, "upload_invalid", "Invalid change goal or language.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="invalid change goal or language")
     try:
         span = UPLOAD_SPAN.validate_python(body.get("coded_span"))
         gold = None
         if body.get("gold") is not None:
             if len(json.dumps(body["gold"])) > MAX_GOLD_BYTES:
-                error(413, "upload_too_large", "Gold file exceeds the size limit.")
+                error(
+                    ErrorCode.BODY_TOO_LARGE, field="gold",
+                    detail="gold file exceeds the size limit",
+                )
             gold = Gold.model_validate(body["gold"])
             validate_gold(gold, None)  # turn IDs are checked once the transcript exists
     except (ValidationError, ValueError, TypeError, RecursionError):
-        error(422, "upload_invalid", "Invalid gold or coded span.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="invalid gold or coded span")
     services = bundle(request)
     params = services.stt_params(language)
     uid = uuid4().hex
@@ -157,11 +160,11 @@ async def complete_audio_upload(upload_id: str, request: Request):
             if saved["status"] == "transcribing":
                 await ensure_audio_dispatch(bundle(request), upload_id, saved)
             return response(upload_id, saved)
-        error(409, "upload_not_ready", "This upload cannot be completed.")
+        error(ErrorCode.INVALID_STATE, detail="this upload cannot be completed")
     services = bundle(request)
     size = await asyncio.to_thread(services.session_bucket.size, saved["input_path"])
     if size is None:
-        error(409, "upload_missing", "The recording has not been uploaded yet.")
+        error(ErrorCode.INVALID_STATE, detail="the recording has not been uploaded yet")
     ext = Path(saved["input_path"]).suffix
     head = b""
     if 0 < size <= MAX_UPLOAD_BYTES:
@@ -172,7 +175,8 @@ async def complete_audio_upload(upload_id: str, request: Request):
         failed = {
             "status": "failed",
             "error": {
-                "code": "audio_invalid", "message": "Audio bytes do not match the file type."
+                "code": ErrorCode.UNSUPPORTED_AUDIO.code,
+                "message": ErrorCode.UNSUPPORTED_AUDIO.message,
             },
         }
         changed = await asyncio.to_thread(
@@ -180,7 +184,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
         )
         if not changed:
             return response(upload_id, await read_upload(request, upload_id))
-        error(422, "audio_invalid", "Audio bytes do not match the file type.")
+        error(ErrorCode.UNSUPPORTED_AUDIO, detail="audio bytes do not match the file type")
     updates = {"status": "transcribing", "transcribing_since": utc_now().isoformat()}
     transitioned = await asyncio.to_thread(
         services.repository.transition_upload, upload_id, "awaiting_upload", updates

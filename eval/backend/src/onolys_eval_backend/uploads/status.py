@@ -4,6 +4,7 @@ import asyncio
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.transcript_input import (
     validate_transcript_input,
 )
@@ -56,14 +57,14 @@ async def pick_speaker(upload_id: str, request: Request):
     """Choose an observed speaker as the clinician so the transcript is ready for evaluation."""
     saved = await read_upload(request, upload_id)
     if saved["status"] not in {"ready", "awaiting_speakers"}:
-        error(409, "upload_not_ready", "Transcription is not ready.")
+        error(ErrorCode.INVALID_STATE, detail="transcription is not ready")
     try:
         body = await request.json()
     except ValueError:
-        error(422, "speaker_invalid", "Choose an observed speaker.")
+        error(ErrorCode.INVALID_PARAMETERS, field="speaker", detail="choose an observed speaker")
     speaker = body.get(_SPEAKER_FIELD) if isinstance(body, dict) else None
     if not isinstance(speaker, str) or speaker not in {row["speaker"] for row in saved["speakers"]}:
-        error(422, "speaker_invalid", "Choose an observed speaker.")
+        error(ErrorCode.INVALID_PARAMETERS, field="speaker", detail="choose an observed speaker")
     services = bundle(request)
     transcript = validate_transcript_input(
         await asyncio.to_thread(read_json, services.session_bucket, saved["transcript_path"])
@@ -97,4 +98,4 @@ async def pick_speaker(upload_id: str, request: Request):
     current = await read_upload(request, upload_id)
     if current["status"] == "ready" and current.get("clinician_speaker") == speaker:
         return response(upload_id, current)
-    error(409, "speaker_conflict", "The speaker choice changed. Reload the upload and try again.")
+    error(ErrorCode.CONFLICT, detail="the speaker choice changed")

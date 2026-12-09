@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Literal, NotRequired, TypedDict
 
@@ -13,6 +14,7 @@ from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.eval_group import read_record, update_record
+from onolys_eval_backend.logs import emit
 
 
 class UploadSpeaker(TypedDict):
@@ -22,7 +24,7 @@ class UploadSpeaker(TypedDict):
 
 
 class UploadError(TypedDict):
-    """Stable failure code and display message for an upload that could not proceed."""
+    """Stable failure code and its registry message for an upload that could not proceed."""
     code: str
     message: str
 
@@ -53,9 +55,21 @@ def utc_now():
     return datetime.now(UTC)
 
 
-def error(status, code, message):
-    """Raise an HTTP error with a stable code and a message clients can display."""
-    raise HTTPException(status, detail={"code": code, "message": message})
+def error(code: ErrorCode, *, field: str | None = None, detail: str | None = None):
+    """Raise the HTTP error of a registry code: its status and message come from the registry.
+
+    `field` names the offending input in the response. `detail` is internal: it is logged,
+    never sent.
+    """
+    if detail is not None:
+        emit(
+            logging.getLogger(__name__), "upload_rejected", logging.WARNING,
+            status=code.http_status, error_code=code, detail=detail,
+        )
+    body = {"code": code.code, "message": code.message}
+    if field is not None:
+        body["field"] = field
+    raise HTTPException(code.http_status, detail=body)
 
 
 def bundle(request):
@@ -69,7 +83,7 @@ async def read_upload(request, upload_id):
         owned_upload, bundle(request).repository, upload_id, request.state.user_uid
     )
     if saved is None:
-        error(404, ErrorCode.NOT_FOUND.code, "Upload not found.")
+        error(ErrorCode.NOT_FOUND)
     return saved
 
 

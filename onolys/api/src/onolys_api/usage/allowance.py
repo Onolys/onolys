@@ -91,7 +91,7 @@ class Usage:
         month = utc_month()
         user, usage_ref, usage = self._read_for_charge(month)
         if decide_charge(user, usage, "eval", defaults, units) != "ok":
-            raise ApiError.of(429, ErrorCode.MONTHLY_CAP_REACHED, period="month")
+            raise ApiError(ErrorCode.MONTHLY_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, units)
         charge = {"month": month, "units": units, "state": CHARGE_HELD}
         self._txn.set(self._ref, {"charge": charge}, merge=True)
@@ -128,7 +128,7 @@ class Usage:
         month = self._doc["reservation_month"]
         user, usage_ref, usage = self._read_for_charge(month)
         if decide_charge(user, usage, "interview", defaults) != "ok":
-            raise ApiError.of(429, ErrorCode.INTERVIEW_CAP_REACHED, period="month")
+            raise ApiError(ErrorCode.INTERVIEW_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, 1)
         return True
 

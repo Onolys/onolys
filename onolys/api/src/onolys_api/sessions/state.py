@@ -46,12 +46,12 @@ _KEEP: Any = object()
 
 def invalid_state() -> ApiError:
     """Build the shared 409 when the current processing state prevents an operation."""
-    return ApiError.of(409, ErrorCode.INVALID_STATE)
+    return ApiError(ErrorCode.INVALID_STATE)
 
 
 def rating_final() -> ApiError:
     """Build the 409 for edits or new coding runs after the rating is locked."""
-    return ApiError.of(409, ErrorCode.RATING_FINAL)
+    return ApiError(ErrorCode.RATING_FINAL)
 
 
 def has_final_report(db, uid: str, sid: str, state: str) -> bool:

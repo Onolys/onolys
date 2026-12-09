@@ -6,12 +6,15 @@ Every public error code, what it means, and whether a failed session gets its mo
 
 ## The registry
 
-Each `ErrorCode` member holds four things:
+Each `ErrorCode` member holds five things:
 
 - `code`: the lowercase wire value in `details[].code` and in a failed session's `error_code`. It never changes.
+- `http_status`: the HTTP status of a response with this code. Raising is `raise ApiError(ErrorCode.X)`; the status comes from here. For a code that only fails a session, it is the status the code would have as a response.
 - `category`: `transient` (a retry may help), `permanent_internal` (our fault, or a request no retry can fix) or `user_file` (the input's fault).
-- `message`: fixed, plain wording with no instance values.
+- `message`: the one user-facing wording: fixed, plain, no instance values. Every response and failed session shows exactly this text; no call site writes its own.
 - `refund`: whether a session that fails with this code gets its unit back.
+
+Facts about one failure go in structured response fields (`field`, `issue`, `period`) or in the log: `ApiError` and `TaskError` take an optional internal `detail` (a short note, never transcript text) and `exc` (the cause). Both are logged and never in the response body.
 
 Code uses the members (`ErrorCode.NO_SPEECH`), never bare strings. The wire enum of the [public error schema](../../contracts/public/errors/public-error-response.schema.json), the failure categories, the retryable codes and the failure messages all derive from this one table. The web app never shows the server's text: it maps each code to its own message and handling in [`onolys/web/src/api/errorCodes.ts`](../../../onolys/web/src/api/errorCodes.ts). Firebase sign-in codes (`auth/...`) come from another source and live in [`design-system/auth/errors.ts`](../../../onolys/web/src/design-system/auth/errors.ts).
 
@@ -30,47 +33,47 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 
 ## Codes
 
-| Error code | Category | Message | Refund | When it happens |
-| --- | --- | --- | --- | --- |
-| `unsupported_media_type` | `user_file` | Unsupported media type. | n.a. | Transcript upload with a content type other than JSON or plain text (`415`). |
-| `empty_transcript` | `user_file` | The transcript is empty or too short. | n.a. | Transcript upload with no text or fewer than 50 words (`422`). |
-| `invalid_coded_span` | `user_file` | Choose a valid coded_span within the transcript; time spans require timestamps. | Yes | A `coded_span` that cannot be applied: malformed on a request (`422`), a time span that starts at or after the audio end (upload discarded after audio validation), or a span the transcript does not support. |
-| `session_too_long` | `user_file` | The coded portion exceeds 25 minutes; supply a narrower coded_span. | Yes | The coded portion is over `MITI_MAX_CODED_MINUTES` (25). Refused at session create (`422`) when the span is over the limit, at audio validation when the recording or span is over it (upload discarded), and when a transcript is saved. |
-| `transcript_invalid` | `user_file` | The transcript could not be read. | n.a. | Transcript upload that is not valid JSON or UTF-8 text, or breaks the format (`422`). |
-| `transcript_too_large` | `user_file` | The transcript is too large. | n.a. | Transcript over the size, turn, character or speaker limit (`413` or `422`). |
-| `invalid_parameters` | `user_file` | The request could not be run with this input. | Yes | A request field is missing or malformed (`422`). Also fails a session when the run's input check rejects its input. |
-| `output_invalid` | `permanent_internal` | The engine returned an answer that did not match its schema. | Yes | The run finished without a valid report. |
-| `body_too_large` | `user_file` | Request body too large. | n.a. | Request body over the size limit (`413`), or a live-interview relay frame over the frame limit. |
-| `rate_limited` | `transient` | Too many requests. Try again shortly. | Yes | A rate limit from the API (`429`), the model provider or the live-interview relay. |
-| `not_found` | `permanent_internal` | Resource not found. | n.a. | No such resource for this user (`404`; never `403`, so ids cannot be probed). The live-interview relay sends it for an interview that is missing or not the caller's. |
-| `method_not_allowed` | `permanent_internal` | Method not allowed. | n.a. | Wrong HTTP method for the path (`405`). |
-| `cors_rejected` | `permanent_internal` | CORS preflight rejected. | n.a. | Browser preflight from an origin that is not allowed. |
-| `request_rejected` | `permanent_internal` | Request could not be served. | n.a. | Any other `4xx` the API does not map to a named code. |
-| `upstream_unavailable` | `transient` | A service we depend on is unavailable. Try again shortly. | Yes | A dependency (storage, database, speech-to-text, model provider, task queue) failed; the step retries, then the session fails. Also a `503`. |
-| `deadline_exceeded` | `transient` | This took too long. Try again, or start a new session. | Yes | A step passed its time budget, or the stale-session sweep found a session stuck past its deadline. |
-| `internal_error` | `permanent_internal` | Something went wrong on our side. Try again, or start a new session. | Yes | An unexpected error, or a configuration fault such as a speech-to-text setup error. Also a `500`. |
-| `run_failed` | `permanent_internal` | The run failed. Start a new session. | n.a. | Stored on a run record that was cut short when its session failed. The session carries the specific code. |
-| `unauthenticated` | `permanent_internal` | Authentication required. | n.a. | Missing, invalid or expired bearer token (`401`). |
-| `forbidden` | `permanent_internal` | Not allowed. | n.a. | A `403` with no more specific code. |
-| `invalid_state` | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio complete with no upload (`409`). The live-interview relay sends it when the interview is no longer live. |
-| `rating_final` | `permanent_internal` | The rating is final once submitted and cannot be changed or re-run. | n.a. | Rating change after the report is ready (`409`). |
-| `unsupported_audio` | `user_file` | The audio type is not supported. | Yes | The type is not supported when an upload is requested (`422`), or the file is not a supported audio format or has a video stream (upload discarded). |
-| `audio_too_long` | `user_file` | The recording is too long. | Yes | Recording longer than the speech-to-text provider's limit (upload discarded). |
-| `audio_too_large` | `user_file` | The audio file is larger than 300 MB. | Yes | The declared size at upload request (`422`) or the stored object is over the upload size limit (upload discarded). |
-| `audio_unreadable` | `user_file` | The audio file could not be read. | Yes | No uploaded file, no audio stream, under 1 second, or decoding failed (upload discarded). |
-| `no_speech` | `user_file` | No usable speech was found in the recording. | No | Transcription returned no turns or fewer than 50 words. The unit stays used. |
-| `speakers_not_separated` | `user_file` | The speakers could not be told apart in the recording. | Yes | Fewer than two speakers, or the second speaker has under 10% of the words. |
-| `transcription_failed` | `permanent_internal` | The recording could not be transcribed. Upload a different file. | Yes | The speech-to-text provider failed or rejected the recording for good. |
-| `rating_invalid` | `user_file` | The rating card is not valid. | n.a. | The change goal and rating card break shape or length limits (`422`). |
-| `monthly_cap_reached` | `permanent_internal` | Monthly run limit reached. | n.a. | Submit over the monthly coding allowance (`429`). Nothing is written or charged. |
-| `interview_cap_reached` | `permanent_internal` | AI interview limit reached for this month. | n.a. | Interview create over the monthly interview allowance (`429`). |
-| `email_unverified` | `permanent_internal` | Verify your email address to continue. | n.a. | The account's email is not verified (`403`). |
-| `conflict` | `permanent_internal` | Conflict. | n.a. | The request clashes with existing data: an idempotency key reused with a different body, an interview that already has a session, or another interview starting (`409`). |
-| `interview_too_long` | `user_file` | The interview recording is too long. | Yes | A practice-interview recording over the interview limit (upload discarded). |
-| `email_unavailable` | `permanent_internal` | Email is temporarily unavailable. | n.a. | Verification or reset email could not be sent (`503`). |
-| `feature_disabled` | `permanent_internal` | This feature is not available right now. | n.a. | The feature's flag is off for this account (`403`). |
-| `no_access` | `permanent_internal` | This account does not have access. | n.a. | A verified account that is not on the access list (`403`). |
-| `provider_credits_exhausted` | `permanent_internal` | Something went wrong on our side. Try again later. | Yes | The model provider is out of credit or quota. |
+| Error code | HTTP status | Category | Message | Refund | When it happens |
+| --- | --- | --- | --- | --- | --- |
+| `unsupported_media_type` | 415 | `user_file` | Unsupported media type. | n.a. | Transcript upload with a content type other than JSON or plain text (`415`). |
+| `empty_transcript` | 422 | `user_file` | The transcript is empty or too short. | n.a. | Transcript upload with no text or fewer than 50 words (`422`). |
+| `invalid_coded_span` | 422 | `user_file` | Choose a valid coded_span within the transcript; time spans require timestamps. | Yes | A `coded_span` that cannot be applied: malformed on a request (`422`), a time span that starts at or after the audio end (upload discarded after audio validation), or a span the transcript does not support. |
+| `session_too_long` | 422 | `user_file` | The coded portion exceeds 25 minutes; supply a narrower coded_span. | Yes | The coded portion is over `MITI_MAX_CODED_MINUTES` (25). Refused at session create (`422`) when the span is over the limit, at audio validation when the recording or span is over it (upload discarded), and when a transcript is saved. |
+| `transcript_invalid` | 422 | `user_file` | The transcript could not be read. | n.a. | Transcript upload that is not valid JSON or UTF-8 text, or breaks the format (`422`). |
+| `transcript_too_large` | 413 | `user_file` | The transcript is too large. | n.a. | Transcript over the size, turn, character or speaker limit (`413`). |
+| `invalid_parameters` | 422 | `user_file` | The request could not be run with this input. | Yes | A request field is missing or malformed (`422`). Also fails a session when the run's input check rejects its input. |
+| `output_invalid` | 500 | `permanent_internal` | The engine returned an answer that did not match its schema. | Yes | The run finished without a valid report. |
+| `body_too_large` | 413 | `user_file` | Request body too large. | n.a. | Request body over the size limit (`413`), or a live-interview relay frame over the frame limit. |
+| `rate_limited` | 429 | `transient` | Too many requests. Try again shortly. | Yes | A rate limit from the API (`429`), the model provider or the live-interview relay. |
+| `not_found` | 404 | `permanent_internal` | Resource not found. | n.a. | No such resource for this user (`404`; never `403`, so ids cannot be probed). The live-interview relay sends it for an interview that is missing or not the caller's. |
+| `method_not_allowed` | 405 | `permanent_internal` | Method not allowed. | n.a. | Wrong HTTP method for the path (`405`). |
+| `cors_rejected` | 400 | `permanent_internal` | CORS preflight rejected. | n.a. | Browser preflight from an origin that is not allowed. |
+| `request_rejected` | 400 | `permanent_internal` | Request could not be served. | n.a. | Any other `4xx` the API does not map to a named code. |
+| `upstream_unavailable` | 503 | `transient` | A service we depend on is unavailable. Try again shortly. | Yes | A dependency (storage, database, speech-to-text, model provider, task queue) failed; the step retries, then the session fails. Also a `503`. |
+| `deadline_exceeded` | 504 | `transient` | This took too long. Try again, or start a new session. | Yes | A step passed its time budget, or the stale-session sweep found a session stuck past its deadline. |
+| `internal_error` | 500 | `permanent_internal` | Something went wrong on our side. Try again, or start a new session. | Yes | An unexpected error, or a configuration fault such as a speech-to-text setup error. Also a `500`. |
+| `run_failed` | 500 | `permanent_internal` | The run failed. Start a new session. | n.a. | Stored on a run record that was cut short when its session failed. The session carries the specific code. |
+| `unauthenticated` | 401 | `permanent_internal` | Authentication required. | n.a. | Missing, invalid or expired bearer token (`401`). |
+| `forbidden` | 403 | `permanent_internal` | Not allowed. | n.a. | A `403` with no more specific code. |
+| `invalid_state` | 409 | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio complete with no upload (`409`). The live-interview relay sends it when the interview is no longer live. |
+| `rating_final` | 409 | `permanent_internal` | The rating is final once submitted and cannot be changed or re-run. | n.a. | Rating change after the report is ready (`409`). |
+| `unsupported_audio` | 422 | `user_file` | The audio type is not supported. | Yes | The type is not supported when an upload is requested (`422`), or the file is not a supported audio format or has a video stream (upload discarded). |
+| `audio_too_long` | 422 | `user_file` | The recording is too long. | Yes | Recording longer than the speech-to-text provider's limit (upload discarded). |
+| `audio_too_large` | 422 | `user_file` | The audio file is larger than 300 MB. | Yes | The declared size at upload request (`422`) or the stored object is over the upload size limit (upload discarded). |
+| `audio_unreadable` | 422 | `user_file` | The audio file could not be read. | Yes | No uploaded file, no audio stream, under 1 second, or decoding failed (upload discarded). |
+| `no_speech` | 422 | `user_file` | No usable speech was found in the recording. | No | Transcription returned no turns or fewer than 50 words. The unit stays used. |
+| `speakers_not_separated` | 422 | `user_file` | The speakers could not be told apart in the recording. | Yes | Fewer than two speakers, or the second speaker has under 10% of the words. |
+| `transcription_failed` | 500 | `permanent_internal` | The recording could not be transcribed. Upload a different file. | Yes | The speech-to-text provider failed or rejected the recording for good. |
+| `rating_invalid` | 422 | `user_file` | The rating card is not valid. | n.a. | The change goal and rating card break shape or length limits (`422`). |
+| `monthly_cap_reached` | 429 | `permanent_internal` | Monthly run limit reached. | n.a. | Submit over the monthly coding allowance (`429`). Nothing is written or charged. |
+| `interview_cap_reached` | 429 | `permanent_internal` | AI interview limit reached for this month. | n.a. | Interview create over the monthly interview allowance (`429`). |
+| `email_unverified` | 403 | `permanent_internal` | Verify your email address to continue. | n.a. | The account's email is not verified (`403`). |
+| `conflict` | 409 | `permanent_internal` | Conflict. | n.a. | The request clashes with existing data: an idempotency key reused with a different body, an interview that already has a session, or another interview starting (`409`). |
+| `interview_too_long` | 422 | `user_file` | The interview recording is too long. | Yes | A practice-interview recording over the interview limit (upload discarded). |
+| `email_unavailable` | 503 | `permanent_internal` | Email is temporarily unavailable. | n.a. | Verification or reset email could not be sent (`503`). |
+| `feature_disabled` | 403 | `permanent_internal` | This feature is not available right now. | n.a. | The feature's flag is off for this account (`403`). |
+| `no_access` | 403 | `permanent_internal` | This account does not have access. | n.a. | A verified account that is not on the access list (`403`). |
+| `provider_credits_exhausted` | 503 | `permanent_internal` | Something went wrong on our side. Try again later. | Yes | The model provider is out of credit or quota. |
 
 Three internal adapter codes (`email_unconfigured`, `email_send_failed`, `auth_links_failed`) never reach the public API, so they are not in this table. They live as `AdapterCode` in the same [registry file](../../../onolys/api/src/onolys_api/utils/error_codes.py).
 
@@ -89,4 +92,4 @@ An upload rejected by the file checks leaves no session: the session and its aud
 
 ## Changing a code
 
-Add or change a code in all three places in the same change: the `ErrorCode` member (code, category, message, refund), this table, and [`onolys/web/src/api/errorCodes.ts`](../../../onolys/web/src/api/errorCodes.ts). Regenerate the contracts after a change to the registry ([contract generation](../../contracts/README.md#generate-and-verify)). See [coding rule 23](../../rules/coding-rules.md).
+Add or change a code in all three places in the same change: the `ErrorCode` member (code, HTTP status, category, message, refund), this table, and [`onolys/web/src/api/errorCodes.ts`](../../../onolys/web/src/api/errorCodes.ts). Regenerate the contracts after a change to the registry ([contract generation](../../contracts/README.md#generate-and-verify)). See [coding rule 23](../../rules/coding-rules.md).

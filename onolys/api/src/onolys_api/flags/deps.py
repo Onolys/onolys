@@ -30,7 +30,7 @@ def require_flag(name: FlagName) -> Callable[..., None]:
         flags: Annotated[FlagService, Depends(flag_service)],
     ) -> None:
         if not flags.evaluate(name, user.email):
-            raise ApiError.of(403, ErrorCode.FEATURE_DISABLED)
+            raise ApiError(ErrorCode.FEATURE_DISABLED)
 
     return check
 

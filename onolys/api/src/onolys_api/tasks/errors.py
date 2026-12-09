@@ -49,12 +49,20 @@ class Superseded(RunAborted):
 
 
 class TaskError(Exception):
-    """Carries a public code for the delivery runner and is terminal by default."""
+    """Carries a public code for the delivery runner and is terminal by default.
+
+    `detail` (a short note with ids or counts, never transcript text) and `exc` (the underlying
+    exception) are internal: the runner logs them, they are never stored on the session or shown.
+    """
     retryable = False
 
-    def __init__(self, code: ErrorCode) -> None:
+    def __init__(
+        self, code: ErrorCode, *, detail: str | None = None, exc: BaseException | None = None
+    ) -> None:
         super().__init__(code.code)
         self.code = code
+        self.detail = detail
+        self.exc = exc
 
 
 class PermanentError(TaskError):

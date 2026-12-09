@@ -49,7 +49,7 @@ def test_invalid_token_is_401():
 def test_cert_outage_is_503():
     class Down:
         def verify_claims(self, token):
-            raise ApiError.of(503, ErrorCode.UPSTREAM_UNAVAILABLE)
+            raise ApiError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     app = create_app(EvalConfig(**ENV), verifier=Down(), task_verifier=Verifier(TASK_CLAIMS))
     assert TestClient(app).get("/v1/me", headers=AUTH).status_code == 503

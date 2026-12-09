@@ -158,7 +158,7 @@ def ensure_session(services, source: SessionSource) -> str:
         transcript = validate_transcript_input(read_json(reader, source.transcript_path))
         clinician = inferred_clinician_speaker(transcript)
     except TranscriptInputError as error:
-        raise SessionImportError(error.message) from None
+        raise SessionImportError(error.detail) from None
     if clinician is None or not any(t.role == "client" for t in transcript.turns):
         raise SessionImportError("Unresolved speakers")
     span = CodedSpan.model_validate(source.coded_span) if source.coded_span else None

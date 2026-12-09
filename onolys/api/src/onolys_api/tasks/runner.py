@@ -374,7 +374,7 @@ class TaskRunner:
     ) -> TaskResult:  # fmt: skip
         """Release any claim for a retry when attempts remain. Otherwise record terminal failure."""
         p = ctx.payload
-        exc_class = type(cause or e.__context__ or e).__name__
+        exc_class = type(cause or e.exc or e.__context__ or e).__name__
         if e.retryable and not last:
             if spec.claim:
                 if spec.scope == "run":
@@ -386,7 +386,7 @@ class TaskRunner:
             log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
                 step=spec.step or c.TASK_RUN, error_code=e.code.code, exc_class=exc_class,
-                request_id=p.request_id,
+                request_id=p.request_id, detail=e.detail,
             )  # fmt: skip
             return TaskResult(503, "retry")
         self._fail(spec, ctx, e, exc_class, cause)
@@ -403,16 +403,16 @@ class TaskRunner:
             log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
                 step=label, error_code=code.code, exc_class=exc_class,
-                request_id=p.request_id,
+                request_id=p.request_id, detail=error.detail,
             )  # fmt: skip
             return
         if spec.scope == "run":
             assert self.fail_run is not None
-            self.fail_run(ctx.run_attempt, label, code, self.clock(), cause)
+            self.fail_run(ctx.run_attempt, label, code, self.clock(), cause or error.exc)
         log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
             run_id=p.run_id, step=label, error_code=code.code, exc_class=exc_class,
-            request_id=p.request_id,
+            request_id=p.request_id, detail=error.detail,
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return

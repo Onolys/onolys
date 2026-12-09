@@ -33,11 +33,11 @@ The public error response schema is maintained by hand and checked against the A
 | --- | --- |
 | `schema_version` | Error envelope version. |
 | `status` | The HTTP status, repeated in the body. |
-| `message` | Public error summary. |
+| `message` | Public error summary: the fixed text of the error code, never details of this request. |
 | `request_id` | Request identifier, when available. |
 | `details[]` | One or more entries with `code` and `message`. Use the code to select client behavior. An entry may also carry a field path in `field`, a validation reason in `issue`, or the usage period in `period`. |
 
-A field path uses slash-separated keys, such as `globals/cct/reason`. A dollar sign (`$`) indicates the entire input. Error messages and paths omit submitted values.
+A field path uses slash-separated keys, such as `globals/cct/reason`. A dollar sign (`$`) indicates the entire input. Messages are fixed per code and paths omit submitted values.
 
 ## Spans and transcript evidence
 

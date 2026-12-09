@@ -44,13 +44,16 @@ def validate_gold(gold, transcript):
     validate_span(transcript, gold.coded_span)
     ids = {turn.id for turn in transcript.turns}
     if any(row.turn_id not in ids for row in gold.utterance_codes or []):
-        error(422, "gold_invalid", "Gold refers to an unknown transcript turn.")
+        error(
+            ErrorCode.INVALID_PARAMETERS, field="gold",
+            detail="gold refers to an unknown transcript turn",
+        )
 
 
 async def bounded_form(request):
     """Parse the upload form within the body, file count, and field count limits."""
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
-        error(415, ErrorCode.UNSUPPORTED_MEDIA_TYPE.code, "Use multipart/form-data.")
+        error(ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail="use multipart/form-data")
     class MultipartTooLarge(MultiPartException):
         pass
 
@@ -67,6 +70,6 @@ async def bounded_form(request):
             request.headers, multipart_stream(), max_files=2, max_fields=3
         ).parse()
     except MultipartTooLarge:
-        error(413, "upload_too_large", "Upload exceeds the size limit.")
+        error(ErrorCode.BODY_TOO_LARGE, detail="upload exceeds the size limit")
     except MultiPartException:
-        error(400, "multipart_invalid", "Invalid multipart upload.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="invalid multipart upload")

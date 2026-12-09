@@ -68,7 +68,7 @@ async def dispatch_transcribe(services, body: dict):
     n = body.get("n", 0) if isinstance(body, dict) else None
     if (not isinstance(uid, str) or not uid or not isinstance(n, int)
             or isinstance(n, bool) or n < 0):
-        error(422, "task_invalid", "An upload ID and poll number are required.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="an upload ID and poll number are required")
     saved = await asyncio.to_thread(services.repository.get_upload, uid)
     if saved is None or saved["status"] != "transcribing":
         return {"status": "ok"}
@@ -138,5 +138,5 @@ async def transcribe_task(request: Request):
     try:
         body = await request.json()
     except ValueError:
-        error(422, "task_invalid", "An upload ID is required.")
+        error(ErrorCode.INVALID_PARAMETERS, detail="an upload ID is required")
     return await dispatch_transcribe(bundle(request), body)

@@ -20,7 +20,7 @@ router = APIRouter(include_in_schema=False)
 
 def _unauthenticated() -> ApiError:
     """Use the same 401 response for missing and rejected worker credentials."""
-    return ApiError.of(401, ErrorCode.UNAUTHENTICATED)
+    return ApiError(ErrorCode.UNAUTHENTICATED)
 
 
 def check_oidc(request: Request, authorization: str | None) -> None:
@@ -57,9 +57,11 @@ def run_task(
     """Dispatch a verified queue request and reply with the worker's execution outcome."""
     check_oidc(request, authorization)
     if kind not in KINDS:
-        raise ApiError.of(404, ErrorCode.NOT_FOUND)
+        raise ApiError(ErrorCode.NOT_FOUND)
     if payload.kind != kind:
-        raise ApiError.of(422, ErrorCode.INVALID_PARAMETERS, "kind: does not match the path")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS, field="kind", detail="does not match the path"
+        )
     try:
         retry = max(0, int(x_cloudtasks_taskretrycount or 0))
     except ValueError:

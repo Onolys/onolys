@@ -98,7 +98,7 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
     settings = request.app.state.settings
     sc = request.app.state.scenarios.get(doc.scenario_id)
     if sc is None:  # scenario removed since the interview was created
-        raise ApiError.of(404, ErrorCode.NOT_FOUND)
+        raise ApiError(ErrorCode.NOT_FOUND)
     return InterviewResponse(
         interview_id=doc.id,
         state=doc.state,

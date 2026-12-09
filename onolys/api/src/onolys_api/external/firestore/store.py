@@ -29,15 +29,13 @@ from onolys_api.utils.errors import ApiError
 class NotFoundError(ApiError):
     """Public 404 for a resource the caller cannot access or that is missing."""
     def __init__(self) -> None:
-        code = ErrorCode.NOT_FOUND
-        super().__init__(404, code.message, [{"code": code.code, "message": code.message}])
+        super().__init__(ErrorCode.NOT_FOUND)
 
 
 class ConflictError(ApiError):
     """Public 409 when a create tries to reuse an occupied document path."""
     def __init__(self) -> None:
-        code = ErrorCode.CONFLICT
-        super().__init__(409, code.message, [{"code": code.code, "message": code.message}])
+        super().__init__(ErrorCode.CONFLICT)
 
 
 @dataclass
