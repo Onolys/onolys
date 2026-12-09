@@ -50,12 +50,6 @@ export function ReportView({
         : [],
     [turns, r, notCoded],
   );
-  const practitioner = useMemo(
-    () =>
-      rows.filter((x) => x.speaker === "P" || x.codes.length > 0 || x.uncoded)
-        .length,
-    [rows],
-  );
   const legendIds = useMemo(
     () => [...new Set((r.behaviours ?? []).map((b) => b.item_id))],
     [r],
@@ -64,7 +58,6 @@ export function ReportView({
     <CodedTranscriptProvider
       turns={turns}
       rows={rows}
-      practitioner={practitioner}
       legendIds={legendIds}
       showNotCodedLegend={!!notCoded && notCoded.size > 0}
     >
@@ -93,11 +86,7 @@ export function ReportView({
         <Glance r={r} turns={list} />
         <Feedback r={r} turns={list} />
         <Counts r={r} />
-        <TranscriptSection
-          turns={turns}
-          rows={rows}
-          practitioner={practitioner}
-        />
+        <TranscriptSection turns={turns} />
         {footerSlot}
       </div>
     </CodedTranscriptProvider>

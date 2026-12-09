@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { me, respond, usage } from "tests/helpers/api";
 import { here, signInTestUser, testService } from "tests/helpers/renderApp";
 import { renderPage } from "tests/helpers/renderPage";
+import { CONTACT_EMAIL } from "@/config";
 import { NewSessionChooser } from "@/features/dashboard/NewSessionChooser";
 
 const USER = { email: "rater@clinic.org", verified: true };
@@ -102,5 +103,33 @@ describe("new session chooser", () => {
     expect(main().queryByRole("group", { name: "5 of 5 left this month" })).toBeNull();
     expect(main().getByRole("heading", { level: 2, name: "Code a recording" })).toBeInTheDocument();
     expect(main().getByRole("link", { name: "New session" })).toHaveAttribute("data-track", "new_session");
+  });
+  it("hides the Code a recording card when coding_miti is off, keeping the AI card", async () => {
+    server.use(respond.me(me({ coding_miti: false })), respond.usage(usage()));
+    const { queryClient } = await render();
+    expect(await main().findByRole("heading", { level: 2, name: "Practise with an AI client" })).toBeInTheDocument();
+    expect(main().queryByRole("heading", { level: 2, name: "Code a recording" })).toBeNull();
+    expect(main().queryByRole("link", { name: "New session" })).toBeNull();
+    expect(main().queryByText("No session types available.")).toBeNull();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it("shows one contact note and no cards when ai_interview and coding_miti are both off", async () => {
+    server.use(respond.me(me({ ai_interview: false, coding_miti: false })), respond.usage(usage()));
+    const { queryClient } = await render();
+    const note = await main().findByText(/No session types available\./);
+    expect(note).toHaveTextContent("No session types available. Contact us.");
+    expect(main().getByRole("link", { name: "Contact us." })).toHaveAttribute("href", `mailto:${CONTACT_EMAIL}`);
+    expect(main().queryAllByRole("heading", { level: 2 })).toHaveLength(0);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it("shows both cards and no note when both flags are on", async () => {
+    server.use(respond.me(me({ ai_interview: true, coding_miti: true })), respond.usage(usage()));
+    const { queryClient } = await render();
+    expect(await main().findByRole("heading", { level: 2, name: "Code a recording" })).toBeInTheDocument();
+    expect(main().getByRole("heading", { level: 2, name: "Practise with an AI client" })).toBeInTheDocument();
+    expect(main().queryByText(/No session types available/)).toBeNull();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 });

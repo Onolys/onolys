@@ -58,3 +58,10 @@ output "voice_service_name" {
 output "voice_sa_email" {
   value = google_service_account.voice.email
 }
+
+output "immediate_alert_policies" {
+  value = [for p in google_monitoring_alert_policy.immediate : {
+    filter                = p.conditions[0].condition_matched_log[0].filter
+    notification_channels = p.notification_channels
+  }]
+}

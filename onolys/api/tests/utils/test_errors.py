@@ -29,6 +29,7 @@ def test_schema_enum_matches_codes_and_has_public_codes(schema):
         "conflict",
         "interview_too_long",
         "feature_disabled",
+        "no_access",
     ):
         assert new in enum
     assert schema["properties"]["schema_version"] == {"const": "0.0.1"}

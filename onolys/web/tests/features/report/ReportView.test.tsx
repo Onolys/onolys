@@ -272,13 +272,6 @@ describe("ReportView", () => {
     expect(cellOf("Total MI-adherent")).toBe("3");
   });
 
-  it("builds the coded rows once: the section count and the dialog count agree", () => {
-    view();
-    fireEvent.click(screen.getByRole("button", { name: "Open coded transcript" }));
-    expect(within(dlg()).getByText(/54 utterances, 27 from the practitioner/)).toBeTruthy();
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  });
-
   it("associates behaviour values with both their column and group headers", () => {
     view();
     const counts = within(screen.getByRole("table", { name: "Behaviour counts" }));
@@ -315,13 +308,14 @@ describe("ReportView", () => {
     expect(rowOf("Information & persuasion")).toBeTruthy();
   });
 
-  it("shows the transcript count line and button; disabled while loading", () => {
+  it("shows the button; disabled while loading", () => {
     const { unmount } = view();
-    const line = "54 utterances, 27 from the practitioner. Each code shows the reason it was given.";
-    expect(screen.getAllByText(line)).toHaveLength(1);
+    expect(screen.queryByText(/utterances,/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open coded transcript" }));
     expect(dlg()).toBeTruthy();
-    expect(screen.getAllByText(line, { exact: true })).toHaveLength(2);
+    expect(within(dlg()).queryByText(/utterances,/)).toBeNull();
+    expect(screen.queryByText(/utterances,/)).toBeNull();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(scroll).not.toHaveBeenCalled();
     unmount();
     view({ turns: { status: "loading" } });

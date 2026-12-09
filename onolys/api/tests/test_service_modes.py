@@ -23,7 +23,7 @@ async def test_service_routes_and_runner(mode, env, settings, blobs, db_factory)
     worker = mode in {"worker", "combined"}
     assert hasattr(app.state, "runner") == public
     assert hasattr(app.state, "auth_email") == public
-    assert hasattr(app.state, "flags") == public
+    assert hasattr(app.state, "flags")  # the relay gates on `app_access` too
     relay = mode in {"combined", "voice"}
     assert hasattr(app.state, "voice_adapter") == relay
     if mode == "combined":

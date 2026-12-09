@@ -21,6 +21,7 @@ from onolys_engine import (
     InputError,
     InvalidCodedSpan,
     LLMBadOutput,
+    LLMCreditsExhausted,
     LLMError,
     LLMRateLimited,
     LLMTimeout,
@@ -40,6 +41,7 @@ from onolys_api.tasks.errors import (
     PUBLIC_MESSAGES,
     RetryableError,
     classify,
+    kind_for_code,
     to_public,
 )
 from onolys_api.utils.constants import MAX_ATTEMPTS
@@ -51,6 +53,7 @@ env = test_run.env
 repo = test_worker.repo
 SECRET = "SECRET-transcript-text"
 UPSTREAM, DEADLINE, TRANSCRIBE = "upstream_unavailable", "deadline_exceeded", "transcription_failed"
+CREDITS = "provider_credits_exhausted"
 
 
 class UnknownInputError(InputError):
@@ -67,6 +70,8 @@ CASES = [
     ("llm_unavailable", lambda: LLMUnavailable(SECRET), "run", 1, UPSTREAM, True),
     ("llm_timeout", lambda: LLMTimeout(SECRET), "run", 1, UPSTREAM, True),
     ("llm_rate_limited", lambda: LLMRateLimited(SECRET, 3.0), "run", 1, UPSTREAM, True),
+    ("llm_credits", lambda: LLMCreditsExhausted(SECRET), "run", 1, CREDITS, False),
+    ("llm_credits_a2", lambda: LLMCreditsExhausted(SECRET), "run", 2, CREDITS, False),
     ("llm_bad_output", lambda: LLMBadOutput(SECRET), "run", 1, "internal_error", False),
     ("llm_bad_output_a2", lambda: LLMBadOutput(SECRET), "run", 2, "internal_error", False),
     ("deadline_builtin", lambda: TimeoutError(SECRET), "run", 1, DEADLINE, True),
@@ -128,6 +133,8 @@ CASES += [
     ("all_runs_context_llm",
      lambda: _context_only(AllRunsFailed(SECRET), LLMUnavailable(SECRET)), "run", 1, UPSTREAM, True),
     ("all_runs_no_cause", lambda: AllRunsFailed(SECRET), "run", 1, "internal_error", False),
+    ("all_runs_from_credits",
+     lambda: _chained(AllRunsFailed(SECRET), LLMCreditsExhausted(SECRET)), "run", 1, CREDITS, False),
 ]  # fmt: skip
 
 
@@ -220,8 +227,9 @@ def test_wrapper_records_code_and_one_failed_line(repo, caplog, make, stage, att
         (lambda: LLMBadOutput(SECRET), "internal_error"),
         (lambda: StepFailed(SECRET), "internal_error"),
         (lambda: TimeoutError(SECRET), DEADLINE),
+        (lambda: LLMCreditsExhausted(SECRET), CREDITS),
     ],
-    ids=["input", "all_runs", "llm", "bad_output", "code_pass", "deadline"],
+    ids=["input", "all_runs", "llm", "bad_output", "code_pass", "deadline", "credits"],
 )
 async def test_stubbed_engine_failure_maps_through_run_and_status_body(env, caplog, make, code):
     class Boom(RecordingEvaluation):
@@ -275,6 +283,9 @@ KIND_CASES = [
     ("llm_conn", lambda: _llm(None, "APIConnectionError", LLMError), UPSTREAM, T),
     ("llm_timeout_type", lambda: _llm(None, "Timeout", LLMError), UPSTREAM, T),
     *[(f"llm_{n}", (lambda n=n: _llm(n)), INT, P) for n in (400, 401, 403, 404)],
+    ("credits", lambda: LLMCreditsExhausted(SECRET), CREDITS, P),
+    ("all_runs_credits_cause",
+     lambda: _chained(AllRunsFailed(SECRET), LLMCreditsExhausted(SECRET)), CREDITS, P),
     ("bad_output", lambda: LLMBadOutput(SECRET), INT, P),
     ("output_invalid", lambda: _output_invalid(), "output_invalid", P),
     ("google_transient", lambda: ServiceUnavailable(SECRET), UPSTREAM, T),
@@ -350,3 +361,8 @@ def test_every_session_state_is_a_valid_status_state():
     from onolys_api.utils.constants import SessionState, StatusState
 
     assert set(get_args(SessionState)) | {"upload_failed"} == set(get_args(StatusState))
+
+
+def test_credits_exhausted_kind_is_permanent_and_has_fixed_message():
+    assert kind_for_code(CREDITS) == P
+    assert CREDITS in ERROR_CODES and SECRET not in PUBLIC_MESSAGES[CREDITS]

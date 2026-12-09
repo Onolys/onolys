@@ -8,7 +8,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CodedRow, TurnsState } from "./codedRows";
 import { CODE_META, SHORT } from "./codeMeta";
-import { Badge, Button, DataTable, Dialog, DialogContent, DialogDescription, DialogTitle, LINK_BTN, NOTE, type Column } from "@ds";
+import { Badge, Button, DataTable, Dialog, DialogContent, DialogTitle, LINK_BTN, NOTE, type Column } from "@ds";
 import { CodeChip, PLAIN_CODE } from "./CodeChip";
 import { CodedDialogContext } from "./codedDialogContext";
 import { CODED_TRANSCRIPT_HIGHLIGHT_MS } from "../../constants";
@@ -17,8 +17,6 @@ export interface CodedTranscriptProviderProps {
   turns: TurnsState;
   /** Built once by ReportView (empty until the transcript is ready). */
   rows: readonly CodedRow[];
-  /** Number of practitioner utterances in `rows`. */
-  practitioner: number;
   /** Distinct code ids for the legend, in report order. */
   legendIds: readonly string[];
   /** Show the "Not coded" legend entry (sample only). */
@@ -54,7 +52,6 @@ const /** Read the browser's reduced-motion setting before scrolling to a cited 
 export function CodedTranscriptProvider({
   turns,
   rows,
-  practitioner,
   legendIds,
   showNotCodedLegend,
   children,
@@ -125,12 +122,6 @@ export function CodedTranscriptProvider({
           <div className="flex flex-none items-start justify-between gap-4 border-b border-border bg-background px-5 py-3.5 max-[640px]:px-4 max-[640px]:py-3">
             <div>
               <DialogTitle className="m-0 text-lg font-semibold">Coded transcript</DialogTitle>
-              {turns.status === "ready" ? (
-                <DialogDescription className="mt-0.5 text-[0.8125rem] text-muted-foreground">
-                  {rows.length} utterances, {practitioner} from the
-                  practitioner. Each code shows the reason it was given.
-                </DialogDescription>
-              ) : null}
             </div>
             <Button
               type="button"

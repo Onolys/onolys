@@ -261,6 +261,37 @@ async def test_tips_failure_ships_report_with_warning(env):
     assert env.units_used() == 1  # a report was delivered: the unit stays spent
 
 
+class TipsEval(RecordingEvaluation):
+    """Stores a report holding `count` ranked tips, as the engine does when it keeps seven."""
+
+    def __init__(self, count: int):
+        super().__init__()
+        self.count = count
+
+    async def run(self, *a, **kw):
+        out = await super().run(*a, **kw)
+        template = out.report["tips"][0]
+        out.report["tips"] = [{**template, "rank": i} for i in range(1, self.count + 1)]
+        out.artifacts["tips"] = {"kept": self.count}
+        return out
+
+
+@pytest.mark.parametrize("stored, served", [(7, 3), (3, 3), (2, 2), (0, 0)])
+async def test_report_serves_first_show_tips_in_rank_order(env, stored, served):
+    swap_eval(env, TipsEval(stored))
+    sid = await env.finished()
+    doc = report_docs.get_report_by_version(env.db, env.uid, sid, 1)
+    assert [t["rank"] for t in doc.report["tips"]] == list(range(1, stored + 1))  # storage keeps all
+    r = await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)
+    assert r.status_code == 200, r.text
+    assert [t["rank"] for t in r.json()["report"]["tips"]] == list(range(1, served + 1))
+    # trimmed at serve time only: the stored doc and artifact still hold every tip
+    assert len(report_docs.get_report_by_version(env.db, env.uid, sid, 1).report["tips"]) == stored
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
+    key = paths.artifact_key(artifact_prefix(env, run), "tips")
+    assert json.loads(env.blobs.get_bytes(key)) == {"kept": stored}
+
+
 async def test_report_over_500kb_is_served_unchanged_from_gcs(env):
     swap_eval(env, BigEval())
     sid = await env.finished()

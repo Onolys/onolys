@@ -51,6 +51,7 @@ def blobs(tmp_path):
 
 @pytest.fixture
 def app(settings, blobs, db_factory):  # noqa: F811
+    """The app; the emulator fixture turns every flag on, override one per test with `put_flag(..., reset_cache=True)`."""
     return create_app(settings, db=db_factory(blobs), blobs=blobs)
 
 

@@ -82,6 +82,10 @@ describe("messageForCode", () => {
     expect(messageForCode("feature_disabled")).toBe(FEATURE_DISABLED_MESSAGE);
   });
 
+  it("no_access tells the user to contact us", () => {
+    expect(messageForCode("no_access")).toBe("You don't have access yet. Contact us.");
+  });
+
   it("has the interview cap copy", () => {
     expect(messageForCode("interview_cap_reached")).toBe("You've reached this month's AI interview limit.");
   });
@@ -179,7 +183,7 @@ describe("known-code guards", () => {
   });
 
   it("new internal codes read as the generic message", () => {
-    for (const c of ["output_invalid", "deadline_exceeded", "run_failed"]) {
+    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted"]) {
       expect(messageForCode(c)).toBe(GENERIC_MESSAGE);
     }
   });

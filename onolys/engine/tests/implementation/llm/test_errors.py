@@ -9,12 +9,18 @@ from onolys_engine.implementation.llm import errors as llm_errors
 from onolys_engine.implementation.llm.errors import (
     FixtureMiss,
     LLMBadOutput,
+    LLMCreditsExhausted,
     LLMError,
     LLMRateLimited,
     LLMTimeout,
     LLMUnavailable,
     is_transient,
+    map_provider_error,
 )
+from onolys_engine.implementation.llm.routes import Route
+from onolys_engine.implementation.llm.types import LLMRequest, Message
+
+from .fixtures import provider_errors as fx
 
 
 def _with(exc: LLMError, status=None, error_type=None) -> LLMError:
@@ -90,3 +96,38 @@ def test_module_has_no_api_imports():
             else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
         )
         assert not any(n.split(".")[0] in ("onolys_api",) for n in names)
+
+
+# --- credits exhausted --------------------------------------------------------------------
+
+_ROUTE = Route(litellm_id="openai/m", max_retries=0, backoff_s=0, timeout_s=30,
+               max_output_tokens=10, max_concurrency=1)
+_REQ = LLMRequest(
+    messages=[Message("user", "hi")], model="mid", unit="u", response_schema={"type": "object"}
+)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        fx.anthropic_credit_balance_low,
+        fx.openai_insufficient_quota,
+        fx.openai_insufficient_quota_without_body,
+        fx.payment_required,
+    ],
+)
+def test_credit_failures_map_to_credits_exhausted_and_are_permanent(make):
+    err = map_provider_error(make(), _REQ, _ROUTE)
+    assert isinstance(err, LLMCreditsExhausted)
+    assert not is_transient(err)
+
+
+def test_plain_openai_rate_limit_stays_rate_limited():
+    err = map_provider_error(fx.openai_rate_limit(), _REQ, _ROUTE)
+    assert type(err) is LLMRateLimited
+    assert is_transient(err)
+
+
+def test_anthropic_non_credit_bad_request_stays_unavailable():
+    err = map_provider_error(fx.anthropic_bad_request(), _REQ, _ROUTE)
+    assert type(err) is LLMUnavailable

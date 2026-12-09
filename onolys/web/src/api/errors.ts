@@ -40,6 +40,7 @@ const MESSAGES = {
   rate_limited: "You're going a little fast. Wait a moment and try again.",
   unauthenticated: "Your sign-in has expired. Please sign in again.",
   forbidden: "You don't have access to do that.",
+  no_access: "You don't have access yet. Contact us.",
   feature_disabled: "This feature isn't available for your account right now.",
   not_found: "We couldn't find that. It may have been deleted.",
   interview_too_long:
@@ -51,6 +52,7 @@ const MESSAGES = {
   output_invalid: GENERIC_MESSAGE,
   deadline_exceeded: GENERIC_MESSAGE,
   run_failed: GENERIC_MESSAGE,
+  provider_credits_exhausted: GENERIC_MESSAGE,
 } as const satisfies Record<string, string>;
 
 export type ErrorCode = keyof typeof MESSAGES;

@@ -33,7 +33,7 @@ export function usage(overrides: Partial<Schemas["Usage"]> = {}): Schemas["Usage
 }
 
 export function me(flags: Partial<Schemas["MeFlags"]> = {}): Schemas["Me"] {
-  return { flags: { ai_interview: true, ...flags } };
+  return { flags: { ai_interview: true, app_access: true, coding_miti: true, ...flags } };
 }
 
 type ResponseOptions = { baseUrl?: string; once?: boolean };
