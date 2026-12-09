@@ -252,7 +252,7 @@ describe("firestore status listener (emulator)", () => {
     } as unknown as Parameters<typeof detailToDoc>[0]);
     expect({ ...live, uid: "" }).toEqual(rest); // REST detail carries no uid
     expect(failureView(live)).toEqual(failureView(rest));
-    if (raw.error_kind === "transient") expect(failureView(live).action).toBe("retry");
+    if (raw.error_kind === "transient") expect(failureView(live).action).toBe("new_session");
     if (raw.error_kind === "user_file") expect(failureView(live).action).toBe("upload_different");
   });
 
