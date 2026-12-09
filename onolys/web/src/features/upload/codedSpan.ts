@@ -4,6 +4,7 @@
  * served upload limits; the word limit can only be checked by the server once it has the transcript.
  */
 import type { ApiError } from "@/api/errors";
+import { ErrorCode, hasErrorCode } from "@/api/errorCodes";
 import { formatMinutes } from "@/api/uploadLimits";
 import type { UploadLimits } from "@/api/types";
 
@@ -47,4 +48,4 @@ export function codedSpanBody(start: string, end: string): CodedSpan | undefined
 
 /** Field message for a 422 `invalid_coded_span`. The message is chosen locally; server text is never shown. */
 export const /** Put the server's invalid-range response next to the excerpt fields using local wording. */ codedSpanIssueFromApi = (err: ApiError): string | undefined =>
-  err.code === "invalid_coded_span" ? "Check the coded span: the end must be after the start, within the session." : undefined;
+  hasErrorCode(err, ErrorCode.INVALID_CODED_SPAN) ? "Check the coded span: the end must be after the start, within the session." : undefined;

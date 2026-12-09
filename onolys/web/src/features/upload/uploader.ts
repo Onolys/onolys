@@ -4,7 +4,8 @@
  * Jobs live in a module-level registry so they survive navigation to the session page.
  */
 import { UPLOAD_MAX_AUTO_RETRIES, UPLOAD_MIN_BYTES_PER_S, UPLOAD_MIN_TRANSFER_MS, UPLOAD_RETRY_BACKOFF_MS } from "../../constants";
-import { ApiError, describeError, messageForCode, type ErrorDescription } from "../../api/errors";
+import { ApiError, describeError, type ErrorDescription } from "../../api/errors";
+import { ClientErrorCode, messageFor } from "../../api/errorCodes";
 
 export interface UploadTarget {
   upload_url: string;
@@ -42,12 +43,12 @@ export function transferTimeoutMs(bytes: number): number {
 
 const /** Pause between automatic attempts so transient storage failures get time to clear. */ sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-type TransferCode = "upload_network" | "upload_timeout" | "upload_target_expired" | "upload_unavailable" | "upload_rejected";
+type TransferCode = Exclude<ClientErrorCode, typeof ClientErrorCode.UNKNOWN>;
 
 /** Carry a local upload failure code that determines the displayed message and retry behavior. */
 class TransferError extends Error {
   constructor(readonly code: TransferCode) {
-    super(messageForCode(code));
+    super(messageFor(code));
   }
 }
 
@@ -70,9 +71,9 @@ function targetExpired(query: URLSearchParams): boolean {
 
 /** Turn failed storage responses into an expired target, timeout, unavailable service, or rejected transfer. */
 function transferRejection(status: number, query: URLSearchParams): TransferError {
-  if (status === 403 && targetExpired(query)) return new TransferError("upload_target_expired");
-  if (status === 408) return new TransferError("upload_timeout");
-  return new TransferError(transientStatus(status) ? "upload_unavailable" : "upload_rejected");
+  if (status === 403 && targetExpired(query)) return new TransferError(ClientErrorCode.UPLOAD_TARGET_EXPIRED);
+  if (status === 408) return new TransferError(ClientErrorCode.UPLOAD_TIMEOUT);
+  return new TransferError(transientStatus(status) ? ClientErrorCode.UPLOAD_UNAVAILABLE : ClientErrorCode.UPLOAD_REJECTED);
 }
 
 /** Own the file, progress, and retry state until storage and session confirmation are complete. */
@@ -174,8 +175,8 @@ export class UploadJob {
           return;
         }
         // Fetch rejects a target request with TypeError on transport failures.
-        const err = e instanceof TypeError ? new TransferError("upload_network") : e;
-        const retry = err instanceof TransferError ? err.code !== "upload_rejected"
+        const err = e instanceof TypeError ? new TransferError(ClientErrorCode.UPLOAD_NETWORK) : e;
+        const retry = err instanceof TransferError ? err.code !== ClientErrorCode.UPLOAD_REJECTED
           : err instanceof ApiError && transientStatus(err.status);
         if (!retry || attempt === UPLOAD_MAX_AUTO_RETRIES) {
           const error = err instanceof TransferError ? { code: err.code, message: err.message } : describeError(err);
@@ -209,7 +210,7 @@ export class UploadJob {
       const xhr = this.opts.createXhr ? this.opts.createXhr() : new XMLHttpRequest();
       this.xhr = xhr;
       const file = this.file;
-      if (!file) return reject(new TransferError("upload_rejected"));
+      if (!file) return reject(new TransferError(ClientErrorCode.UPLOAD_REJECTED));
       let query: URLSearchParams;
       try {
         query = new URL(target.upload_url, window.location.href).searchParams;
@@ -217,19 +218,19 @@ export class UploadJob {
         xhr.timeout = transferTimeoutMs(file.size);
         for (const [k, v] of Object.entries(target.required_headers)) xhr.setRequestHeader(k, v);
       } catch {
-        return reject(new TransferError("upload_rejected"));
+        return reject(new TransferError(ClientErrorCode.UPLOAD_REJECTED));
       }
       xhr.upload.onprogress = (e) => {
         if (id === this.run && e.lengthComputable) this.set({ loaded: e.loaded, total: e.total });
       };
       xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(transferRejection(xhr.status, query)));
-      xhr.onerror = () => reject(new TransferError("upload_network"));
-      xhr.ontimeout = () => reject(new TransferError("upload_timeout"));
+      xhr.onerror = () => reject(new TransferError(ClientErrorCode.UPLOAD_NETWORK));
+      xhr.ontimeout = () => reject(new TransferError(ClientErrorCode.UPLOAD_TIMEOUT));
       xhr.onabort = () => reject(new DOMException("Upload aborted.", "AbortError"));
       try {
         xhr.send(file);
       } catch {
-        reject(new TransferError("upload_rejected"));
+        reject(new TransferError(ClientErrorCode.UPLOAD_REJECTED));
       }
     });
   }

@@ -26,7 +26,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
-import { ApiError, describeError, isUploadLimitError, pageLoadError } from "../../api/errors";
+import { describeError, pageLoadError } from "../../api/errors";
+import { ErrorCode, errorCodeOf, hasErrorCode, isUploadLimitError, liveMessageFor } from "../../api/errorCodes";
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
@@ -45,14 +46,6 @@ import { createLiveController, type LiveController, type LiveState } from "./liv
 import { ROUTES, sessionPath } from "../../constants";
 
 type Interview = Schemas["InterviewResponse"];
-
-const LOST: Record<string, string> = {
-  connection_lost: "We lost the connection and couldn't get it back. You can still evaluate what was recorded, or discard it.",
-  signed_out: "Your sign-in expired. You can still evaluate what was recorded, or discard it.",
-  not_found: "This interview could not be found.",
-  not_live: "This interview is no longer live.",
-  relay_error: "Something went wrong with the interview connection.",
-};
 
 /** Remount the practice view when the route changes to a different interview. */
 export function InterviewPage() {
@@ -192,7 +185,7 @@ function InterviewView({ id }: { id: string }) {
             await saveGoal(client, sessionId.current, goal);
           } catch (e) {
             // 422: leave the goal unset; the session page shows the setup form while unsubmitted.
-            if (!(e instanceof ApiError && e.code === "rating_invalid")) throw e;
+            if (!hasErrorCode(e, ErrorCode.RATING_INVALID)) throw e;
           }
         } // else: no draft goal, the session page shows the fallback form
         goalSaved.current = true;
@@ -231,7 +224,7 @@ function InterviewView({ id }: { id: string }) {
     },
   });
 
-  const limits = useUploadLimits(finish.error instanceof ApiError && isUploadLimitError(finish.error.code));
+  const limits = useUploadLimits(isUploadLimitError(errorCodeOf(finish.error)));
 
   const evaluate = () => {
     if (finishing.current) return;
@@ -351,7 +344,7 @@ function InterviewView({ id }: { id: string }) {
             ) : null}
             {finish.isPending ? <p>Saving your recording…</p> : null}
           </div>
-          {live?.phase === "error" ? <Notice role="alert">{LOST[live.errorCode ?? "relay_error"] ?? LOST.relay_error}</Notice> : null}
+          {live?.phase === "error" ? <Notice role="alert">{liveMessageFor(live.errorCode)}</Notice> : null}
           {e ? <ErrorCard code={e.code} message={e.message} reference={e.requestId} /> : null}
           <div className={ACTIONS}>
             <Button type="button" disabled={busy} onClick={evaluate}>

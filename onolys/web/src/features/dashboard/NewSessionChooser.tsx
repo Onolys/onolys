@@ -13,7 +13,7 @@ import {
 } from "@ds";
 import { Link } from "react-router";
 import { useAuth } from "@ds/auth";
-import { messageForCode } from "../../api/errors";
+import { ErrorCode, messageFor } from "../../api/errorCodes";
 import { interviewCapText } from "../interview/capText";
 import { UsageCount } from "../usage/UsageCount";
 import { blockingPeriod, formatBlockingReset } from "../usage/usage";
@@ -90,7 +90,7 @@ export function NewSessionChooser() {
               <CardContent className="grid gap-3">
                 {blocking ? (
                   <Notice>
-                    {messageForCode("monthly_cap_reached", {
+                    {messageFor(ErrorCode.MONTHLY_CAP_REACHED, {
                       resetsAt: formatBlockingReset(blocking),
                     })}
                   </Notice>

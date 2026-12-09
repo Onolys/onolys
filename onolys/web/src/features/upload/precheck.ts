@@ -1,5 +1,6 @@
 /** Advisory client pre-checks. The server stays authoritative. */
-import { ApiError, messageForCode } from "../../api/errors";
+import { ApiError } from "../../api/errors";
+import { ErrorCode, messageFor } from "../../api/errorCodes";
 import type { UploadLimits } from "../../api/types";
 import { formatMinutes, formatUploadTypes } from "../../api/uploadLimits";
 import { TRANSCRIPT_FILE_EXTENSIONS } from "../../constants";
@@ -31,14 +32,14 @@ export function checkFile(
   limits?: UploadLimits | null,
 ): PrecheckResult {
   if (!limits) return { blocked: null, warning: null };
-  if (file.size > limits.max_bytes) return { blocked: messageForCode("audio_too_large", { limits }), warning: null };
+  if (file.size > limits.max_bytes) return { blocked: messageFor(ErrorCode.AUDIO_TOO_LARGE, { limits }), warning: null };
   // By extension or by MIME: browsers report webm audio inconsistently (webm often arrives as video), so a
   // served extension alone is enough.
   const typeOk =
     limits.extensions.includes(fileExtension(file.name)) || limits.mime_types.includes(file.type.toLowerCase());
-  if (!typeOk) return { blocked: messageForCode("unsupported_audio", { limits }), warning: null };
+  if (!typeOk) return { blocked: messageFor(ErrorCode.UNSUPPORTED_AUDIO, { limits }), warning: null };
   if (typeof durationSeconds === "number" && Number.isFinite(durationSeconds)) {
-    if (durationSeconds > limits.max_duration_s) return { blocked: messageForCode("audio_too_long", { audioDurationLimit: limits.max_duration_s }), warning: null };
+    if (durationSeconds > limits.max_duration_s) return { blocked: messageFor(ErrorCode.AUDIO_TOO_LONG, { audioDurationLimit: limits.max_duration_s }), warning: null };
     if (durationSeconds < limits.short_warning_s) return { blocked: null, warning: shortWarning(limits) };
   }
   return { blocked: null, warning: null };
@@ -72,14 +73,14 @@ export function readDuration(file: Blob, timeoutMs = 5000): Promise<number | nul
  * ApiError the server would answer with (same codes, so the same card). The server stays authoritative.
  */
 export async function validateTranscriptFile(file: Blob & { name?: string }): Promise<void> {
-  const reject = (code: "empty_transcript" | "transcript_invalid") => new ApiError(422, code, [{ code, message: code }]);
+  const reject = (code: typeof ErrorCode.EMPTY_TRANSCRIPT | typeof ErrorCode.TRANSCRIPT_INVALID) => new ApiError(422, code, [{ code, message: code }]);
   const text = await file.text();
-  if (!text.trim()) throw reject("empty_transcript");
+  if (!text.trim()) throw reject(ErrorCode.EMPTY_TRANSCRIPT);
   if (fileExtension(file.name ?? "") === "json") {
     try {
       JSON.parse(text);
     } catch {
-      throw reject("transcript_invalid");
+      throw reject(ErrorCode.TRANSCRIPT_INVALID);
     }
   }
 }
@@ -87,7 +88,7 @@ export async function validateTranscriptFile(file: Blob & { name?: string }): Pr
 /** Reject unsupported transcript suffixes and check the file size when the server limits are available. */
 export function checkTranscript(file: FileInfo, limits?: UploadLimits): PrecheckResult {
   if (limits && file.size > limits.transcript_max_bytes) {
-    return { blocked: messageForCode("transcript_too_large", { limits }), warning: null };
+    return { blocked: messageFor(ErrorCode.TRANSCRIPT_TOO_LARGE, { limits }), warning: null };
   }
   if (!TRANSCRIPT_FILE_EXTENSIONS.includes(fileExtension(file.name))) {
     return { blocked: `Upload a ${formatUploadTypes(TRANSCRIPT_FILE_EXTENSIONS)} transcript file.`, warning: null };

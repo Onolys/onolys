@@ -2,7 +2,8 @@
 import { Button, Input, NOTE, Field, ErrorNote, Notice } from "@ds";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { describeError, isUploadLimitError, messageForCode } from "../../api/errors";
+import { describeError } from "../../api/errors";
+import { isUploadLimitError, messageFor } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
@@ -122,7 +123,7 @@ export function UploadSlot({
   const pct = state.total > 0 ? Math.min(100, Math.round((state.loaded / state.total) * 100)) : 0;
   const error = state.phase === "failed" ? state.error : undefined;
   const failureMessage = limits && isUploadLimitError(error?.code)
-    ? messageForCode(error.code, { limits })
+    ? messageFor(error?.code, { limits })
     : (error?.message ?? "The upload didn't finish.");
   return (
     <div data-slot="upload" data-session={sessionId} className="grid gap-3">

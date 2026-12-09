@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { useAuth } from "../AuthProvider";
-import { EMAIL_PATTERN, errorCode } from "../errors";
+import { EMAIL_PATTERN, isShownOnReset } from "../errors";
 import { withNext } from "../next";
 import { Button } from "../../ui/button";
 import { AUTH_PATHS, H1, LINK } from "../../constants";
@@ -10,10 +10,6 @@ import { useFormError } from "./useFormError";
 
 /** Same confirmation for every email: no account enumeration. */
 export const RESET_CONFIRMATION = "If an account exists for that address, we've emailed a link.";
-
-// Only failures that say nothing about the account are shown; everything else gets the confirmation.
-// "invalid-email" is about the input, not the account.
-const SHOWN = new Set(["auth/network-request-failed", "auth/too-many-requests", "auth/invalid-email", "email/unavailable"]);
 
 /** Request a reset link and show a generic confirmation that keeps account existence private. */
 export function ForgotPassword() {
@@ -35,7 +31,8 @@ export function ForgotPassword() {
       await service.sendPasswordReset(email);
       setSent(true);
     } catch (err) {
-      if (SHOWN.has(errorCode(err) ?? "")) form.fail(err);
+      // Only failures that say nothing about the account are shown; everything else gets the confirmation.
+      if (isShownOnReset(err)) form.fail(err);
       else setSent(true);
     } finally {
       setBusy(false);

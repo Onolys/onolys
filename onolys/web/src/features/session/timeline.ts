@@ -2,6 +2,7 @@
  * Session timeline derived from `state` + flags. There is no per-gate
  * state: the speaker and the change goal are flags, and `awaiting_input` is the one wait state.
  */
+import { failsTranscription } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 
 export type StepKey = "upload" | "transcribe" | "speaker" | "run" | "report";
@@ -43,11 +44,9 @@ const RUN_SUBLABELS: Record<string, string> = {
 };
 const DEFAULT_SUBLABEL = RUN_SUBLABELS.code;
 
-const TRANSCRIBE_CODES = new Set(["no_speech", "speakers_not_separated", "transcription_failed"]);
-
 /** Which step a `failed` session stopped at, from the error code and what had finished. */
 function failedAt(code: string | null, transcriptReady: boolean): StepKey {
-  if (code && TRANSCRIBE_CODES.has(code)) return "transcribe";
+  if (failsTranscription(code)) return "transcribe";
   return transcriptReady ? "run" : "transcribe";
 }
 

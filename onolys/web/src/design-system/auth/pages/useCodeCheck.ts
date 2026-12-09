@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { errorCode, mapAuthError } from "../errors";
-
-/** Firebase action-code failures that mean the link itself is dead (not a transient error). */
-const EXPIRED = new Set(["auth/invalid-action-code", "auth/expired-action-code"]);
-
-/** Distinguish dead email links from transient failures so the screen can offer the right recovery action. */
-export function isExpiredCode(err: unknown): boolean {
-  return EXPIRED.has(errorCode(err) ?? "");
-}
+import { errorCode, isExpiredCode, mapAuthError } from "../errors";
 
 /**
  * Checks an email-link code on load (checking does not consume it). `check` must be stable per code (useCallback);

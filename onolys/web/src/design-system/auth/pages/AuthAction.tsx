@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../AuthProvider";
-import { errorCode } from "../errors";
+import { errorCode, isExpiredCode } from "../errors";
 import type { EmailChangeKind } from "../types";
 import { Alert, AlertDescription } from "../../ui/alert";
 import { Button } from "../../ui/button";
@@ -9,7 +9,7 @@ import { AUTH_PATHS, MIN_PASSWORD_LENGTH, H1, LINK, NOTE } from "../../constants
 import { ErrorSummary, FORM, PASSWORD_HINT, STACK, Field, StatusNote } from "./parts";
 import type { LoginState } from "./Login";
 import { useFormError } from "./useFormError";
-import { isExpiredCode, useCodeCheck } from "./useCodeCheck";
+import { useCodeCheck } from "./useCodeCheck";
 
 /**
  * In-app handler for Firebase email links (verify email, reset password, change of email, recover email). Firebase's hosted handler

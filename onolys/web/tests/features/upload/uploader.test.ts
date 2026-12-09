@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, messageForCode } from "@/api/errors";
+import { ApiError } from "@/api/errors";
+import { messageFor } from "@/api/errorCodes";
 import {
   activeUploadCount,
   dropJob,
@@ -172,7 +173,7 @@ describe("UploadJob", () => {
     last().fail();
     await running;
     expect(requestTarget).toHaveBeenCalledOnce();
-    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "unsupported_audio", message: messageForCode("unsupported_audio") } });
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "unsupported_audio", message: messageFor("unsupported_audio") } });
   });
 
   it("treats an aborted transfer as cancelled without replacing the target", async () => {
@@ -347,7 +348,7 @@ describe("UploadJob hardening", () => {
     await tick();
     last().finish(200);
     await tick();
-    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "invalid_state", message: messageForCode("invalid_state") } });
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "invalid_state", message: messageFor("invalid_state") } });
     void job.retry();
     await tick();
     expect(job.getState().error).toBeUndefined();

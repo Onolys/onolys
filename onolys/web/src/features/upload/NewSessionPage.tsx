@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
+import { ErrorCode, hasErrorCode } from "../../api/errorCodes";
 import { useApiClient } from "../../api/useApiClient";
 import { reasonForError, track } from "../../app/analytics";
 import { goalIssue as goalBlocker, goalIssueFromApi } from "../session/goal";
@@ -129,7 +130,7 @@ export function NewSessionPage() {
     onError: (e, { kind }) => {
       track("session_create", { kind, outcome: "error", reason: reasonForError(e) });
       submitting.current = false;
-      if (e instanceof ApiError && e.code === "rating_invalid") {
+      if (e instanceof ApiError && hasErrorCode(e, ErrorCode.RATING_INVALID)) {
         setGoalIssue(goalIssueFromApi(e) ?? "Check this field.");
       }
     },
@@ -141,8 +142,8 @@ export function NewSessionPage() {
     void pick(e.dataTransfer.files[0]);
   };
 
-  const invalidGoal = submit.error instanceof ApiError && submit.error.code === "rating_invalid";
-  const invalidSpan = submit.error instanceof ApiError && submit.error.code === "invalid_coded_span";
+  const invalidGoal = submit.error instanceof ApiError && hasErrorCode(submit.error, ErrorCode.RATING_INVALID);
+  const invalidSpan = submit.error instanceof ApiError && hasErrorCode(submit.error, ErrorCode.INVALID_CODED_SPAN);
   const err = submit.error && !invalidGoal && !invalidSpan ? describeError(submit.error, { limits }) : null;
   const goalOk = goalBlocker(goal) === undefined;
   const spanBlocker = codedSpanIssue(spanStart, spanEnd, limits);

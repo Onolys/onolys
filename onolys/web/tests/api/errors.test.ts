@@ -1,19 +1,17 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { uploadLimits } from "tests/helpers/api";
 import {
   ApiError,
-  GENERIC_MESSAGE,
   describeError,
   describeLookupError,
   isNotFoundError,
   failureView,
   cancelErrorMessage,
-  messageForCode,
   parseErrorBody,
   pageLoadError,
 } from "@/api/errors";
+import { GENERIC_MESSAGE, messageFor } from "@/api/errorCodes";
 
 const schema = JSON.parse(
   readFileSync(
@@ -36,72 +34,6 @@ const body = (status: number, code: string, extra: object = {}) => ({
   ...extra,
 });
 
-describe("messageForCode", () => {
-  it.each(ERROR_CODES)("has a plain, non-empty message for %s", (code) => {
-    const msg = messageForCode(code);
-    expect(msg.length).toBeGreaterThan(10);
-    // plain text: no code names, no HTTP jargon
-    expect(msg).not.toContain(code);
-    expect(msg).not.toMatch(/\b(4\d\d|5\d\d)\b/);
-  });
-
-  it("uses the exact copy the spec names for the transcription codes", () => {
-    expect(messageForCode("no_speech")).toBe("We couldn't hear enough speech in this recording");
-    expect(messageForCode("speakers_not_separated")).toBe(
-      "We couldn't tell the two speakers apart in this recording",
-    );
-    expect(messageForCode("transcription_failed")).toBe("Transcription didn't finish");
-  });
-
-  it("says this month and gives the reset date for the monthly cap codes when known", () => {
-    expect(messageForCode("monthly_cap_reached", { resetsAt: "Dec 1, 2026" })).toBe(
-      "You've reached this month's limit. It resets on Dec 1, 2026.",
-    );
-    expect(messageForCode("interview_cap_reached", { resetsAt: "Dec 1, 2026" })).toBe(
-      "You've reached this month's AI interview limit. It resets on Dec 1, 2026.",
-    );
-    expect(messageForCode("monthly_cap_reached")).toContain("this month's limit");
-    expect(messageForCode("interview_cap_reached")).toContain("this month's AI interview limit");
-  });
-
-  it("uses served limits when known and actionable generic copy when unavailable", () => {
-    const limits = uploadLimits({ transcript_max_bytes: 2 * 1024 * 1024, transcript_min_words: 75 });
-    expect(messageForCode("transcript_too_large", { limits })).toContain("over 2 MB");
-    expect(messageForCode("empty_transcript", { limits })).toContain("at least 75 words");
-    expect(messageForCode("transcript_too_large")).toContain("Upload a smaller file.");
-    expect(messageForCode("empty_transcript")).toContain("Upload a longer transcript.");
-    expect(messageForCode("audio_too_long", { limits })).toBe(
-      "This recording is too long to upload. Upload a shorter recording.",
-    );
-    expect(messageForCode("audio_too_long", { audioDurationLimit: 1200 })).toBe(
-      "Recordings can be up to 20 minutes long. Upload a shorter recording.",
-    );
-  });
-
-  it("feature_disabled has its own plain message that reads sensibly alone", () => {
-    expect(messageForCode("feature_disabled")).toBe(FEATURE_DISABLED_MESSAGE);
-  });
-
-  it("no_access tells the user to contact us", () => {
-    expect(messageForCode("no_access")).toBe("You don't have access yet. Contact us.");
-  });
-
-  it("has the interview cap copy", () => {
-    expect(messageForCode("interview_cap_reached")).toBe("You've reached this month's AI interview limit.");
-  });
-
-  it("email_unverified: points the user at email verification", () => {
-    expect(messageForCode("email_unverified")).toBe(
-      "Verify your email address to continue. Open Verify email from the menu.",
-    );
-  });
-
-  it("falls back to the generic message for unknown codes", () => {
-    expect(messageForCode("something_new")).toBe(GENERIC_MESSAGE);
-    expect(messageForCode(undefined)).toBe(GENERIC_MESSAGE);
-  });
-});
-
 describe("parseErrorBody", () => {
   it.each(ERROR_CODES)("parses a public-error-response with code %s", (code) => {
     const err = parseErrorBody(422, body(422, code));
@@ -109,7 +41,7 @@ describe("parseErrorBody", () => {
     expect(err.code).toBe(code);
     expect(err.status).toBe(422);
     expect(err.requestId).toBe("req_123");
-    expect(err.userMessage).toBe(messageForCode(code));
+    expect(err.userMessage).toBe(messageFor(code));
   });
 
   it("keeps per-field details (rating_invalid)", () => {
@@ -175,26 +107,12 @@ describe("parseErrorBody malformed entries", () => {
   });
 });
 
-describe("known-code guards", () => {
-  it("does not treat inherited object keys as known codes", () => {
-    for (const c of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
-      expect(messageForCode(c)).toBe(GENERIC_MESSAGE);
-    }
-  });
-
-  it("new internal codes read as the generic message", () => {
-    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted"]) {
-      expect(messageForCode(c)).toBe(GENERIC_MESSAGE);
-    }
-  });
-});
-
 describe("describeError", () => {
   it("describes an ApiError with its reference", () => {
     const d = describeError(parseErrorBody(409, body(409, "invalid_state")));
     expect(d).toEqual({
       code: "invalid_state",
-      message: messageForCode("invalid_state"),
+      message: messageFor("invalid_state"),
       requestId: "req_123",
     });
   });
@@ -241,7 +159,7 @@ describe("failureView", () => {
     const v = failureView(doc({ error_code: "upstream_unavailable", error_kind: "transient", counted: false }));
     expect(v).toEqual({
       action: "new_session",
-      message: messageForCode("upstream_unavailable"),
+      message: messageFor("upstream_unavailable"),
       note: "This did not count toward your limit.",
     });
   });
@@ -257,7 +175,7 @@ describe("failureView", () => {
   it("user_file: per-code text and upload action; counted sentence only when counted", () => {
     const base = { error_code: "no_speech", error_kind: "user_file" };
     const no = failureView(doc({ ...base, counted: false }));
-    expect(no).toEqual({ action: "upload_different", message: messageForCode("no_speech"), note: undefined });
+    expect(no).toEqual({ action: "upload_different", message: messageFor("no_speech"), note: undefined });
     const yes = failureView(doc({ ...base, counted: true }));
     expect(yes.note).toBe("This counted toward your limit.");
   });
@@ -282,16 +200,6 @@ describe("cancelErrorMessage", () => {
     expect(cancelErrorMessage(parseErrorBody(409, "invalid_state"))).toBe("This session already finished or failed.");
     expect(cancelErrorMessage(parseErrorBody(500, "internal_error"))).toBe("We couldn't cancel this session. Try again.");
     expect(cancelErrorMessage(new TypeError("network"))).toBe("We couldn't cancel this session. Try again.");
-  });
-});
-
-describe("session_too_long copy (C20)", () => {
-  it("speaks to web users, not API users", () => {
-    const msg = messageForCode("session_too_long");
-    expect(msg).not.toMatch(/coded_span|API/);
-    expect(msg).toMatch(/shorter/i);
-    expect(msg).toMatch(/narrower coded span/i);
-    expect(messageForCode("session_too_long", { limits: uploadLimits() })).toMatch(/25 minutes or 6,000 words/);
   });
 });
 
