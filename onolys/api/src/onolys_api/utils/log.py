@@ -199,8 +199,10 @@ class FirstPartyInfoFilter(logging.Filter):
 class NoExceptionDetail(logging.Filter):
     """Reduce a record carrying an exception to its class name.
 
-    The message and args may embed exception text or PHI (a FastAPI ResponseValidationError
-    embeds the offending ``input``), so the whole message is replaced, not just the traceback.
+    The message and args of a plain record may embed exception text or PHI (a FastAPI
+    ResponseValidationError embeds the offending ``input``), so the whole message is replaced, not
+    just the traceback. A structured event (``record.fields``) has a fixed event name as its
+    message, so it keeps its name and fields and only loses the exception.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -208,8 +210,9 @@ class NoExceptionDetail(logging.Filter):
         exc = record.exc_info
         if exc or record.exc_text:
             name = exc[0].__name__ if exc and exc[0] else "Exception"
-            record.msg = f"Exception {name} (details suppressed)"
-            record.args = None
+            if not isinstance(getattr(record, "fields", None), Mapping):
+                record.msg = f"Exception {name} (details suppressed)"
+                record.args = None
             record.exc_info = record.exc_text = None
             record.stack_info = None
             record._suppressed_exc_class = name
@@ -255,8 +258,8 @@ class PhiFilter(logging.Filter):
             record.trace = record.span_id = None
             record.trace_sampled = False
         exc_class = getattr(record, "_suppressed_exc_class", None)
-        is_event = fields is not None and (self.event_loggers is None or exc_class is None)
-        if self.event_loggers is not None and not is_event and exc_class is None:
+        is_event = fields is not None
+        if self.event_loggers is not None and not is_event:
             msg = "Unstructured log message (details suppressed)"
         else:
             msg = _one_line(record.getMessage())

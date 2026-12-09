@@ -38,10 +38,18 @@ def configure_logging(code_version: str = "dev") -> None:
     )
 
 
-def emit(logger: logging.Logger, event: str, level: int = logging.INFO, **fields) -> None:
-    """Log a fixed event name and content-free fields."""
+def emit(
+    logger: logging.Logger,
+    event: str,
+    level: int = logging.INFO,
+    *,
+    exc_info: BaseException | None = None,
+    **fields,
+) -> None:
+    """Log a fixed event name and content-free fields. `exc_info` is the standard logging
+    argument: the handler's filters reduce it to the exception class."""
     kept = {name: value for name, value in fields.items() if value is not None}
-    logger.log(level, event, extra={"fields": kept})
+    logger.log(level, event, extra={"fields": kept}, exc_info=exc_info)
 
 
 def log_unavailable(

@@ -739,6 +739,14 @@ def test_exception_reduced_to_class_name_for_all_loggers(cfg):
     assert "SENTINEL" not in raw and "SECRET-ARG" not in raw and "Traceback" not in raw
 
 
+def test_event_with_exception_keeps_name_and_fields_but_not_exception_text(cfg):
+    log.emit("api_error", logging.ERROR, error_code="not_found", exc_info=KeyError("secret"))
+    (d,) = cfg()
+    assert d["event"] == d["message"] == "api_error"
+    assert d["error_code"] == "not_found" and d["exc_class"] == "KeyError"
+    assert "secret" not in json.dumps(d)
+
+
 def test_message_is_one_line_and_capped(cfg):
     logging.getLogger("onolys_engine").info("y" * 1000)
     (d,) = cfg()
