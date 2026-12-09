@@ -1,5 +1,6 @@
 """Shared request-side loading for the report and compare routes."""
 from fastapi import HTTPException, Request
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend.compare.data import load_compare_data, load_projection
@@ -29,7 +30,7 @@ def _selection(request: Request, runs: str):
     except CompareError as error:
         fail(error.status, error.code)
     except SourceNotFound:
-        fail(404, "not_found")
+        fail(404, ErrorCode.NOT_FOUND.code)
     return CompareLoader(source, services.prices, request.app.state.compare_cache), run_ids
 
 

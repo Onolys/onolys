@@ -10,7 +10,8 @@ from helpers.logging import render
 from onolys_api.email.service import deliver_verification, enqueue_password_reset
 from onolys_api.external.email.firebase_links import AuthAccount
 from onolys_api.tasks.handlers import task_name
-from onolys_api.utils.errors import AdapterCode, AdapterError, ApiError
+from onolys_api.utils.error_codes import AdapterCode
+from onolys_api.utils.errors import AdapterError, ApiError
 
 
 @pytest.mark.parametrize("stage", ["require_configured", "get_account", "send_verification"])

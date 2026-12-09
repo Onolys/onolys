@@ -6,6 +6,7 @@ import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine
 from onolys_eval.constants import (
     DEFAULT_EVALUATION,
@@ -97,7 +98,7 @@ def get_report(request: Request, tab_id: str, data: CompareView):
     family = _report_file(request, data)
     tab = next((tab for tab in family.tabs if tab.id == tab_id), None)
     if tab is None:
-        fail(404, "not_found")
+        fail(404, ErrorCode.NOT_FOUND.code)
     return {**evaluate(tab, data, data.keys),
             "meta": {**envelope(data), "cohorts": data.metrics.cohorts}}
 
@@ -148,7 +149,7 @@ def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
             or kind not in (None, "global"):
         fail(422, "invalid_filter")
     if session is not None and session not in v.projection.sessions:
-        fail(404, "not_found")
+        fail(404, ErrorCode.NOT_FOUND.code)
     scope = [sorted(v.keys), code, combo, session, kind]
     offset = _cursor_decode(cursor, scope) if cursor else 0
     rows = []
@@ -195,7 +196,7 @@ def _checked_turns(read_turns, projection, sid):
     except TranscriptChanged:
         fail(409, "transcript_changed")
     except SourceNotFound:
-        fail(404, "not_found")
+        fail(404, ErrorCode.NOT_FOUND.code)
 
 
 def _session(v, sid):
@@ -287,7 +288,7 @@ def turn_popup(v: CompareView, session: str, turn_id: str):
     s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
     if turn is None:
-        fail(404, "not_found")
+        fail(404, ErrorCode.NOT_FOUND.code)
     human = next((row for row in s.human.utterance_codes or () if row.turn_id == turn_id), None)
     engines = _engines(v)
     combos_out = {}

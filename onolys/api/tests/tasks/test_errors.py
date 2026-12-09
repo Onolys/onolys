@@ -42,8 +42,8 @@ from onolys_api.tasks.errors import (
     to_public,
 )
 from onolys_api.utils.constants import MAX_ATTEMPTS
-from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ERROR_CODES, AdapterCode, AdapterError
+from onolys_api.utils.error_codes import AdapterCode, ErrorCode
+from onolys_api.utils.errors import ERROR_CODES, AdapterError
 from tasks import test_worker
 from tasks.test_worker import SID, payload, runner_with
 

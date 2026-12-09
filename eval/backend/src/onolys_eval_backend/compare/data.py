@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import PriceBook
 from onolys_eval.metrics.agreement import NOT_LABELED, SessionInput, compute_metrics
 from onolys_eval.metrics.lines import LineSession, line_cohort, line_result
@@ -78,7 +79,7 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
     try:
         projection = loader.load(run_ids)
     except SourceNotFound:
-        raise CompareError(404, "not_found") from None
+        raise CompareError(404, ErrorCode.NOT_FOUND.code) from None
     except GoldHashMismatch:
         raise CompareError(409, "gold_changed") from None
     except ReadLimitExceeded:

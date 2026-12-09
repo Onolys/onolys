@@ -5,6 +5,7 @@ import hmac
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import require_run
 from onolys_eval_backend.constants import (
@@ -54,7 +55,9 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
             logger, "eval_run_delete_failed", logging.ERROR,
             eval_run_id=eval_run_id, n=n, exc_class=type(exc).__name__,
         )
-        repository.update_run(eval_run_id, {"delete_error": "internal_error", "delete_n": n})
+        repository.update_run(
+            eval_run_id, {"delete_error": ErrorCode.INTERNAL_ERROR.code, "delete_n": n},
+        )
         if n < MAX_ATTEMPTS:
             services.queue.enqueue(
                 "delete", {"eval_run_id": eval_run_id, "n": n + 1}, delay_seconds=RETRY_DELAY_S,

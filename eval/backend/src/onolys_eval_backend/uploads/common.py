@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 from onolys_api.external.firestore.store import in_transaction
 from onolys_api.external.gcs.blobs import BlobStore
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.eval_group import read_record, update_record
@@ -68,7 +69,7 @@ async def read_upload(request, upload_id):
         owned_upload, bundle(request).repository, upload_id, request.state.user_uid
     )
     if saved is None:
-        error(404, "not_found", "Upload not found.")
+        error(404, ErrorCode.NOT_FOUND.code, "Upload not found.")
     return saved
 
 

@@ -20,8 +20,8 @@ from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_ATTEMPTS
-from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import AdapterCode, AdapterError, ApiError
+from onolys_api.utils.error_codes import AdapterCode, ErrorCode
+from onolys_api.utils.errors import AdapterError, ApiError
 
 EmailKind = Literal["verify", "reset"]
 _NEXT = re.compile(r"^/[^/\\]")

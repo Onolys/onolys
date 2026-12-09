@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.transcript_input import (
     TranscriptInputError,
     parse_transcript_txt,
@@ -75,7 +76,10 @@ async def upload(request: Request):
         media = (file.content_type or "").split(";", 1)[0].strip().lower()
         allowed = {".json": "application/json", ".txt": "text/plain"}
         if ext not in allowed or (media and media != allowed[ext]):
-            error(415, "unsupported_media_type", "Use a JSON or plain-text transcript.")
+            error(
+                415, ErrorCode.UNSUPPORTED_MEDIA_TYPE.code,
+                "Use a JSON or plain-text transcript.",
+            )
         raw = await file.read(MAX_TRANSCRIPT_BYTES + 1)
         if len(raw) > MAX_TRANSCRIPT_BYTES:
             error(413, "upload_too_large", "Input file exceeds the size limit.")

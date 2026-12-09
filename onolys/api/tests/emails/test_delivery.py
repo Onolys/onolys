@@ -12,7 +12,8 @@ from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.utils.errors import AdapterCode, AdapterError
+from onolys_api.utils.error_codes import AdapterCode
+from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)

@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from onolys_api.external.stt.chain import SttEnqueueError, SttPollChain
 from onolys_api.external.stt.types import AudioRef, SttCompletion, SttParams
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.transcript_input import (
     validate_transcript_input,
 )
@@ -123,7 +124,10 @@ async def dispatch_transcribe(services, body: dict):
              upload_id=uid, exc_class=type(exc).__name__)
         await transition(services, uid, current, {
             "status": "failed",
-            "error": {"code": "transcription_failed", "message": "Transcription failed."},
+            "error": {
+                "code": ErrorCode.TRANSCRIPTION_FAILED.code,
+                "message": "Transcription failed.",
+            },
         })
     return {"status": "ok"}
 

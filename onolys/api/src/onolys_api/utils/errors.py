@@ -1,22 +1,12 @@
 """Public error bodies. Messages are fixed text only, never instance values."""
 
-from enum import StrEnum
 from typing import Literal, NotRequired, TypedDict
 
 from onolys_engine import EngineError
 from pydantic import BaseModel, Field
 
 from onolys_api.utils.constants import ERROR_SCHEMA_VERSION
-from onolys_api.utils.error_codes import ErrorCode
-
-
-class AdapterCode(StrEnum):
-    """Provider-failure codes that are not public: they only reach logs and delivery handling,
-    never the API wire, so they are not `ErrorCode` members."""
-
-    EMAIL_UNCONFIGURED = "email_unconfigured"
-    EMAIL_SEND_FAILED = "email_send_failed"
-    AUTH_LINKS_FAILED = "auth_links_failed"
+from onolys_api.utils.error_codes import AdapterCode, ErrorCode
 
 
 class AdapterError(EngineError):

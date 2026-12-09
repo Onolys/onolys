@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from onolys_api.utils.audio_formats import media_types, sniff
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 from onolys_eval.gold import Gold
 from pydantic import ValidationError
@@ -74,7 +75,7 @@ async def start_audio_upload(request: Request):
     media = str(body.get("content_type") or "").split(";", 1)[0].strip().lower()
     types = media_types(ext.lstrip("."))
     if not types or (media and media not in types):
-        error(415, "unsupported_media_type", "Unsupported file type.")
+        error(415, ErrorCode.UNSUPPORTED_MEDIA_TYPE.code, "Unsupported file type.")
     size = body.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size < 1:
         error(422, "upload_invalid", "The recording size is required.")

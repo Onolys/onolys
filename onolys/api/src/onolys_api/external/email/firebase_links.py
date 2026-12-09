@@ -8,7 +8,8 @@ from firebase_admin.auth import EmailNotFoundError, UserDisabledError, UserNotFo
 from firebase_admin.exceptions import FirebaseError
 
 from onolys_api.utils.config import Settings
-from onolys_api.utils.errors import AdapterCode, AdapterError
+from onolys_api.utils.error_codes import AdapterCode
+from onolys_api.utils.errors import AdapterError
 
 
 @dataclass(frozen=True)

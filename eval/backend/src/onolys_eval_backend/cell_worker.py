@@ -18,6 +18,7 @@ from google.api_core.exceptions import (
     TooManyRequests,
 )
 from onolys_api.external.gcs.blobs import drop, pack
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import (
     ConfigError,
     Engine,
@@ -64,14 +65,14 @@ def _usage(metrics):
 def _error_code(error):
     """Map validation, deadline, configuration, and engine failures to stored cell codes."""
     if isinstance(error, (OutputInvalid, jsonschema.ValidationError)):
-        return "output_invalid"
+        return ErrorCode.OUTPUT_INVALID.code
     if isinstance(error, TimeoutError):
-        return "deadline_exceeded"
+        return ErrorCode.DEADLINE_EXCEEDED.code
     if isinstance(error, ConfigError):
         return "configuration_error"
     if isinstance(error, EngineError):
-        return getattr(error, "code", "run_failed")
-    return "internal_error"
+        return getattr(error, "code", ErrorCode.RUN_FAILED.code)
+    return ErrorCode.INTERNAL_ERROR.code
 
 
 class CellWorker:

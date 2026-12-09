@@ -1,5 +1,6 @@
 """Upload validation: transcript and gold checks, bounded multipart."""
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.request_body import BodyTooLarge, bounded_stream
 from onolys_api.utils.transcript_input import (
     inferred_clinician_speaker,
@@ -49,7 +50,7 @@ def validate_gold(gold, transcript):
 async def bounded_form(request):
     """Parse the upload form within the body, file count, and field count limits."""
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
-        error(415, "unsupported_media_type", "Use multipart/form-data.")
+        error(415, ErrorCode.UNSUPPORTED_MEDIA_TYPE.code, "Use multipart/form-data.")
     class MultipartTooLarge(MultiPartException):
         pass
 

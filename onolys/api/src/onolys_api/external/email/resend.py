@@ -4,7 +4,8 @@ from typing import Protocol
 
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LOCAL_ENVS, RESEND_EMAIL_URL
-from onolys_api.utils.errors import AdapterCode, AdapterError
+from onolys_api.utils.error_codes import AdapterCode
+from onolys_api.utils.errors import AdapterError
 
 
 class EmailSender(Protocol):

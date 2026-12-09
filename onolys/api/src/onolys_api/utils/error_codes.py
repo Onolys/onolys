@@ -1,4 +1,4 @@
-"""The one registry of public error codes.
+"""The one registry of error codes: public `ErrorCode` members, plus the internal `AdapterCode`.
 
 Each `ErrorCode` member carries, beside the wire value, everything the API knows about the code:
 
@@ -13,7 +13,7 @@ task failures, and the retryable codes all derive from this table. Member order 
 the enum in docs/contracts/public/errors/public-error-response.schema.json.
 """
 
-from enum import Enum
+from enum import Enum, StrEnum
 
 from onolys_engine import SESSION_TOO_LONG_MESSAGE
 
@@ -119,6 +119,15 @@ class ErrorCode(Enum):
     PROVIDER_CREDITS_EXHAUSTED = (
         "provider_credits_exhausted", _P, "Something went wrong on our side. Try again later.",
     )
+
+
+class AdapterCode(StrEnum):
+    """Internal provider-failure codes. They never reach the public API: they only appear in logs
+    and delivery handling, so they are not `ErrorCode` members and have no category or message."""
+
+    EMAIL_UNCONFIGURED = "email_unconfigured"
+    EMAIL_SEND_FAILED = "email_send_failed"
+    AUTH_LINKS_FAILED = "auth_links_failed"
 
 
 _BY_CODE = {member.code: member for member in ErrorCode}

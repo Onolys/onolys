@@ -72,6 +72,8 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `no_access` | `permanent_internal` | This account does not have access. | n.a. | A verified account that is not on the access list (`403`). |
 | `provider_credits_exhausted` | `permanent_internal` | Something went wrong on our side. Try again later. | Yes | The model provider is out of credit or quota. |
 
+Three internal adapter codes (`email_unconfigured`, `email_send_failed`, `auth_links_failed`) never reach the public API, so they are not in this table. They live as `AdapterCode` in the same [registry file](../../../onolys/api/src/onolys_api/utils/error_codes.py).
+
 An upload rejected by the file checks leaves no session: the session and its audio are deleted, and a status document with the code stays for 7 days. [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py)
 
 ## Where each code is raised

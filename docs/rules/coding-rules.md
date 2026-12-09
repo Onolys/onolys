@@ -120,5 +120,5 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
     - Don't: treat a feature diff that lacks the analytics those rules require as complete.
 
 23. **Error codes live in one registry, one doc page and one web module.** (Block)
-    - Do: when adding or changing an error code, edit all three in the same diff: the `ErrorCode` member in [`utils/error_codes.py`](../../onolys/api/src/onolys_api/utils/error_codes.py) (code, category, message, refund), the table in [`error-codes.md`](../onolys/reference/error-codes.md), and the web's message and flags in [`errorCodes.ts`](../../onolys/web/src/api/errorCodes.ts). In code, use `ErrorCode` members.
+    - Do: when adding or changing an error code, edit all three in the same diff: the `ErrorCode` member in [`utils/error_codes.py`](../../onolys/api/src/onolys_api/utils/error_codes.py) (code, category, message, refund), the table in [`error-codes.md`](../onolys/reference/error-codes.md), and the web's message and flags in [`errorCodes.ts`](../../onolys/web/src/api/errorCodes.ts). In code, use `ErrorCode` members. Internal codes that never reach the API are `AdapterCode` members in the same file.
     - Don't: write a bare code string (`"no_speech"`) in API code, or keep a second message, category or refund table.
