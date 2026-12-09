@@ -29,7 +29,7 @@ class ClaimsVerifier(Protocol):
 
 
 async def deny(send, code: ErrorCode) -> None:
-    """Send the registry error directly (status and message from the registry), with a Bearer challenge on 401."""
+    """Send the registry error (status and message from registry); Bearer challenge on 401."""
     status = code.http_status
     body = json.dumps({"error": {"code": code.code, "message": code.message}}).encode()
     headers = [

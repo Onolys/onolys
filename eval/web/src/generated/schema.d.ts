@@ -2011,7 +2011,7 @@ export type components = {
         };
         /**
          * UploadError
-         * @description Stable failure code and display message for an upload that could not proceed.
+         * @description Stable failure code and its registry message for an upload that could not proceed.
          */
         UploadError: {
             /** Code */
