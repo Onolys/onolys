@@ -18,7 +18,7 @@ Brief: [brainstorm.md](brainstorm.md) (approved, 31 locked decisions).
 | 06 | Credits alert | `provider_credits_exhausted` permanent code (no retry, refunded) + prod alert policy with one-line code list (owns the list) | none (refund via 04) | 6 (Phase 1, own small PR) | approved | [PRD](06-credits-alert/PRD.md) |
 | 07 | Clinician detect | `Engine.detect_clinician` on first 10 turns; transcribe/upload paths call it then `maybe_start_first_run`; picker, endpoints, `speaker_confirmed` deleted | 04, 05 | 7 (Phase 3) | approved | [PRD](07-clinician-detect/PRD.md) |
 | 08 | Eval detect metric | Eval "Detection" run kind, role-blind cells, `clinician_detection_accuracy` report, incl. Jev | 07 | 8 (Phase 4) | approved | [PRD](08-eval-detect-metric/PRD.md) |
-| 09 | Billing module | `billing/` package + `Billing` facade (one call per charge/refund site, uploads + interviews); slot release to `pipeline/slots.py`; `usage/` deleted; new `concepts/billing.md` | 04 (same branch, lands in PR #208) | 4 (with 04) | draft | [PRD](09-billing-module/PRD.md) |
+| 09 | Usage module | `usage/` restructured: `allowance.py` (`Usage` class bound to the txn: one call per charge/refund site, uploads + interviews), `slots.py` (run slots + one open interview), `limits.py`, `docs.py`; `usage/charge.py` deleted; new `concepts/usage.md` | 04 (same branch, lands in PR #208) | 4 (with 04) | approved | [PRD](09-usage-module/PRD.md) |
 
 ## Dependency graph
 ```mermaid
@@ -57,7 +57,7 @@ graph LR
 | `infra/modules/environment/services.tf`, `variables.tf` | 04 | |
 | Generated: `openapi.json`, `docs/contracts/public/`, `web/src/api/schema.d.ts` | 03, 04, 05, 06, 07 | regenerate in every PR; expect conflicts, regen last |
 | Docs `public-api.md`, `data-model.md`, `session-lifecycle.md` | 01, 03, 04, 05, 07 | |
-| `usage/*` → `billing/*`, `pipeline/slots.py` | 04, 05, 09 | 09 lands in PR #208; 05 must use `pipeline/slots.py` (release) and `billing.Billing.charge` (queued retry) instead of `usage/charge.*` |
+| `usage/{charge→allowance,slots}.py` | 04, 05, 09 | 09 lands in PR #208; 05 must call `usage.slots` (release, auto-start) and `Usage.charge` (queued retry) instead of `usage/charge.*` |
 
 No overlap: 02 (web report files), 08 (eval only).
 
