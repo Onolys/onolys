@@ -161,10 +161,7 @@ class CompareLoader:
         self.max_runs, self.max_attempts = max_runs, max_attempts
 
     def pin(self, run_ids: Sequence[str]):
-        """Check the selection and pair its sessions across runs under public item IDs.
-
-        Returns `(statuses, group, cells)`; the cells carry the item ID as `sid` and the saved
-        one as `source_sid`. Shared by every run kind, so pairing rules stay in one place."""
+        """Match saved sessions across runs and project their cells under public item IDs."""
         validate_run_ids(run_ids)
         # Keep projection order and duplicate labels independent of request order.
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}

@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 
 from onolys_eval_backend.constants import (
     DETECT_ENGINE,
+    DETECTION_TASK,
     LOCAL_RUN_NAME_PREFIX,
     MAX_RUN_NAME_CHARS,
     ModelKind,
@@ -179,7 +180,7 @@ def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: Mod
 def create_run(services, config, body, created_by, owner_uid):
     """Pin sessions, check all combinations for duplicates, then create and queue the runs."""
     choices = set(Engine.evaluations())
-    detection = body.task == "clinician_detection"
+    detection = body.task == DETECTION_TASK
     engines = [DETECT_ENGINE] if detection else list(body.engines)
     if not detection and any(e not in choices for e in engines):
         raise ValueError("Unknown engine")
@@ -248,7 +249,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     """Queue one fresh run with the saved route and verified pinned sessions."""
     ref = InputRef.model_validate(saved["input"])
     name = saved["engine"]
-    detection = task_of_engine(name) == "clinician_detection"
+    detection = task_of_engine(name) == DETECTION_TASK
     engine = Engine.load(DEFAULT_EVALUATION if detection else name)
     combo = saved["combo"]
     model_id = combo["model"]

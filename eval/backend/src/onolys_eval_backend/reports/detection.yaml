@@ -7,10 +7,21 @@ tabs:
       - id: leaderboard
         title: Leaderboard
         caption: Sessions have equal weight; repeats are averaged within each session.
-        metrics: [clinician_detection_accuracy, detection_cost, ops_failures]
+        metrics:
+          - clinician_detection_accuracy
+          - use: detection_cost
+            with: {by_session: false}
+          - use: ops_failures
+            with: {include_failed: true}
         chart: {use: table.ranked, with: {sort: clinician_detection_accuracy, order: desc}}
       - id: sessions
         title: Per session
         caption: Correct repeats out of scored repeats, for each session and run.
         metrics: [detection_item]
+        chart: {use: heatmap.grid, with: {rows: session, cols: combo}}
+      - id: session-cost
+        title: Cost by session
+        metrics:
+          - use: detection_cost
+            with: {by_session: true}
         chart: {use: heatmap.grid, with: {rows: session, cols: combo}}

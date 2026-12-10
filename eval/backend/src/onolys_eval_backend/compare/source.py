@@ -4,7 +4,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from onolys_api.external.gcs.blobs import BlobNotFoundError
+from onolys_api.external.gcs.blobs import BlobNotFoundError, unpack
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.summary.source import SourceNotFound
 
@@ -16,7 +16,6 @@ from onolys_eval_backend.constants import (
     GOLD_PREFIX,
     MAX_COMPARE_ATTEMPTS,
     MAX_UNITS,
-    task_of_engine,
 )
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
@@ -42,10 +41,10 @@ class ServiceEvalRunSource:
         self._sessions: dict[str, EvalSession] = {}
 
     def authorize_runs(self, run_ids: Sequence[str]) -> set[str]:
-        """Check every run before the first projected cell or blob read; return the run kinds."""
+        """Check every run before the first projected cell or blob read and return its engine."""
         self._authorized = {rid: self._read_authorized(rid) for rid in run_ids}
         self._sessions.clear()
-        return {task_of_engine(doc["engine"]) for doc in self._authorized.values()}
+        return {doc["engine"] for doc in self._authorized.values()}
 
     def _read_authorized(self, run_id: str) -> dict:
         """Read a run while giving missing and inaccessible runs the same result."""
@@ -140,6 +139,16 @@ class ServiceEvalRunSource:
         if report is None:
             raise SourceNotFound(run_id)
         return {"report": report}
+
+    def detection_verdict(self, cell: dict) -> bool | None:
+        """Read a verdict from the authorized cell projection, fetching only overflow blobs."""
+        pointer = cell.get("detection_report_pointer")
+        if pointer is None:
+            return cell.get("detection_verdict")
+        try:
+            return eval_view.detection_verdict(unpack(self.services.blobs, pointer))
+        except (BlobNotFoundError, ValueError):
+            return None
 
     def transcript(self, sid: str) -> dict[str, Any]:
         """Read the session's stored transcript and hash its current content for verification."""

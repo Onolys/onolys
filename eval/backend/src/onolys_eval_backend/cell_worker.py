@@ -24,9 +24,9 @@ from onolys_engine import (
     Engine,
     EngineError,
     InputError,
-    LLMBadOutput,
     LLMConfig,
     LLMCreditsExhausted,
+    LLMError,
     MetricsCollector,
     OutputInvalid,
     RunOptions,
@@ -72,7 +72,7 @@ def _usage(metrics):
 
 def _error_code(error: Exception, *, engine: str) -> ErrorCode:
     """Classify a cell failure and preserve specific codes from the engine."""
-    if isinstance(error, (OutputInvalid, LLMBadOutput, jsonschema.ValidationError)):
+    if isinstance(error, (OutputInvalid, jsonschema.ValidationError)):
         return ErrorCode.OUTPUT_INVALID
     if engine == DETECT_ENGINE and isinstance(error, InputError):
         return ErrorCode.SPEAKERS_NOT_SEPARATED
@@ -84,6 +84,8 @@ def _error_code(error: Exception, *, engine: str) -> ErrorCode:
         return ErrorCode.PROVIDER_CREDITS_EXHAUSTED
     if is_transient(error):
         return ErrorCode.UPSTREAM_UNAVAILABLE
+    if engine == DETECT_ENGINE and isinstance(error, LLMError):
+        return ErrorCode.RUN_FAILED
     if isinstance(error, EngineError):
         return ErrorCode.from_code(getattr(error, "code", None)) or ErrorCode.RUN_FAILED
     return ErrorCode.INTERNAL_ERROR
@@ -170,7 +172,7 @@ class CellWorker:
         }
         if detection.probabilities is not None:
             output["probabilities"] = detection.probabilities
-        return output, _usage(metrics), {}
+        return output, _usage(metrics), {"metrics": metrics.snapshot()}
 
     async def _drop_unreferenced(self, cell_id, pointer):
         """Remove an attempt's report blob unless a committed result references it."""

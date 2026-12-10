@@ -2,18 +2,17 @@
 
 Pure. `data` carries: `keys` (combo keys), `session_ids` (selected sessions), `cells` (cells of
 the detection run), `correct` ({(sid, combo_key, repeat): bool} read from each done cell's
-`detection.v1` report) and `models` ({combo_key: litellm id}) with `prices`. Only the final
+`detection.v1` report) and `models` ({combo_key: litellm id}). Only the final
 attempt of a cell counts; a cell that is not `done` (failed, cancelled, unfinished) or has no
 stored verdict is n/a: never wrong, never scored.
 """
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from .operations import cost_cell, final_attempts
+from .operations import cost_for_cells, final_attempts
 from .registry import MetricResult, Row, metric
 
 NO_SCORED = "no scored repeats"
-NO_USAGE = "no usage recorded"
 
 
 def _by_combo_session(data) -> dict[str, dict[str, list[Mapping[str, Any]]]]:
@@ -66,25 +65,23 @@ def detection_item(data, combos: Sequence[str], **opts) -> MetricResult:
     return MetricResult(rows)
 
 
-def _cost_row(key: str, session: str | None, cells: Sequence[Mapping[str, Any]], data) -> Row:
-    """Summed USD over runs that have usage; one unpriced run makes the whole cell n/a."""
-    model = data.models[key]
-    costs = [data.prices.estimate(c["run_info"]["usage"], model).cost_usd
-             for c in cells if (c.get("run_info") or {}).get("usage") is not None]
-    cell = (cost_cell(costs, f"no price for {model}") if costs
-            else {"total_usd": None, "n": 0, "na": {"reason": NO_USAGE}})
+def _cost_row(key: str, session: str | None, cell: dict) -> Row:
+    """Show the saved cost as a per-session or total detection metric."""
     return Row("detection_cost", key, session=session, value=cell["total_usd"], n=cell["n"],
                na=cell["na"])
 
 
 @metric("detection_cost", better="lower")
-def detection_cost(data, combos: Sequence[str], **opts) -> MetricResult:
-    """USD per session and in total (`session` None), from the saved usage of done and failed runs."""
-    grouped = _by_combo_session(data)
+def detection_cost(data, combos: Sequence[str], *, by_session: bool | None = None,
+                   **opts) -> MetricResult:
+    """Show saved costs per session, in total, or both."""
+    grouped = _by_combo_session(data) if by_session is not False else {}
     rows = []
     for key in combos:
-        mine = {sid: [c for c in cs if c["status"] in ("done", "failed")]
-                for sid, cs in grouped.get(key, {}).items()}
-        rows += [_cost_row(key, sid, mine.get(sid, []), data) for sid in data.session_ids]
-        rows.append(_cost_row(key, None, [c for cs in mine.values() for c in cs], data))
+        mine = grouped.get(key, {})
+        if by_session is not False:
+            rows.extend(_cost_row(key, sid, cost_for_cells(mine.get(sid, ()), data.models[key]))
+                        for sid in data.session_ids)
+        if by_session is not True:
+            rows.append(_cost_row(key, None, data.ops[key]["cost"]))
     return MetricResult(rows)

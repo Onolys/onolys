@@ -19,6 +19,7 @@ from onolys_eval_backend import create_app
 from onolys_eval_backend.app import EvalServices
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.config import EvalConfig
+from onolys_eval_backend.constants import CODING_TASK, DETECT_ENGINE, DETECTION_TASK
 from onolys_eval_backend.uploads.common import write_json
 
 
@@ -53,6 +54,12 @@ def test_options_exact_ids_and_miti_default(services):
     assert response.status_code == 200
     data = response.json()
     assert [e["id"] for e in data["engines"]] == Engine.evaluations()
+    tasks = {t["id"]: t for t in data["tasks"]}
+    assert set(tasks) == {CODING_TASK, DETECTION_TASK}
+    assert tasks[DETECTION_TASK]["engines"] == []
+    assert tasks[DETECTION_TASK]["model_kinds"] == ["chat", "classifier"]
+    assert tasks[CODING_TASK]["engines"] == [e["id"] for e in data["engines"]]
+    assert DETECT_ENGINE not in tasks[CODING_TASK]["engines"]
     assert data["engines"][0]["id"] == "miti"
     by_id = {engine["id"]: engine for engine in data["engines"]}
     lean = by_id["miti"]

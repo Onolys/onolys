@@ -57,7 +57,7 @@ def test_shipped_reports_load():
     assert reports[DETECT_ENGINE].model_dump()["evaluations"] == [DETECT_ENGINE]
     detection = reports[DETECT_ENGINE]
     assert [t.id for t in detection.tabs] == ["clinician-detection"]
-    assert [s.id for s in detection.tabs[0].sections] == ["leaderboard", "sessions"]
+    assert [s.id for s in detection.tabs[0].sections] == ["leaderboard", "sessions", "session-cost"]
     assert [m.use for m in detection.tabs[0].sections[0].metrics] == [
         "clinician_detection_accuracy", "detection_cost", "ops_failures"]
     assert detection.tabs[0].sections[1].chart.model_dump(by_alias=True) == {

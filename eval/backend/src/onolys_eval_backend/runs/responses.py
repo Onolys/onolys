@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, 
 
 from onolys_eval_backend.catalog import IDENTIFIER
 from onolys_eval_backend.constants import (
+    CODING_TASK,
     DOC_ID_PATTERN,
     MAX_DESCRIPTION_CHARS,
     MAX_RUN_NAME_CHARS,
@@ -227,7 +228,7 @@ class RunRequest(RunMetadata):
     """Inputs and execution choices used to create a launch of evaluation runs."""
     model_config = ConfigDict(extra="forbid")
     input: InputRef
-    task: RunTask = "coding"
+    task: RunTask = CODING_TASK
     engines: list[str] = Field(
         default_factory=list,
         description="Evaluations to run; required for coding and empty for clinician detection.",
@@ -251,7 +252,7 @@ class RunRequest(RunMetadata):
     @model_validator(mode="after")
     def check_selection(self):
         """Validate evaluation IDs and enforce the dataset rules for sharing and coded spans."""
-        if self.task == "coding":
+        if self.task == CODING_TASK:
             if (
                 not self.engines
                 or len(set(self.engines)) != len(self.engines)

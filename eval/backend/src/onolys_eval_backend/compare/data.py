@@ -94,9 +94,10 @@ def read_selected(run_ids: Sequence[str], read):
         ) from exc
 
 
-def require_ready(run_ids: Sequence[str], group: dict, attempts: list[dict]) -> None:
+def require_ready(run_ids: Sequence[str], group: dict, attempts: Sequence[dict], *,
+                  compare_failed: bool = False) -> None:
     """Raise unless every selected run has ended and can be compared."""
-    blocked = gate(group, attempts)
+    blocked = gate(group, attempts, compare_failed=compare_failed)
     if blocked:
         raise CompareError(
             ErrorCode.INVALID_STATE, f"runs {sorted(run_ids)} cannot be compared yet: {blocked}"
@@ -108,6 +109,28 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
     projection = read_selected(run_ids, lambda: loader.load(run_ids))
     require_ready(run_ids, projection.group, projection.attempts)
     return projection
+
+
+def comparison_common(group, selected, final, unscored, *, paired, has_human=False,
+                      extra_excluded=(), score_coverage=False):
+    """Build the shared combination, session, coverage and exclusion fields."""
+    cov = coverage(group, final, unscored)
+    progress = group["progress"]
+    if (progress["done_units"] < progress["total_units"]
+            or any(c["status"] != "done" for c in selected)
+            or (score_coverage and cov["runs_done"] < cov["runs_total"])):
+        cov["eval_status"] = "partial"
+    return {
+        "run_ids": [c["combo_key"] for c in selected],
+        "pairing": {"paired": paired, "of": group["session_count"]},
+        "has_human": has_human,
+        "combos": [{field: c.get(field) for field in (
+            "combo_key", "label", "engine", "engine_version", "status", "failed_units",
+            "model", "tier", "effort")} for c in selected],
+        "coverage": cov,
+        "session_labels": {s["session_id"]: s["dataset_session_id"] for s in group["sessions"]},
+        "excluded": [*excluded(final, unscored), *extra_excluded],
+    }
 
 
 def load_compare_data(loader: CompareLoader, prices: PriceBook,
@@ -157,26 +180,12 @@ def load_compare_data(loader: CompareLoader, prices: PriceBook,
                             for r in mine if r.cost.cost_usd is None),
                            "no price for " + combo["litellm_id"])
             ops[key]["cost"] = cost_cell(costs, unknown)
-    final = final_attempts(projection.attempts)
-    cov = coverage(group, final, bad)
-    progress = group["progress"]
-    if (progress["done_units"] < progress["total_units"]
-            or any(c["status"] != "done" for c in selected)):
-        cov["eval_status"] = "partial"
-    common = {
-        "run_ids": keys,
-        "pairing": {"paired": sum(all(key in result for key in keys) for result in runs.values()),
-                    "of": group["session_count"]},
-        "has_human": any(s.gold.counts or s.gold.globals or s.gold.quality_label
-                         or s.gold.utterance_codes is not None
-                         for s in projection.sessions.values()),
-        "combos": [{field: c.get(field) for field in (
-            "combo_key", "label", "engine", "engine_version", "status", "failed_units",
-            "model", "tier", "effort")} for c in selected],
-        "coverage": cov,
-        "session_labels": {s["session_id"]: s["dataset_session_id"]
-                           for s in group["sessions"]},
-        "excluded": excluded(final, bad) + metrics.excluded,
-    }
+    common = comparison_common(
+        group, selected, final_attempts(projection.attempts), bad,
+        paired=sum(all(key in result for key in keys) for result in runs.values()),
+        has_human=any(s.gold.counts or s.gold.globals or s.gold.quality_label
+                      or s.gold.utterance_codes is not None for s in projection.sessions.values()),
+        extra_excluded=metrics.excluded,
+    )
     return CompareData(loader, projection, selected, keys, sessions, line_sessions,
                        metrics, ops, common)

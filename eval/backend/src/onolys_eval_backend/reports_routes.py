@@ -25,7 +25,7 @@ from onolys_eval_backend.compare.data import CompareData
 from onolys_eval_backend.compare.detection import DetectionData
 from onolys_eval_backend.compare.global_view import session_globals, verified_evidence
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
-from onolys_eval_backend.compare.request import load_report_view, load_saved_view, load_view
+from onolys_eval_backend.compare.request import SelectedRuns, load_selected
 from onolys_eval_backend.compare.responses import (
     CompareAllLines,
     CompareGlobals,
@@ -37,11 +37,28 @@ from onolys_eval_backend.compare.responses import (
     Report,
     Reports,
 )
-from onolys_eval_backend.constants import REPORT_PAGE_SIZE
+from onolys_eval_backend.constants import DETECTION_TASK, REPORT_PAGE_SIZE
 from onolys_eval_backend.errors import error
 from onolys_eval_backend.reports import evaluate
 
 compare_router = APIRouter(prefix="/v1/compare")
+
+
+def load_view(selection: SelectedRuns):
+    """Prepare coding metrics for the evidence and line routes."""
+    return load_selected(selection, coding_only=True)
+
+
+def load_report_view(selection: SelectedRuns):
+    """Prepare metrics for a coding or detection report."""
+    return load_selected(selection)
+
+
+def load_saved_view(selection: SelectedRuns):
+    """Load the saved coding repeats and inputs needed to show globals."""
+    return load_selected(selection, saved_only=True)
+
+
 CompareView = Annotated[CompareData, Depends(load_view)]
 ReportView = Annotated[CompareData | DetectionData, Depends(load_report_view)]
 SavedView = Annotated[tuple[CompareLoader, CompareProjection, list[str]], Depends(load_saved_view)]
@@ -57,21 +74,24 @@ def _line_matches(v):
 def envelope(v):
     """The fields every report carries: run header, combos, coverage, exclusions, labels."""
     group = v.projection.group
+    detection = isinstance(v, DetectionData)
     header = {"name": group.get("name"), "dataset_id": group.get("dataset_id"),
-              "sessions": len(v.sessions), "repeats": group["repeats"],
+              "sessions": len(v.session_ids if detection else v.sessions),
+              "repeats": group["repeats"],
               "progress": group.get("progress") or {
                   key: group.get(key) or 0
                   for key in ("done_units", "total_units")},
-              "line_sessions": _line_matches(v), "pairing": v.common["pairing"],
+              "pairing": v.common["pairing"],
               "label_coverage": v.dataset_info["label_coverage"],
               "coverage": v.common["coverage"]}
+    if not detection:
+        header["line_sessions"] = _line_matches(v)
     return {**v.common, "header": header}
 
 
-def _report_file(request, data):
+def _report_file(request, engines):
     """Select the shared report layout and reject comparisons across evaluation families."""
-    families = [request.app.state.reports[combo["engine"]]
-                for combo in data.projection.group["combos"]]
+    families = [request.app.state.reports[engine] for engine in engines]
     if len({family.id for family in families}) != 1:
         error(
             ErrorCode.INVALID_PARAMETERS,
@@ -91,28 +111,30 @@ def _codes():
 
 
 @compare_router.get("/reports", response_model=Reports)
-def list_reports(request: Request, data: ReportView):
+def list_reports(request: Request, selection: SelectedRuns):
     """List the report tabs and count code definitions for the selected comparison."""
-    family = _report_file(request, data)
+    detection = selection.task == DETECTION_TASK
+    if not detection:
+        load_selected(selection, saved_only=True)
+    family = _report_file(request, selection.engines)
     return {"evaluation": family.id,
             "tabs": [{"id": tab.id, "title": tab.title} for tab in family.tabs],
-            "codes": [] if isinstance(data, DetectionData) else _codes()}
+            "codes": [] if detection else _codes()}
 
 
 @compare_router.get("/reports/{tab_id}", response_model=Report)
 def get_report(request: Request, tab_id: str, data: ReportView):
     """Get the selected report tab with computed metrics, coverage, and cohort information."""
-    family = _report_file(request, data)
+    family = _report_file(request, [c["engine"] for c in data.projection.group["combos"]])
     tab = next((tab for tab in family.tabs if tab.id == tab_id), None)
     if tab is None:
         error(
             ErrorCode.NOT_FOUND,
             detail=f"tab_id did not match any of the {len(family.tabs)} tabs in report {family.id}",
         )
-    if isinstance(data, DetectionData):
-        return {**evaluate(tab, data, data.keys), "meta": {**data.envelope(), "cohorts": {}}}
+    cohorts = {} if isinstance(data, DetectionData) else data.metrics.cohorts
     return {**evaluate(tab, data, data.keys),
-            "meta": {**envelope(data), "cohorts": data.metrics.cohorts}}
+            "meta": {**envelope(data), "cohorts": cohorts}}
 
 
 def _snippet(run, instance):
@@ -260,7 +282,7 @@ def line_matches(v: CompareView):
 @compare_router.get("/line-table", response_model=CompareLineTable)
 def get_line_table(request: Request, v: CompareView):
     """Get the utterance-level comparison table for supported evaluations."""
-    family = _report_file(request, v)
+    family = _report_file(request, [c["engine"] for c in v.combos])
     if family.id != LINE_TABLE_EVALUATION:
         error(
             ErrorCode.INVALID_PARAMETERS,

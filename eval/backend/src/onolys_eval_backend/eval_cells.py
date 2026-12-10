@@ -376,9 +376,10 @@ class CellOps:
         """Release the current claim for another attempt and record any usage reported."""
         return retry_cell(self.db, cell_id, owner, attempt, usage, **kwargs)
 
-    def get_report(self, cell_id: str) -> dict | None:
+    def get_report(self, cell: EvalCell | str) -> dict | None:
         """Read the inline report or resolve its blob pointer when stored separately."""
-        cell = self.get_cell(cell_id)
+        if isinstance(cell, str):
+            cell = self.get_cell(cell)
         if cell is None:
             return None
         return unpack(self.db.blobs, cell.report_pointer) if cell.report_pointer else cell.report

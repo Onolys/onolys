@@ -2,25 +2,26 @@
 from types import SimpleNamespace
 
 import pytest
-from onolys_engine import PriceBook
 
 from onolys_eval.metrics import detection  # noqa: F401  (registers the metrics)
+from onolys_eval.metrics.operations import operational
 from onolys_eval.metrics.registry import METRICS, run_metric
 
-BOOK = PriceBook({"m": {"input_usd_per_million": 2.0, "output_usd_per_million": 4.0}})
-USAGE = {"input_tokens": 1_000_000, "output_tokens": 0}
+USAGE = {"input_tokens": 1_000_000, "output_tokens": 0, "cost_usd": 88.0}
 
 
-def cell(sid, repeat=1, combo="a", status="done", attempt=0, usage=USAGE):
+def cell(sid, repeat=1, combo="a", status="done", attempt=0, usage=USAGE, cost=2.0):
     return {"sid": sid, "combo_key": combo, "repeat": repeat, "attempt": attempt,
-            "status": status, "run_info": {"usage": usage} if usage is not None else None}
+            "status": status,
+            "run_info": {"usage": usage, "cost_usd_est": cost} if usage is not None else None}
 
 
 def data(cells, correct, sessions=("s1", "s2"), keys=("a",), models=None):
     """`correct` maps (sid, combo, repeat) to the cell's stored `correct` flag."""
+    models = models or dict.fromkeys(keys, "m")
+    ops = operational(cells, [{"combo_key": k, "litellm_id": models[k]} for k in keys])
     return SimpleNamespace(keys=list(keys), session_ids=list(sessions), cells=cells,
-                           correct=correct, prices=BOOK,
-                           models=models or dict.fromkeys(keys, "m"))
+                           correct=correct, models=models, ops=ops)
 
 
 def rows(metric_id, d):
@@ -76,18 +77,21 @@ def test_best_marked_higher_accuracy():
     assert best == {"a": True, "b": False}
 
 
-def test_cost_per_session_and_total_from_usage():
-    cells = [cell("s1", 1), cell("s1", 2, status="failed"), cell("s2", 1)]
+def test_cost_per_session_and_total_use_saved_cost_once_including_retries_and_zero():
+    cells = [cell("s1", 1, cost=35), cell("s1", 1, attempt=1, cost=2),
+             cell("s1", 2, status="failed", cost=3), cell("s2", 1, cost=0)]
     d = data(cells, {})
     got = {r.session: r for r in rows("detection_cost", d)}
-    assert got["s1"].value == pytest.approx(4.0) and got["s2"].value == pytest.approx(2.0)
-    assert got[None].value == pytest.approx(6.0) and got[None].n == 3  # failed run still cost
+    assert got["s1"].value == pytest.approx(5.0) and got["s2"].value == 0
+    assert got[None].value == pytest.approx(5.0) and got[None].n == 3
 
 
 def test_unpriced_cost_is_na_not_zero():
-    d = data([cell("s1"), cell("s2")], {}, models={"a": "unpriced/model"})
-    for r in rows("detection_cost", d):
-        assert r.value is None and r.na
+    d = data([cell("s1", cost=None), cell("s2", cost=0)], {}, models={"a": "unpriced/model"})
+    got = {r.session: r for r in rows("detection_cost", d)}
+    assert got["s2"].value == 0
+    assert got[None].value is None and got[None].na == {"reason": "no price for unpriced/model"}
+    assert got["s1"].value is None and got["s1"].na
 
 
 def test_missing_usage_is_na():
