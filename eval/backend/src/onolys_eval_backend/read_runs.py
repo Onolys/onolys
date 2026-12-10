@@ -6,11 +6,13 @@ import json
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Query, Request
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
-from onolys_eval_backend.logs import emit, log_unavailable
+from onolys_eval_backend.errors import error, stored_error_code
+from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.responses import (
     ModelKindMismatch,
@@ -60,9 +62,8 @@ def run_summary(rid, run, uid):
     """Allowlist the public saved fields so storage paths never become API fields."""
     out = {"run_id": rid, **{key: run.get(key) for key in SUMMARY_FIELDS}}
     out["can_manage"] = owned_by(run, uid)
-    error = run.get("error")
-    code = error.get("code") if isinstance(error, dict) else None
-    out["error"] = {"code": code} if code else None  # code only; never the raw error body
+    code = stored_error_code(run.get("error_code"))
+    out["error_code"] = code.code if code else None
     return out
 
 
@@ -76,7 +77,10 @@ def _decode_cursor(cursor):
                 return stamp, rid
     except (ValueError, TypeError, binascii.Error):
         pass
-    raise HTTPException(422, "Invalid cursor.")
+    error(
+        ErrorCode.INVALID_PARAMETERS,
+        detail=f"a {len(cursor)}-char cursor is not a valid history page token",
+    )
 
 
 def _encode_cursor(created_at, rid):
@@ -114,7 +118,7 @@ def run_detail(request: Request, run_id: str):
         except Exception as exc:
             emit(
                 logger, "tick_reenqueue_failed", logging.ERROR,
-                eval_run_id=run_id, exc_class=type(exc).__name__,
+                eval_run_id=run_id, exc=exc,
             )
     units = eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.
@@ -137,7 +141,7 @@ def unit_output(request: Request, run_id: str, unit_id: str):
     # Only units of this eval run resolve: a run id from another group, or any path, is a 404.
     output = eval_view.output_for(services, run, unit_id) if valid_record_id(unit_id) else None
     if not isinstance(output, dict):
-        raise HTTPException(404, "Unit output not found.")
+        error(ErrorCode.NOT_FOUND, detail=f"unit id did not match a saved output in run {run_id}")
     return output
 
 
@@ -151,15 +155,26 @@ def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
             services, request.app.state.config, saved, body,
             request.state.user_email, request.state.user_uid,
         )
-    except ModelKindMismatch as error:
-        log_unavailable(logger, "rerun", "invalid", error, run_id=run_id)
-        raise HTTPException(422, error.detail) from None
-    except SavedInputUnavailable as error:
-        log_unavailable(logger, "rerun", "absent", error, run_id=run_id)
-        raise HTTPException(409, str(error)) from None
-    except (ValueError, KeyError) as error:
-        log_unavailable(logger, "rerun", "invalid", error, run_id=run_id)
-        raise HTTPException(422, "Invalid saved run configuration.") from None
-    except Exception as error:
-        log_unavailable(logger, "rerun", "infrastructure", error, run_id=run_id)
-        raise HTTPException(503, "Run creation unavailable.") from None
+    except ModelKindMismatch as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"rerun of run {run_id}: model kind does not match the evaluation",
+            exc=exc,
+        )
+    except SavedInputUnavailable as exc:
+        error(
+            ErrorCode.INVALID_STATE,
+            detail=f"rerun of run {run_id}: saved input no longer matches an available session",
+            exc=exc,
+        )
+    except (ValueError, KeyError) as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"rerun of run {run_id}: saved configuration invalid",
+            exc=exc,
+        )
+    except Exception as exc:
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail=f"rerun of run {run_id} failed", exc=exc,
+        )

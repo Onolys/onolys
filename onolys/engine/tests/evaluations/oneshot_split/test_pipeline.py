@@ -129,7 +129,7 @@ async def test_provider_code_validation_is_not_retried(mock):
     assert code[0]["ok"] is False
 
 
-@pytest.mark.parametrize("words,duration", [(6001, 1), (2, 1_500_001)])
+@pytest.mark.parametrize("words,duration", [(2, 1_500_001)])
 async def test_oversized_portion_fails_before_calls(words, duration):
     client = FixtureClient()
     tr = Transcript.model_validate({"turns": [

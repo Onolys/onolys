@@ -6,6 +6,7 @@ from onolys_api.external.firebase_auth.verify import (
     GoogleInvokerVerifier,
     InvalidToken,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def test_firebase_uses_emulator_uid_and_verification(auth_emulator):
@@ -88,7 +89,7 @@ def test_google_transport_failure_keeps_public_error(monkeypatch):
         GoogleInvokerVerifier("https://worker", "worker@example.org").verify("secret-token")
     assert caught.value.status == 503
     assert caught.value.details == [
-        {"code": "upstream_unavailable", "message": "Service temporarily unavailable."}
+        {"code": "upstream_unavailable", "message": ErrorCode.UPSTREAM_UNAVAILABLE.message}
     ]
 
 

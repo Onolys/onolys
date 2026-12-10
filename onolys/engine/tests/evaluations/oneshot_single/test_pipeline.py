@@ -109,9 +109,7 @@ async def test_bad_reply_fails_without_retry_or_halving(failure):
 
 
 @pytest.mark.parametrize("span,words,duration", [
-    (None, 6001, None),
     (None, 2, 1_500_001),
-    ({"start_turn": 0, "end_turn": 1}, 6001, None),
     ({"start_turn": 0, "end_turn": 2}, 2, 1_500_001),
     ({"start_ms": 0, "end_ms": 1_500_001}, 2, 1_500_001),
 ])
@@ -134,7 +132,7 @@ async def test_oversized_portion_fails_before_model_call(span, words, duration):
 
 
 @pytest.mark.parametrize("span,timed,duration,words", [
-    (None, True, 1_500_000, 5992),
+    (None, True, 1_500_000, 20_000),
     ({"start_turn": 1, "end_turn": 9}, True, 3_600_000, 6001),
     ({"start_ms": 3_599_992, "end_ms": 3_600_000}, True, 3_600_000, 6001),
     ({"start_turn": 1, "end_turn": 9}, False, 3_600_000, 6001),

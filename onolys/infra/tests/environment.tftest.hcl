@@ -355,6 +355,52 @@ run "product_without_resend_has_no_auth_email_grants" {
   }
 }
 
+run "monthly_caps_set_env_vars" {
+  command = plan
+  module {
+    source = "./modules/environment"
+  }
+  variables {
+    project             = "onolys"
+    env                 = "prod"
+    auth_project        = "onolys"
+    resend_secret_wired = false
+    session_bucket_name = "onolys-prod-sessions"
+    session_cap_month   = 12
+    ai_cap_month        = 7
+  }
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.api, google_cloud_run_v2_service.worker] :
+      one([for entry in service.template[0].containers[0].env : entry.value if entry.name == "SESSION_CAP_MONTH"]) == "12" &&
+      one([for entry in service.template[0].containers[0].env : entry.value if entry.name == "AI_CAP_MONTH"]) == "7"
+    ])
+    error_message = "Monthly cap variables must set SESSION_CAP_MONTH and AI_CAP_MONTH on the API and worker."
+  }
+}
+
+run "monthly_caps_null_omits_env_vars" {
+  command = plan
+  module {
+    source = "./modules/environment"
+  }
+  variables {
+    project             = "onolys"
+    env                 = "prod"
+    auth_project        = "onolys"
+    resend_secret_wired = false
+    session_bucket_name = "onolys-prod-sessions"
+  }
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.api, google_cloud_run_v2_service.worker] :
+      !contains([for entry in service.template[0].containers[0].env : entry.name], "SESSION_CAP_MONTH") &&
+      !contains([for entry in service.template[0].containers[0].env : entry.name], "AI_CAP_MONTH")
+    ])
+    error_message = "Null monthly caps must omit SESSION_CAP_MONTH and AI_CAP_MONTH."
+  }
+}
+
 run "voice_computed_fixtures_staging" {
   command = apply
   override_resource {
@@ -497,7 +543,7 @@ run "voice_least_privilege_staging" {
       module.core.sweep_job.http_target[0].oidc_token[0].service_account_email == "tasks_invoker@example.invalid" &&
       one([for setting in google_cloud_run_v2_service.api.template[0].containers[0].env : setting.value if setting.name == "WORKER_URL"]) == module.core.sweep_job.http_target[0].oidc_token[0].audience &&
       google_cloud_run_v2_service.api.ingress == "INGRESS_TRAFFIC_ALL" &&
-      length([for entry in google_cloud_run_v2_service.api.template[0].containers[0].env : entry.name if entry.name == "SESSION_CAP_DAY" || startswith(entry.name, "AI_")]) == 0
+      length([for entry in google_cloud_run_v2_service.api.template[0].containers[0].env : entry.name if entry.name == "SESSION_CAP_MONTH" || startswith(entry.name, "AI_")]) == 0
     )
     error_message = "The worker requires same-project delivery to its default URL, internal ingress and the dedicated OIDC invoker. The API needs public ingress."
   }

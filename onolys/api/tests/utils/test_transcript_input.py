@@ -20,11 +20,11 @@ def payload(count=1, speakers=1, text=WORDS):
     ]}
 
 
-def assert_error(call, code, field, issue):
+def assert_error(call, code, issue):
     with pytest.raises(TranscriptInputError) as caught:
         call()
-    assert (caught.value.code, caught.value.field, caught.value.issue) == (code, field, issue)
-    assert caught.value.message
+    assert (caught.value.code.code, caught.value.issue) == (code, issue)
+    assert caught.value.detail
 
 
 def test_text_roles_names_and_ids():
@@ -52,7 +52,7 @@ def test_label_length_boundaries(label):
 
 @pytest.mark.parametrize("source", ["orphan\nT: example", ": missing label", f"{'A' * 41}: text"])
 def test_leading_nonlabel_is_invalid(source):
-    assert_error(lambda: parse_transcript_txt(source), "transcript_invalid", "$", "invalid")
+    assert_error(lambda: parse_transcript_txt(source), "transcript_invalid", "invalid")
 
 
 def test_nonlabel_after_turn_is_continuation():
@@ -62,12 +62,12 @@ def test_nonlabel_after_turn_is_continuation():
 
 def test_empty_labeled_turn_is_invalid():
     assert_error(lambda: parse_transcript_txt(f"T: \nC: {WORDS}"),
-                 "transcript_invalid", "turns/0/text", "required")
+                 "transcript_invalid", "required")
 
 
 def test_invalid_utf8_does_not_expose_input():
     assert_error(lambda: parse_transcript_txt(b"private\xff"),
-                 "transcript_invalid", "$", "invalid")
+                 "transcript_invalid", "invalid")
     with pytest.raises(TranscriptInputError) as caught:
         parse_transcript_txt(b"private\xff")
     assert "private" not in str(caught.value)
@@ -75,7 +75,7 @@ def test_invalid_utf8_does_not_expose_input():
 
 @pytest.mark.parametrize("source", ["", "\ufeff\r\n \n", "T: short example"])
 def test_empty_or_short_text_uses_empty_transcript(source):
-    assert_error(lambda: parse_transcript_txt(source), "empty_transcript", "turns", "required")
+    assert_error(lambda: parse_transcript_txt(source), "empty_transcript", "required")
 
 
 @pytest.mark.parametrize("count", [4999, 5000])
@@ -85,7 +85,10 @@ def test_turn_count_limit_allows_boundary(count):
 
 def test_turn_count_over_limit():
     assert_error(lambda: validate_transcript_input(payload(5001, text="example")),
-                 "transcript_invalid", "turns", "too_large")
+                 "transcript_invalid", "too_large")
+    with pytest.raises(TranscriptInputError) as caught:
+        validate_transcript_input(payload(5001, text="example"))
+    assert "5001 turns, limit 5000" in caught.value.detail
 
 
 @pytest.mark.parametrize("length", [19999, 20000])
@@ -96,7 +99,7 @@ def test_character_limit_allows_boundary(length):
 
 def test_character_over_limit():
     assert_error(lambda: validate_transcript_input(payload(text=WORDS + "x" * (20001 - len(WORDS)))),
-                 "transcript_invalid", "turns/0/text", "too_long")
+                 "transcript_invalid", "too_long")
 
 
 @pytest.mark.parametrize("speakers", [7, 8])
@@ -106,13 +109,13 @@ def test_speaker_limit_allows_boundary(speakers):
 
 def test_speakers_over_limit():
     assert_error(lambda: validate_transcript_input(payload(9, 9)),
-                 "transcript_invalid", "turns", "too_large")
+                 "transcript_invalid", "too_large")
 
 
 @pytest.mark.parametrize("count", [0, 49])
 def test_word_count_below_minimum(count):
     data = payload(text=" ".join(["example"] * count)) if count else {"turns": []}
-    assert_error(lambda: validate_transcript_input(data), "empty_transcript", "turns", "required")
+    assert_error(lambda: validate_transcript_input(data), "empty_transcript", "required")
 
 
 @pytest.mark.parametrize("count", [50, 51])
@@ -122,7 +125,7 @@ def test_word_count_at_or_above_minimum(count):
 
 def test_model_input_uses_same_limits():
     data = Transcript.model_validate(payload(text="example"))
-    assert_error(lambda: validate_transcript_input(data), "empty_transcript", "turns", "required")
+    assert_error(lambda: validate_transcript_input(data), "empty_transcript", "required")
 
 
 @pytest.mark.parametrize("language", [None, "en", "fr"])
@@ -133,20 +136,24 @@ def test_upload_distinguishes_omitted_and_declared_language(language):
     assert validate_transcript_input(data).language == language
 
 
-@pytest.mark.parametrize(("data", "field", "issue"), [
-    ({}, "turns", "required"),
-    ({"turns": "private"}, "turns", "invalid_type"),
-    (payload(text=" "), "turns/0/text", "required"),
-    ({"turns": [{"id": "t1", "speaker": "T"}]}, "turns/0/text", "required"),
-    ({**payload(), "private": "secret"}, "$", "unknown_key"),
+@pytest.mark.parametrize(("data", "where", "issue"), [
+    ({}, "at turns", "required"),
+    ({"turns": "private"}, "at turns", "invalid_type"),
+    (payload(text=" "), "at turns/0/text", "required"),
+    ({"turns": [{"id": "t1", "speaker": "T"}]}, "at turns/0/text", "required"),
+    ({**payload(), "private": "secret"}, "at $", "unknown_key"),
 ])
-def test_malformed_json_has_safe_field_and_issue(data, field, issue):
-    assert_error(lambda: validate_transcript_input(data), "transcript_invalid", field, issue)
+def test_malformed_json_has_safe_issue_and_detail(data, where, issue):
+    assert_error(lambda: validate_transcript_input(data), "transcript_invalid", issue)
+    with pytest.raises(TranscriptInputError) as caught:
+        validate_transcript_input(data)
+    assert caught.value.detail.endswith(where)  # the path of the key, never user text
+    assert "private" not in caught.value.detail and "secret" not in caught.value.detail
 
 
 def test_txt_uses_same_limits():
     assert_error(lambda: parse_transcript_txt(f"T: {WORDS + 'x' * 20000}"),
-                 "transcript_invalid", "turns/0/text", "too_long")
+                 "transcript_invalid", "too_long")
 
 
 @pytest.mark.parametrize("tag", ["auto", "en", "en-GB", "fr-FR", "zh-Hant-TW", "fil", "yue"])

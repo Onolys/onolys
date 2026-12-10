@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, messageForCode } from "@/api/errors";
+import { ApiError } from "@/api/errors";
+import { messageFor } from "@/api/errorCodes";
 import {
   activeUploadCount,
   dropJob,
@@ -8,6 +9,7 @@ import {
   transferTimeoutMs,
   UploadJob,
   type UploadTarget,
+  type UploadJobOptions,
 } from "@/features/upload/uploader";
 
 class FakeXhr {
@@ -65,7 +67,7 @@ const last = () => FakeXhr.all[FakeXhr.all.length - 1]!;
 
 const noDelay = async () => undefined;
 
-function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number) => Promise<void>; file?: Blob } = {}) {
+function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number) => Promise<void>; file?: Blob; onInitialOutcome?: UploadJobOptions["onInitialOutcome"] } = {}) {
   let n = opts.fresh ?? 1;
   const requestTarget = vi.fn(async () => target(++n));
   const complete = vi.fn(async () => undefined);
@@ -75,6 +77,7 @@ function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number)
     delay: opts.delay ?? noDelay,
     requestTarget,
     complete,
+    onInitialOutcome: opts.onInitialOutcome,
     createXhr: () => new FakeXhr() as unknown as XMLHttpRequest,
   });
   return { job, requestTarget, complete };
@@ -172,7 +175,7 @@ describe("UploadJob", () => {
     last().fail();
     await running;
     expect(requestTarget).toHaveBeenCalledOnce();
-    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "unsupported_audio", message: messageForCode("unsupported_audio") } });
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "unsupported_audio", message: messageFor("unsupported_audio") } });
   });
 
   it("treats an aborted transfer as cancelled without replacing the target", async () => {
@@ -228,6 +231,25 @@ describe("UploadJob", () => {
     expect(requestTarget).toHaveBeenCalledTimes(3);
     expect(FakeXhr.all).toHaveLength(4);
     expect(job.getState().phase).toBe("uploading");
+  });
+
+  it("reports the initial transfer and completion once across automatic and manual retries", async () => {
+    const onInitialOutcome = vi.fn();
+    const { job, complete } = make({ onInitialOutcome });
+    complete.mockRejectedValueOnce(new ApiError(429, "monthly_cap_reached", []));
+    const first = job.start();
+    last().fail();
+    await tick();
+    expect(onInitialOutcome).not.toHaveBeenCalled();
+    last().finish(200);
+    await first;
+
+    expect(onInitialOutcome.mock.calls).toEqual([
+      ["upload_transfer"],
+      ["upload_complete", "monthly_cap_reached"],
+    ]);
+    await job.retry();
+    expect(onInitialOutcome).toHaveBeenCalledTimes(2);
   });
 
   it("a failed audio/complete is retried without re-uploading", async () => {
@@ -347,7 +369,7 @@ describe("UploadJob hardening", () => {
     await tick();
     last().finish(200);
     await tick();
-    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "invalid_state", message: messageForCode("invalid_state") } });
+    expect(job.getState()).toMatchObject({ phase: "failed", error: { code: "invalid_state", message: messageFor("invalid_state") } });
     void job.retry();
     await tick();
     expect(job.getState().error).toBeUndefined();

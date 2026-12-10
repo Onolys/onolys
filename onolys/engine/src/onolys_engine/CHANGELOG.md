@@ -1,5 +1,11 @@
 # Engine changelog
 
+## engine-v29 — 2026-12-09
+- [Engine] New public `check_coded_span(span, audio_ms=None)` checks a coded span, and the recording it selects from, against the 25-minute limit without a transcript: `SessionTooLong` for an over-long time span or recording, `InvalidCodedSpan` for a time span that starts at or after the end of the recording. `Engine.check_input` measures the limit with the same function.
+
+## engine-v28 — 2026-12-09
+- [Engine] The coded portion is limited by time only: at most 25 minutes. The 6,000-word limit is removed (`MITI_MAX_CODED_WORDS` is no longer exported), and `SESSION_TOO_LONG_MESSAGE` names only the 25-minute limit.
+
 ## engine-v27 — 2026-12-07
 - [Engine] Provider credit or quota exhaustion (HTTP 402, OpenAI `insufficient_quota`, Anthropic low credit balance) raises the new `LLMCreditsExhausted` and is never retried.
 

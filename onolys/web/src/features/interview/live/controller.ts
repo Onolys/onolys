@@ -11,6 +11,7 @@ import {
   INTERVIEW_RETRY_DELAY_MS,
   INTERVIEW_TOKEN_WAIT_MS,
 } from "../../../constants";
+import { LiveErrorCode } from "../../../api/errorCodes";
 import type { AudioEngine } from "../audio/engine";
 import { createRelaySocket } from "../relay/createRelaySocket";
 import type { RelaySocket } from "../relay/createRelaySocket";
@@ -24,7 +25,7 @@ export interface LiveState {
   warned: boolean;
   timeUp: boolean;
   aiSpeaking: boolean;
-  /** `connection_lost`, `signed_out`, `not_found`, `not_live`, `relay_error`, or null. */
+  /** A `LiveErrorCode`, or the relay's own code, or null. */
   errorCode: string | null;
 }
 
@@ -162,7 +163,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     const waitMs = firstDropAt === null
       ? INTERVIEW_TOKEN_WAIT_MS
       : Math.min(INTERVIEW_TOKEN_WAIT_MS, firstDropAt + windowMs - now);
-    if (waitMs <= 0) return terminal("error", "connection_lost");
+    if (waitMs <= 0) return terminal("error", LiveErrorCode.CONNECTION_LOST);
 
     let s: RelaySocket;
     try {
@@ -170,7 +171,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
       if (disposed || ending) return;
       if (token === undefined || Date.now() >= now + waitMs) return dropped();
       if (!token) {
-        terminal("error", "signed_out");
+        terminal("error", LiveErrorCode.SIGNED_OUT);
         return;
       }
       s = makeSocket(opts.url, token);
@@ -214,7 +215,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
           set({ timeUp: true });
           break;
         case "error":
-          set({ errorCode: msg.code ?? "relay_error" });
+          set({ errorCode: msg.code ?? LiveErrorCode.RELAY_ERROR });
           break;
       }
     };
@@ -225,8 +226,8 @@ export function createLiveController(opts: ControllerOptions): LiveController {
       const code = ev.code;
       if (code === 1000 || ending) return terminal("ended");
       if (code >= 4400 && code <= 4499) {
-        const known: Record<number, string> = { 4404: "not_found", 4409: "not_live" };
-        return terminal("error", known[code] ?? "relay_error");
+        const known: Record<number, string> = { 4404: LiveErrorCode.NOT_FOUND, 4409: LiveErrorCode.NOT_LIVE };
+        return terminal("error", known[code] ?? LiveErrorCode.RELAY_ERROR);
       }
       dropped();
     };
@@ -238,7 +239,7 @@ export function createLiveController(opts: ControllerOptions): LiveController {
     const now = Date.now();
     firstDropAt ??= now;
     const remainingMs = firstDropAt + windowMs - now;
-    if (remainingMs <= 0) return terminal("error", "connection_lost");
+    if (remainingMs <= 0) return terminal("error", LiveErrorCode.CONNECTION_LOST);
     opts.engine.pauseRecording();
     set({ phase: "reconnecting" });
     if (!disposed && !ending) retryTimer = setTimeout(() => void connect(), Math.min(retryMs, remainingMs));

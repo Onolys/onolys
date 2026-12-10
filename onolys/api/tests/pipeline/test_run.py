@@ -1,4 +1,4 @@
-"""The `run` task, progress, partial failure, versioned reports, `POST /runs`. Stub flow over HTTP, in-memory queue.
+"""The `run` task, progress, partial failure, versioned reports. Stub flow over HTTP, in-memory queue.
 """
 
 import json
@@ -18,17 +18,17 @@ from onolys_api.app import create_app
 from onolys_api.external.stt.providers import FixtureStt
 from onolys_api.factory import Adapters
 from onolys_api.pipeline import run as run_pipeline
-from onolys_api.rating import docs as rating_docs
 from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions import publication as sessions_publication
 from onolys_api.tasks import runner as tasks_runner
-from onolys_api.usage import charge as usage_charge
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
+from onolys_api.usage.allowance import Usage
 from onolys_api.utils import paths
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.integration
@@ -71,7 +71,7 @@ class FlakyEval(RecordingEvaluation):
     async def run(self, *a, **kw):
         if self.calls == 0:
             self.calls += 1
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
         return await super().run(*a, **kw)
 
 
@@ -130,10 +130,8 @@ class Env:
         self.drain()
         return sid
 
-    def counters(self):
-        uid = self.uid
-        u = usage_docs.get_user(self.db, uid)
-        return (u.active_runs if u else 0), usage_docs.get_usage(self.db, uid, caps.utc_date()).runs
+    def units_used(self):
+        return usage_docs.get_usage_month(self.db, self.uid, caps.utc_month()).runs
 
 
 @pytest.fixture
@@ -191,7 +189,7 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     assert run.artifacts_prefix
     for name in ("code", "tips"):
         assert env.blobs.exists(paths.artifact_key(artifact_prefix(env, run), name))
-    assert env.counters() == (0, 1)  # released once, no refund (the LLM was called)
+    assert env.units_used() == 1  # no refund (the LLM was called)
 
     r = await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)
     assert r.status_code == 200
@@ -202,32 +200,19 @@ async def test_full_stub_flow_reaches_report_ready_with_progress_table(env):
     assert body["report"]["header"]["code_version"] == "abc123"
 
 
-async def test_a_ready_report_is_final_post_runs_is_refused(env):
+async def test_a_ready_report_is_final(env):
     sid = await env.finished()
     v1 = (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json()
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={"preset": "fast"}, headers=env.h)
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final"
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).json() == v1
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/2", headers=env.h)).status_code == 404
-    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 1 and env.counters() == (0, 1)
+    assert len(run_docs.list_runs(env.db, env.uid, sid)) == 1 and env.units_used() == 1
     lst = (await env.c.get(f"/v1/sessions/{sid}/reports", headers=env.h)).json()
     assert [(x["version"], x["run_id"]) for x in lst["items"]] == [(1, v1["run_id"])]
     assert {"version", "report_id", "run_id", "created_at"} <= set(lst["items"][0])
     one = (await env.c.get(f"/v1/runs/{v1['run_id']}", headers=env.h)).json()
     assert (one["status"], one["n_runs"], one["code_version"]) == ("done", 1, "abc123")
     assert one["stt"]["provider"] == "p1" and one["rating_id"] and one["run_info"]
-
-
-async def test_run_without_a_rating_publishes_a_report(env):
-    sid = await env.start(rate=False)
-    assert sessions_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
-    assert r.status_code == 202
-    env.drain()
-    rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
-    assert len(rep["scorecard"]) == 14 and rep["method"]["limits"]
-    assert run_docs.get_run(env.db, env.uid, sid, r.json()["run_id"]).rating_id is None
 
 
 async def test_code_failure_fails_run_and_session_and_refunds_the_system_failure(env):
@@ -239,7 +224,7 @@ async def test_code_failure_fails_run_and_session_and_refunds_the_system_failure
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "failed" and run.error == s.error.code
     assert report_docs.list_reports(env.db, env.uid, sid) == []
-    assert env.counters() == (0, 0)  # system failure after the LLM call: slot and unit refunded
+    assert env.units_used() == 0  # system failure after the LLM call: unit refunded
     assert (await env.c.get(f"/v1/sessions/{sid}/reports/1", headers=env.h)).status_code == 404
 
 
@@ -247,61 +232,26 @@ async def test_failed_run_and_refund_roll_back_together(env, monkeypatch):
     sid = await env.start("[fail:code]")
     runner = env.app.state.runner
     payload = env.q.pending.pop()
-    release = usage_charge.release_run_in_transaction
+    refund = Usage.refund
 
     def fail_before_commit(*args, **kwargs):
-        release(*args, **kwargs)
+        refund(*args, **kwargs)
         raise RuntimeError("Firestore write did not commit")
 
     with monkeypatch.context() as patch:
-        patch.setattr(usage_charge, "release_run_in_transaction", fail_before_commit)
+        patch.setattr(Usage, "refund", fail_before_commit)
         with pytest.raises(RuntimeError, match="did not commit"):
             runner.handle(payload)
 
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.status == "running" and not run.released and env.counters() == (1, 1)
+    assert run.status == "running" and env.units_used() == 1
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "running"
     assert sessions_docs.get_status(env.db, env.uid, sid).state == "running"
 
     monkeypatch.setattr(runner, "clock", lambda: run.started + timedelta(hours=1))
     assert runner.handle(payload).outcome == "failed"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.status == "failed" and run.released and env.counters() == (0, 0)
-
-
-async def test_try_again_after_a_failure_reuses_transcript_and_stored_rating(env):
-    sid = await env.finished("[fail:code]")
-    rating_id = rating_docs.latest_rating(env.db, env.uid, sid).id
-
-    # the stub title still says fail:code: swap in an evaluation that ignores it
-    class Ok(RecordingEvaluation):
-        async def run(self, ctx, transcript, speaker_map, params, progress_cb=None):
-            return await super().run(
-                ctx, transcript, speaker_map, {**params, "stub_hint": "ok"}, progress_cb
-            )
-
-    swap_eval(env, Ok())
-    (first,) = run_docs.list_runs(env.db, env.uid, sid)
-    # the stub's `[fail:code]` is a permanent failure (no retry): make it the transient kind
-    sessions_docs.update_session(env.db,
-        env.uid, sid, {"error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
-    )
-    # the retry re-runs the SAME submission (the failed run's preset / n_runs), one capped path
-    r = await env.c.post(f"/v1/sessions/{sid}/retry", headers=env.h)
-    assert r.status_code == 202
-    assert sessions_docs.get_session(env.db, env.uid, sid).retry_count == 1
-    assert env.counters() == (1, first.n_runs)  # the retry takes a fresh unit
-    assert sessions_docs.get_status(env.db, env.uid, sid).progress == 45  # a retry restarts at 45
-    env.drain()
-    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    assert sessions_docs.get_session(env.db, env.uid, sid).latest_report_version == 1
-    assert env.stt.submits == 1  # the transcript is reused, Stt not called again
-    run = run_docs.get_run(env.db, env.uid, sid, r.json()["run_id"])
-    assert run.rating_id == rating_id  # the same submission
-    assert (run.preset, run.n_runs) == (first.preset, first.n_runs)
-    rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
-    assert rep["header"]["preset"] == first.preset != "fast"
-    assert env.counters() == (0, first.n_runs)  # the failed run was refunded; only the retry counts
+    assert run.status == "failed" and env.units_used() == 0
 
 
 async def test_tips_failure_ships_report_with_warning(env):
@@ -309,6 +259,7 @@ async def test_tips_failure_ships_report_with_warning(env):
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     rep = report_docs.get_report_by_version(env.db, env.uid, sid, 1).report
     assert rep["tips"] == [] and "tips_failed" in {w["code"] for w in rep["warnings"]}
+    assert env.units_used() == 1  # a report was delivered: the unit stays spent
 
 
 class TipsEval(RecordingEvaluation):
@@ -362,19 +313,19 @@ async def test_retried_run_reruns_everything_and_yields_one_report(env):
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.status == "done" and run.attempts == 2
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    assert env.counters() == (0, 1)
+    assert env.units_used() == 1
 
 
-async def test_retryable_failure_on_last_attempt_fails_and_releases_once(env):
+async def test_retryable_failure_on_last_attempt_fails(env):
     class AlwaysDown(RecordingEvaluation):
         async def run(self, *a, **kw):
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     swap_eval(env, AlwaysDown())
     sid = await env.finished()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "upstream_unavailable"
-    assert env.counters()[0] == 0
+    assert env.units_used() == 0
 
 
 @pytest.mark.parametrize("missing", ["schema_version", "run_info"])
@@ -393,9 +344,9 @@ async def test_malformed_evaluation_fails_without_publishing_and_refunds(env, mi
     session = sessions_docs.get_session(env.db, env.uid, sid)
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert session.state == "failed" and session.error.code == "output_invalid"
-    assert run.status == "failed" and run.attempts == 1 and run.released
+    assert run.status == "failed" and run.attempts == 1
     assert report_docs.list_reports(env.db, env.uid, sid) == []
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0
 
 
 async def test_retry_within_the_task_refunds_once_never_twice(env):
@@ -405,7 +356,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     class SpendThenBreak(RecordingEvaluation):
         async def run(self, *a, **kw):
             run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     swap_eval(env, SpendThenBreak())
     sid = await env.start()
@@ -413,11 +364,7 @@ async def test_retry_within_the_task_refunds_once_never_twice(env):
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "internal_error"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.llm_started is True and run.released is True
-    assert env.counters() == (0, 0)  # refunded once (a double refund would clamp or go negative)
-    for _ in range(2):  # a redelivered release is a no-op
-        usage_charge.release_once(env.db, env.uid, sid, run.run_id, True, run.cap_date)
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0  # refunded once (a double refund would clamp or go negative)
 
 
 async def test_each_run_stage_resets_stage_started_at(env, monkeypatch):
@@ -476,42 +423,17 @@ async def test_evaluation_gets_language_deadline_and_whole_session_span_without_
     assert 0 < left <= 600  # derived from the task's remaining time, not unbounded
 
 
-async def test_run_without_a_usable_rating_still_runs(env):
-    cap = Capture()
-    swap_eval(env, cap)
-    sid = await env.start(rate=False)  # never rated: run has no rating_id
-    assert (await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)).status_code == 202
-    env.drain()
-    # a final "no rating" revision: the run keeps its rating_id (history only)
-    sid2 = await env.start(rate=False)
+async def test_a_final_no_rating_revision_still_runs(env):
+    sid = await env.start(rate=False)
     r = await env.c.put(
-        f"/v1/sessions/{sid2}/rating",
+        f"/v1/sessions/{sid}/rating",
         json={"final": True, "no_rating": True, "card": {"change_goal": "g"}},
         headers=env.h,
     )
     assert r.status_code in (200, 202)
     env.drain()
-    (run2,) = run_docs.list_runs(env.db, env.uid, sid2)
-    assert run2.rating_id and run2.status == "done"
-
-
-async def test_slot_is_kept_while_a_retry_is_pending_and_released_after(env):
-    seen = {}
-
-    class DownOnce(RecordingEvaluation):
-        async def run(self, *a, **kw):
-            if self.calls == 0:
-                self.calls += 1
-                raise AdapterError("upstream_unavailable")
-            (run,) = run_docs.list_runs(env.db, env.uid, sid)
-            seen["released"], seen["counters"] = run.released, env.counters()
-            return await super().run(*a, **kw)
-
-    swap_eval(env, DownOnce())
-    sid = await env.start()
-    env.drain()
-    assert seen == {"released": False, "counters": (1, 1)}  # attempt 1 left it held
-    assert env.counters() == (0, 1)
+    (run,) = run_docs.list_runs(env.db, env.uid, sid)
+    assert run.rating_id and run.status == "done"
 
 
 async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(monkeypatch, env):
@@ -522,7 +444,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
     def publish_report(attempt, *a, **kw):
         if not boom:  # the worker dies before the publication commits
             boom.append(1)
-            raise AdapterError("upstream_unavailable")
+            raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
         assert report_docs.list_reports(env.db, attempt.uid, attempt.sid) == []
         return orig(attempt, *a, **kw)
 
@@ -533,7 +455,7 @@ async def test_publish_failure_leaves_no_visible_report_and_the_retry_publishes(
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "report_ready" and s.latest_report_version == 1
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.stage is None and run.status == "done" and env.counters() == (0, 1)
+    assert run.stage is None and run.status == "done" and env.units_used() == 1
 
 
 async def test_redelivered_run_task_is_a_noop(env):
@@ -545,19 +467,19 @@ async def test_redelivered_run_task_is_a_noop(env):
         TaskPayload(kind="run", uid=env.uid, sid=sid, run_id=run.run_id)
     )
     assert res.outcome == "duplicate"
-    assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1 and env.counters() == (0, 1)
+    assert len(report_docs.list_reports(env.db, env.uid, sid)) == 1 and env.units_used() == 1
 
 
 async def test_bad_file_failure_is_not_refunded_after_the_llm_call(env):
     class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
-            raise AdapterError("no_speech")
+            raise AdapterError(ErrorCode.NO_SPEECH)
 
     swap_eval(env, BadFile())
     sid = await env.finished()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.code == "no_speech"
-    assert env.counters() == (0, 1)  # user-side failure: the unit stays spent
+    assert env.units_used() == 1  # user-side failure: the unit stays spent
 
 
 async def test_failure_before_the_llm_is_refunded(env):
@@ -566,50 +488,7 @@ async def test_failure_before_the_llm_is_refunded(env):
     run_docs.update_run(env.db, env.uid, sid, sessions_docs.get_session(env.db, env.uid, sid).first_run_id, {"clinician_speaker": ""})
     env.drain()
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "failed"
-    assert env.counters() == (0, 0)  # refunded: runs back to 0, slot freed
-
-
-async def test_post_runs_state_and_input_checks(env):
-    sid = await env.new_session()
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
-    assert r.status_code == 409  # speaker not confirmed yet
-    sid2 = await env.start()  # running
-    r = await env.c.post(f"/v1/sessions/{sid2}/runs", json={}, headers=env.h)
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-    fresh = (await env.c.post("/v1/sessions", json={}, headers=env.h)).json()["session"]["id"]
-    assert (
-        await env.c.post(f"/v1/sessions/{fresh}/runs", json={}, headers=env.h)
-    ).status_code == 409
-    done = await env.finished()  # a ready report is final
-    r = await env.c.post(f"/v1/sessions/{done}/runs", json={}, headers=env.h)
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "rating_final"
-    for bad in ({"n_runs": 0}, {"n_runs": 6}, {"preset": "nope"}):
-        sid3 = await env.start(rate=False)
-        r = await env.c.post(f"/v1/sessions/{sid3}/runs", json=bad, headers=env.h)
-        assert r.status_code == 422, bad
-
-
-async def test_post_runs_cap_429_and_releases(env):
-    sid = await env.start(rate=False)
-    env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 0})
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
-    assert r.status_code == 429 and r.json()["details"][0]["code"] == "daily_cap_reached"
-    assert sessions_docs.get_session(env.db, env.uid, sid).state == "awaiting_input"
-    assert run_docs.list_runs(env.db, env.uid, sid) == [] and env.counters() == (0, 0)
-
-
-async def test_cap_held_first_run_starts_with_post_runs(env):
-    env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 0})
-    sid = await env.start()
-    s = sessions_docs.get_session(env.db, env.uid, sid)
-    assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
-    env.app.state.settings = env.app.state.settings.model_copy(update={'session_cap_day': 20})
-    r = await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.h)
-    assert r.status_code == 202
-    s = sessions_docs.get_session(env.db, env.uid, sid)
-    assert s.state == "running" and s.error is None and s.first_run_id == r.json()["run_id"]
-    env.drain()
-    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
+    assert env.units_used() == 0  # refunded: runs back to 0
 
 
 async def test_run_and_report_reads_are_owner_scoped(env):
@@ -622,9 +501,6 @@ async def test_run_and_report_reads_are_owner_scoped(env):
         f"/v1/sessions/{sid}/reports/1",
     ):
         assert (await env.c.get(path, headers=env.hb)).status_code == 404, path
-    assert (
-        await env.c.post(f"/v1/sessions/{sid}/runs", json={}, headers=env.hb)
-    ).status_code == 404
     assert (await env.c.get("/v1/runs/" + "0" * 32, headers=env.h)).status_code == 404
 
 
@@ -632,7 +508,7 @@ async def test_no_report_text_in_session_status(env):
     sid = await env.finished()
     st = sessions_docs.get_status(env.db, env.uid, sid).model_dump(mode="json")
     assert set(st) <= {
-        "id", "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left",
+        "id", "uid", "state", "step", "progress", "error_code", "error_kind",
         "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
         "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
     }  # fmt: skip
@@ -645,7 +521,7 @@ async def test_no_report_text_in_session_status(env):
 
 class AlwaysDown(RecordingEvaluation):
     async def run(self, *a, **kw):
-        raise AdapterError("upstream_unavailable")
+        raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
 
 async def test_transient_run_failure_refunds_and_is_not_counted(env):
@@ -654,7 +530,7 @@ async def test_transient_run_failure_refunds_and_is_not_counted(env):
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "failed" and s.error.kind == "transient" and s.error.counted is False
     assert sessions_docs.get_status(env.db, env.uid, sid).counted is False
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0
 
 
 async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
@@ -663,58 +539,23 @@ async def test_permanent_internal_run_failure_refunds_and_is_not_counted(env):
     env.drain()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.error.kind == "permanent_internal" and s.error.counted is False
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 0
 
 
 async def test_user_file_failure_after_llm_keeps_the_unit_and_is_counted(env):
     class BadFile(RecordingEvaluation):
         async def run(self, *a, **kw):
-            raise AdapterError("no_speech")
+            raise AdapterError(ErrorCode.NO_SPEECH)
 
     swap_eval(env, BadFile())
     sid = await env.finished()
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.error.kind == "user_file" and s.error.counted is True
     assert sessions_docs.get_status(env.db, env.uid, sid).counted is True
-    assert env.counters() == (0, 1)
-
-
-async def _interview_session(env):
-    sid = await env.new_session()
-    sessions_docs.update_session(env.db, env.uid, sid, {"interview_id": "iv1"})
-    await env.c.post(
-        f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h
-    )
-    await env.c.put(
-        f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=env.h
-    )
-    return sid
-
-
-async def test_interview_first_run_success_is_never_counted(env):
-    sid = await _interview_session(env)
-    (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.counted is False and env.counters() == (1, 0)
-    env.drain()
-    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
-    assert env.counters() == (0, 0)
-
-
-async def test_interview_first_run_failure_is_never_counted(env):
-    class BadFile(RecordingEvaluation):
-        async def run(self, *a, **kw):
-            raise AdapterError("no_speech")  # user_file after the LLM: would be counted otherwise
-
-    swap_eval(env, BadFile())
-    sid = await _interview_session(env)
-    env.drain()
-    s = sessions_docs.get_session(env.db, env.uid, sid)
-    assert s.state == "failed" and s.error.counted is False
-    assert env.counters() == (0, 0)
+    assert env.units_used() == 1
 
 
 async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypatch):
-    from onolys_api.usage.limits import LimitDefaults
 
     sid = await env.start()
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
@@ -724,7 +565,7 @@ async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypat
     def late_cancel(key, data, content_type):
         put(key, data, content_type)
         if key.startswith(prefix) and key.endswith("code.json"):
-            sessions_lifecycle.cancel_session(env.db, env.uid, sid, caps.utc_date(), LimitDefaults(10, 5))
+            sessions_lifecycle.cancel_session(env.db, env.uid, sid)
 
     monkeypatch.setattr(env.blobs, "put_bytes", late_cancel)
     env.drain()
@@ -732,7 +573,7 @@ async def test_cancel_during_artifact_staging_publishes_no_report(env, monkeypat
     assert env.blobs.list_keys(prefix) == []
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.latest_report_version is None
-    assert env.counters() == (0, 1)
+    assert env.units_used() == 1
 
 
 def artifact_prefix(env, run):
@@ -768,8 +609,8 @@ async def test_late_publication_cleans_only_losing_report_and_artifacts(env, mon
     assert (late.status_code, late.outcome) == (200, "superseded")
     assert newer[0].outcome == "done"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert (run.attempts, run.status, run.released, run.unit_kept) == (2, "done", True, True)
-    assert env.counters() == (0, 1)
+    assert (run.attempts, run.status) == (2, "done")
+    assert env.units_used() == 1
     (listed,) = report_docs.list_reports(env.db, env.uid, sid)
     assert listed.version == 1
     report = report_docs.get_report(env.db, env.uid, sid, run.run_id, resolve=False)
@@ -818,27 +659,8 @@ async def test_reclaimed_attempt_cannot_update_evaluation_state(env, late_effect
     assert run.status == "running" and run.run_info == {"metrics": {"newer_attempt": True}}
     assert sessions_docs.get_status(env.db, env.uid, sid) == before
     assert sessions_docs.get_session(env.db, env.uid, sid).state == "running"
-    assert env.counters() == (1, 1)
+    assert env.units_used() == 1
     assert "run_failed" not in caplog.text
-
-
-async def test_reclaimed_attempt_cannot_mark_llm_started(env, monkeypatch):
-    sid = await env.start()
-    payload = env.q.pending.pop()
-    read_run = run_docs.get_run
-
-    def reclaim_after_inputs_are_loaded(db, uid, sid, run_id):
-        run = read_run(db, uid, sid, run_id)
-        claim = tasks_runner.claim_run(db, uid, sid, run_id, run.started + timedelta(hours=1), 540)
-        assert claim.attempts == 2
-        return run
-
-    monkeypatch.setattr(run_docs, "get_run", reclaim_after_inputs_are_loaded)
-    result = env.app.state.runner.handle(payload)
-    assert (result.status_code, result.outcome) == (200, "superseded")
-    run = read_run(env.db, env.uid, sid, payload.run_id)
-    assert run.attempts == 2 and run.llm_started is False and env.evaluation.calls == 0
-    assert env.counters() == (1, 1)
 
 
 async def test_failed_run_persists_completed_call_metrics(env):
@@ -903,14 +725,13 @@ async def test_worker_rejects_corrupt_pinned_inputs(env, fault, caplog):
     env.drain()
     session = sessions_docs.get_session(env.db, env.uid, sid)
     assert session.state == "failed" and session.error.code == "internal_error"
-    assert session.error.counted is False and env.counters() == (0, 0)
+    assert session.error.counted is False and env.units_used() == 0
     assert env.evaluation.calls == 0 and report_docs.list_reports(env.db, env.uid, sid) == []
     records = [r.fields for r in caplog.records if getattr(r, "fields", {}).get("reason") == "run_input_mismatch"]
     assert records and all(r["session_id"] == sid and r["run_id"] == run.run_id for r in records)
     stored = []
     raw_doc(env, f"sessions/{sid}/runs/{run.run_id}", lambda d: stored.append(d) or d)
-    assert stored[0]["status"] == "failed" and stored[0]["released"] is True
-    assert stored[0]["llm_started"] is False
+    assert stored[0]["status"] == "failed"
 
 
 async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
@@ -923,7 +744,7 @@ async def test_worker_uses_snapshot_across_session_edits_and_redelivery(env):
                     "change_goal": "private changed goal", "clinician_speaker": "S2",
                     "language": "zz", "stt": None,
                 })
-                raise AdapterError("upstream_unavailable")
+                raise AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
             return await super().run(ctx, transcript, speaker_map, params, progress_cb)
     swap_eval(env, EditThenRetry())
     sid = await env.start()

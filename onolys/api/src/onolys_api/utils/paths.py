@@ -35,20 +35,15 @@ def relative_child(name: str, doc_id: str) -> str:
     return document(name, doc_id)
 
 
-def usage(uid: str, date: str) -> str:
-    """Address the Firestore counter record shared by one user's activity on a date."""
-    return document(c.USAGE_COLLECTION, f"{uid}_{date}")
+def usage_month(uid: str, month: str) -> str:
+    """Address the Firestore counter record shared by one user's activity in a UTC month."""
+    return document(c.USAGE_COLLECTION, f"{uid}_{month}")
 
 
 def idempotency(uid: str, key: str) -> str:
     """Hash the user and request key together for a per-user deduplication record."""
     digest = hashlib.sha256(f"{uid}\0{key}".encode()).hexdigest()
     return document(c.IDEMPOTENCY_COLLECTION, digest)
-
-
-def active_scan() -> str:
-    """Locate the Firestore checkpoint used to resume the active-run sweep."""
-    return document(c.MAINTENANCE_COLLECTION, c.ACTIVE_SCAN_ID)
 
 
 def staging_key(uid: str, sid: str, upload_id: str) -> str:

@@ -1,11 +1,12 @@
 """Session sources for a run: dataset manifest, saved upload, or pinned rerun."""
 
-from fastapi import HTTPException
 from onolys_api.external.gcs.blobs import BlobNotFoundError
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.catalog import dataset_gold_hashes, read_dataset
 from onolys_eval_backend.constants import DATASETS_PREFIX
+from onolys_eval_backend.errors import error
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     SessionSource,
@@ -49,9 +50,15 @@ def upload_sources(services, body, owner_uid):
     ref = body.input
     upload = owned_upload(services.repository, ref.upload_id, owner_uid)
     if upload is None:
-        raise HTTPException(404, "Upload not found.")
+        error(
+            ErrorCode.NOT_FOUND,
+            detail="launch upload is absent or not owned by the caller",
+        )
     if upload.get("status") != "ready":
-        raise HTTPException(409, "Upload is not ready.")
+        error(
+            ErrorCode.INVALID_STATE,
+            detail=f"upload {ref.upload_id} is {upload.get('status')}, not ready",
+        )
     has_gold = upload.get("has_gold") is True and bool(upload.get("gold_path"))
     return [
         SessionSource(

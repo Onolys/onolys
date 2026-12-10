@@ -1,3 +1,4 @@
+import { ApiErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@ds';
@@ -18,7 +19,7 @@ import { ReportView } from './report/ReportView';
 import { CodeLegend } from './CodeLegend';
 import { GlobalView, selectedGlobals } from './GlobalView';
 import { LineView } from './LineView';
-import { changedTranscriptMessage } from './line/lineShared';
+import { changedInputsMessage } from './line/lineShared';
 import { comboLetter } from '../ui/chart/theme';
 import './compare.css';
 
@@ -26,12 +27,14 @@ type Projection = Report | CompareLines | CompareAllLines | CompareGlobals;
 type Cohort = { overview: Report; reports: Reports };
 type Candidate = { legend: ComboLegendEntry; failure?: FailedCombo };
 
-/** Give missing runs and stale transcripts specific messages, with retry available for other failures. */
+/** Explain why the comparison failed and offer a retry when it can be loaded again. */
 function Failure({error,runId,retry}:{error:unknown;runId?:string;retry:()=>void}) {
  if(error instanceof ApiError && error.status===404)return <div role="alert"><p>Run not found</p><EvalLink state={{view:'history'}}>History</EvalLink></div>;
- if(error instanceof ApiError && error.status===409 && ['no_completed_runs','not_finished'].includes(error.code??''))return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}}>Back to run</EvalLink>:<EvalLink state={{view:'history'}}>History</EvalLink>}</div>;
- if(error instanceof ApiError && error.status===409 && error.code==='transcript_changed')return <div role="alert"><p>{changedTranscriptMessage}</p></div>;
- return <div role="alert"><p>{error instanceof Error ? error.message : 'Could not load comparison. Please try again.'}</p><Button onClick={retry}>Retry</Button></div>;
+ if(error instanceof ApiError && error.status===409 && error.code===ApiErrorCode.INVALID_STATE)return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}}>Back to run</EvalLink>:<EvalLink state={{view:'history'}}>History</EvalLink>}</div>;
+ const message=error instanceof ApiError && error.status===409 && error.code===ApiErrorCode.CONFLICT
+  ? changedInputsMessage
+  : error instanceof Error ? error.message : 'Could not load comparison. Please try again.';
+ return <div role="alert"><p>{message}</p><Button onClick={retry}>Retry</Button></div>;
 }
 
 /** Keep the chips and completed requests available while navigating within Compare. */

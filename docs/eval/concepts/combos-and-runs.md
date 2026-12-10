@@ -12,7 +12,7 @@ The saved [`counts_golden`](../../../eval/fixtures/compare/counts_golden.json) s
 | Run | One evaluation and model combo over the pinned sessions and repeat count, with a saved route and engine identity. |
 | Unit or cell | One session and repeat within a run. A worker may need another attempt to finish it. |
 
-A launch uses one or three repeats. Multiply sessions × evaluations × compatible model combos × repeats to count planned units. The backend rejects a launch above 499 units. MITI, MITI Parts and both oneshot evaluations require chat models. Jev requires a classifier. All five apply the same input checks. The coded portion can cover up to 25 minutes and contain up to 6,000 words. The catalog labels the production default using the production route settings. Eval execution resolves the run route from the eval execution configuration.
+A launch uses one or three repeats. Multiply sessions × evaluations × compatible model combos × repeats to count planned units. The backend rejects a launch above 499 units. MITI, MITI Parts and both oneshot evaluations require chat models. Jev requires a classifier. All five apply the same input checks. The coded portion can cover up to 25 minutes. The catalog labels the production default using the production route settings. Eval execution resolves the run route from the eval execution configuration.
 
 The run record stores the evaluation, protocol version, engine version and source commit, pinned inputs, and model route. A protocol version identifies the coding rules. The engine version identifies the installed implementation. The model combo identifies the model settings. A rerun checks its saved inputs and model kind and uses the installed engine with the saved route.
 

@@ -60,8 +60,7 @@ def parse_scenario(text: str) -> dict:
     out["interviews"] = vals.get("interviews", 0)
     if out["interviews"] > vals["sessions"]:
         raise ScenarioError(
-            f"scenario '{text}': interviews ({out['interviews']}) > sessions ({vals['sessions']}); "
-            "interviews are counted inside sessions"
+            f"scenario '{text}': interviews ({out['interviews']}) > sessions ({vals['sessions']}); interviews are counted inside sessions"
         )
     return out
 
@@ -76,7 +75,7 @@ def _design(d: dict) -> dict:
         "output_tokens": out,
         "llm_usd_per_run": (inp * p["input_usd_per_million"] + out * p["output_usd_per_million"]) / 1e6,
         "price_source": f"{DESIGN_PROVIDER}: {p['source']} ({p['as_of']})",
-        "caps": {"session_cap_day": d["caps"]["session_cap_day"]["value"], "ai_cap_day": d["caps"]["ai_cap_day"]["value"]},
+        "caps": {"session_cap_month": d["caps"]["session_cap_month"]["value"], "ai_cap_month": d["caps"]["ai_cap_month"]["value"]},
     }
 
 
@@ -111,9 +110,9 @@ def _row(inp: dict, design: dict, unit: dict, labels: dict, fixed: float | None)
     cost = variable + (fixed_usd or 0.0)
     margin = inp["margin"]
     caps = design["caps"]
-    # daily caps: eval cap (upload sessions) and interview cap (its run is outside the eval cap)
-    day = caps["session_cap_day"] * up_usd + caps["ai_cap_day"] * iv_usd
-    w_var = users * day * MONTH_DAYS
+    # monthly caps: eval cap (upload sessions) and interview cap (its run is outside the eval cap)
+    month = caps["session_cap_month"] * up_usd + caps["ai_cap_month"] * iv_usd
+    w_var = users * month
     w_cost = w_var + (fixed_usd or 0.0)
     return {
         "inputs": {**inp, "audio_min": audio, "interview_min": iv_min},
@@ -124,8 +123,7 @@ def _row(inp: dict, design: dict, unit: dict, labels: dict, fixed: float | None)
         "price_usd": _price(cost, margin),
         "worst_case": {
             **caps,
-            "per_user_day_usd": day,
-            "per_user_month_usd": day * MONTH_DAYS,
+            "per_user_month_usd": month,
             "variable_usd": w_var,
             "cost_usd": w_cost,
             "price_usd": _price(w_cost, margin),

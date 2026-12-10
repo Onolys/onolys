@@ -16,6 +16,7 @@ from helpers.compare_edits import (
 from helpers.compare_seed import when
 from jsonschema.validators import validator_for
 from onolys_api.external.gcs.blobs import BlobPointer
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine, PriceBook
 from onolys_eval.metrics.operations import final_attempts
 from onolys_eval.summary.source import SourceNotFound
@@ -287,15 +288,15 @@ def test_compare_data_selects_runs_and_builds_shared_parts(compare_world):
     assert [c["combo_key"] for c in one.common["combos"]] == all_keys[:1]
 
 
-@pytest.mark.parametrize("name,code", [
+@pytest.mark.parametrize("name,reason", [
     ("running", "not_finished"),
     ("no_completed", "no_completed_runs"),
 ])
-def test_compare_data_errors_carry_status_and_code(compare_world, name, code):
+def test_compare_data_errors_carry_registry_code_and_detail(compare_world, name, reason):
     load = _compare_data(compare_world.shared(name))
     with pytest.raises(CompareError) as err:
         load()
-    assert (err.value.status, err.value.code) == (409, code)
+    assert err.value.code is ErrorCode.INVALID_STATE and reason in err.value.detail
 
 
 def test_compare_data_not_found_and_gold_changed(isolated_world):
@@ -304,11 +305,11 @@ def test_compare_data_not_found_and_gold_changed(isolated_world):
     source = ServiceEvalRunSource(seeded.services, "alice")
     with pytest.raises(CompareError) as err:
         load_compare_data(CompareLoader(source, prices), prices, ["no-such-run"])
-    assert (err.value.status, err.value.code) == (404, "not_found")
+    assert err.value.code is ErrorCode.NOT_FOUND
     change_gold(seeded)
     with pytest.raises(CompareError) as err:
         load_compare_data(CompareLoader(source, prices), prices, seeded.keys)
-    assert (err.value.status, err.value.code) == (409, "gold_changed")
+    assert err.value.code is ErrorCode.CONFLICT and "gold changed" in err.value.detail
 
 
 def test_compare_data_unmet_needs(compare_world):

@@ -27,7 +27,7 @@ def bob_headers():
 
 
 STATUS_KEYS = {
-    "uid", "state", "step", "progress", "error_code", "error_kind", "retries_left", "counted",
+    "uid", "state", "step", "progress", "error_code", "error_kind", "counted",
     "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
     "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
 }  # fmt: skip
@@ -290,20 +290,20 @@ async def test_get_failed_session_reports_error_code_only(client, repo):
     assert d["status"] == "failed" and d["error"] == {"code": "audio_unreadable"}
 
 
-async def test_get_failed_session_carries_kind_and_retries_left(client, repo):
-    for code, step, kind, left in (
-        ("upstream_unavailable", "transcribe", "transient", 3),
-        ("audio_unreadable", "validate", "user_file", 0),
+async def test_get_failed_session_carries_kind(client, repo):
+    for code, step, kind in (
+        ("upstream_unavailable", "transcribe", "transient"),
+        ("audio_unreadable", "validate", "user_file"),
     ):
         sid = (await create(client)).json()["session"]["id"]
         for to in ("uploading", "validating"):
             m.advance(repo, "alice", sid, to=to)
         m.advance(repo, "alice", sid, to="failed", error=SessionError(code=code, step=step, kind=kind))
         d = (await client.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
-        assert (d["error"], d["error_kind"], d["retries_left"]) == ({"code": code}, kind, left)
+        assert (d["error"], d["error_kind"]) == ({"code": code}, kind)
     ok = (await create(client)).json()["session"]["id"]
     d = (await client.get(f"/v1/sessions/{ok}", headers=alice_headers())).json()
-    assert d["error_kind"] is None and d["retries_left"] is None
+    assert d["error_kind"] is None
 
 
 async def test_get_foreign_or_missing_is_404(client):

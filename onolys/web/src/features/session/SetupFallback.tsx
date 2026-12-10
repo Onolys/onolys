@@ -6,6 +6,7 @@ import { Button, ErrorNote } from "@ds";
 import { useEffect, useState } from "react";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
+import { ApiErrorCode, hasErrorCode } from "../../api/errorCodes";
 import { useApiClient } from "../../api/useApiClient";
 import { reasonForError, track } from "../../app/analytics";
 import { goalFromCard, goalIssue, goalIssueFromApi } from "./goal";
@@ -55,7 +56,7 @@ export function SetupFallback({ sessionId }: { sessionId: string }) {
       track("goal_save", { outcome: "success" });
     } catch (err) {
       track("goal_save", { outcome: "error", reason: reasonForError(err) });
-      if (err instanceof ApiError && err.code === "rating_invalid") setIssue(goalIssueFromApi(err) ?? "Check this field.");
+      if (err instanceof ApiError && hasErrorCode(err, ApiErrorCode.RATING_INVALID)) setIssue(goalIssueFromApi(err) ?? "Check this field.");
       else setError(describeError(err).message);
     } finally {
       setBusy(false);

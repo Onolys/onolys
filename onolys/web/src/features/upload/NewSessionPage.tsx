@@ -2,16 +2,19 @@
  * New session: choose audio or a transcript, save the change goal, then upload.
  * Audio runs through the app-level uploader; transcript files go directly to the API.
  */
-import { Button, Input, Label, Select, H1, NOTE, PAGE, Field } from "@ds";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { Button, Input, Label, Notice, Select, H1, NOTE, PAGE, Field } from "@ds";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { unwrap } from "../../api/client";
 import { ApiError, describeError } from "../../api/errors";
+import { ApiErrorCode, hasErrorCode, messageFor } from "../../api/errorCodes";
 import { useApiClient } from "../../api/useApiClient";
 import { reasonForError, track } from "../../app/analytics";
 import { goalIssue as goalBlocker, goalIssueFromApi } from "../session/goal";
 import { saveGoal, SetupFields } from "../session/SetupFields";
+import { USAGE_KEY, useUsage } from "../usage/useUsage";
+import { blockingPeriod, formatBlockingReset, formatResetDate } from "../usage/usage";
 import { CodedSpanFields } from "./CodedSpanFields";
 import { codedSpanBody, codedSpanIssue, codedSpanIssueFromApi } from "./codedSpan";
 import { ErrorCard } from "../../api/ErrorCard";
@@ -34,6 +37,10 @@ function isTerminalPrepareError(e: unknown): boolean {
 export function NewSessionPage() {
   const client = useApiClient();
   const limits = useUploadLimits();
+  const queryClient = useQueryClient();
+  const usage = useUsage();
+  const blocking = blockingPeriod(usage.isError ? undefined : usage.data, "eval");
+  const refreshUsage = () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const from = params.get("from");
@@ -79,30 +86,63 @@ export function NewSessionPage() {
       const codedSpan = codedSpanBody(spanStart, spanEnd);
       const body = { language, ...(trimmed ? { title: trimmed } : {}), ...(codedSpan ? { coded_span: codedSpan } : {}) };
       const bodyKey = JSON.stringify(body);
-      if (kind === "transcript") await validateTranscriptFile(f); // before a session exists
+      if (kind === "transcript") {
+        try {
+          await validateTranscriptFile(f); // before a session exists
+        } catch (error) {
+          track("transcript_submit", { outcome: "error", reason: reasonForError(error) });
+          throw error;
+        }
+      }
       if (!created.current || created.current.body !== bodyKey) {
         const key = created.current ? globalThis.crypto.randomUUID() : formKey.current;
-        const res = unwrap(
-          await client.POST("/sessions", { body, params: { header: { "Idempotency-Key": key } } }),
-        );
-        created.current = { key, body: bodyKey, id: res.session.id };
+        try {
+          const res = unwrap(
+            await client.POST("/sessions", { body, params: { header: { "Idempotency-Key": key } } }),
+          );
+          created.current = { key, body: bodyKey, id: res.session.id };
+        } catch (error) {
+          track("session_create", { kind, outcome: "error", reason: reasonForError(error) });
+          throw error;
+        }
+        track("session_create", { kind, outcome: "success" });
       }
       const id = created.current.id;
       if (!goalSaved.current.has(id)) {
-        await saveGoal(client, id, goal);
+        try {
+          await saveGoal(client, id, goal);
+        } catch (error) {
+          track("goal_save", { outcome: "error", reason: reasonForError(error) });
+          throw error;
+        }
         goalSaved.current.add(id);
         setSavedId(id);
+        track("goal_save", { outcome: "success" });
       }
       try {
         if (kind === "transcript") {
-          unwrap(await client.PUT("/sessions/{id}/transcript", {
-            params: { path: { id } },
-            headers: { "Content-Type": fileExtension(f.name) === "json" ? "application/json" : "text/plain" },
-            body: "",
-            bodySerializer: () => f,
-          }));
+          try {
+            unwrap(await client.PUT("/sessions/{id}/transcript", {
+              params: { path: { id } },
+              headers: { "Content-Type": fileExtension(f.name) === "json" ? "application/json" : "text/plain" },
+              body: "",
+              bodySerializer: () => f,
+            }));
+            track("transcript_submit", { outcome: "success" });
+          } catch (e) {
+            track("transcript_submit", { outcome: "error", reason: reasonForError(e) });
+            throw e;
+          } finally {
+            refreshUsage();
+          }
         } else {
-          await prepareUpload(client, id, f);
+          await prepareUpload(client, id, f, {
+            onInitialOutcome: (stage, errorCode) => {
+              if (errorCode) track(stage, { outcome: "error", reason: reasonForError(errorCode) });
+              else track(stage, { outcome: "success" });
+            },
+            onCompleteSettled: refreshUsage,
+          });
         }
       } catch (e) {
         if (isTerminalPrepareError(e)) {
@@ -122,14 +162,12 @@ export function NewSessionPage() {
       return id;
     },
     onSuccess: (id, { kind }) => {
-      track("session_create", { kind, outcome: "success" });
       if (kind === "recording") void getJob(id)?.start(); // the upload runs app-level even if the form is gone
       if (mounted.current) void navigate(sessionPath(id));
     },
-    onError: (e, { kind }) => {
-      track("session_create", { kind, outcome: "error", reason: reasonForError(e) });
+    onError: (e) => {
       submitting.current = false;
-      if (e instanceof ApiError && e.code === "rating_invalid") {
+      if (e instanceof ApiError && hasErrorCode(e, ApiErrorCode.RATING_INVALID)) {
         setGoalIssue(goalIssueFromApi(e) ?? "Check this field.");
       }
     },
@@ -138,16 +176,18 @@ export function NewSessionPage() {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    void pick(e.dataTransfer.files[0]);
+    if (!blocking) void pick(e.dataTransfer.files[0]);
   };
 
-  const invalidGoal = submit.error instanceof ApiError && submit.error.code === "rating_invalid";
-  const invalidSpan = submit.error instanceof ApiError && submit.error.code === "invalid_coded_span";
-  const err = submit.error && !invalidGoal && !invalidSpan ? describeError(submit.error, { limits }) : null;
+  const invalidGoal = submit.error instanceof ApiError && hasErrorCode(submit.error, ApiErrorCode.RATING_INVALID);
+  const invalidSpan = submit.error instanceof ApiError && hasErrorCode(submit.error, ApiErrorCode.INVALID_CODED_SPAN);
+  const capError = hasErrorCode(submit.error, ApiErrorCode.MONTHLY_CAP_REACHED);
+  const resetsAt = capError ? formatResetDate(usage.data?.eval.month.resets_at) : undefined;
+  const err = submit.error && !invalidGoal && !invalidSpan ? describeError(submit.error, { limits, resetsAt }) : null;
   const goalOk = goalBlocker(goal) === undefined;
   const spanBlocker = codedSpanIssue(spanStart, spanEnd, limits);
   const spanMessage = spanBlocker ?? (invalidSpan ? codedSpanIssueFromApi(submit.error as ApiError) : undefined);
-  const canSubmit = filePick.ready && goalOk && spanBlocker === undefined && !submit.isPending;
+  const canSubmit = !blocking && filePick.ready && goalOk && spanBlocker === undefined && !submit.isPending;
 
   return (
     <div className={PAGE}>
@@ -162,6 +202,9 @@ export function NewSessionPage() {
           }
         }}
       >
+        {blocking && !capError ? (
+          <Notice>{messageFor(ApiErrorCode.MONTHLY_CAP_REACHED, { resetsAt: formatBlockingReset(blocking) })}</Notice>
+        ) : null}
         <fieldset disabled={submit.isPending || savedId !== null} className="m-0 grid min-w-0 gap-1 border-0 p-0">
           <legend className="p-0 text-base font-semibold">Session file</legend>
           {(["audio", "transcript"] as const).map((kind) => (
@@ -186,7 +229,7 @@ export function NewSessionPage() {
           className="grid gap-2 rounded-md border-2 border-dashed border-border p-4 data-[dragging]:border-primary"
           onDragOver={(e) => {
             e.preventDefault();
-            setDragging(true);
+            if (!blocking) setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
@@ -197,6 +240,7 @@ export function NewSessionPage() {
                 id={id}
                 key={source}
                 type="file"
+                disabled={blocking !== null}
                 accept={source === "audio" ? audioAccept(limits) : fileAccept(TRANSCRIPT_FILE_EXTENSIONS)}
                 onChange={(e) => void pick(e.target.files?.[0])}
               />

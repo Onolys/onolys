@@ -9,10 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.flags.deps import require_flag
-from onolys_api.pipeline import start as pipeline_start
 from onolys_api.sessions import creation as session_creation
 from onolys_api.sessions import lifecycle as session_lifecycle
-from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
+from onolys_api.sessions.creation import CreateSessionResponse
 from onolys_api.sessions.deletion import request_delete
 from onolys_api.sessions.models import SessionCancel, SessionDoc
 from onolys_api.utils.constants import (
@@ -46,8 +45,7 @@ class CreateSessionRequest(BaseModel):
         min_length=1,
         max_length=100,
         description=(
-            "An `ended`, not yet linked AI interview of the caller: the session takes its "
-            "scenario language and title (unless `title` is set) and a prefilled rating draft"
+            "An `ended`, not yet linked AI interview of the caller: the session takes its scenario language and title (unless `title` is set) and a prefilled rating draft"  # noqa: E501
         ),
     )
 
@@ -74,7 +72,7 @@ class SessionListItem(BaseModel):
     error_code: str | None = None
     interview_id: str | None = Field(None, description="Set for sessions made from an AI interview")
     counted: bool | None = Field(
-        None, description="Did the session end (cancelled or failed) having used a unit; null n/a"
+        None, description="Did the session end (cancelled or failed) still holding a unit; null n/a"
     )
 
 
@@ -110,9 +108,6 @@ class SessionDetail(BaseModel):
     error_kind: FailureKind | None = Field(
         None, description="Failure kind: transient, permanent_internal or user_file; null if ok"
     )
-    retries_left: int | None = Field(
-        None, description="Retries left after a transient failure (0 otherwise); null if ok"
-    )
     latest_report_version: int | None = None
     language: str
     n_runs: int
@@ -125,10 +120,10 @@ class SessionDetail(BaseModel):
         None, description="Set once cancelled: whether it used a unit, how many, and when"
     )
     counted: bool | None = Field(
-        None, description="Did the session end (cancelled or failed) having used a unit; null n/a"
+        None, description="Did the session end (cancelled or failed) still holding a unit; null n/a"
     )
     started_at: datetime | None = Field(
-        None, description="First entry to uploading (a re-run: its start); null before"
+        None, description="First entry to uploading. Null before uploading begins."
     )
     stage_started_at: datetime | None = Field(None, description="Entered the current state")
     waited_ms: int = Field(0, description="Total milliseconds spent waiting for the user input")
@@ -142,8 +137,7 @@ class SessionDetail(BaseModel):
     free_run: bool = Field(
         default=False,
         description=(
-            "True for an interview session whose free run stands: its run, and Try again after a "
-            "failed free run, cost nothing against the daily evaluation cap."
+            "True for an interview session whose free run stands: its run costs nothing against the monthly evaluation cap."  # noqa: E501
         ),
     )
     created_at: datetime
@@ -152,7 +146,7 @@ class SessionDetail(BaseModel):
 
 
 def _counted(s: SessionDoc) -> bool | None:
-    """Read whether cancellation or failure used a daily unit, if either occurred."""
+    """Read whether the session still holds a monthly unit after cancel or failure, if either."""
     if s.cancel is not None:
         return s.cancel.counted
     return s.error.counted if s.error else None
@@ -166,14 +160,7 @@ def _counted(s: SessionDoc) -> bool | None:
     response_model=CreateSessionResponse,
     summary="Create a session",
     description=(
-        "Writes the session and its PHI-free `session_status` document before returning. "
-        "`Idempotency-Key` replays the original response for 24 h; the same key with a different "
-        "body is 409 `conflict`. With `interview_id` the interview must be the caller's (404 "
-        "otherwise), `ended` (else 409 `invalid_state`) and not linked to a session yet (else 409 "
-        "`conflict`, except that a repeat while its session is still `created|uploading` returns "
-        "that session, so a lost response can be retried); the link and the session are written "
-        "atomically, `language` comes from the scenario and `ratings/draft` is prefilled with its "
-        "`change_goal`."
+        "Writes the session and its PHI-free `session_status` document before returning. `Idempotency-Key` replays the original response for 24 h; the same key with a different body is 409 `conflict`. With `interview_id` the interview must be the caller's (404 otherwise), `ended` (else 409 `invalid_state`) and not linked to a session yet (else 409 `conflict`, except that a repeat while its session is still `created|uploading` returns that session, so a lost response can be retried); the link and the session are written atomically, `language` comes from the scenario and `ratings/draft` is prefilled with its `change_goal`."  # noqa: E501
     ),
 )
 def create_session(
@@ -212,11 +199,7 @@ def create_session(
     response_model=SessionList,
     summary="The caller's sessions, newest first (in-flight and failed included)",
     description=(
-        "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked "
-        "`failed` here (lazily, in a transaction that yields to a finished task), in addition to "
-        "the scheduled server sweep. Sessions being deleted are skipped without shortening "
-        "the page. "
-        "`next_cursor` is an opaque position and stays valid if its session is deleted."
+        "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted."  # noqa: E501
     ),
 )
 def list_sessions(
@@ -252,8 +235,7 @@ def list_sessions(
     response_model=SessionDetail,
     summary="Session status snapshot (the web app uses the session_status listener instead)",
     description=(
-        "Not strictly read-only: a stalled session is marked `failed` on read (see "
-        "`listSessions`)."
+        "Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`)."
     ),
 )
 def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
@@ -282,7 +264,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         warnings=s.warnings,
         error={"code": s.error.code} if s.error else None,
         error_kind=st.error_kind if s.error else None,
-        retries_left=st.retries_left if s.error else None,
         latest_report_version=s.latest_report_version,
         language=s.language,
         n_runs=s.n_runs,
@@ -303,41 +284,9 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
     )
 
 
-class RetryStarted(BaseModel):
-    """The resumed processing state and the new job ID when coding restarts."""
-    session: SessionRef
-    run_id: str | None = Field(None, description="The new run, when the failed step was `run`")
-
-
-@router.post(
-    "/{id}/retry",
-    operation_id="retrySession",
-    status_code=202,
-    response_model=RetryStarted,
-    summary="Retry the step that failed (capped, one path for every step)",
-    description=(
-        "Allowed only for a `failed` session whose error kind is `transient`, with retries "
-        "left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. "
-        "One transaction counts the retry and moves the state: `validate` re-enters "
-        "`validating` (409 if the staged upload is gone), `transcribe` re-enters "
-        "`transcribing` with a fresh step record, `run` starts a new run with the failed run's "
-        "preset, n_runs and span, reserving a unit like a fresh start (429 `daily_cap_reached` "
-        "or `concurrent_runs`; a refused retry is not counted)."
-    ),
-)
-def retry_session(id: ResourceId, request: Request, user: User) -> RetryStarted:
-    """Resume processing from the failed step if the session can still be retried."""
-    status, run_id = pipeline_start.retry_session(
-        request.app.state.db, request.app.state.db.blobs, request.app.state.queue,
-        request.app.state.settings, request.app.state.presets, user.uid, id,
-        getattr(request.state, "request_id", None),
-    )
-    return RetryStarted(session=SessionRef(id=id, status=status), run_id=run_id)
-
-
 class CancelResult(BaseModel):
-    """Whether stopping processing consumed a unit of the caller's daily allowance."""
-    counted: bool = Field(description="Did the cancel use a unit of the daily limit")
+    """Whether stopping processing consumed a unit of the caller's monthly allowance."""
+    counted: bool = Field(description="Did the session hold a unit of the monthly limit at cancel")
 
 
 @router.post(
@@ -346,19 +295,12 @@ class CancelResult(BaseModel):
     response_model=CancelResult,
     summary="Cancel a session that is still being processed",
     description=(
-        "Moves a session in any in-progress state (`created` ... `running`) to the terminal "
-        "`cancelled` state in one transaction; workers stop at their next check and nothing is "
-        "deleted. `counted` says whether a unit was used: transcription had started and no run "
-        "was reserved (interview sessions never count). Repeating it answers 200 with the same "
-        "`counted` and charges nothing more. Never 429, even over the cap. `report_ready` and "
-        "`failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404."
+        "Moves a session in any in-progress state (`created` ... `running`) to the terminal `cancelled` state in one transaction; workers stop at their next check and nothing is deleted. `counted` says whether the session holds a charged unit (a refunded one, or an interview session, never counts); a cancel itself charges and refunds nothing. Repeating it answers 200 with the same `counted`. Never 429, even over the cap. `report_ready` and `failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404."  # noqa: E501
     ),
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
-    """Stop processing and find out whether it used a unit of the daily allowance."""
-    counted = session_lifecycle.request_cancel(
-        request.app.state.db, user.uid, id, request.app.state.settings, request.app.state.clock,
-    )
+    """Stop processing and find out whether the session holds a unit of the monthly allowance."""
+    counted = session_lifecycle.request_cancel(request.app.state.db, user.uid, id)
     return CancelResult(counted=counted)
 
 
@@ -369,10 +311,7 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
     response_class=Response,
     summary="Hard delete: audio, transcript, ratings, runs, reports, status",
     description=(
-        "Marks the session `deleting`, removes every stored object and document, then answers "
-        "204. If storage or Firestore fails the session stays `deleting` (hidden everywhere), a "
-        "cleanup task finishes it, and this call answers 503 `upstream_unavailable`: repeat it "
-        "or wait. Deleting a finished session again answers 404. Usage counters are kept."
+        "Marks the session `deleting`, removes every stored object and document, then answers 204. If storage or Firestore fails the session stays `deleting` (hidden everywhere), a cleanup task finishes it, and this call answers 503 `upstream_unavailable`: repeat it or wait. Deleting a finished session again answers 404. Usage counters are kept."  # noqa: E501
     ),
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:

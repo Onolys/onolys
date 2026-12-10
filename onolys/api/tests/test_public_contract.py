@@ -80,7 +80,6 @@ EXTRA = {
     "completeAudioUpload": ["409", "503"],
     "confirmSpeakers": ["409", "422"],
     "putRating": ["422"],
-    "startRun": ["409", "422", "429", "503"],
 }
 
 
@@ -104,7 +103,7 @@ def test_idempotency_key_documented(doc):
     assert h["in"] == "header" and h["description"]
 
 
-async def test_rating_invalid_details_carry_field_paths(client, schema):
+async def test_rating_invalid_details_carry_issue_codes(client, schema):
     sid = (await client.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
     card = {
         "change_goal": "x",
@@ -117,22 +116,21 @@ async def test_rating_invalid_details_carry_field_paths(client, schema):
     assert r.status_code == 422
     body = r.json()
     jsonschema.validate(body, schema)
-    by_field = {d["field"]: d for d in body["details"]}
-    assert by_field["globals/cct/reason"]["issue"] == "too_long"
-    assert by_field["globals/cct/reason"]["code"] == "rating_invalid"
-    assert by_field["extra_key"]["issue"] == "unknown_key"
+    assert {d["issue"] for d in body["details"]} == {"too_long", "unknown_key"}
+    assert {d["code"] for d in body["details"]} == {"rating_invalid"}
+    assert all("field" not in d for d in body["details"])
     assert "y" * 10 not in json.dumps(body)  # never card text
     # draft autosave too
     r = await client.put(
         f"/v1/sessions/{sid}/rating", json={"final": False, "card": card}, headers=alice_headers()
     )
     assert r.status_code == 422
-    assert r.json()["details"][0]["field"] == "extra_key"
+    assert r.json()["details"][0]["issue"] == "unknown_key"
 
 
 def test_error_schema_matches_model(schema):
     item = schema["properties"]["details"]["items"]["properties"]
-    assert set(item) == {"code", "message", "field", "issue", "period"}
+    assert set(item) == {"code", "message", "issue", "period"}
     model = ErrorResponse.model_json_schema()["$defs"]["ErrorDetailModel"]["properties"]
     assert set(model) == set(item)
     assert item["code"]["enum"] == model["code"]["enum"] == list(ERROR_CODES)

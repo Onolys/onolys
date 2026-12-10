@@ -108,8 +108,7 @@ class DatasetManifest(Contract):
     def unique_sessions(self):
         """Validate the source format, its required files, and how it provides distinct session IDs."""
         if self.source_format not in SOURCE_FORMATS:
-            raise ValueError(f"Unknown source_format {self.source_format!r}; "
-                             f"known: {sorted(SOURCE_FORMATS)}")
+            raise ValueError(f"Unknown source_format {self.source_format!r}; known: {sorted(SOURCE_FORMATS)}")
         _unique_media(self.source_media)
         if self.sessions_from_source:
             if self.sessions or self.source_format == "pdf":

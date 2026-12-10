@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionStatusDoc } from "@/api/statusListener";
@@ -5,19 +6,24 @@ import { UploadSlot } from "@/features/upload/UploadSlot";
 import * as uploader from "@/features/upload/uploader";
 
 vi.mock("@/api/useApiClient", () => ({ useApiClient: () => ({}) }));
-vi.mock("@tanstack/react-query", () => ({
-  useMutation: () => ({ mutate: vi.fn(), isPending: false, error: null }),
-  useQuery: () => ({ data: undefined }),
-}));
+vi.mock("@/api/useUploadLimits", () => ({ useUploadLimits: () => undefined }));
 
 afterEach(() => vi.restoreAllMocks());
 const docIn = (state: string) => ({ state }) as SessionStatusDoc;
+
+function renderSlot(state: string) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <UploadSlot sessionId="s1" doc={docIn(state)} />
+    </QueryClientProvider>,
+  );
+}
 
 describe("UploadSlot resume (C4)", () => {
   it.each(["created", "uploading", "upload_incomplete"])("%s with no job in this tab offers Resume", (state) => {
     vi.spyOn(uploader, "subscribeRegistry").mockImplementation(() => () => undefined);
     vi.spyOn(uploader, "getJob").mockReturnValue(undefined);
-    render(<UploadSlot sessionId="s1" doc={docIn(state)} />);
+    renderSlot(state);
     expect(screen.getByRole("button", { name: "Resume upload" })).toBeInTheDocument();
     expect(screen.queryByText(/start a new session/i)).toBeNull();
   });
@@ -32,7 +38,7 @@ describe("UploadSlot resume (C4)", () => {
       retry: vi.fn(),
     };
     vi.spyOn(uploader, "getJob").mockReturnValue(job as unknown as uploader.UploadJob);
-    render(<UploadSlot sessionId="s1" doc={docIn("uploading")} />);
+    renderSlot("uploading");
     expect(screen.queryByRole("button", { name: "Resume upload" })).toBeNull();
     expect(screen.getByText(/MB \(25%\)/)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
@@ -49,7 +55,7 @@ describe("UploadSlot resume (C4)", () => {
     };
     const job = { subscribe: () => () => undefined, getState: () => state, cancel: vi.fn(), retry: vi.fn() };
     vi.spyOn(uploader, "getJob").mockReturnValue(job as unknown as uploader.UploadJob);
-    render(<UploadSlot sessionId="s1" doc={docIn("uploading")} />);
+    renderSlot("uploading");
     expect(screen.getByRole("alert")).toHaveTextContent("The specific upload failure was preserved.");
   });
 });

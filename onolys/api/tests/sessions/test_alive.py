@@ -27,17 +27,17 @@ from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
 from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
-from onolys_api.usage import limits as caps
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils.config import Settings
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.integration
-D = LimitDefaults(eval_day=10, interview_day=5)
+D = LimitDefaults(eval_month=10, interview_month=5)
 SID = "s1"
 
 
 def cancel(repo, uid, sid):
-    return sessions_lifecycle.cancel_session(repo, uid, sid, caps.utc_date(), D)
+    return sessions_lifecycle.cancel_session(repo, uid, sid)
 
 
 # ---- ensure_active / runner ----
@@ -123,7 +123,7 @@ def test_fail_never_overwrites_cancelled(blobs, *, db_factory):
 
     def fn(ctx):
         cancel(repo, UID, SID)
-        raise PermanentError("transcription_failed")
+        raise PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
     r = _runner(repo, fn).handle(P)
     assert r.status_code == 200
@@ -137,7 +137,7 @@ def test_retryable_error_after_cancel_answers_cancelled_not_pending(blobs, *, db
 
     def fn(ctx):
         cancel(repo, UID, SID)
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     r = _runner(repo, fn).handle(P, retry_count=0)
     assert (r.status_code, r.outcome) == (200, "cancelled")
@@ -395,7 +395,6 @@ async def test_late_run_noops_with_cancelled(env):  # noqa: F811
     s = sessions_docs.get_session(env.db, env.uid, sid)
     assert s.state == "cancelled" and s.error is None
     assert report_docs.list_reports(env.db, env.uid, sid) == []
-    assert env.counters()[0] == 0
 
 
 async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  # noqa: F811
@@ -420,8 +419,7 @@ async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  
     assert report_docs.list_reports(env.db, env.uid, sid) == []
     assert sessions_docs.get_status(env.db, env.uid, sid).state == "cancelled"
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
-    assert run.error == "cancelled" and run.released
-    assert env.counters()[0] == 0  # slot released once, by the cancel
+    assert run.error == "cancelled"
     assert env.blobs.exists(f"{env.uid}/{sid}/audio/canonical.flac")  # data kept
 
 

@@ -28,7 +28,7 @@ describe("UsageCountView", () => {
     render(<UsageCountView period={period} />);
     const el = screen.getByText("5/5");
     expect(el.className).toContain("text-success");
-    const trigger = screen.getByRole("group", { name: "5 of 5 left today" });
+    const trigger = screen.getByRole("group", { name: "5 of 5 left this month" });
     expect(trigger).toContainElement(el);
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -42,7 +42,7 @@ describe("UsageCountView", () => {
 
   it("shows the tooltip on hover", async () => {
     render(<UsageCountView period={period} />);
-    await userEvent.hover(screen.getByRole("group", { name: "5 of 5 left today" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("5 of 5 left today");
+    await userEvent.hover(screen.getByRole("group", { name: "5 of 5 left this month" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("5 of 5 left this month");
   });
 });

@@ -12,6 +12,7 @@ from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.sessions.state import advance
 from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
@@ -99,7 +100,7 @@ async def test_fallback_send_uses_the_same_idempotency_key_as_the_task(blobs, au
 
 
 class FlakySender:
-    def __init__(self, failures, code="email_send_failed"):
+    def __init__(self, failures, code=ErrorCode.EMAIL_SEND_FAILED):
         self.failures, self.code, self.messages, self.keys = failures, code, [], []
 
     def send(self, to, subject, html, text, idempotency_key=None):
@@ -161,7 +162,7 @@ def test_unconfigured_email_is_not_retried(blobs, auth_emulator, db_factory):
 
     class Svc:
         def send_password_reset(self, email, idempotency_key=None):
-            raise AdapterError("email_unconfigured")
+            raise AdapterError(ErrorCode.EMAIL_UNCONFIGURED)
 
     runner = TaskRunner(
         env.app.state.db,

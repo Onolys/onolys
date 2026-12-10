@@ -194,10 +194,8 @@ describe("clinician choice is final", () => {
       latest_report_version: completed ? 1 : null,
       error_code: title === "fail-transient" ? "transcription_failed" : title === "fail-code" ? "internal_error" : null,
       error_kind: title === "fail-transient" ? "transient" : title === "fail-code" ? "permanent_internal" : null,
-      retries_left: title === "fail-transient" ? 1 : 0,
     }));
-    if (title === "fail-transient") await screen.findByRole("button", { name: /^Retry/ });
-    else if (title === "fail-code") await screen.findByRole("link", { name: "Start a new session" });
+    if (!completed) await screen.findByRole("link", { name: "Start a new session" });
     else {
       await screen.findByRole("heading", { level: 1, name: "Report" });
       await screen.findByText("report1");

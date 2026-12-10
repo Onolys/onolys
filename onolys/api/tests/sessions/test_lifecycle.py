@@ -12,7 +12,6 @@ from onolys_api.sessions import deletion, lifecycle, publication, sweep
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.runner import RunAttempt
-from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 
@@ -42,7 +41,7 @@ def test_foreign_status_mirror_is_never_overwritten(db_factory, blobs, operation
             ReportDoc(version=1, run_id="run", report={"text": "x" * 600_000}),
             {}, lambda version: plan,
         ),
-        "cancel": lambda: lifecycle.cancel_session(db, uid, sid, "2026-11-28", LimitDefaults(10, 5)),
+        "cancel": lambda: lifecycle.cancel_session(db, uid, sid),
         "stale": lambda: sweep.fail_stale_session(db, uid, sid, state, now, None),
         "discard": lambda: deletion.discard_failed_upload(db, uid, sid, "invalid_audio"),
     }

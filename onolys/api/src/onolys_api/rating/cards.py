@@ -22,21 +22,27 @@ from onolys_api.utils.constants import (
     SESSION_CANCELLED,
     SESSION_REPORT_READY,
 )
-from onolys_api.utils.errors import ApiError, ErrorDetail
-
-INVALID = "The rating card is not valid (shape or length limits)."
+from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.errors import ApiError, ErrorDetail, error_detail
 
 
 def _invalid(issues: list[Issue]) -> ApiError:
-    """422 `rating_invalid`: one detail per issue (card path + issue code, never card text)."""
-    details: list[ErrorDetail] = []
-    for path, code in sorted({(i.path, i.code) for i in issues})[:RATING_MAX_ISSUES]:
-        field = path or "$"
-        details.append(
-            {"code": "rating_invalid", "message": f"{field}: {code}", "field": field,
-             "issue": code}
-        )  # fmt: skip
-    return ApiError(422, INVALID, details)
+    """422 `rating_invalid`: one detail per issue code in the response; the logged `detail` names
+    known card paths and counts unrecognised keys."""
+    found = sorted({(i.path, i.code) for i in issues})[:RATING_MAX_ISSUES]
+    details: list[ErrorDetail] = [
+        error_detail(ErrorCode.RATING_INVALID, issue=code)
+        for code in dict.fromkeys(c for _, c in found)
+    ]
+    # Unknown paths can contain user text, so log only their count.
+    named = [f"{path or '$'}: {code}" for path, code in found if code != "unknown_key"]
+    unknown = sum(code == "unknown_key" for _, code in found)
+    if unknown:
+        named.append(f"{unknown} unknown_key")
+    where = "; ".join(named)
+    return ApiError(
+        ErrorCode.RATING_INVALID, details=details, detail=f"invalid rating card: {where}"
+    )
 
 
 def save_rating(

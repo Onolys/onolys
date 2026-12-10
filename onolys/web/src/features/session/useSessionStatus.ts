@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ApiError, describeLookupError, type ErrorDescription } from "../../api/errors";
 import { unwrap } from "../../api/client";
+import { errorCodeOf } from "../../api/errorCodes";
 import type { components } from "../../api/schema";
 import { getStatusListener, normalizeStatusDoc, type SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
@@ -37,9 +38,8 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
     state: d.status,
     step: d.step,
     progress: d.progress,
-    error_code: d.error?.code,
+    error_code: errorCodeOf(d.error),
     error_kind: d.error_kind,
-    retries_left: d.retries_left,
     counted: d.counted,
     latest_report_version: d.latest_report_version,
     updated_at: d.updated_at,

@@ -12,7 +12,7 @@ An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same
 |---|---|
 | `401 unauthenticated` | Missing or invalid credentials. The response includes `WWW-Authenticate: Bearer`. |
 | `403 email_unverified` | Missing or unverified Firebase email. |
-| `403 not_allowlisted` | Verified account outside the eval allowlist. |
+| `403 no_access` | Verified account outside the eval allowlist. |
 | `503 upstream_unavailable` | The signing certificates cannot be obtained. |
 | `404` | The record is missing or inaccessible to this caller. |
 
@@ -56,19 +56,35 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
 | `POST` | `/tasks/transcribe` | Transcribe a saved recording for speaker confirmation. |
 
-For Compare, `runs` takes up to four comma-separated IDs. The backend checks the pinned inputs for session-set compatibility before comparing results. An inaccessible run yields 404. A changed or missing transcript in the all-lines response leaves that session in `unavailable`.
+For Compare, `runs` takes up to four comma-separated IDs. The backend checks the pinned inputs for session-set compatibility before comparing results. An inaccessible run yields `404 not_found`. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code. A selection that is not ready (still running, or no completed runs) returns `409 invalid_state`.
+
+## Errors
+
+Every HTTP failure body is `{"error": {"code", "message"}}`. The `code` is a member of the shared `ErrorCode` registry in [`error-codes.md`](../../onolys/reference/error-codes.md) and the `message` is that code's registry text, never an instance value. There is no `field`. Eval raises only through `error(ErrorCode.X, detail=..., exc=...)` in [`errors.py`](../../../eval/backend/src/onolys_eval_backend/errors.py): the status and message come from the registry, and `detail` (a message with the real ids, sizes, limits and states; never transcript text, filenames, emails or raw uids) and `exc` are logged together in one `api_error` event and never sent. A request that fails validation logs one `request_invalid` event (request sources and error types only). Framework errors (invalid request shape, unknown route) use the same body with `invalid_parameters`, `not_found` or `method_not_allowed`.
+
+Runs, units and uploads store the registry identifier as `error_code`. Run and unit responses expose that field as a string or null. A failed upload status returns `error` with the registry code and message.
+
+| Case | Code |
+|---|---|
+| Unknown, foreign or unreadable run, upload, dataset, unit or report tab | `not_found` (404) |
+| Invalid cursor, filter, run selection (incl. a selection over the compare read limit), upload field, body or task payload | `invalid_parameters` (422) |
+| Run still active when deleting, upload not ready, nothing to compare yet | `invalid_state` (409) |
+| Duplicate launch, changed saved inputs (transcript or gold), a lost speaker-choice race | `conflict` (409) |
+| Declared recording size exceeds the signed-target limit | `body_too_large` (413) |
+| Storage or catalog unavailable | `upstream_unavailable` (503) |
+| Transcription ran past its budget (stored on the upload) | `deadline_exceeded` |
 
 ## Upload and launch details
 
 - The signed recording upload accepts up to 300 MiB. Upload to the returned URL with its required headers, then call `complete`. Optional audio gold goes in the signed-target request.
-- A multipart request allows up to 1 MiB each for transcript and gold, plus up to 64 KiB for framing and fields. The JSON body limit is 1 MiB plus 64 KiB. Exceeding a limit yields 413. Use a signed target for recordings.
-- When transcript language is omitted, eval uses the transcript language when available and `auto` otherwise. Conflicting roles for the same speaker return 422. Speaker confirmation can fill in missing roles.
-- A launch returns `launch_id` and `runs`. A matching active or done run returns `409 duplicate_runs` unless the caller sets `allow_duplicates`. The execution grid accepts one or three repeats and up to 499 units.
+- A multipart request allows up to 1 MiB each for transcript and gold, plus up to 64 KiB for framing and fields. The JSON body limit is 1 MiB plus 64 KiB. Exceeding a limit yields `413`. Use a signed target for recordings.
+- When transcript language is omitted, eval uses the transcript language when available and `auto` otherwise. Conflicting roles for the same speaker return `422 invalid_parameters`. Speaker confirmation can fill in missing roles.
+- A launch returns `launch_id` and `runs`. A matching active or done run returns `409 conflict` with the matching runs in `matches`, unless the caller sets `allow_duplicates`. The execution grid accepts one or three repeats and up to 499 units.
 - For a labeled run, the gold and selected transcript span must match.
 
 ## Evaluation and model kinds
 
-Model and evaluation kinds must agree. Jev uses `typesafe/jev-1.14.0/none` and returns saved classifier labels and probabilities for parts and globals. The other evaluations use chat models. Launch and rerun reject an incompatible kind with `422 model_kind_mismatch`.
+Model and evaluation kinds must agree. Jev uses `typesafe/jev-1.14.0/none` and returns saved classifier labels and probabilities for parts and globals. The other evaluations use chat models. Launch and rerun reject an incompatible kind with `422 invalid_parameters`.
 
 ## Service settings
 

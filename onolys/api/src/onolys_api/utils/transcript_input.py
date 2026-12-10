@@ -13,22 +13,23 @@ from onolys_api.utils.constants import (
     TRANSCRIPT_MAX_SPEAKERS,
     TRANSCRIPT_MIN_WORDS,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 class TranscriptInputError(ValueError):
-    """Transport-independent upload error, with no transcript content in its details."""
+    """Transport-independent upload error. `issue` is the public reason; `detail` is a message
+    built with the real counts and limits (never transcript text), for logs only."""
 
-    def __init__(self, code: str, message: str, field: str, issue: str):
-        super().__init__(message)
+    def __init__(self, code: ErrorCode, detail: str, issue: str):
+        super().__init__(detail)
         self.code = code
-        self.message = message
-        self.field = field
+        self.detail = detail
         self.issue = issue
 
 
-def _invalid(field: str, issue: str, message: str) -> TranscriptInputError:
-    """Attach a field path and issue to the standard invalid-transcript error code."""
-    return TranscriptInputError("transcript_invalid", message, field, issue)
+def _invalid(issue: str, detail: str) -> TranscriptInputError:
+    """The standard invalid-transcript error code with an issue and a constructed detail."""
+    return TranscriptInputError(ErrorCode.TRANSCRIPT_INVALID, detail, issue)
 
 
 def _schema_error(error: ValidationError) -> TranscriptInputError:
@@ -46,14 +47,13 @@ def _schema_error(error: ValidationError) -> TranscriptInputError:
         issue = "invalid_type"
     else:
         issue = "invalid"
-    return _invalid(field, issue, "The transcript does not match transcript.v1.")
+    return _invalid(issue, f"transcript does not match transcript.v1: {kind} at {field}")
 
 
 def validate_transcript_input(value: object) -> Transcript:
     """Validate uploaded v1 data and enforce limits for either upload format.
 
-    Body byte limits belong to the HTTP layer, before decoding. Coded-span duration
-    and word caps belong to the engine after span selection, not to upload validation.
+    The HTTP layer checks body size before decoding. The engine checks coded-span duration.
     """
     try:
         transcript = Transcript.model_validate(value)
@@ -62,28 +62,28 @@ def validate_transcript_input(value: object) -> Transcript:
 
     if len(transcript.turns) > TRANSCRIPT_MAX_TURNS:
         raise _invalid(
-            "turns",
             "too_large",
-            f"The transcript may contain at most {TRANSCRIPT_MAX_TURNS:,} turns.",
+            f"transcript has {len(transcript.turns)} turns, limit {TRANSCRIPT_MAX_TURNS}",
         )
     speakers = set()
     words = 0
     for index, turn in enumerate(transcript.turns):
         if len(turn.text) > TRANSCRIPT_MAX_TURN_CHARS:
             raise _invalid(
-                f"turns/{index}/text",
                 "too_long",
-                f"A turn may contain at most {TRANSCRIPT_MAX_TURN_CHARS:,} characters.",
+                f"turn {index} has {len(turn.text)} characters, limit {TRANSCRIPT_MAX_TURN_CHARS}",
             )
         speakers.add(turn.speaker)
         words += len(turn.text.split())
     if len(speakers) > TRANSCRIPT_MAX_SPEAKERS:
-        raise _invalid("turns", "too_large", "The transcript may contain at most 8 speakers.")
+        raise _invalid(
+            "too_large",
+            f"transcript has {len(speakers)} speakers, limit {TRANSCRIPT_MAX_SPEAKERS}",
+        )
     if words < TRANSCRIPT_MIN_WORDS:
         raise TranscriptInputError(
-            "empty_transcript",
-            "The transcript must contain at least 50 words.",
-            "turns",
+            ErrorCode.EMPTY_TRANSCRIPT,
+            f"transcript has {words} words, minimum {TRANSCRIPT_MIN_WORDS}",
             "required",
         )
     if "language" not in transcript.model_fields_set:
@@ -96,8 +96,9 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
     """Parse one bounded JSON or text upload and infer fully supplied clinician roles."""
     if not raw.strip():
         raise TranscriptInputError(
-            "empty_transcript", "The transcript must contain at least 50 words.",
-            "turns", "required",
+            ErrorCode.EMPTY_TRANSCRIPT,
+            f"body of {len(raw)} bytes has no text, minimum {TRANSCRIPT_MIN_WORDS} words",
+            "required",
         )
     if media == "text/plain":
         transcript = parse_transcript_txt(raw)
@@ -106,7 +107,8 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
             value = json.loads(raw)
         except (ValueError, UnicodeDecodeError, RecursionError):
             raise TranscriptInputError(
-                "transcript_invalid", "The transcript must be valid JSON.", "$", "invalid"
+                ErrorCode.TRANSCRIPT_INVALID, f"transcript body of {len(raw)} bytes is not JSON",
+                "invalid",
             ) from None
         transcript = validate_transcript_input(value)
     return transcript, inferred_clinician_speaker(transcript)
@@ -139,10 +141,11 @@ def inferred_clinician_speaker(transcript: Transcript) -> str | None:
     clinicians = {turn.speaker for turn in transcript.turns if turn.role == "clinician"}
     if len(clinicians) > 1:
         raise _invalid(
-            "turns", "invalid", "The transcript may identify only one clinician speaker."
+            "invalid", f"transcript names {len(clinicians)} clinician speakers, at most 1 allowed"
         )
-    if any(turn.role == "client" and turn.speaker in clinicians for turn in transcript.turns):
-        raise _invalid("turns", "invalid", "A speaker cannot be both clinician and client.")
+    both = sum(turn.role == "client" and turn.speaker in clinicians for turn in transcript.turns)
+    if both:
+        raise _invalid("invalid", f"{both} client turns belong to the clinician speaker")
     if not clinicians or any(turn.role is None for turn in transcript.turns):
         return None
     return next(iter(clinicians))
@@ -203,7 +206,8 @@ def parse_transcript_txt(source: str | bytes) -> Transcript:
             source = source.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise TranscriptInputError(
-                "transcript_invalid", "The transcript must be UTF-8 text.", "$", "invalid"
+                ErrorCode.TRANSCRIPT_INVALID, f"transcript of {len(source)} bytes is not UTF-8",
+                "invalid",
             ) from None
     source = source.removeprefix("\ufeff").replace("\r\n", "\n")
     turns: list[dict] = []
@@ -246,9 +250,8 @@ def parse_transcript_txt(source: str | bytes) -> Transcript:
             turns[-1]["text"] += "\n" + line.strip()
         else:
             raise TranscriptInputError(
-                "transcript_invalid",
-                "The transcript must begin with a speaker label followed by a colon.",
-                "$",
+                ErrorCode.TRANSCRIPT_INVALID,
+                f"transcript of {len(lines)} lines does not begin with a speaker label",
                 "invalid",
             )
     return validate_transcript_input({"turns": turns})

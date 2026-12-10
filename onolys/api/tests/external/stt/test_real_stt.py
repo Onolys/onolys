@@ -12,7 +12,7 @@ from onolys_api.external.stt.providers import DEFAULT_REGISTRY, FixtureStt, Real
 from onolys_api.external.stt.types import AudioRef, SttParams
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.tasks.errors import to_public
-from onolys_api.utils.constants import ERROR_INTERNAL
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.paths import canonical_key
 
 pytestmark = pytest.mark.unit
@@ -45,7 +45,7 @@ async def test_unknown_provider_is_a_config_error_mapped_to_internal_error():
     stt = RealStt({"fixture": lambda: fixture_for()})
     with pytest.raises(ConfigError) as ei:
         await stt.start(audio(), PARAMS.model_copy(update={"provider": "nope"}))
-    assert to_public(ei.value, "stt") == (ERROR_INTERNAL, False)
+    assert to_public(ei.value, "stt") == (ErrorCode.INTERNAL_ERROR, False)
     with pytest.raises(ConfigError):
         await stt.poll(json.dumps({"provider": "nope", "handle": "x"}))
     with pytest.raises(ConfigError):

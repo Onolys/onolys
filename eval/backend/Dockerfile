@@ -28,7 +28,7 @@ RUN cd /opt/venv/lib/python3.12/site-packages/onolys_eval \
 
 FROM base
 RUN apt-get update -o APT::Update::Error-Mode=any \
-    && apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g \
+    && apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g libc6 libc-bin util-linux util-linux-extra libblkid1 libmount1 libsmartcols1 libuuid1 mount bsdutils \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/local/share/debian-packages.tsv \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home onolys \

@@ -72,26 +72,28 @@
               "speakers_not_separated",
               "transcription_failed",
               "rating_invalid",
-              "daily_cap_reached",
+              "monthly_cap_reached",
               "interview_cap_reached",
-              "concurrent_runs",
               "email_unverified",
               "conflict",
               "interview_too_long",
               "email_unavailable",
               "feature_disabled",
               "no_access",
-              "provider_credits_exhausted"
+              "provider_credits_exhausted",
+              "email_unconfigured",
+              "email_send_failed",
+              "auth_links_failed",
+              "enqueue_failed",
+              "configuration_error",
+              "attempts_exhausted",
+              "scheduler_error"
             ]
           },
           "message": {
             "type": "string",
             "minLength": 1,
             "description": "Schema paths and fixed text only; never instance values."
-          },
-          "field": {
-            "type": "string",
-            "description": "`/`-joined path of the offending field in the rating card or transcript (e.g. `globals/cct/reason`); `$` is the whole input. Set on `rating_invalid` or transcript upload errors. A path only, never user text."
           },
           "issue": {
             "enum": [
@@ -104,13 +106,13 @@
               "order",
               "too_large"
             ],
-            "description": "What is wrong at `field`. Set on `rating_invalid`."
+            "description": "What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors."
           },
           "period": {
             "enum": [
-              "day"
+              "month"
             ],
-            "description": "Which usage period was exhausted. Set on `daily_cap_reached` and `interview_cap_reached`."
+            "description": "Which usage period was exhausted. Set on `monthly_cap_reached` and `interview_cap_reached`."
           }
         }
       }

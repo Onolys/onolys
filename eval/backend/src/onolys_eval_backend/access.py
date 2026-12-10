@@ -3,9 +3,10 @@
 import re
 from collections.abc import Mapping
 
-from fastapi import HTTPException
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.constants import DOC_ID_PATTERN
+from onolys_eval_backend.errors import error
 
 
 def valid_record_id(value: str) -> bool:
@@ -45,5 +46,6 @@ def require_run(repository, run_id: str, uid: str, *, write: bool = False) -> di
     run = repository.get_run(run_id) if valid_record_id(run_id) else None
     allowed = owned_by(run, uid) if write else can_read_run(run, uid)
     if run is None or not allowed:
-        raise HTTPException(404, "Run not found.")
+        mode = "writable" if write else "readable"
+        error(ErrorCode.NOT_FOUND, detail=f"requested run is absent or not {mode} by the caller")
     return run

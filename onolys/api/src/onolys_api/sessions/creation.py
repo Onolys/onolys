@@ -3,7 +3,7 @@
 import hashlib
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Literal
+from enum import StrEnum
 from uuid import uuid4
 
 from onolys_engine import CodedSpan
@@ -16,6 +16,7 @@ from onolys_api.external.firestore.store import (
     in_transaction,
     owned,
 )
+from onolys_api.pipeline.engine import coded_span_error
 from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.rating.docs import RatingDraftDoc
 from onolys_api.sessions import docs as sessions_docs
@@ -29,11 +30,19 @@ from onolys_api.utils.constants import (
     UPLOAD_STATES,
     SessionState,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 
-InterviewLinkOutcome = Literal["linked", "not_ended", "already_linked", "refunded"]
+
+class InterviewLinkOutcome(StrEnum):
+    """Whether the interview can be attached to a coding session."""
+
+    LINKED = "linked"
+    NOT_ENDED = "not_ended"
+    ALREADY_LINKED = "already_linked"
+    REFUNDED = "refunded"
 
 
 class SessionRef(BaseModel):
@@ -59,7 +68,12 @@ def _replay_target_alive(db: Db, uid: str, doc: IdempotencyDoc) -> bool:
 def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[SessionRef, bool]:
     """Use the saved response only when the new request has the same body hash."""
     if doc.body_hash != body_hash:
-        raise ApiError.of(409, "conflict", "Idempotency-Key was used with a different request.")
+        raise ApiError(
+            ErrorCode.CONFLICT,
+            detail=(
+                f"Idempotency-Key from {doc.created_at.isoformat()} reused for a different request"
+            ),
+        )
     return SessionRef.model_validate(doc.response.get("session")), True
 
 
@@ -68,7 +82,10 @@ def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: st
     interview = interview_docs.get_interview(db, uid, iid)  # NotFoundError -> 404
     scenario = scenarios.get(interview.scenario_id)
     if scenario is None:
-        raise ApiError.of(422, "invalid_parameters", "interview_id: its scenario is gone")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"scenario for interview {iid} is no longer in the catalog",
+        )
     return scenario
 
 
@@ -91,15 +108,19 @@ def _create_for_interview(
     session.title = session.title or scenario["public"]["title"]
     draft = RatingDraftDoc(card={"change_goal": scenario["change_goal"]}, updated_at=now)
     outcome = create_session_for_interview(db, uid, iid, sid, session, status, draft)
-    if outcome == "not_ended":
-        raise ApiError.of(409, "invalid_state", "The interview has not ended yet.")
-    if outcome == "refunded":
-        raise ApiError.of(409, "invalid_state", "A refunded (very short) interview cannot be used.")
-    if outcome == "already_linked":
+    if outcome is InterviewLinkOutcome.NOT_ENDED:
+        raise ApiError(ErrorCode.INVALID_STATE, detail=f"interview {iid} has not ended yet")
+    if outcome is InterviewLinkOutcome.REFUNDED:
+        raise ApiError(
+            ErrorCode.INVALID_STATE, detail=f"interview {iid} was refunded (very short)"
+        )
+    if outcome is InterviewLinkOutcome.ALREADY_LINKED:
         existing = _linked_session(db, uid, iid)
         if existing is not None:
             return existing
-        raise ApiError.of(409, "conflict", "The interview already has a session.")
+        raise ApiError(
+            ErrorCode.CONFLICT, detail=f"interview {iid} already has a session, not new {sid}"
+        )
     return None
 
 
@@ -132,7 +153,12 @@ def create_session(
     body_json: str,
     idempotency_key: str | None = None,
 ) -> tuple[SessionRef, bool]:
-    """Create or replay a session; the boolean marks an idempotency-key replay."""
+    """Create or replay a session; the boolean marks an idempotency-key replay.
+    A time span over the coded limit is refused here (422), before anything is stored or
+    charged; its shape (complete range, start before end, no negative bound) is checked by
+    `CodedSpan` when the request is parsed."""
+    if code := coded_span_error(coded_span):
+        raise ApiError(code)
     body_hash = hashlib.sha256(body_json.encode()).hexdigest()
 
     if idempotency_key:
@@ -154,7 +180,13 @@ def create_session(
     try:
         preset, stt = presets.resolve(preset, stt_language)
     except UnknownPreset as e:
-        raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=(
+                f"preset ({len(preset or '')} characters) is unavailable for session creation with a language tag of {len(stt_language)} characters"  # noqa: E501
+            ),
+            exc=e,
+        ) from None
 
     sid = uuid4().hex
     session = SessionDoc(
@@ -214,17 +246,17 @@ def create_session_for_interview(
         if not snap.exists or data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") != c.INTERVIEW_ENDED:
-            return "not_ended"
+            return InterviewLinkOutcome.NOT_ENDED
         if data.get("refunded"):
-            return "refunded"
+            return InterviewLinkOutcome.REFUNDED
         if data.get("session_id"):
-            return "already_linked"
+            return InterviewLinkOutcome.ALREADY_LINKED
         if sref.get(transaction=txn).exists or stref.get(transaction=txn).exists:
             raise ConflictError()
         txn.create(sref, session.to_store())
         txn.create(stref, status.to_store())
         txn.set(dref, draft.to_store())
         txn.update(iref, {"session_id": sid})
-        return "linked"
+        return InterviewLinkOutcome.LINKED
 
     return in_transaction(db, txn_fn)

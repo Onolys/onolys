@@ -11,7 +11,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 1. Enter a change goal and upload a recording or prepared transcript, or complete an AI practice interview.
 2. Onolys validates and transcribes recordings. With a prepared transcript, it can use the supplied speaker labels directly.
 3. Confirm which speaker is the clinician if Onolys asks.
-4. Once the transcript, clinician selection, and saved goal are ready, the API queues the first coding run if quota allows. If quota holds the run, select **Start** when quota is available. [First-run queueing](../onolys/api/src/onolys_api/pipeline/start.py) · [Session page](../onolys/web/src/features/session/SessionPage.tsx)
+4. Once the transcript, clinician selection, and saved goal are ready, the API queues the first coding run. The monthly allowance was charged when the recording or transcript was submitted ([Usage](onolys/concepts/usage.md)). [First-run queueing](../onolys/api/src/onolys_api/pipeline/start.py) · [Session page](../onolys/web/src/features/session/SessionPage.tsx)
 5. The worker runs the MITI engine to prepare and segment the transcript, assign codes and ratings, compute scores, and assemble the report with tips.
 6. The worker publishes the report, and the web app opens it when it is ready.
 
@@ -57,7 +57,8 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [How a session is coded](onolys/concepts/how-a-session-is-coded.md) follows the input through codes, scores, evidence, and tips.
 - [MITI protocol and allowed pipelines](onolys/concepts/miti-protocol-and-allowed-pipelines.md) explains how evaluations apply the protocol and pair segmentation with coding.
 - [Reflection judge](onolys/concepts/reflection-judge.md) explains how the engine reviews simple and complex reflection labels.
-- [Session lifecycle](onolys/concepts/session-lifecycle.md) maps session states, retries, cancellation, and deletion.
+- [Session lifecycle](onolys/concepts/session-lifecycle.md) maps session states, cancellation, and deletion.
+- [Usage](onolys/concepts/usage.md) explains the monthly allowance: when a unit is taken, caps, and when it is refunded.
 - [Change goal and rating card](onolys/concepts/user-rating.md) explains how Onolys uses the change goal and stores the rating card.
 
 #### Product implementation
@@ -79,6 +80,7 @@ The [product architecture diagram](architecture.md#product) shows the recording 
 - [Data model](onolys/reference/data-model.md) explains the Firestore collections, the session bucket layout, and the upload flow.
 - [Product API](onolys/reference/public-api.md) covers authentication, endpoints, and how clients follow session progress.
 - [Transcript format](onolys/reference/transcript-format.md) describes speakers, turns, and timestamps.
+- [Error codes](onolys/reference/error-codes.md) lists every public error code with its message, whether the monthly unit is refunded, and when it happens.
 - [Report warnings](onolys/reference/warnings.md) explains warnings about input quality and the resulting codes.
 - [Email action links](onolys/reference/web-email-actions.md) explains how the web app handles email verification and password resets.
 

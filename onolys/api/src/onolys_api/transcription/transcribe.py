@@ -46,7 +46,6 @@ from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     CANONICAL_MIME,
     MAX_ATTEMPTS,
-    RETRYABLE_CODES,
     SESSION_AWAITING_INPUT,
     SESSION_CANCELLED,
     SESSION_TRANSCRIBING,
@@ -58,6 +57,7 @@ from onolys_api.utils.constants import (
     TRANSCRIPT_ID,
     TRANSCRIPT_MIN_WORDS,
 )
+from onolys_api.utils.error_codes import RETRYABLE_CODES, ErrorCode
 from onolys_api.utils.errors import AdapterError
 
 FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
@@ -98,12 +98,13 @@ def run_sync(coro) -> Any:
 def _provider_error(e: AdapterError, ctx: TaskContext) -> Exception:
     """Retryable provider errors retry once; everything else (and the last attempt) is the
     public `transcription_failed`."""
-    if e.code in RETRYABLE_CODES and ctx.attempt < MAX_ATTEMPTS:
-        return RetryableError(e.code)
-    return PermanentError("transcription_failed")
+    known = ErrorCode.from_code(e.code)
+    if known is not None and known.code in RETRYABLE_CODES and ctx.attempt < MAX_ATTEMPTS:
+        return RetryableError(known)
+    return PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
 
-def check_transcript(transcript: Transcript) -> str | None:
+def check_transcript(transcript: Transcript) -> ErrorCode | None:
     """The failure code for a finished transcript, or None when it can reach the gate.
 
     `no_speech`: no turns or under 50 words. `speakers_not_separated`: fewer than 2 speakers,
@@ -118,10 +119,10 @@ def check_transcript(transcript: Transcript) -> str | None:
         if turn.speaker != "unknown":
             per_speaker[turn.speaker] += n
     if not transcript.turns or total < TRANSCRIPT_MIN_WORDS:
-        return "no_speech"
+        return ErrorCode.NO_SPEECH
     ranked = [n for _, n in per_speaker.most_common()]
     if len(ranked) < 2 or ranked[1] < STT_MIN_SECOND_SPEAKER_SHARE * total:
-        return "speakers_not_separated"
+        return ErrorCode.SPEAKERS_NOT_SEPARATED
     return None
 
 
@@ -173,7 +174,7 @@ def make_transcribe_handler(
     first_run_hook: FirstRunHook,
     *,
     settings: Settings,
-    coded_input_error: Callable[[Transcript, CodedSpan | None], str | None],
+    coded_input_error: Callable[[Transcript, CodedSpan | None], ErrorCode | None],
     ensure_active: Callable,
     advance: Callable,
 ) -> Handler:
@@ -207,7 +208,7 @@ def make_transcribe_handler(
             return
         recs = sessions_docs.list_recordings(ctx.db, uid, sid)
         if not recs or session.stt is None:
-            raise PermanentError("internal_error")
+            raise PermanentError(ErrorCode.INTERNAL_ERROR)
         recording, info = recs[0], session.stt
         limit = stt_cap_s(
             None if recording.duration_ms is None else recording.duration_ms / 1000, settings
@@ -247,12 +248,9 @@ def make_transcribe_handler(
 
         async def enqueue(next_n: int, delay_s: float, name: str) -> None:
             ctx.enqueue(
-                TaskPayload(
-                    kind="transcribe", uid=uid, sid=sid, n=next_n, key=name,
-                    retry=ctx.payload.retry,
-                ),
+                TaskPayload(kind="transcribe", uid=uid, sid=sid, n=next_n, key=name),
                 delay_s,
-            )  # fmt: skip
+            )
 
         chain = SttPollChain(
             stt, budget_s=limit, claim_start=claim_start, publish_handle=publish_handle,
@@ -277,7 +275,7 @@ def make_transcribe_handler(
             ensure_active(ctx.db, blobs, uid, sid)
             return
         if delivery.state == "expired":
-            raise PermanentError("transcription_failed")
+            raise PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
         completion = delivery.completion
         if completion is None:  # started, recovering or pending: the next delivery is queued
             return

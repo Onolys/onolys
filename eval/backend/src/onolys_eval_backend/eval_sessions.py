@@ -73,19 +73,6 @@ def comparison_identity(session: EvalSession) -> dict:
     }
 
 
-def legacy_session_set_hash(sessions: list[EvalSession]) -> str:
-    """Verify run records made before comparison included per-session settings."""
-    keys = ("source", "item", "dataset_session_id", "transcript_sha256", "gold_sha256")
-    identities = [tuple(identity[key] for key in keys)
-                  for identity in map(comparison_identity, sessions)]
-    return canonical_sha256(sorted(identities, key=canonical_bytes))
-
-
-def matches_saved_set(sessions: list[EvalSession], canonical: str, saved: str) -> bool:
-    """Accept the current comparison hash or the older hash without per-session settings."""
-    return saved == canonical or saved == legacy_session_set_hash(sessions)
-
-
 def session_set_hash(sessions: list[EvalSession]) -> str:
     """Order-independent hash of the sessions' comparison identities."""
     identities = [comparison_identity(session) for session in sessions]
@@ -158,7 +145,7 @@ def ensure_session(services, source: SessionSource) -> str:
         transcript = validate_transcript_input(read_json(reader, source.transcript_path))
         clinician = inferred_clinician_speaker(transcript)
     except TranscriptInputError as error:
-        raise SessionImportError(error.message) from None
+        raise SessionImportError(error.detail) from None
     if clinician is None or not any(t.role == "client" for t in transcript.turns):
         raise SessionImportError("Unresolved speakers")
     span = CodedSpan.model_validate(source.coded_span) if source.coded_span else None

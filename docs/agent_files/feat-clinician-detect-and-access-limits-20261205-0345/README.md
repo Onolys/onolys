@@ -14,15 +14,17 @@ Brief: [brainstorm.md](brainstorm.md) (approved, 31 locked decisions).
 | 02 | Report text | Delete "N utterances, M from the practitioner..." line (section + dialog) and its dead code | none | 2 (Phase 1) | approved | [PRD](02-report-text/PRD.md) |
 | 03 | Access flags | Flag model `{enabled, memberOf}` per doc, all flags OFF by default (no code defaults); `app_access` email allowlist gate in `Authenticator`, `coding_miti` flag, web no-access view | none | 3 (Phase 1) | approved | [PRD](03-access-flags/PRD.md) |
 | 04 | Monthly caps | UTC month caps (upload 10, interview 5), charge at submit, one refund hook, day-cap code deleted | none; must merge before 05 | 4 (Phase 2) | approved | [PRD](04-monthly-caps/PRD.md) |
-| 05 | Run queue | New `queued` ("Waiting") state, auto-start on every run release, sweep backup, delete `POST /sessions/{id}/runs` + Start button | 04 | 5 (Phase 2) | approved | [PRD](05-run-queue/PRD.md) |
+| 05 | Run queue | New `queued` ("Waiting") state, auto-start on every run release, sweep backup, delete `POST /sessions/{id}/runs` + Start button | 04 | 5 (Phase 2) | scrapped | [PRD](05-run-queue/PRD.md) |
 | 06 | Credits alert | `provider_credits_exhausted` permanent code (no retry, refunded) + prod alert policy with one-line code list (owns the list) | none (refund via 04) | 6 (Phase 1, own small PR) | approved | [PRD](06-credits-alert/PRD.md) |
 | 07 | Clinician detect | `Engine.detect_clinician` on first 10 turns; transcribe/upload paths call it then `maybe_start_first_run`; picker, endpoints, `speaker_confirmed` deleted | 04, 05 | 7 (Phase 3) | approved | [PRD](07-clinician-detect/PRD.md) |
 | 08 | Eval detect metric | Eval "Detection" run kind, role-blind cells, `clinician_detection_accuracy` report, incl. Jev | 07 | 8 (Phase 4) | approved | [PRD](08-eval-detect-metric/PRD.md) |
+| 09 | Usage module | `usage/` restructured: `allowance.py` (`Usage` class bound to the txn: one call per charge/refund site, uploads + interviews), `slots.py` (run slots + one open interview), `limits.py`, `docs.py`; `usage/charge.py` deleted; new `concepts/usage.md` | 04 (same branch, lands in PR #208) | 4 (with 04) | approved | [PRD](09-usage-module/PRD.md) |
 
 ## Dependency graph
 ```mermaid
 graph LR
   SP04 --> SP05 --> SP07 --> SP08
+  SP04 --> SP09
   SP04 -. refund rule .-> SP07
   SP04 -. refund rule .-> SP06
   SP01 ~~~ SP02
@@ -55,6 +57,7 @@ graph LR
 | `infra/modules/environment/services.tf`, `variables.tf` | 04 | |
 | Generated: `openapi.json`, `docs/contracts/public/`, `web/src/api/schema.d.ts` | 03, 04, 05, 06, 07 | regenerate in every PR; expect conflicts, regen last |
 | Docs `public-api.md`, `data-model.md`, `session-lifecycle.md` | 01, 03, 04, 05, 07 | |
+| `usage/{charge→allowance,slots}.py` | 04, 09 | 09 lands in PR #208 (05 scrapped) |
 
 No overlap: 02 (web report files), 08 (eval only).
 
@@ -99,3 +102,7 @@ Defaults taken:
 - SP03: tick the PR-description checklist; verify a listed account loads `/new` with both cards and an unlisted one sees the no-access view. Later: add email to `app_access.memberOf` (~1-2 min lag); switch a feature off via its doc `enabled: false`.
 - SP04: if any environment sets a `session_cap_day` Terraform override, rename to `session_cap_month` before apply (none found in repo).
 - SP06: no manual capture step (placeholder fixture; owner reports the real Anthropic body when hit).
+
+## PR #208 audit follow-up
+
+[Review and verification evidence](review-2026-12-10-0015.md)

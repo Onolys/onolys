@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from onolys_api.audio.rules import resolve_format
+from onolys_api.audio.rules import ACCEPTED_EXTENSIONS, ACCEPTED_MIME_TYPES, resolve_format
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore, SignedUpload
@@ -11,7 +11,9 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
+from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     CANONICAL_TYPES,
     INTERVIEW_ENDED,
@@ -22,7 +24,8 @@ from onolys_api.utils.constants import (
     SESSION_UPLOADING,
     SESSION_VALIDATING,
 )
-from onolys_api.utils.errors import ApiError
+from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.errors import ApiError, allowed_value_label
 from onolys_api.utils.paths import original_key, staging_key
 from onolys_api.voice import service as voice_service
 
@@ -34,9 +37,17 @@ def request_upload(
     """Reserve a staging key, replace any earlier upload and sign a size-limited PUT."""
     fmt = resolve_format(content_type, filename_ext)
     if fmt is None:
-        raise ApiError.of(422, "unsupported_audio", "The audio type is not supported.")
+        ext = filename_ext.strip().lstrip(".").lower()
+        media = content_type.split(";", 1)[0].strip().lower()
+        raise ApiError(
+            ErrorCode.UNSUPPORTED_AUDIO,
+            detail=f"unsupported file type {allowed_value_label(ext, ACCEPTED_EXTENSIONS)}, content type {allowed_value_label(media, ACCEPTED_MIME_TYPES)}",  # noqa: E501
+        )
     if size_bytes > MAX_UPLOAD_BYTES:
-        raise ApiError.of(422, "audio_too_large", "The audio file is larger than 300 MB.")
+        raise ApiError(
+            ErrorCode.AUDIO_TOO_LARGE,
+            detail=f"recording size {size_bytes} exceeds limit {MAX_UPLOAD_BYTES}",
+        )
     owned_open(db, uid, id)
     upload_id = uuid4().hex
     canonical = CANONICAL_TYPES[fmt]
@@ -64,7 +75,7 @@ def request_upload(
 
 def complete_upload(
     db: Db, blobs: BlobStore, queue: TaskQueue, uid: str, id: str,
-    request_id: str | None = None,
+    request_id: str | None = None, *, settings: Settings,
 ) -> None:
     """Verify the staged object and queue validation, allowing a repeat after a queue error."""
     try:
@@ -80,7 +91,10 @@ def complete_upload(
     ):
         raise invalid_state()
     if not blobs.exists(staging_key(uid, id, session.upload.upload_id)):
-        raise ApiError.of(409, "invalid_state", "No uploaded audio was found for this session.")
+        raise ApiError(
+            ErrorCode.INVALID_STATE,
+            detail=f"no staged audio for upload {session.upload.upload_id} of session {id}",
+        )
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 
@@ -91,6 +105,7 @@ def complete_upload(
         sessions_lifecycle.transition_session(db,
             uid, id,
             transition_plan(to=SESSION_VALIDATING, step="validate", guard=still_that_upload),
+            charge=LimitDefaults.from_settings(settings),
         )
     try:
         queue.enqueue(
@@ -103,7 +118,7 @@ def complete_upload(
         )  # name-deduplicated: a repeated `complete` is harmless
     except Exception:
         # state stays `validating`, so the client can simply call `complete` again
-        raise ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.") from None
+        raise ApiError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
     if (
         session.interview_id
     ):  # the interview's audio is in: `ended` -> `uploaded` (once, idempotent)

@@ -4,17 +4,18 @@ import logging
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import ConfigError, Engine, InputError
 from pydantic import TypeAdapter
 
 from onolys_eval_backend.constants import LOCAL_RUN_NAME_PREFIX, MAX_RUN_NAME_CHARS, ModelKind
+from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
     ensure_session,
-    matches_saved_set,
     session_set_hash,
 )
 from onolys_eval_backend.logs import emit
@@ -73,10 +74,10 @@ def _enqueue_tick(services, rid):
     except Exception as exc:
         emit(
             logger, "tick_enqueue_failed", logging.ERROR,
-            eval_run_id=rid, exc_class=type(exc).__name__,
+            eval_run_id=rid, error_code=ErrorCode.ENQUEUE_FAILED, exc=exc,
         )
         services.repository.update_run(
-            rid, {"status": "failed", "finished_at": now(), "error": {"code": "enqueue_failed"}}
+            rid, {**failed_update(ErrorCode.ENQUEUE_FAILED), "finished_at": now()}
         )
 
 
@@ -245,7 +246,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
 
     sessions = pinned_sessions(services, ref, saved.get("sessions") or {})
     set_hash = session_set_hash(sessions)
-    if not matches_saved_set(sessions, set_hash, saved["session_set_hash"]):
+    if set_hash != saved["session_set_hash"]:
         raise SavedInputUnavailable("The saved input sessions have changed. Create a new run.")
     snapshot = RouteSnapshot.model_validate(saved["route_snapshot"])
     provenance = {

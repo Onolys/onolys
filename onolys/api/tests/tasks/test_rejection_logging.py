@@ -11,6 +11,7 @@ from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import PermanentError, UploadFailedError
 from onolys_api.tasks.handlers import HANDLER_SPECS
 from onolys_api.tasks.runner import TaskRunner
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.unit
 
@@ -19,7 +20,7 @@ def test_user_file_rejection_logs_a_warning_not_status_failed(blobs, caplog, *, 
     repo = db_factory(blobs)
 
     def reject(ctx):
-        raise UploadFailedError("unsupported_audio")
+        raise UploadFailedError(ErrorCode.UNSUPPORTED_AUDIO)
 
     runner = TaskRunner(
         repo,
@@ -41,7 +42,7 @@ def test_a_real_failure_still_logs_status_failed(blobs, caplog, *, db_factory):
     repo = db_factory(blobs)
 
     def boom(ctx):
-        raise PermanentError("internal_error")
+        raise PermanentError(ErrorCode.INTERNAL_ERROR)
 
     runner = TaskRunner(
         repo,

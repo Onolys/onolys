@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEvalApi } from '@/api';
+import { ApiError, createEvalApi } from '@/api';
 
 function requestPath([input]: Parameters<typeof fetch>): string {
   const url = new URL((input as Request).url);
@@ -31,19 +31,17 @@ describe('eval API', () => {
   });
 });
 
-describe('eval API errors (FastAPI shapes)', () => {
+describe('eval API errors', () => {
   const failing = (status: number, body: unknown) => createEvalApi('', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status })));
-  it('reads a string detail', async () => {
-    await expect(failing(422, { detail: 'Human requires gold' }).datasets()).rejects.toThrow('Human requires gold');
+  it('reads the registry code and message of an error body', async () => {
+    const error = await failing(422, { error: { code: 'invalid_parameters', message: 'The request could not be run with this input.' } }).datasets().then(() => new ApiError('resolved', 0), (e: unknown) => e as ApiError);
+    expect(error.message).toBe('The request could not be run with this input.');
+    expect(error.code).toBe('invalid_parameters');
   });
-  it('reads a {code, message} detail object', async () => {
-    await expect(failing(400, { detail: { code: 'bad_file', message: 'Unsupported audio type' } }).datasets()).rejects.toThrow('Unsupported audio type');
-  });
-  it('maps a list detail (422) to a fixed message that never echoes request input', async () => {
-    const body = { detail: [{ type: 'string_too_long', loc: ['body', 'change_goal'], msg: 'String should have at most 4000 characters', input: 'SECRET-GOAL-TEXT' }] };
+  it('ignores a body without an error object, so request input is never echoed', async () => {
+    const body = { detail: [{ type: 'string_too_long', loc: ['body', 'change_goal'], input: 'SECRET-GOAL-TEXT' }] };
     const error = await failing(422, body).datasets().then(() => new Error('resolved'), (e: unknown) => e as Error);
-    expect(error).toBeInstanceOf(Error);
-    expect(error.message).toBe('Some values were not accepted. Check the form and try again.');
+    expect(error.message).toBe('Request failed (422). Please try again.');
     expect(error.message).not.toContain('SECRET-GOAL-TEXT');
   });
   it('falls back to a generic message with the status', async () => {

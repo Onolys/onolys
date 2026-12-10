@@ -62,13 +62,15 @@ def transcript(n=3, text="hello"):
 
 
 def create_running_run(repo, uid, sid, run_id):
-    sessions_docs.update_session(repo, uid, sid, {"state": "running"}, status={"state": "running"})
+    sessions_docs.update_session(
+        repo, uid, sid, {"state": "running", "first_run_id": run_id}, status={"state": "running"}
+    )
     run_docs.create_run(
         repo, uid, sid, run_id,
         RunDoc(
             change_goal="g", clinician_speaker="S1", language="en",
             transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=run_id,
-            status="running", attempts=1, counted=False,
+            status="running", attempts=1,
         ),
     )
 

@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, ENV, Verifier
+from helpers.errors import assert_registry_error
 from helpers.native import manifest
 from helpers.paths import MODELS_YAML, PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.runs import configure_services
 from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine, RouteRegistry
 from onolys_engine.support import load_models, load_registry, resolve_preset
 
@@ -144,8 +146,7 @@ def test_default_selection_follows_a_preset_overriding_mid(services):
 def test_mid_route_outside_models_yaml_makes_options_unavailable(services):
     services.prod_routes = RouteRegistry({"mid": {"litellm_id": "anthropic/unknown-tier"}}, {})
     response = client(services, DEFAULT_PRESET="default").get("/v1/options", headers=AUTH)
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Engine options unavailable."}
+    assert_registry_error(response, ErrorCode.UPSTREAM_UNAVAILABLE)
 
 
 @pytest.mark.parametrize("has_gold", [False, True])
@@ -235,11 +236,13 @@ def test_bad_manifest_detail_is_503_and_logged(catalog_services, change, caplog)
     write_json(catalog_services.datasets, "datasets/synthetic/manifest.json", source)
     with caplog.at_level("ERROR"):
         response = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH)
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Dataset catalog unavailable."}
-    records = [r for r in caplog.records if r.getMessage() == "dataset_catalog_failed"]
-    assert [r.fields["dataset_id"] for r in records] == ["synthetic"]
-    assert "must-never-leak" not in caplog.text
+    assert_registry_error(response, ErrorCode.UPSTREAM_UNAVAILABLE)
+    records = [r for r in caplog.records if r.getMessage() == "api_error"]
+    (record,) = records
+    assert record.fields["detail"] == "requested dataset could not be read"
+    assert "synthetic" not in record.fields["detail"]
+    assert "must-never-leak" not in response.text
+    assert all("must-never-leak" not in r.fields["detail"] for r in records)
 
 
 def test_list_without_bad_manifests_has_empty_errors_and_endpoint_still_filters(catalog_services):
@@ -287,11 +290,10 @@ def test_bucket_failures_never_expose_details(catalog_services, caplog):
     catalog_services.datasets.list_keys = fail
     with caplog.at_level("ERROR"):
         response = client(catalog_services).get("/v1/datasets", headers=AUTH)
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Dataset catalog unavailable."}
-    assert caplog.records[0].fields["exc_class"] == "RuntimeError"
-    assert "private paths" not in caplog.text
-    assert [r.getMessage() for r in caplog.records] == ["dataset_catalog_failed"]
+    assert_registry_error(response, ErrorCode.UPSTREAM_UNAVAILABLE)
+    assert "private paths" not in response.text
+    assert [r.getMessage() for r in caplog.records] == ["api_error"]
+    assert "private paths" not in caplog.records[0].fields["detail"]
 
 
 def test_all_shipped_engine_options_use_public_protocol_metadata(services):
@@ -321,11 +323,9 @@ def test_options_storage_failure_and_unavailable_production_choices_are_safe(ser
 
     services.repository.get_upload = fail
     response = client(services).get("/v1/options?mode=upload&upload_id=saved", headers=AUTH)
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Upload unavailable."}
+    assert_registry_error(response, ErrorCode.UPSTREAM_UNAVAILABLE)
     response = client(services, DEFAULT_PRESET="test-failure").get("/v1/options", headers=AUTH)
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Engine options unavailable."}
+    assert_registry_error(response, ErrorCode.UPSTREAM_UNAVAILABLE)
 
 
 def test_catalog_lists_wider_label_schemes(services):
@@ -390,11 +390,11 @@ def test_options_return_one_default_selection_for_all_inputs(services):
     assert upload.json()["defaults"] == defaults
 
 
-@pytest.mark.parametrize(("found", "status", "failure_class"), [
-    (None, 404, "absent"), (RuntimeError("store down"), 503, "infrastructure"),
+@pytest.mark.parametrize(("found", "status", "code"), [
+    (None, 404, "not_found"), (RuntimeError("store down"), 503, "upstream_unavailable"),
 ])
-def test_unavailable_upload_is_logged_with_its_failure_class(
-    catalog_services, monkeypatch, caplog, found, status, failure_class
+def test_unavailable_upload_returns_registry_code_and_logs_detail_with_exception(
+    catalog_services, monkeypatch, caplog, found, status, code
 ):
     def lookup(*args):
         if found is None:
@@ -406,10 +406,12 @@ def test_unavailable_upload_is_logged_with_its_failure_class(
         response = client(catalog_services).get(
             "/v1/options?mode=upload&upload_id=missing", headers=AUTH)
     assert response.status_code == status
-    (record,) = [r for r in caplog.records if r.getMessage() == "request_unavailable"]
-    assert record.fields["operation"] == "upload_lookup"
-    assert record.fields["failure_class"] == failure_class
-    assert "store down" not in caplog.text
+    expected = ErrorCode(code)
+    assert response.json() == {"error": {"code": code, "message": expected.message}}
+    (record,) = [r for r in caplog.records if r.getMessage() == "api_error"]
+    assert record.fields["error_code"] == expected and "upload" in record.fields["detail"]
+    assert "missing" not in record.fields["detail"]
+    assert "store down" not in response.text and "store down" not in record.fields["detail"]
 
 
 def test_published_fields_are_read_but_not_served_by_the_catalog(catalog_services):

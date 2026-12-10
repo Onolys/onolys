@@ -91,9 +91,7 @@ def compare(gold: Scores | PartialScores, ours: Scores | PartialScores) -> Sessi
         summaries=_differences(compute_summaries(gold_counts, gold_globals),
                                compute_summaries(our_counts, our_globals)),
         notes=[
-            ("Gold uses one consensus coder; measured agreement is limited by this reference "
-             "and does not establish inter-rater reliability or official MITI validation."),
-            ("Rule mismatch: engine volley rules and CASAA row coding can produce different "
-             "counts even when the same words are identified."),
+            ("Gold uses one consensus coder; measured agreement is limited by this reference and does not establish inter-rater reliability or official MITI validation."),
+            ("Rule mismatch: engine volley rules and CASAA row coding can produce different counts even when the same words are identified."),
         ],
     )

@@ -9,7 +9,7 @@ from helpers.app import ENV
 
 from onolys_eval_backend.app import create_app
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.logs import configure_logging
+from onolys_eval_backend.logs import configure_logging, emit
 
 SENTINEL = "synthetic-private-content"
 
@@ -95,6 +95,23 @@ def test_exception_and_plain_library_messages_are_sanitized(configure, capsys):
         ("onolys_eval_backend.read_runs", None),
         ("somelib", None),
     ]
+
+
+def test_event_with_exception_keeps_only_the_class_before_handlers(configure, capsys, monkeypatch):
+    configure("abc123")
+    logger = logging.getLogger("onolys_eval_backend.read_runs")
+    unfiltered = io.StringIO()
+    monkeypatch.setattr(logger, "handlers", [logging.StreamHandler(unfiltered)])
+    try:
+        raise KeyError(SENTINEL)
+    except KeyError as exc:
+        emit(logger, "api_error", logging.ERROR, exc=exc, error_code="not_found")
+    assert unfiltered.getvalue() == "api_error\n"
+    captured = capsys.readouterr()
+    assert SENTINEL not in captured.err
+    line = json.loads(captured.err.splitlines()[-1])
+    assert line["event"] == line["message"] == "api_error"
+    assert line["error_code"] == "not_found" and line["exc_class"] == "KeyError"
 
 
 def test_engine_provider_diagnostic_drops_provider_error(configure, capsys):

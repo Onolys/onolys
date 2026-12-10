@@ -41,7 +41,7 @@ async def test_upload_gate_and_normalized_storage(client, app, queue, kind):
     t = sessions_docs.get_transcript(app.state.db, "upload-user", sid, "current").transcript
     assert t.language is None and len(t.turns) == 2
     assert not queue.calls
-    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage_month(app.state.db, "upload-user", caps.utc_month()).runs == 1  # the upload is the submit: charged here, no run yet
 
 
 @pytest.mark.parametrize("large_body", [False, True])
@@ -88,10 +88,10 @@ async def test_first_run_accounts_exact_n_runs(client, app, queue, before):
     s = sessions_docs.get_session(app.state.db, "upload-user", sid)
     assert s.state == "running" and s.first_run_id
     assert len(queue.calls) == 1 and queue.calls[0].kind == "run"
-    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
+    assert usage_docs.get_usage_month(app.state.db, "upload-user", caps.utc_month()).runs == 3
     again = await upload(client, sid, json.dumps(document()))
     assert again.status_code == 409
-    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 3
+    assert usage_docs.get_usage_month(app.state.db, "upload-user", caps.utc_month()).runs == 3
 
 
 async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
@@ -107,45 +107,29 @@ async def test_named_upload_waits_for_speaker_confirmation(client, app, queue):
         f"/v1/sessions/{sid}/speakers/confirm", headers=auth_headers(), json={"clinician_speaker": "Pat"}
     )
     assert r.status_code == 202 and r.json()["session"]["status"] == "running"
-    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 1
-
-
-async def test_daily_cap_holds_upload(client, app, queue):
-    app.state.settings = app.state.settings.model_copy(update={'session_cap_day': 0})
-    sid = await create(client)
-    await client.put(
-        f"/v1/sessions/{sid}/rating", headers=auth_headers(), json={"final": True, "card": valid_card()}
-    )
-    r = await upload(client, sid, json.dumps(document()))
-    assert r.status_code == 202, r.text
-    s = sessions_docs.get_session(app.state.db, "upload-user", sid)
-    assert s.state == "awaiting_input" and s.error.code == "daily_cap_reached"
-    assert not queue.calls
-    assert usage_docs.get_usage(app.state.db, "upload-user", caps.utc_date()).runs == 0
+    assert usage_docs.get_usage_month(app.state.db, "upload-user", caps.utc_month()).runs == 1
 
 
 @pytest.mark.parametrize(
-    "body,media,code,field",
+    "body,media,code",
     [
-        ("", "text/plain", "empty_transcript", "turns"),
-        ("{}", "application/json", "transcript_invalid", "turns"),
-        ("{secret", "application/json", "transcript_invalid", "$"),
-        ("\xff", "text/plain", "transcript_invalid", "$"),
-        ("T: short", "text/plain", "empty_transcript", "turns"),
-        ("x" * (1024 * 1024 + 1), "text/plain", "transcript_too_large", "$"),
+        ("", "text/plain", "empty_transcript"),
+        ("{}", "application/json", "transcript_invalid"),
+        ("{secret", "application/json", "transcript_invalid"),
+        ("\xff", "text/plain", "transcript_invalid"),
+        ("T: short", "text/plain", "empty_transcript"),
+        ("x" * (1024 * 1024 + 1), "text/plain", "transcript_too_large"),
         (
             json.dumps(
                 {"turns": [{"id": str(i), "speaker": "s", "text": "x"} for i in range(5001)]}
             ),
             "application/json",
             "transcript_invalid",
-            "turns",
         ),
         (
             json.dumps({"turns": [{"id": "1", "speaker": "s", "text": "x" * 20001}]}),
             "application/json",
             "transcript_invalid",
-            "turns/0/text",
         ),
         (
             json.dumps(
@@ -153,17 +137,16 @@ async def test_daily_cap_holds_upload(client, app, queue):
             ),
             "application/json",
             "transcript_invalid",
-            "turns",
         ),
     ],
 )
-async def test_invalid_uploads_leave_session_created(client, app, queue, body, media, code, field):
+async def test_invalid_uploads_leave_session_created(client, app, queue, body, media, code):
     sid = await create(client)
     body = body.encode("latin1") if body == "\xff" else body
     r = await upload(client, sid, body, media)
     assert r.status_code == (413 if code == "transcript_too_large" else 422), r.text
     detail = r.json()["details"][0]
-    assert detail["code"] == code and detail["field"] == field and detail["issue"]
+    assert detail["code"] == code and detail["issue"] and "field" not in detail
     assert "secret" not in r.text
     assert sessions_docs.get_session(app.state.db, "upload-user", sid).state == "created"
     with pytest.raises(NotFoundError):
@@ -188,9 +171,8 @@ async def test_conflicting_roles_rejected_even_with_unlabeled_turns(client, app,
     response = await upload(client, sid, json.dumps(doc))
     assert response.status_code == 422, response.text
     detail = response.json()["details"][0]
-    assert (detail["code"], detail["field"], detail["issue"]) == (
-        "transcript_invalid", "turns", "invalid",
-    )
+    assert (detail["code"], detail["issue"]) == ("transcript_invalid", "invalid")
+    assert "field" not in detail
     assert not sessions_docs.get_session(app.state.db, "upload-user", sid).transcript_ready
     with pytest.raises(NotFoundError):
         sessions_docs.get_transcript(app.state.db, "upload-user", sid, "current")
@@ -299,12 +281,14 @@ async def test_an_inverted_or_incomplete_coded_span_is_invalid_coded_span(client
     assert r.json()["details"][0]["code"] == "invalid_coded_span"
 
 
-async def test_an_over_limit_coded_portion_is_session_too_long_and_a_narrow_span_is_not(client):
-    long = json.dumps(_timed(40))
-    wide = await create(client, coded_span={"start_ms": 0, "end_ms": 26 * 60_000})
-    r = await upload(client, wide, long)
+async def test_a_coded_span_over_the_limit_is_rejected_at_create(client):
+    r = await client.post(
+        "/v1/sessions", headers=auth_headers(),
+        json={"coded_span": {"start_ms": 0, "end_ms": 25 * 60_000 + 1}},
+    )
     assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
 
+    long = json.dumps(_timed(40))
     edge = await create(client, coded_span={"start_ms": 0, "end_ms": 25 * 60_000})
     assert (await upload(client, edge, long)).status_code == 202
     whole = await create(client)
@@ -312,16 +296,14 @@ async def test_an_over_limit_coded_portion_is_session_too_long_and_a_narrow_span
     assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
 
 
-async def test_the_published_word_limit_matches_transcript_validation(client):
-    from onolys_engine import MITI_MAX_CODED_WORDS
-
-    edge = {
+async def test_word_count_does_not_limit_a_transcript(client):
+    # 20 turns of 1,000 words: far over the old word cap, each turn well under the per-turn
+    # character limit, so only the word count is under test.
+    text = " ".join(["w"] * 1_000)
+    doc = {
         "turns": [
-            {"id": "t1", "speaker": "A", "text": " ".join(["w"] * (MITI_MAX_CODED_WORDS - 1)), "role": "clinician"},
-            {"id": "t2", "speaker": "B", "text": "w", "role": "client"},
+            {"id": f"t{i}", "speaker": "AB"[i % 2], "text": text, "role": ("clinician", "client")[i % 2]}
+            for i in range(20)
         ],
     }
-    assert (await upload(client, await create(client), json.dumps(edge))).status_code == 202
-    edge["turns"][1]["text"] = "w w"
-    r = await upload(client, await create(client), json.dumps(edge))
-    assert (r.status_code, r.json()["details"][0]["code"]) == (422, "session_too_long")
+    assert (await upload(client, await create(client), json.dumps(doc))).status_code == 202

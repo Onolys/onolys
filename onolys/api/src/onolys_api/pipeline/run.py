@@ -3,11 +3,11 @@
 The handler calls the `Evaluation` adapter in-process. `progress_cb(stage, status)` writes
 `session_status.step` (the stage last `started`) and adds a finished stage's weight to `progress`
 (a failed stage counts too); the value is `45 + sum(weights of finished stages)`, capped at 99 and
-never lower than what is already shown, so a retry (which re-runs everything) stays flat until it
-catches up. 100 belongs to `report_ready`.
+never lower than what is already shown, so a task re-delivery (which re-runs everything) stays flat
+until it catches up. 100 belongs to `report_ready`.
 
 The claimed attempt can publish one report and its artifacts. Publication marks the run done,
-moves the session to report_ready, and releases the cap slot together.
+and moves the session to report_ready together.
 """
 
 import json
@@ -31,11 +31,11 @@ from onolys_api.sessions import publication as sessions_publication
 from onolys_api.sessions.lifecycle import write_session_in_transaction
 from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDoc, transcript_sha256
 from onolys_api.sessions.state import stage_fields, transition_plan
-from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded, kind_for_code
+from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import RunAttempt, TaskContext
 from onolys_api.transcription.transcribe import run_sync
-from onolys_api.usage import charge as usage_charge
+from onolys_api.usage.allowance import RefundLog, Usage, log_refund
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import (
@@ -48,6 +48,7 @@ from onolys_api.utils.constants import (
     STUB_HINT_KEY,
     TRANSCRIPT_ID,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def _dumps(obj: Any) -> bytes:
@@ -65,7 +66,7 @@ def make_run_handler(
         try:
             run_doc = run_docs.get_run(ctx.db, ctx.uid, ctx.sid, claim.run_id)
         except ValidationError as exc:
-            if not usage_charge.invalid_run_snapshot(exc):
+            if not _invalid_run_snapshot(exc):
                 raise
             _input_mismatch(ctx.sid, claim.run_id)
         _evaluate(ctx, get_evaluation(), run_doc, settings)
@@ -73,11 +74,20 @@ def make_run_handler(
     return run
 
 
+def _invalid_run_snapshot(exc: ValidationError) -> bool:
+    """Only malformed pinned inputs, never unrelated document validation failures."""
+    fields = {"change_goal", "clinician_speaker", "language", "transcript_sha256", "stt"}
+    errors = exc.errors(include_input=False)
+    return exc.title == "RunDoc" and bool(errors) and all(
+        error["loc"] and error["loc"][0] in fields for error in errors
+    )
+
+
 def _input_mismatch(sid: str, run_id: str) -> NoReturn:
     """Record an unusable run snapshot by ID and fail the task permanently."""
     log.emit("run_input_invalid", logging.ERROR, reason="run_input_mismatch",
               session_id=sid, run_id=run_id)
-    raise PermanentError(c.ERROR_INTERNAL) from None
+    raise PermanentError(ErrorCode.INTERNAL_ERROR) from None
 
 
 def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
@@ -143,14 +153,12 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         except (NotFoundError, Cancelled, Superseded):
             raise
         except Exception as exc:
-            log.emit("progress_write_failed", logging.WARNING, exc_class=type(exc).__name__)
+            log.emit("progress_write_failed", logging.WARNING, exc=exc)
 
     rctx = RunOptions(
         llm=None, metrics=None, request_id=ctx.request_id or "",
         deadline=time.monotonic() + max(0.0, ctx.remaining_s()),
     )  # fmt: skip
-    # Survives retries: a unit is spent.
-    claim.update(llm_started=True)
     # Preserve call accounting before the worker maps the original engine exception.
     try:
         out = run_sync(
@@ -161,7 +169,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
         )  # fmt: skip
         schema_version = out.report.get("schema_version")
         if not isinstance(schema_version, str) or not schema_version.strip() or not out.run_info:
-            raise PermanentError("output_invalid")
+            raise PermanentError(ErrorCode.OUTPUT_INVALID)
     except Exception:
         if rctx.metrics is not None:
             # The collector contains call metadata and token/cost totals, never prompt text.
@@ -171,7 +179,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
                 raise
             except Exception as exc:
                 log.emit("run_metrics_write_failed", logging.WARNING,
-                          session_id=sid, run_id=run_id, exc_class=type(exc).__name__)
+                          session_id=sid, run_id=run_id, exc=exc)
         raise
 
     doc = ReportDoc(
@@ -200,36 +208,32 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
 
 
 def fail_run_attempt(
-    attempt: RunAttempt, label: str, code: str, now: datetime, cause: BaseException | None,
+    attempt: RunAttempt, label: str, code: ErrorCode, now: datetime, cause: BaseException | None,
 ) -> None:
     """Fail the run and session and settle the charge under the same claim."""
     db, uid = attempt.db, attempt.uid
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, attempt.sid))
-    kind = kind_for_code(code)
 
-    def fail(txn, session, run_snap) -> None:
+    def fail(txn, session, run_snap) -> RefundLog | None:
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
-        user_ref, user, day_ref, day = usage_charge.read_run_usage(db, txn, uid, run)
-        refund = usage_charge.should_refund(kind, run.get("llm_started", False))
-        error = SessionError(
-            code=code, step=label, kind=kind,
-            counted=usage_charge.run_unit_kept(run, day_ref is not None, refund),
-        )  # fmt: skip
+        sess = session.to_dict() or {}
+        usage = Usage.session(db, txn, uid, session.reference, sess)
+        error = SessionError(code=code.code, step=label, kind=code.category)
+        usage.refund(error, run_status=run.get("status"))
+        error = error.model_copy(update={"counted": usage.counted})
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
-        run_fields = {"status": c.TASK_FAILED, "ended": now, "error": code}
+        run_fields = {"status": c.TASK_FAILED, "ended": now, "error": code.code}
         if isinstance(cause, OutputInvalid):
             run_fields["validation"] = cause.validation
             if cause.usage is not None:
                 run_fields["run_info"] = {
                     **(run.get("run_info") or {}), "usage": cause.usage.model_dump(mode="json"),
                 }
-        usage_charge.release_run_in_transaction(
-            txn, run_snap.reference, run, user_ref, user, day_ref, day, refund,
-        )
         txn.update(run_snap.reference, run_fields)
         write_session_in_transaction(txn, session.reference, stref, uid, fields, status_fields, now)
+        return usage.refund_log
 
-    attempt.commit(fail)
+    log_refund(attempt.commit(fail))

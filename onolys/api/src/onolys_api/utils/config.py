@@ -52,8 +52,7 @@ def _validate_app_base_url(value: str, env: str) -> None:
     except ValueError:
         pass
     raise ConfigError(
-        "APP_BASE_URL must be an HTTPS origin on a known app host "
-        "(http://localhost:<port> is allowed for local or test)"
+        "APP_BASE_URL must be an HTTPS origin on a known app host (http://localhost:<port> is allowed for local or test)"  # noqa: E501
     )
 
 
@@ -74,9 +73,8 @@ class Settings(BaseSettings):
     fake_blob_base_url: str = ""  # where clients reach local signed URLs; empty = the default
     blob_signer_email: str = ""  # IAM signBlob service account on Cloud Run
     cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
-    session_cap_day: int = Field(10, ge=0)
-    ai_cap_day: int = Field(5, ge=0)
-    max_active_runs: int = Field(1, ge=0)
+    session_cap_month: int = Field(10, ge=0)
+    ai_cap_month: int = Field(5, ge=0)
     tasks_queue: str = ""
     tasks_sa: str = ""
     worker_url: str = ""
@@ -100,7 +98,6 @@ class Settings(BaseSettings):
     ai_mismatch_min_seconds: int = Field(60, ge=0)
     ai_mismatch_pct: int = Field(15, ge=0)
     ai_abandon_count_seconds: int = Field(30, ge=0)  # shorter ends refund the usage unit
-    ai_refunds_per_day: int = Field(3, ge=0)  # at most this many such refunds per user per UTC day
     ai_reconnect_seconds: int = Field(60, ge=0)  # relay waits this long for a dropped client
     ai_mic_gate: bool = False
     # relay abuse caps: one client audio frame, bytes per second of audio (PCM16 16 kHz is

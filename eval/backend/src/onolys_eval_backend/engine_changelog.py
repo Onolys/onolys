@@ -3,8 +3,11 @@
 from typing import Annotated, Literal
 
 import onolys_engine
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+from onolys_api.utils.error_codes import ErrorCode
 from pydantic import BaseModel, BeforeValidator
+
+from onolys_eval_backend.errors import error
 
 router = APIRouter(prefix="/v1/engine")
 
@@ -38,7 +41,7 @@ class ChangelogResponse(BaseModel):
 def engine_changelog(after: Version, upto: Version) -> ChangelogResponse:
     """Get the installed version and release notes with `after` exclusive and `upto` inclusive."""
     if after >= upto:
-        raise HTTPException(status_code=422, detail="after must be less than upto")
+        error(ErrorCode.INVALID_PARAMETERS, detail=f"after {after} must be less than upto {upto}")
 
     return ChangelogResponse(
         installed=onolys_engine.engine_version(),

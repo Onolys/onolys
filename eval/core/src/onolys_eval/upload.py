@@ -92,8 +92,7 @@ def upload_dataset(
         if gold_shas[sid] != sha)
     if changed:
         raise ValueError(
-            f"Gold changed for published session id(s) {', '.join(changed)}; "
-            "changed labels or transcript need a new session id (core rule 2)")
+            f"Gold changed for published session id(s) {', '.join(changed)}; changed labels or transcript need a new session id (core rule 2)")
 
     def put(asset):
         name, path, content_type = asset

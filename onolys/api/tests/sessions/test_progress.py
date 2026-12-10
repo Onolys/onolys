@@ -127,27 +127,6 @@ def test_started_at_is_the_first_upload_only(repo, clock):
     assert sessions_docs.get_session(repo, UID, SID).stage_started_at == s.stage_started_at  # one value, mirrored
 
 
-def test_rerun_restarts_started_at_and_waited_ms(repo, clock):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
-    clock[0] = T0 + timedelta(seconds=10)
-    walk(repo, "running")
-    assert st(repo).waited_ms == 10_000
-    clock[0] = T0 + timedelta(seconds=100)
-    walk(repo, "report_ready")
-    clock[0] = T0 + timedelta(seconds=200)
-    walk(repo, "running")  # re-run
-    s = st(repo)
-    assert s.started_at == clock[0] and s.waited_ms == 0
-    assert s.stage_started_at == clock[0]
-
-
-def test_retry_of_a_failed_run_keeps_started_at(repo, clock):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running", "failed")
-    clock[0] = T0 + timedelta(seconds=50)
-    walk(repo, "running")
-    assert st(repo).started_at == T0
-
-
 def test_waited_ms_accumulates_only_while_awaiting_input(repo, clock):
     walk(repo, "uploading", "validating", "transcribing")
     clock[0] = T0 + timedelta(seconds=60)  # time in transcribing is not waiting
@@ -163,7 +142,6 @@ def test_waited_ms_accumulates_only_while_awaiting_input(repo, clock):
 
 def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     """the first-run reservation bypasses `advance`: it must leave `awaiting_input` the same way."""
-    from onolys_api.usage.limits import LimitDefaults
 
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     sessions_docs.update_session(repo,
@@ -175,17 +153,7 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     sessions_docs.update_session(repo, UID, SID, {"clinician_speaker": "S1"})
     sessions_docs.put_transcript(repo, UID, SID, "current", transcript())
     wait_start = sessions_docs.get_session(repo, UID, SID).stage_started_at
-    out = pipeline_reservations.start_run(repo,
-        UID,
-        SID,
-        "r1",
-        "2026-01-01",
-        LimitDefaults(eval_day=50, interview_day=5),
-        5,
-        "v",
-        p.RUN_START_PROGRESS,
-        pipeline_reservations.FIRST_RUN,
-    )
+    out = pipeline_reservations.start_run(repo, UID, SID, "r1", "v", p.RUN_START_PROGRESS)
     assert out == "started"
     s = st(repo)
     assert s.waited_ms >= 0 and s.stage_started_at > wait_start - timedelta(seconds=1)
@@ -194,10 +162,9 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
 
 
 def test_cancel_clears_the_stage_numbers(repo):
-    from onolys_api.usage.limits import LimitDefaults
 
     walk(repo, "uploading")
-    sessions_lifecycle.cancel_session(repo, UID, SID, "2026-01-01", LimitDefaults(eval_day=50, interview_day=5))
+    sessions_lifecycle.cancel_session(repo, UID, SID)
     s = st(repo)
     assert s.state == "cancelled" and (s.progress_next, s.stage_expected_s) == (None, None)
     assert s.stage_started_at is not None

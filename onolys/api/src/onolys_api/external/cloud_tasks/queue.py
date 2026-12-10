@@ -30,7 +30,6 @@ class TaskPayload(BaseModel):
     run_id: str | None = None
     n: int | None = None  # transcribe: delivery number (0 submits); delete: enqueue time (epoch s)
     request_id: str | None = None
-    retry: int = 0  # the session's `retry_count` when a user-visible retry enqueued it
     email: str | None = None  # `reset-email` only: the delivery address (never logged)
     key: str | None = None  # `reset-email`: opaque request key; `transcribe`: the delivery's name
 

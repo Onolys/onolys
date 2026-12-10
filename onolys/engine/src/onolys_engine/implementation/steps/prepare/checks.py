@@ -1,14 +1,12 @@
 """Check the coded portion during preflight and the evaluation inputs during the run."""
 
 from onolys_engine.implementation.core.runner import step
-from onolys_engine.implementation.core.spans import validate_portion_limits
+from onolys_engine.implementation.core.spans import require_duration_limit
 from onolys_engine.implementation.core.state import State
 from onolys_engine.implementation.scoring.result import ResultWarning
 from onolys_engine.implementation.steps.prepare.prepare import language_of
 from onolys_engine.implementation.utils.constants import (
     LANGUAGE_NOT_VALIDATED_CODE,
-    MITI_MAX_CODED_MINUTES,
-    MITI_MAX_CODED_WORDS,
     MITI_MIN_CLIENT_TURNS,
     MITI_MIN_CLINICIAN_TURNS,
     MITI_SHORT_SESSION_MINUTES,
@@ -18,7 +16,7 @@ from onolys_engine.implementation.utils.constants import (
     ROLE_SUBJECT,
     SHORT_SESSION_CODE,
 )
-from onolys_engine.implementation.utils.errors import InputError, SessionTooLong
+from onolys_engine.implementation.utils.errors import InputError
 
 ROLE_NAMES = {ROLE_SUBJECT: "subject", ROLE_OTHER: "other-speaker"}
 
@@ -28,21 +26,10 @@ def _duration(state: State) -> int | None:
     return state.span.selected_duration_ms if state.span else None
 
 
-def _require_duration_limit(state: State) -> None:
-    """Reject timed portions over the coding limit and ask for a narrower span."""
-    duration = _duration(state)
-    if duration is not None and duration > MITI_MAX_CODED_MINUTES * MS_PER_MINUTE:
-        raise SessionTooLong(
-            f"duration_max: session longer than {MITI_MAX_CODED_MINUTES:g} min; "
-            "supply a narrower coded_span"
-        )
-
-
 @step("checks.portion_limits", reads={"span", "turns"}, early=True)
 def portion_limits(state: State) -> State:
-    """Reject an oversized coded portion: words first, then duration."""
-    validate_portion_limits([rt.turn for rt in state.turns], max_words=MITI_MAX_CODED_WORDS)
-    _require_duration_limit(state)
+    """Reject a coded portion longer than the duration limit."""
+    require_duration_limit(_duration(state))
     return state
 
 

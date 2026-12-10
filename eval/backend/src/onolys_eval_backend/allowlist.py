@@ -12,6 +12,7 @@ import logging
 from typing import Any, Protocol
 
 from onolys_api.external.firebase_auth.verify import EmailNotVerified, InvalidToken
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 from onolys_eval_backend.logs import emit
@@ -27,9 +28,10 @@ class ClaimsVerifier(Protocol):
         ...
 
 
-async def deny(send, status: int, code: str, message: str) -> None:
-    """Send the JSON error directly, with a Bearer challenge on 401 responses."""
-    body = json.dumps({"error": {"code": code, "message": message}}).encode()
+async def deny(send, code: ErrorCode) -> None:
+    """Send the registry error (status and message from registry); Bearer challenge on 401."""
+    status = code.http_status
+    body = json.dumps({"error": {"code": code.code, "message": code.message}}).encode()
     headers = [
         (b"content-type", b"application/json"),
         (b"content-length", str(len(body)).encode()),
@@ -72,30 +74,31 @@ class AllowlistMiddleware:
             return await self.app(scope, receive, send)
         token = bearer_token(scope)
         if token is None:
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            return await deny(send, ErrorCode.UNAUTHENTICATED)
         try:
             claims = await asyncio.to_thread(self.verifier.verify_claims, token)
         except EmailNotVerified:
-            emit(log, "eval_auth_denied", error_code="email_unverified")
-            return await deny(send, 403, "email_unverified", "Not allowed.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.EMAIL_UNVERIFIED.code)
+            return await deny(send, ErrorCode.EMAIL_UNVERIFIED)
         except InvalidToken:
-            emit(log, "eval_auth_denied", error_code="unauthenticated")
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.UNAUTHENTICATED.code)
+            return await deny(send, ErrorCode.UNAUTHENTICATED)
         except ApiError:  # the verifier raises only 503, when the signing keys are unreachable
             emit(
-                log, "eval_auth_unavailable", logging.WARNING, error_code="upstream_unavailable"
+                log, "eval_auth_unavailable", logging.WARNING,
+                error_code=ErrorCode.UPSTREAM_UNAVAILABLE.code,
             )
-            return await deny(send, 503, "upstream_unavailable", "Service temporarily unavailable.")
+            return await deny(send, ErrorCode.UPSTREAM_UNAVAILABLE)
         uid = claims.get("sub")
         if not isinstance(uid, str) or not uid.strip():
-            return await deny(send, 401, "unauthenticated", "Authentication required.")
+            return await deny(send, ErrorCode.UNAUTHENTICATED)
         email = claims.get("email")
         if not isinstance(email, str) or not email:
-            emit(log, "eval_auth_denied", error_code="email_unverified")
-            return await deny(send, 403, "email_unverified", "Not allowed.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.EMAIL_UNVERIFIED.code)
+            return await deny(send, ErrorCode.EMAIL_UNVERIFIED)
         email = email.strip().lower()
         if email not in self.allowed:
-            emit(log, "eval_auth_denied", error_code="not_allowlisted")
-            return await deny(send, 403, "not_allowlisted", "Not allowed.")
+            emit(log, "eval_auth_denied", error_code=ErrorCode.NO_ACCESS.code)
+            return await deny(send, ErrorCode.NO_ACCESS)
         scope.setdefault("state", {}).update(user_uid=uid, user_email=email)
         await self.app(scope, receive, send)

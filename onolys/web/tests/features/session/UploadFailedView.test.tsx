@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
-import { messageForCode } from "@/api/errors";
+import { messageFor } from "@/api/errorCodes";
 import { UploadFailedView } from "@/features/session/UploadFailedView";
 
 const show = (code: string | null) =>
@@ -16,7 +16,7 @@ describe("UploadFailedView", () => {
     "%s: shows the existing per-code reason, the way back and the Reference",
     (code) => {
       show(code);
-      const reason = messageForCode(code).replace(/\.$/, "");
+      const reason = messageFor(code).replace(/\.$/, "");
       expect(screen.getByRole("alert")).toHaveTextContent(`Upload failed: ${reason}. Choose a different file.`);
       expect(screen.getByRole("link", { name: /choose a different file/i })).toHaveAttribute("href", "/sessions/new");
       expect(screen.getByText("Reference: s_abc123")).toBeInTheDocument();

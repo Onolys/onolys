@@ -5,13 +5,15 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from onolys_api.external.gcs.blobs import BlobNotFoundError
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import InputError, InvalidCodedSpan, SessionTooLong
 
 from onolys_eval_backend.access import require_run
+from onolys_eval_backend.constants import MAX_UNITS
+from onolys_eval_backend.errors import error
 from onolys_eval_backend.eval_sessions import (
     SessionImportError,
 )
-from onolys_eval_backend.logs import log_unavailable
 from onolys_eval_backend.matrix import (
     RunTooLarge,
     SelectionError,
@@ -47,22 +49,51 @@ def post_run(request: Request, body: RunRequest):
         return {"launch_id": launch_id, "runs": runs}
     except HTTPException:
         raise
-    except (SelectionError, RunTooLarge) as error:
-        raise HTTPException(422, str(error)) from None
-    except ModelKindMismatch as error:
-        raise HTTPException(422, error.detail) from None
-    except (RunInputError, SessionImportError) as error:
-        log_unavailable(logger, "run_create", "invalid", error)
-        raise HTTPException(422, str(error)) from None
-    except DuplicateRuns as error:
-        raise HTTPException(409, {"code": "duplicate_runs", "matches": error.matches}) from None
-    except (ValueError, BlobNotFoundError, InputError, InvalidCodedSpan, SessionTooLong) as error:
-        absent = isinstance(error, BlobNotFoundError)
-        log_unavailable(logger, "run_create", "absent" if absent else "invalid", error)
-        raise HTTPException(422, "Invalid run selection or input.") from None
-    except Exception as error:
-        log_unavailable(logger, "run_create", "infrastructure", error)
-        raise HTTPException(503, "Run creation unavailable.") from None
+    except SelectionError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: invalid model selection",
+            exc=exc,
+        )
+    except RunTooLarge as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"run creation rejected: {exc.count} units exceed the limit of {MAX_UNITS}",
+            exc=exc,
+        )
+    except ModelKindMismatch as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: model kind does not match the evaluation",
+            exc=exc,
+        )
+    except RunInputError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: invalid coding settings", exc=exc,
+        )
+    except SessionImportError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: session import failed", exc=exc,
+        )
+    except DuplicateRuns as exc:
+        error(
+            ErrorCode.CONFLICT,
+            detail=f"{len(exc.matches)} existing runs match the requested settings",
+            matches=exc.matches,
+        )
+    except (ValueError, BlobNotFoundError, InputError, InvalidCodedSpan, SessionTooLong) as exc:
+        kind = "an input is absent" if isinstance(exc, BlobNotFoundError) else "invalid input"
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"run creation rejected: {kind}", exc=exc,
+        )
+    except Exception as exc:
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail="run creation failed", exc=exc,
+        )
 
 
 @router.post("/v1/runs/{run_id}/cancel", response_model=CancelResult)
@@ -74,6 +105,6 @@ def cancel_run(request: Request, run_id: str):
     repository = request.app.state.services.repository
     require_run(repository, run_id, request.state.user_uid, write=True)
     if not repository.cancel_run(run_id, at=datetime.now(UTC).isoformat()):
-        raise HTTPException(404, "Run not found.")
+        error(ErrorCode.NOT_FOUND, detail=f"run {run_id} disappeared before it could be cancelled")
     run = repository.get_run(run_id)
     return {"run_id": run_id, "status": run["status"], "cancelled_at": run.get("cancelled_at")}

@@ -1,5 +1,6 @@
 """Upload validation: transcript and gold checks, bounded multipart."""
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.request_body import BodyTooLarge, bounded_stream
 from onolys_api.utils.transcript_input import (
     inferred_clinician_speaker,
@@ -13,7 +14,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from onolys_eval_backend.constants import (
     MAX_BODY_BYTES,
 )
-from onolys_eval_backend.uploads.common import error
+from onolys_eval_backend.errors import error
 
 UPLOAD_SPAN = TypeAdapter(CodedSpan | None)
 
@@ -42,14 +43,21 @@ def validate_gold(gold, transcript):
         return
     validate_span(transcript, gold.coded_span)
     ids = {turn.id for turn in transcript.turns}
-    if any(row.turn_id not in ids for row in gold.utterance_codes or []):
-        error(422, "gold_invalid", "Gold refers to an unknown transcript turn.")
+    unknown = sum(row.turn_id not in ids for row in gold.utterance_codes or [])
+    if unknown:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"gold codes {unknown} turns missing from the {len(ids)}-turn transcript",
+        )
 
 
 async def bounded_form(request):
     """Parse the upload form within the body, file count, and field count limits."""
     if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
-        error(415, "unsupported_media_type", "Use multipart/form-data.")
+        error(
+            ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+            detail="request content type must be multipart/form-data with a boundary",
+        )
     class MultipartTooLarge(MultiPartException):
         pass
 
@@ -65,7 +73,11 @@ async def bounded_form(request):
         return await MultiPartParser(
             request.headers, multipart_stream(), max_files=2, max_fields=3
         ).parse()
-    except MultipartTooLarge:
-        error(413, "upload_too_large", "Upload exceeds the size limit.")
-    except MultiPartException:
-        error(400, "multipart_invalid", "Invalid multipart upload.")
+    except MultipartTooLarge as exc:
+        error(ErrorCode.BODY_TOO_LARGE, detail=f"upload exceeds {MAX_BODY_BYTES} bytes", exc=exc)
+    except MultiPartException as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="multipart parse failed (max 2 files, 3 fields)",
+            exc=exc,
+        )

@@ -100,7 +100,7 @@ function errorResponse(status: number, code: Schemas["ErrorDetailModel"]["code"]
 
 /** Exact picker snapshot. A start response reserves one unit; its following usage snapshot is independent. */
 function picker({ capped = false, voice = "Leda" } = {}) {
-  const available = usage({ eval: { day: { used: 0, cap: 20, resets_at: AT } }, interview: { day: { used: 0, cap: capped ? 0 : 5, resets_at: AT } } });
+  const available = usage({ eval: { month: { used: 0, cap: 20, resets_at: AT } }, interview: { month: { used: 0, cap: capped ? 0 : 5, resets_at: AT } } });
   server.use(
     respond.me(me()),
     respond.usage(available),
@@ -115,7 +115,7 @@ function picker({ capped = false, voice = "Leda" } = {}) {
 }
 
 function spentUsage() {
-  server.use(respond.usage(usage({ interview: { day: { used: 1, cap: 5, resets_at: AT } } })));
+  server.use(respond.usage(usage({ interview: { month: { used: 1, cap: 5, resets_at: AT } } })));
 }
 
 /** Vendor interception of a single exact relay URL: ready after the handshake, close after explicit end. */
@@ -242,10 +242,10 @@ describe("landing cards", () => {
     const u = userEvent.setup();
     const { router } = await open("/");
     const interviewCard = within(await main().findByRole("region", { name: /Practise with an AI client/ }));
-    expect(await interviewCard.findByRole("group", { name: "5 of 5 left today" })).toHaveTextContent("5/5");
+    expect(await interviewCard.findByRole("group", { name: "5 of 5 left this month" })).toHaveTextContent("5/5");
     expect(interviewCard.queryByText(/this month/)).toBeNull();
     const rate = within(main().getByRole("region", { name: "Code a recording" }));
-    expect(rate.getByRole("group", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
+    expect(rate.getByRole("group", { name: "20 of 20 left this month" })).toHaveTextContent("20/20");
     expect(rate.getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions/new");
     expect(rate.getByRole("link", { name: "New session" })).toHaveAttribute("data-track", "new_session");
     const startInterview = interviewCard.getByRole("link", { name: "Start AI Interview" });
@@ -255,7 +255,7 @@ describe("landing cards", () => {
   });
 
   it.each([
-    ["day", { interview: { day: 0 } }, /today's AI interview limit\. It resets at/],
+    ["month", { interview: { month: 0 } }, /this month's AI interview limit\. It resets on .+2026/],
   ])("disables Start AI Interview at the %s cap with the period message", async (_n, _caps, text) => {
 
     await open("/", { capped: true });
@@ -336,7 +336,7 @@ describe("picker", () => {
     await waitFor(() => expect(activeRender!.queryClient.isFetching()).toBe(0));
     expect(here(router)).toBe(`/interviews/${IID}`);
     expect(track).toHaveBeenCalledExactlyOnceWith("interview_create", { outcome: "success" });
-    expect(activeRender!.queryClient.getQueryData<Schemas["Usage"]>(["usage"])?.interview.day.used).toBe(1);
+    expect(activeRender!.queryClient.getQueryData<Schemas["Usage"]>(["usage"])?.interview.month.used).toBe(1);
   });
 
   it("tracks a failed interview start with the approved reason", async () => {
@@ -352,7 +352,7 @@ describe("picker", () => {
   it("is blocked at the interview cap", async () => {
     await open("/interviews/new", { capped: true });
     expect(await main().findByRole("button", { name: "Start interview" })).toBeDisabled();
-    expect(main().getByText(/today's AI interview limit/)).toBeInTheDocument();
+    expect(main().getByText(/this month's AI interview limit/)).toBeInTheDocument();
   });
 });
 
@@ -380,7 +380,7 @@ describe("live interview", () => {
     expect(apiCalls).toContainEqual({ method: "PUT", path: `/sessions/${SID}/rating`, body: FINAL_GOAL });
     expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
     expect(relayInputs.map((frame) => typeof frame === "string" ? JSON.parse(frame).type : "audio")).toEqual(["audio", "end"]);
-    expect(activeRender!.queryClient.getQueryData<Schemas["Usage"]>(["usage"])?.interview.day.used).toBe(1);
+    expect(activeRender!.queryClient.getQueryData<Schemas["Usage"]>(["usage"])?.interview.month.used).toBe(1);
     expect(apiCalls).toContainEqual({ method: "POST", path: `/sessions/${SID}/audio`, body: { content_type: "audio/webm", size_bytes: 3, filename_ext: "webm" } });
   });
 
@@ -426,7 +426,7 @@ describe("live interview", () => {
     evaluation();
     server.use(
       http.put(`${BASE}/sessions/${SID}/rating`, () =>
-        errorResponse(422, "rating_invalid", { field: "change_goal", issue: "too_long" }),
+        errorResponse(422, "rating_invalid", { issue: "too_long" }),
       ),
     );
     const u = userEvent.setup();

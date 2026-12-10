@@ -7,6 +7,7 @@ from helpers.app import AUTH, client
 from helpers.read_runs import make_run, two_session_services
 from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, queued, saved_upload, start
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.runs import create
 from onolys_eval_backend.uploads.common import read_json, write_json
@@ -25,7 +26,7 @@ def test_launch_collects_all_matches_before_writing_any_runs(services):
     response = start(c, selection=SEL2, allow_duplicates=False)
     assert response.status_code == 409, response.text
     error = response.json()["error"]
-    assert error["code"] == "duplicate_runs"
+    assert error["code"] == "conflict" and error["message"] == ErrorCode.CONFLICT.message
     assert {match["run_id"]: match for match in error["matches"]} == {
         run_id: {"run_id": run_id, **{
             field: doc[field] for field in
@@ -137,7 +138,7 @@ def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services
     response = start(c, **selection, **settings)
     assert response.status_code == 409, response.text
     error = response.json()["error"]
-    assert error["code"] == "duplicate_runs"
+    assert error["code"] == "conflict" and error["message"] == ErrorCode.CONFLICT.message
     assert [match["run_id"] for match in error["matches"]] == [first_id]
     assert list_runs(services.repository) == before
     assert queued(services) == queue_before

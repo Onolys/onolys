@@ -1,73 +1,61 @@
-"""Atomically reserve evaluations and re-enter failed pipeline steps."""
+"""Atomically reserve the session's first run."""
 
-from dataclasses import dataclass
-from typing import Literal
+from enum import StrEnum
+
+from pydantic import ValidationError
 
 from onolys_api.external.firestore.doc import utcnow
-from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.external.firestore.store import Db, in_transaction, load, owned
 from onolys_api.runs.docs import RunDoc
-from onolys_api.sessions.models import StepRecord, error_status_fields, retry_allowed
+from onolys_api.sessions.models import SessionDoc, error_status_fields
 from onolys_api.sessions.state import entry_fields
-from onolys_api.usage.limits import LimitDefaults, decide_start
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
-from onolys_api.utils.constants import (
-    SESSION_AWAITING_INPUT,
-    SESSION_FAILED,
-    SESSION_REPORT_READY,
-    SESSION_RUNNING,
-)
-
-StartOutcome = Literal["started", "not_ready", "already", "daily_cap", "concurrent"]
+from onolys_api.utils.constants import SESSION_RUNNING
 
 
-@dataclass(frozen=True)
-class StartPolicy:
-    """What differs between the automatic first run and a manual rerun or retry."""
+class StartOutcome(StrEnum):
+    """Whether a session run was reserved or why it could not be."""
 
-    first_run: bool = False  # the session's first run: needs a submitted rating, records a hold
-    allowed_states: tuple[str, ...] = (SESSION_AWAITING_INPUT,)
-    n_runs: int | None = None  # None: the session's
-    preset: str | None = None  # None: the session's
-    coded_span: dict | None = None  # a first run always takes the session's
-    retry_max: int | None = None  # set: this run is a retry and counts against the cap
+    STARTED = "started"
+    NOT_READY = "not_ready"
+    ALREADY = "already"
 
 
-FIRST_RUN = StartPolicy(first_run=True)
-
-_READY_FIELDS = ("transcript_ready", "speaker_confirmed", "clinician_speaker")
+def _ready_to_start(session: SessionDoc) -> bool:
+    """Require all inputs before taking the session into coding."""
+    return (
+        session.state == c.SESSION_AWAITING_INPUT
+        and session.transcript_ready
+        and session.speaker_confirmed
+        and bool(session.clinician_speaker)
+        and session.rating_submitted
+    )
 
 
 def start_run(
-    db: Db, uid: str, sid: str, run_id: str, date: str, defaults: LimitDefaults, max_active: int,
-    code_version: str, start_progress: int, policy: StartPolicy,
+    db: Db, uid: str, sid: str, run_id: str,
+    code_version: str, start_progress: int,
 ) -> StartOutcome:  # fmt: skip
-    """The one transaction that reserves a run: checks, quota, run doc, `running` transition."""
+    """The one transaction that reserves the session's first run: checks, run doc,
+    `first_run_id` and the `running` transition. The run's units were charged at submit."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    usage_ref = db.client.document(paths.usage(uid, date))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     run_ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
     ratings = db.client.collection(paths.child_collection(sid, c.RATINGS_COLLECTION))
     newest = ratings.order_by("created_at", direction="DESCENDING").limit(1)
-    required = (*_READY_FIELDS, "rating_submitted") if policy.first_run else _READY_FIELDS
 
     def txn_fn(txn) -> StartOutcome:
-        snap = sref.get(transaction=txn)
-        sess = snap.to_dict() or {}
-        if not snap.exists or sess.get("uid") != uid:
-            raise NotFoundError()
-        if policy.first_run and sess.get("first_run_id"):
-            return "already"
-        if sess.get("state") not in policy.allowed_states or not all(
-            sess.get(f) for f in required
-        ):
-            return "not_ready"
-        if policy.retry_max is not None and not retry_allowed(sess, policy.retry_max, "run"):
-            return "not_ready"
-        if not isinstance(sess.get("clinician_speaker"), str):
-            return "not_ready"
+        snap = owned(sref, uid, transaction=txn)
+        try:
+            sess = load(SessionDoc, snap)
+        except ValidationError:
+            return StartOutcome.NOT_READY
+        if sess.first_run_id:
+            return StartOutcome.ALREADY
+        if not _ready_to_start(sess):
+            return StartOutcome.NOT_READY
         transcript = (
             db.client.document(paths.child(sid, c.TRANSCRIPTS_COLLECTION, c.TRANSCRIPT_ID))
             .get(transaction=txn)
@@ -77,121 +65,39 @@ def start_run(
         if not all(
             isinstance(transcript.get(k), str) and transcript[k] for k in ("sha256", "language")
         ):
-            return "not_ready"
+            return StartOutcome.NOT_READY
         status_snap = owned(stref, uid, missing_ok=True, transaction=txn)
         status = status_snap.to_dict() if status_snap else {}
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        usage = usage_ref.get(transaction=txn).to_dict() or {}
         latest = [s for s in newest.get(transaction=txn) if s.id != c.RATING_DRAFT_ID]
-        # a rerun keeps the transcript the first run was reserved on
-        first = (
-            (
-                db.client.document(paths.child(sid, c.RUNS_COLLECTION, sess["first_run_id"]))
-                .get(transaction=txn)
-                .to_dict()
-                or {}
-            )
-            if sess.get("first_run_id")
-            else {}
-        )
-        if sess.get("first_run_id") and first.get("transcript_sha256") != transcript["sha256"]:
-            return "not_ready"
-        # Try again after a failed free run stays free: the free rating is owed
-        exempt = (
-            bool(sess.get("interview_id"))
-            and (not sess.get("first_run_id")
-                 or (sess.get("state") == SESSION_FAILED and first.get("counted") is False))
-        )  # fmt: skip
-        units = policy.n_runs or sess.get("n_runs", 1)
-        decided = decide_start(user, usage, defaults, max_active, exempt, units)
         now = utcnow()
-        if decided != "ok":
-            outcome: StartOutcome = c.START_OUTCOME[decided]  # type: ignore[assignment]
-            if policy.first_run:  # feedback for the session the user is looking at
-                code = c.HELD_ERROR_CODE[outcome]
-                txn.update(sref, {"error": {"code": code, "step": None}, "updated_at": now})
-                txn.set(stref, {"error_code": code, "uid": uid, "updated_at": now}, merge=True)
-            return outcome
         run = RunDoc(
-            uid=uid, session_id=sid, run_id=run_id, n_runs=units,
-            preset=policy.preset or sess.get("preset"), rating_id=latest[0].id if latest else None,
-            stt=sess.get("stt"), code_version=code_version, cap_date=date,
-            change_goal=sess.get("change_goal") or "",
-            clinician_speaker=sess["clinician_speaker"],
+            uid=uid, session_id=sid, run_id=run_id, n_runs=sess.n_runs,
+            preset=sess.preset, rating_id=latest[0].id if latest else None,
+            stt=sess.stt, code_version=code_version,
+            change_goal=sess.change_goal or "",
+            clinician_speaker=sess.clinician_speaker,
             language=transcript["language"], transcript_sha256=transcript["sha256"],
-            counted=not exempt, units=units,
-            coded_span=sess.get("coded_span") if policy.first_run else policy.coded_span,
+            coded_span=sess.coded_span,
         )  # fmt: skip
-        progress = (
-            start_progress
-            if sess["state"] in (SESSION_REPORT_READY, SESSION_FAILED)
-            else max(status.get("progress", 0), start_progress)
-        )
+        progress = max(status.get("progress", 0), start_progress)
         fields = {
             "state": SESSION_RUNNING,
             "step": None,
             "error": None,
             "updated_at": now,
             "stage_started_at": now,
+            "first_run_id": run_id,
         }
-        if not sess.get("first_run_id"):
-            fields["first_run_id"] = run_id
-        if policy.retry_max is not None:
-            fields["retry_count"] = sess.get("retry_count", 0) + 1
         txn.create(run_ref, run.to_store())
-        if not exempt:
-            txn.set(
-                usage_ref,
-                {"uid": uid, "date": date, "runs": usage.get("runs", 0) + units},
-                merge=True,
-            )
-        txn.set(user_ref, {"active_runs": user.get("active_runs", 0) + 1}, merge=True)
         txn.update(sref, fields)
         txn.set(
             stref,
-            {"state": SESSION_RUNNING, "step": None, **error_status_fields(None, 0), "uid": uid,
+            {"state": SESSION_RUNNING, "step": None, **error_status_fields(None), "uid": uid,
              "progress": progress, "updated_at": now,
-             **entry_fields(sess["state"], sess.get("stage_started_at"), status, SESSION_RUNNING,
+             **entry_fields(sess.state, sess.stage_started_at, status, SESSION_RUNNING,
                             None, now)},
             merge=True,
         )  # fmt: skip
-        return "started"
-
-    return in_transaction(db, txn_fn)
-
-
-def retry_step(
-    db: Db, uid: str, sid: str, step: str, to: str, max_retries: int, progress: int
-) -> bool:
-    """Reset the failed stage and increment the retry count if the session still qualifies."""
-    sref = db.client.document(paths.session(sid))
-    owned(sref, uid)
-    stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-
-    def txn_fn(txn) -> bool:
-        snap = sref.get(transaction=txn)
-        sess = snap.to_dict() or {}
-        if not snap.exists or sess.get("uid") != uid:
-            raise NotFoundError()
-        if not retry_allowed(sess, max_retries, step):
-            return False
-        status_snap = owned(stref, uid, missing_ok=True, transaction=txn)
-        status = status_snap.to_dict() if status_snap else {}
-        now = utcnow()
-        txn.update(sref, {
-            "state": to, "step": step, "error": None,
-            f"steps.{step}": StepRecord().model_dump(),
-            "retry_count": sess.get("retry_count", 0) + 1,
-            "updated_at": now, "stage_started_at": now,
-        })  # fmt: skip
-        txn.set(
-            stref,
-            {"state": to, "step": step, **error_status_fields(None, 0), "uid": uid,
-             "progress": max(status.get("progress", 0), progress), "updated_at": now,
-             **entry_fields(sess["state"], sess.get("stage_started_at"), status, to, step,
-                            now)},
-            merge=True,
-        )  # fmt: skip
-        return True
+        return StartOutcome.STARTED
 
     return in_transaction(db, txn_fn)

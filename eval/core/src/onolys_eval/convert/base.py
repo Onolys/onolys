@@ -80,8 +80,7 @@ class Converter:
         if not source_format:
             raise TypeError(f"{cls.__name__} must set source_format")
         if source_format in CONVERTERS:
-            raise ValueError(f"Duplicate source_format {source_format!r}: "
-                             f"{CONVERTERS[source_format].__name__} already registered")
+            raise ValueError(f"Duplicate source_format {source_format!r}: {CONVERTERS[source_format].__name__} already registered")
         CONVERTERS[source_format] = cls
 
     def __init__(self, datasets_dir: Path = DATASETS_DIR):
@@ -180,8 +179,7 @@ class Converter:
     def _open(self, manifest: DatasetManifest) -> None:
         """Check the dataset ID, load its label mapping, and clear messages from the previous run."""
         if self.dataset_id is not None and manifest.dataset_id != self.dataset_id:
-            raise ValueError(f"{type(self).__name__} converts {self.dataset_id}, "
-                             f"not {manifest.dataset_id}")
+            raise ValueError(f"{type(self).__name__} converts {self.dataset_id}, not {manifest.dataset_id}")
         self.manifest = manifest
         self.mapping = load_mapping(manifest.dataset_id, self.datasets_dir)
         self.warnings, self.notes = [], []

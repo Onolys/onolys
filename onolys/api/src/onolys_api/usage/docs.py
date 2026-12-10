@@ -1,4 +1,4 @@
-"""User quota and daily usage documents and their operations."""
+"""User quota and monthly usage documents and their operations."""
 
 from datetime import datetime
 from typing import Any
@@ -18,21 +18,18 @@ from onolys_api.utils import paths
 
 
 class UserDoc(Doc):
-    """Account-level quota overrides and the count of occupied evaluation slots."""
+    """Account-level quota overrides."""
     created_at: datetime = Field(default_factory=utcnow)
     # Raw console values: any shape loads (never a 500); `effective_cap` validates.
-    limits: Any = None  # {eval|interview: {day: int}}
-    max_active_runs: int | None = None  # per-user override of MAX_ACTIVE_RUNS
-    active_runs: int = 0  # runs reserved and not yet released (concurrent-run limit)
+    limits: Any = None  # {eval|interview: {month: int}}
 
 
 class UsageDoc(Doc):
-    """Per-owner UTC-day counters for coding, interviews and short-interview refunds."""
+    """Per-owner UTC-month counters for coding and interviews."""
     uid: str = ""
-    date: str = ""
+    month: str = ""  # UTC month key `YYYY-MM` of the monthly doc
     runs: int = 0  # eval count (the stored field name)
-    interviews: int = 0  # absent until the first interview of the day (eval writes create the doc)
-    interview_refunds: int = 0  # short-interview refunds given this day (capped)
+    interviews: int = 0  # absent until the first interview of the month
 
 
 def get_user(db: Db, uid: str) -> UserDoc | None:
@@ -50,6 +47,8 @@ def ensure_user(db: Db, uid: str) -> UserDoc:
         return get_doc(db, paths.document(c.USERS_COLLECTION, uid), UserDoc, uid)
 
 
-def get_usage(db: Db, uid: str, date: str) -> UsageDoc:
-    """Read the owner's counters for that UTC day, falling back to zero before the first charge."""
-    return optional_doc(db, paths.usage(uid, date), UsageDoc, uid) or UsageDoc(uid=uid, date=date)
+def get_usage_month(db: Db, uid: str, month: str) -> UsageDoc:
+    """Read the owner's counters for that UTC month; zero before the first charge."""
+    return optional_doc(db, paths.usage_month(uid, month), UsageDoc, uid) or UsageDoc(
+        uid=uid, month=month
+    )

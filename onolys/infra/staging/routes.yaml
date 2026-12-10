@@ -10,7 +10,7 @@ mid: *claude_default
 strong: *claude_default
 
 presets:
-  # Staging-only forced-failure presets. Reachable via POST /runs {preset}; never in prod.
+  # Staging-only forced-failure presets. Chosen per session at POST /v1/sessions; never in prod.
   # Back on Gemini (the shared settings, over staging's Claude base) with a model that does not exist.
   test-broken-llm: &broken
     routes:

@@ -1,9 +1,14 @@
 """Eval's policy for content-free event codes, identifiers and counters."""
 
 import logging
-from typing import Literal
 
-from onolys_api.utils.log import PhiFilter, install_handler, make_structured_handler
+from onolys_api.utils.log import (
+    LogException,
+    PhiFilter,
+    emit_event,
+    install_handler,
+    make_structured_handler,
+)
 from onolys_engine import LOG_FIELDS
 
 # The engine can log a provider message in the product. In eval, keep only its diagnostic codes
@@ -12,12 +17,11 @@ _ALLOWED_FIELDS = (LOG_FIELDS - {"provider_error", "failure"}) | {
     "attempt",
     "cell",
     "dataset_id",
+    "detail",
     "email_hash",
     "error_code",
-    "failure_class",
     "eval_run_id",
     "n",
-    "operation",
     "saved",
     "upload_id",
 }
@@ -37,27 +41,13 @@ def configure_logging(code_version: str = "dev") -> None:
     )
 
 
-def emit(logger: logging.Logger, event: str, level: int = logging.INFO, **fields) -> None:
-    """Log a fixed event name and content-free fields."""
-    kept = {name: value for name, value in fields.items() if value is not None}
-    logger.log(level, event, extra={"fields": kept})
-
-
-def log_unavailable(
+def emit(
     logger: logging.Logger,
-    operation: str,
-    failure_class: Literal["absent", "invalid", "infrastructure"],
-    error: BaseException | None = None,
-    **ids,
+    event: str,
+    level: int = logging.INFO,
+    *,
+    exc: LogException | None = None,
+    **fields,
 ) -> None:
-    """Log why a request was refused: the operation, whether the data was absent, invalid
-    or its store failed, and safe identifiers. Never the message or the content."""
-    emit(
-        logger,
-        "request_unavailable",
-        logging.ERROR if failure_class == "infrastructure" else logging.WARNING,
-        operation=operation,
-        failure_class=failure_class,
-        exc_class=type(error).__name__ if error is not None else None,
-        **ids,
-    )
+    """Log an Eval event with content-free fields and an optional exception class."""
+    emit_event(logger, event, level, fields, exc=exc)

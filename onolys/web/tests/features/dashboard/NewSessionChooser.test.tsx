@@ -14,7 +14,7 @@ const main = () => within(screen.getByRole("main"));
 
 describe("new session chooser", () => {
   it("has the Welcome h1, no Sessions heading, and both cards", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { queryClient } = await render();
     expect(await screen.findByRole("heading", { level: 1, name: "Welcome rater" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "Sessions" })).toBeNull();
@@ -25,21 +25,21 @@ describe("new session chooser", () => {
   });
 
   it("greets by Firebase displayName (trimmed) when set", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { queryClient } = await renderPage(<NewSessionChooser />, "/new", { user: { ...USER, displayName: "  Dana Lee " } });
     expect(await screen.findByRole("heading", { level: 1, name: "Welcome Dana Lee" })).toBeInTheDocument();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
   it("falls back to the email local part when displayName is blank", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { queryClient } = await renderPage(<NewSessionChooser />, "/new", { user: { ...USER, displayName: "   " } });
     expect(await screen.findByRole("heading", { level: 1, name: "Welcome rater" })).toBeInTheDocument();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
   it("is just Welcome when there is neither name nor email", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const service = testService();
     await signInTestUser(service, USER);
     const onAuthStateChanged = service.onAuthStateChanged.bind(service);
@@ -50,10 +50,10 @@ describe("new session chooser", () => {
   });
 
   it("shows the usage lines and a New session link", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { router, queryClient } = await render();
-    expect(await main().findByRole("group", { name: "20 of 20 left today" })).toHaveTextContent("20/20");
-    expect(main().getByRole("group", { name: "5 of 5 left today" })).toHaveTextContent("5/5");
+    expect(await main().findByRole("group", { name: "20 of 20 left this month" })).toHaveTextContent("20/20");
+    expect(main().getByRole("group", { name: "5 of 5 left this month" })).toHaveTextContent("5/5");
     expect(main().queryAllByRole("meter")).toHaveLength(0);
     const link = main().getByRole("link", { name: "New session" });
     expect(link).toHaveAttribute("href", "/sessions/new");
@@ -62,20 +62,25 @@ describe("new session chooser", () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
-  it("over the eval cap: says so with the reset time", async () => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 0, resets_at: "2026-01-01T00:00:00.000Z" } } })));
+  it("at the eval cap, disables New session until usage refreshes", async () => {
+    server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 0, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { queryClient } = await render();
-    const count = await main().findByRole("group", { name: "0 of 0 left today" });
+    const count = await main().findByRole("group", { name: "0 of 0 left this month" });
     expect(count).toHaveTextContent("0/0");
     expect(count.querySelector(".text-destructive")).not.toBeNull();
-    expect(main().getByText(/reached today's limit/i)).toHaveTextContent(/after .+/);
+    expect(main().getByRole("button", { name: "New session" })).toBeDisabled();
+    expect(main().queryByRole("link", { name: "New session" })).not.toBeInTheDocument();
+    expect(main().getByText(/reached this month's limit/i)).toHaveTextContent(/resets on .+2026/);
+    server.use(respond.usage(usage()));
+    void queryClient.invalidateQueries({ queryKey: ["usage"] });
+    expect(await main().findByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions/new");
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
   it("over the interview cap: disables Start AI Interview and explains", async () => {
     server.use(respond.usage(usage({
-      eval: { day: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } },
-      interview: { day: { used: 0, cap: 0, resets_at: "2026-01-01T00:00:00.000Z" } },
+      eval: { month: { used: 0, cap: 20, resets_at: "2026-01-01T00:00:00.000Z" } },
+      interview: { month: { used: 0, cap: 0, resets_at: "2026-01-01T00:00:00.000Z" } },
     })));
     const { router, queryClient } = await render();
     const btn = await main().findByRole("button", { name: "Start AI Interview" });
@@ -100,7 +105,7 @@ describe("new session chooser", () => {
     await waitFor(() => expect(main().queryByRole("heading", { level: 2, name: "Practise with an AI client" })).toBeNull());
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(main().queryByText(/Start AI Interview/)).toBeNull();
-    expect(main().queryByRole("group", { name: "5 of 5 left today" })).toBeNull();
+    expect(main().queryByRole("group", { name: "5 of 5 left this month" })).toBeNull();
     expect(main().getByRole("heading", { level: 2, name: "Code a recording" })).toBeInTheDocument();
     expect(main().getByRole("link", { name: "New session" })).toHaveAttribute("data-track", "new_session");
   });

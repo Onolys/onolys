@@ -1,8 +1,7 @@
-"""Bounded recovery for stale sessions, abandoned deletions and leaked run slots.
+"""Bounded recovery for stale sessions and abandoned deletions.
 
 Reads and sweeps share the stale rule; transactions recheck each session so a task
-that finishes concurrently wins. Deletions rotate failures to the back and active
-users share a persisted checkpoint across worker instances.
+that finishes concurrently wins. Deletions rotate failures to the back.
 """
 
 import logging
@@ -21,28 +20,22 @@ from onolys_api.external.firestore.store import (
     owned,
     query_unowned,  # noqa: TID251 — bounded cross-user sweep is deliberately ownerless.
 )
-from onolys_api.external.firestore.store import uid_query as _uid_query
 from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.sessions.models import SessionDoc, SessionError, error_status_fields
-from onolys_api.tasks.errors import kind_for_code
-from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.docs import UserDoc
+from onolys_api.usage.allowance import RefundLog, Usage, log_refund
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     BATCH,
     DELETING_GRACE_S,
-    ERROR_DEADLINE_EXCEEDED,
     FAILURES,
     LEASE_GRACE_S,
     MAX_ATTEMPTS,
     RETRY_SLACK_S,
-    SESSION_DELETING,
     SESSION_FAILED,
-    SESSION_RUNNING,
     SESSION_UPLOAD_INCOMPLETE,
     STALE_MARGIN_S,
     STALE_STATES,
@@ -51,14 +44,7 @@ from onolys_api.utils.constants import (
     UPLOAD_STATES,
     UPLOAD_URL_TTL_S,
 )
-
-
-def active_cursor(data: dict) -> tuple[int, str] | None:
-    """An absent or malformed checkpoint restarts the bounded scan safely."""
-    count, uid = data.get("active_runs"), data.get("uid")
-    if type(count) is int and count > 0 and isinstance(uid, str) and uid and "/" not in uid:
-        return count, uid
-    return None
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> list[SessionDoc]:
@@ -71,44 +57,6 @@ def list_sessions_stuck(db: Db, state: str, before: datetime, limit: int) -> lis
         order=(("stage_started_at", ASCENDING),),
         limit=limit,
     ).items
-
-
-def list_uids_with_active_runs(db: Db, limit: int) -> list[str]:
-    """Rotate a bounded user page, retaining its full sort key after repair or deletion."""
-    if limit <= 0:
-        return []
-    checkpoint = db.client.document(paths.active_scan())
-
-    def txn_fn(txn) -> list[str]:
-        cursor = active_cursor(checkpoint.get(transaction=txn).to_dict() or {})
-        after = None
-        if cursor is not None:
-            count, uid = cursor
-            after = {
-                "active_runs": count,
-                "__name__": db.client.document(paths.document(c.USERS_COLLECTION, uid)),
-            }
-        options = dict(
-            where=(("active_runs", ">", 0),),
-            order=(
-                ("active_runs", ASCENDING),
-                ("__name__", ASCENDING),
-            ),
-            limit=limit,
-            projection=("active_runs",),
-            transaction=txn,
-        )
-        page = query_unowned(
-            db, paths.collection(c.USERS_COLLECTION), UserDoc, cursor=after, **options
-        ).items
-        if not page and cursor is not None:
-            page = query_unowned(db, paths.collection(c.USERS_COLLECTION), UserDoc, **options).items
-        if page:
-            last = page[-1]
-            txn.set(checkpoint, {"active_runs": last.active_runs, "uid": last.id})
-        return [user.id for user in page]
-
-    return in_transaction(db, txn_fn)
 
 
 def _cutoff(s: SessionDoc, now: datetime, settings: Settings) -> datetime:
@@ -152,30 +100,28 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
     cutoff = _cutoff(s, now, settings)
     if (s.stage_started_at or s.updated_at) >= cutoff:
         return s
-    step, code = failure, ERROR_DEADLINE_EXCEEDED
+    step, code = failure, ErrorCode.DEADLINE_EXCEEDED
     try:
         failed = fail_stale_session(db,
             s.uid,
             s.id,
             s.state,
             cutoff,
-            SessionError(code=code, step=step, kind=kind_for_code(code)),
-            release_runs=s.state == c.SESSION_RUNNING,
+            SessionError(code=code.code, step=step, kind=code.category),
         )
     except NotFoundError:
         return s
     if failed:
         log.failed("session_stale", session_id=s.id, step=step, error_code=code,
-                    exc_class="StaleSession")  # fmt: skip
+                    exc="StaleSession")  # fmt: skip
     return sessions_docs.get_session(db, s.uid, s.id)
 
 
 @dataclass(frozen=True)
 class SweepResult:
-    """Counts state changes, completed deletions and recovered quota slots in one recovery pass."""
+    """Counts state changes and completed deletions in one recovery pass."""
     settled: int = 0
     deleted: int = 0
-    repaired: int = 0
 
     def as_dict(self) -> dict[str, int]:
         """Expose recovery counters as structured log fields."""
@@ -198,7 +144,7 @@ def _settle_stale(db: Db, settings: Settings, now: datetime, batch: int) -> int:
                     settled += 1
             except Exception as e:  # noqa: BLE001 - one bad session must not stop the pass
                 log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="settle",
-                          exc_class=type(e).__name__)  # fmt: skip
+                          exc=e)  # fmt: skip
     return settled
 
 
@@ -212,7 +158,7 @@ def _back_of_queue(db: Db, s, now: datetime) -> None:
     except GoogleAPIError as exc:
         log.emit(
             "sweep_item_failed", logging.WARNING, session_id=s.id, step="defer_delete",
-            exc_class=log.exception_class(exc),
+            exc=log.unwrap_exception(exc),
         )
 
 
@@ -229,31 +175,18 @@ def _resume_deletes(db: Db, blobs: BlobStore, now: datetime, batch: int) -> int:
             deleted += 1
         except Exception as e:  # noqa: BLE001 - retried by a later sweep
             log.emit("sweep_item_failed", logging.WARNING, session_id=s.id, step="delete",
-                      exc_class=type(e).__name__)  # fmt: skip
+                      exc=e)  # fmt: skip
             _back_of_queue(db, s, now)
     return deleted
-
-
-def _repair_slots(db: Db, batch: int) -> int:
-    """Reconcile a bounded page of users and count the quota slots recovered."""
-    repaired = 0
-    for uid in list_uids_with_active_runs(db, batch):
-        try:
-            repaired += reconcile_active_runs(db, uid)
-        except Exception as e:  # noqa: BLE001
-            log.emit("sweep_item_failed", logging.WARNING, step="repair",
-                      exc_class=type(e).__name__)  # fmt: skip
-    return repaired
 
 
 def run_sweep(
     db: Db, blobs: BlobStore, settings: Settings, now: datetime, batch: int = BATCH
 ) -> SweepResult:
-    """Recover stalled work, resume deletions and repair leaked quota slots in bounded batches."""
+    """Recover stalled work and resume deletions in bounded batches."""
     result = SweepResult(
         settled=_settle_stale(db, settings, now, batch),
         deleted=_resume_deletes(db, blobs, now, batch),
-        repaired=_repair_slots(db, batch),
     )
     log.emit("sweep_done", **result.as_dict())
     return result
@@ -267,52 +200,37 @@ def fail_stale_session(
     before: datetime,
     error: SessionError | None,
     to: str = SESSION_FAILED,
-    release_runs: bool = False,
 ) -> bool:
-    """Recheck age and state atomically before settling stuck work and optional run charges."""
+    """Recheck age and state atomically before settling stuck work, its run and the charge."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
 
-    def txn_fn(txn) -> bool:
+    def txn_fn(txn) -> tuple[bool, RefundLog | None]:
         snap = owned(sref, uid, transaction=txn)
         sess = snap.to_dict() or {}
         started = sess.get("stage_started_at") or sess["updated_at"]
         if sess.get("state") != state or started >= before:
-            return False
+            return False, None
         owned(stref, uid, missing_ok=True, transaction=txn)
         now = utcnow()
-        # all reads before any write: the unreleased runs, the user, each run's cap day
-        runs: list[tuple[Any, dict, Any, dict]] = []
-        user: dict[str, Any] = {}
-        if release_runs:
-            user = user_ref.get(transaction=txn).to_dict() or {}
-            days: dict[str, tuple[Any, dict]] = {}
-            for rs in db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream(
-                transaction=txn
-            ):
-                rd = rs.to_dict() or {}
-                if rd.get("released"):
-                    continue
-                key = rd.get("cap_date")
-                if key and key not in days:
-                    dref = db.client.document(paths.usage(uid, key))
-                    days[key] = (dref, dref.get(transaction=txn).to_dict() or {})
-                dref, day = days.get(key, (None, {}))
-                runs.append((rs.reference, rd, dref, day))
-        for rref, rd, dref, day in runs:
-            if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
-                txn.update(rref, {"status": c.TASK_FAILED, "ended": now, "error": "run_failed"})
-            refund = rd.get("status") != c.TASK_DONE  # a crash refunds; a finished run keeps it
-            if usage_charge.release_run_in_transaction(
-                txn, rref, rd, user_ref, user, dref, day, refund
-            ):
-                if dref is not None:  # keep the shared docs current for the next run
-                    user["active_runs"] = max(0, user.get("active_runs", 0) - 1)
-                    if refund and rd.get("counted", True):
-                        f = c.KIND_FIELD["eval"]
-                        day[f] = max(0, day.get(f, 0) - rd.get("units", 1))
-        fields: dict[str, Any] = {"state": to, "error": error.model_dump() if error else None,
+        # Read the reserved run before Usage can write its refund.
+        run = (
+            sessions_docs.read_reserved_run(db, sid, sess.get("first_run_id"), txn)
+            if state == c.SESSION_RUNNING else None
+        )
+        run_status = (run.to_dict() or {}).get("status") if run is not None else None
+        stored = error
+        refund = None
+        if to == c.SESSION_FAILED and error is not None:
+            usage = Usage.session(db, txn, uid, sref, sess)
+            usage.refund(error, run_status=run_status)
+            refund = usage.refund_log
+            stored = error.model_copy(update={"counted": usage.counted})
+        if run is not None and run_status not in (c.TASK_DONE, c.TASK_FAILED):
+            txn.update(run.reference, {
+                "status": c.TASK_FAILED, "ended": now, "error": ErrorCode.RUN_FAILED.code,
+            })
+        fields: dict[str, Any] = {"state": to, "error": stored.model_dump() if stored else None,
                                   "updated_at": now}  # fmt: skip
         if error and error.step and error.step in (sess.get("steps") or {}):
             fields[f"steps.{error.step}.status"] = c.TASK_FAILED
@@ -323,48 +241,15 @@ def fail_stale_session(
             stref,
             {
                 "state": to,
-                **error_status_fields(error, sess.get("retry_count", 0)),
+                **error_status_fields(stored),
                 "uid": uid,
                 "updated_at": now,
             },  # fmt: skip
             merge=True,
         )
-        return True
+        return True, refund
 
-    return in_transaction(db, txn_fn)
+    settled, refund = in_transaction(db, txn_fn)
+    log_refund(refund)
+    return settled
 
-
-def reconcile_active_runs(db: Db, uid: str) -> int:
-    """Clear leaked reservations and lower the owner's concurrent counter to match live jobs."""
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
-
-    def txn_fn(txn) -> int:
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        held = user.get("active_runs", 0)
-        if held <= 0:
-            return 0
-        mine = _uid_query(db.client.collection_group(c.RUNS_COLLECTION), uid)
-        mine = mine.stream(transaction=txn)
-        open_runs = [(rs.reference, rs.to_dict() or {}) for rs in mine]
-        open_runs = [(ref, d) for ref, d in open_runs if not d.get("released")]
-        states = {}
-        for ref, _ in open_runs:
-            parent = ref.parent.parent  # sessions/{sid}
-            if parent.id not in states:
-                states[parent.id] = (parent.get(transaction=txn).to_dict() or {}).get("state")
-        live, leaked = 0, []
-        for ref, d in open_runs:
-            state = states[ref.parent.parent.id]
-            if state == SESSION_DELETING or (
-                state == SESSION_RUNNING and d.get("status") in (c.TASK_PENDING, c.TASK_RUNNING)
-            ):
-                live += 1  # a delete in progress releases its own runs
-            else:
-                leaked.append((ref, d))
-        for ref, d in leaked:
-            txn.update(ref, {"released": True, "unit_kept": d.get("counted", True)})
-        if held > live:
-            txn.set(user_ref, {"active_runs": live}, merge=True)
-        return max(0, held - live)
-
-    return in_transaction(db, txn_fn)

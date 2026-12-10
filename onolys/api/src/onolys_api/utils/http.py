@@ -22,7 +22,15 @@ from onolys_api.utils.constants import (
     LOCAL_ENVS,
     MAX_JSON_BODY_BYTES,
 )
-from onolys_api.utils.errors import ApiError, ErrorDetail, error_body
+from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.errors import (
+    ApiError,
+    ErrorDetail,
+    code_for_status,
+    error_body,
+    error_detail,
+    log_request_validation,
+)
 from onolys_api.utils.log import bind, reset, snapshot
 from onolys_api.utils.request_body import BodyLimitMiddleware
 
@@ -88,11 +96,11 @@ def _body_limit_exempt(scope: Scope) -> bool:
 
 def _body_limit_response(scope: Scope) -> JSONResponse:
     """Reject oversized bodies with a 413 and include the middleware request ID."""
-    message = "Request body is too large."
+    code = ErrorCode.BODY_TOO_LARGE
     body = error_body(
-        413, message, [{"code": "body_too_large", "message": message}], _request_id(scope)
+        code.http_status, code.message, [error_detail(code)], _request_id(scope)
     )
-    return JSONResponse(body, status_code=413)
+    return JSONResponse(body, status_code=code.http_status)
 
 
 class RequestLogMiddleware:
@@ -180,8 +188,8 @@ class ContractCORSMiddleware(CORSMiddleware):
                 status_code=resp.status_code,
                 content=error_body(
                     resp.status_code,
-                    "Cross-origin request blocked.",
-                    [{"code": "cors_rejected", "message": "CORS preflight rejected."}],
+                    ErrorCode.CORS_REJECTED.message,
+                    [error_detail(ErrorCode.CORS_REJECTED)],
                 ),
             )
         return resp
@@ -203,56 +211,46 @@ def register_error_handlers(app: FastAPI) -> None:
     """Install the exception handlers that enforce the public JSON error format."""
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError):
+        if exc.detail is not None or exc.exc is not None:
+            log.emit(
+                "api_error", logging.ERROR if exc.status >= 500 else logging.WARNING,
+                status=exc.status, error_code=exc.code, detail=exc.detail, exc=exc.exc,
+                request_id=_rid(request),
+            )  # fmt: skip
         return _response(request, exc.status, exc.message, exc.details)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):
-        known = {
-            401: ("unauthenticated", "Authentication required."),
-            403: ("forbidden", "Not allowed."),
-            404: ("not_found", "Resource not found."),
-            405: ("method_not_allowed", "Method not allowed."),
-            409: ("conflict", "Conflict."),
-            413: ("body_too_large", "Request body too large."),
-            415: ("unsupported_media_type", "Unsupported media type."),
-            429: ("rate_limited", "Too many requests."),
-            503: ("upstream_unavailable", "Service temporarily unavailable."),
-            504: ("deadline_exceeded", "The request ran out of time."),
-        }
-        if exc.status_code == 400:  # undecodable body: same documented 422 as invalid JSON
-            return _response(
-                request, 422, "Request rejected: invalid parameters.",
-                [{"code": "invalid_parameters", "message": "body: invalid parameter"}],
-            )  # fmt: skip
-        if exc.status_code in known:
-            code, message = known[exc.status_code]
-        elif exc.status_code >= 500:
-            code, message = "internal_error", "Internal server error."
-        else:
-            code, message = "request_rejected", "Request could not be served."
-        return _response(request, exc.status_code, message, [{"code": code, "message": message}])
+        # An undecodable body (400) uses the documented 422 for invalid JSON.
+        status = 422 if exc.status_code == 400 else exc.status_code
+        code = code_for_status(status)
+        return _response(request, status, code.message, [error_detail(code)])
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        # paths only: pydantic messages can embed input values
-        details: list[ErrorDetail] = [
-            {
-                "code": ("invalid_coded_span" if "coded_span" in e["loc"]
-                         else "invalid_parameters"),
-                "message": f"{'/'.join(str(p) for p in e['loc'])}: invalid parameter",
-            }
-            for e in exc.errors()[:5]
-        ] or [{"code": "invalid_parameters", "message": "invalid parameter"}]
-        return _response(request, 422, "Request rejected: invalid parameters.", details)
+        errors = exc.errors()
+        log_request_validation(log.emit, errors, request_id=_rid(request))
+        codes = dict.fromkeys(
+            ErrorCode.INVALID_CODED_SPAN if "coded_span" in e["loc"]
+            else ErrorCode.INVALID_PARAMETERS
+            for e in errors[:5]
+        )
+        details: list[ErrorDetail] = [error_detail(c) for c in codes] or [
+            error_detail(ErrorCode.INVALID_PARAMETERS)
+        ]
+        code = ErrorCode.INVALID_PARAMETERS
+        return _response(request, code.http_status, code.message, details)
 
     @app.exception_handler(Exception)
     async def _any(request: Request, exc: Exception):
         log.emit(
-            "unhandled_exception", logging.ERROR, exc_class=type(exc).__name__,
+            "unhandled_exception", logging.ERROR, exc=exc,
             request_id=_rid(request),
         )  # fmt: skip
-        message = "Internal server error."
-        return _response(request, 500, message, [{"code": "internal_error", "message": message}])
+        code = ErrorCode.INTERNAL_ERROR
+        return _response(
+            request, code.http_status, code.message, [error_detail(code)]
+        )
 
 
 _CONTROL = dict.fromkeys([*range(32), 127])  # str.translate table: drop control characters

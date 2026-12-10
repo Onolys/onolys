@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { errorCode, mapAuthError } from "@ds/auth/errors";
+import {
+  AuthErrorCode,
+  errorCode,
+  isBadCredential,
+  isExpiredCode,
+  isPopupCancel,
+  isPopupFallback,
+  isShownOnReset,
+  mapAuthError,
+} from "@ds/auth/errors";
 import { MIN_PASSWORD_LENGTH } from "@ds/constants";
 
 describe("mapAuthError", () => {
@@ -71,5 +80,36 @@ describe("per-code messages", () => {
 describe("email endpoint codes", () => {
   it("maps unavailable to the specified copy", () => {
     expect(mapAuthError("email/unavailable").message).toBe("We couldn't send the email. Try again in a moment.");
+  });
+});
+
+describe("AuthErrorCode table", () => {
+  it.each(Object.values(AuthErrorCode))("has a plain message for %s", (code) => {
+    const { message } = mapAuthError(code);
+    expect(message.length).toBeGreaterThan(10);
+    expect(message).not.toContain(code);
+  });
+
+  it("falls back for unknown, missing and inherited codes", () => {
+    for (const c of ["auth/new-thing", "constructor", undefined]) {
+      expect(mapAuthError(c).message).toBe("Something went wrong. Please try again.");
+    }
+  });
+
+  const flagged = (test: (err: unknown) => boolean) =>
+    Object.values(AuthErrorCode).filter((code) => test({ code })).sort();
+
+  it("flags the codes each screen branches on", () => {
+    expect(flagged(isPopupCancel)).toEqual([AuthErrorCode.POPUP_CLOSED_BY_USER, AuthErrorCode.CANCELLED_POPUP_REQUEST].sort());
+    expect(flagged(isExpiredCode)).toEqual([AuthErrorCode.INVALID_ACTION_CODE, AuthErrorCode.EXPIRED_ACTION_CODE].sort());
+    expect(flagged(isPopupFallback)).toEqual(
+      [AuthErrorCode.POPUP_BLOCKED, AuthErrorCode.OPERATION_NOT_SUPPORTED, AuthErrorCode.WEB_STORAGE_UNSUPPORTED].sort(),
+    );
+    expect(flagged(isBadCredential)).toEqual(
+      [AuthErrorCode.WRONG_PASSWORD, AuthErrorCode.INVALID_CREDENTIAL, AuthErrorCode.USER_NOT_FOUND].sort(),
+    );
+    expect(flagged(isShownOnReset)).toEqual(
+      [AuthErrorCode.NETWORK_REQUEST_FAILED, AuthErrorCode.TOO_MANY_REQUESTS, AuthErrorCode.INVALID_EMAIL, AuthErrorCode.EMAIL_UNAVAILABLE].sort(),
+    );
   });
 });

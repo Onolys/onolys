@@ -52,7 +52,7 @@ def test_unit_shape_ids_and_never_inline_output(services):
     assert ai["unit_id"] == run_id and ai["run_id"] == run_id
     assert services.repository.get_cell(run_id).sid == sid
     assert (ai["session_id"], ai["attempt"], ai["repeat"], ai["combo_key"]) == ("one", 0, 0, LOW)
-    assert ai["combo"] == body["combo"] and ai["error"] is None
+    assert ai["combo"] == body["combo"] and ai["error_code"] is None
     assert ai["status"] == "done" and ai["cost_usd_est"] == 0.25
     assert ai["run_info"]["usage"]["input_tokens"] == 10
     for unit in body["units"]:
@@ -114,9 +114,9 @@ def test_list_cells_shape_order_and_loaders(services):
         ("one", 0, "queued"), ("one", 1, "done"), ("one", 2, "queued")]
     cell = cells[4]
     assert set(cell) == {"sid", "dataset_session_id", "engine", "combo_key", "repeat", "attempt",
-                         "run_id", "status", "started", "ended", "error", "run_info", "gold_ref"}
+                         "run_id", "status", "started", "ended", "error_code", "run_info", "gold_ref"}
     assert cell["sid"] == by["one"] and cell["run_info"]["cost_usd_est"] == 0.1
-    assert cell["run_info"]["usage"]["output_tokens"] == 2 and cell["error"] is None
+    assert cell["run_info"]["usage"]["output_tokens"] == 2 and cell["error_code"] is None
     assert cell["gold_ref"]["path"].startswith("gold/") and cell["gold_ref"]["sha256"]
     assert cell["started"] is not None and cell["ended"] is not None
     assert eval_view.load_report(svc, cell)["behaviours"]

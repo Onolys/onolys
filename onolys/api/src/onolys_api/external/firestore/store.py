@@ -22,21 +22,20 @@ from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import FIRESTORE_TRANSACTION_ATTEMPTS, SESSION_DELETING
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 
 class NotFoundError(ApiError):
     """Public 404 for a resource the caller cannot access or that is missing."""
     def __init__(self) -> None:
-        super().__init__(
-            404, "Resource not found.", [{"code": "not_found", "message": "Resource not found."}]
-        )
+        super().__init__(ErrorCode.NOT_FOUND)
 
 
 class ConflictError(ApiError):
     """Public 409 when a create tries to reuse an occupied document path."""
     def __init__(self) -> None:
-        super().__init__(409, "Conflict.", [{"code": "conflict", "message": "Conflict."}])
+        super().__init__(ErrorCode.CONFLICT)
 
 
 @dataclass

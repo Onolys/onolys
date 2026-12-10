@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { describeError, ERROR_CATALOG } from '@/run/errorCatalog';
+import { describeError } from '@/run/errorCatalog';
 
-const REQUIRED = ['invalid_parameters', 'provider_unavailable', 'provider_error', 'rate_limited', 'timeout', 'internal_error', 'configuration_error', 'attempts_exhausted', 'scheduler_error', 'run_failed',
+const REQUIRED = ['invalid_parameters', 'rate_limited', 'internal_error', 'configuration_error', 'attempts_exhausted', 'scheduler_error', 'run_failed',
   'upstream_unavailable', 'deadline_exceeded', 'output_invalid', 'invalid_coded_span', 'session_too_long', 'transcription_failed', 'no_speech', 'speakers_not_separated',
-  'enqueue_failed', 'cancelled', 'gold_unavailable', 'unknown'];
+  'enqueue_failed', 'provider_credits_exhausted'];
 
 describe('errorCatalog', () => {
   it.each(REQUIRED)('has a complete entry for %s', code => {
@@ -13,15 +13,10 @@ describe('errorCatalog', () => {
     expect(e.explanation.length).toBeGreaterThan(10);
     expect(e.fix.length).toBeGreaterThan(10);
   });
-  it('lists every known code and no entry is empty', () => {
-    expect(Object.keys(ERROR_CATALOG)).toEqual(expect.arrayContaining(REQUIRED));
-    for (const code of Object.keys(ERROR_CATALOG)) for (const k of ['title', 'explanation', 'fix'] as const) expect(ERROR_CATALOG[code][k].trim()).not.toBe('');
-  });
-  it('explains rejected session parameters in plain language', () => {
+  it('gives the registry message and recovery guidance for invalid parameters', () => {
     const e = describeError('invalid_parameters');
-    expect(e.explanation).toMatch(/rejected/i);
-    expect(e.explanation).toMatch(/session parameters/);
-    expect(e.explanation).not.toMatch(/PR #|stt_run/);
+    expect(e.explanation).toMatch(/could not be run/);
+    expect(e.fix).toMatch(/run config/);
   });
   it('unknown code keeps the code verbatim with a generic hint', () => {
     const e = describeError('weird_new_code');

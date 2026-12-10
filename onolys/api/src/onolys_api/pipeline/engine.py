@@ -17,14 +17,19 @@ from onolys_engine import (
     SessionTooLong,
     SttRun,
     Transcript,
+    check_coded_span,
     fixture_client,
     make_client,
 )
 from pydantic import BaseModel, Field
 
-from onolys_api.tasks.errors import PUBLIC_MESSAGES
 from onolys_api.utils.config import Settings
-from onolys_api.utils.constants import MITI_EVALUATION, STUB_HINT_KEY, TASK_DEADLINE_S
+from onolys_api.utils.constants import (
+    MITI_EVALUATION,
+    STUB_HINT_KEY,
+    TASK_DEADLINE_S,
+)
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 
@@ -60,19 +65,33 @@ def miti_engine() -> Engine:
     return Engine.load(MITI_EVALUATION)
 
 
-def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> str | None:
+def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> ErrorCode | None:
     """Get the public failure code before reserving a run or calling a model."""
     try:
         miti_engine().check_input(transcript, span)
     except (InvalidCodedSpan, SessionTooLong) as exc:
-        return exc.code
+        return ErrorCode(exc.code)
+    return None
+
+
+def coded_span_error(span: CodedSpan | None, audio_ms: int | None = None) -> ErrorCode | None:
+    """Get the failure code for a span or recording the engine would reject, with no transcript.
+
+    The engine's `check_coded_span` decides: a too-long time span or recording is
+    `session_too_long`, a time span starting at or after the end of the recording is
+    `invalid_coded_span`, and a turn span needs the transcript, so it passes here.
+    """
+    try:
+        check_coded_span(span, audio_ms)
+    except (InvalidCodedSpan, SessionTooLong) as exc:
+        return ErrorCode(exc.code)
     return None
 
 
 def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
     """Raise a public 422 when the requested transcript selection cannot be scored."""
     if code := coded_input_error(transcript, span):
-        raise ApiError.of(422, code, PUBLIC_MESSAGES[code])
+        raise ApiError(code)
 
 
 def _llm_from_preset(preset: str | None) -> Any:

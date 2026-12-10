@@ -13,6 +13,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
 import anyio
@@ -50,6 +51,7 @@ from onolys_api.utils.constants import (
     RELAY_REOPEN_BACKOFF_S,
     RELAY_SUBPROTOCOL,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.voice import docs as interview_docs
 from onolys_api.voice import service
@@ -58,6 +60,19 @@ from onolys_api.voice.service import settle_interview
 
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
+
+class Outcome(StrEnum):
+    """The relay task or condition that ended an interview connection."""
+
+    UP = "up"
+    DOWN = "down"
+    TIMER = "timer"
+    POLL = "poll"
+    STOP = "stop"
+    END = "end"
+    CLIENT_DROP = "client_drop"
+    TIME_UP = "time_up"
+    NOT_LIVE = "not_live"
 
 
 @dataclass
@@ -100,7 +115,7 @@ class Relay:
                     await fn(payload)
                 except (RuntimeError, WebSocketDisconnect):
                     # the client went away and this send noticed first: same as a receive-side drop
-                    raise _Fatal("client_drop") from None
+                    raise _Fatal(Outcome.CLIENT_DROP) from None
 
     async def send_json(self, obj: dict[str, Any]) -> None:
         """Encode a control event as a WebSocket text frame."""
@@ -110,10 +125,10 @@ class Relay:
         """Forward raw PCM in a binary WebSocket frame."""
         await self._send(self.ws.send_bytes, pcm)
 
-    async def fail(self, code: str, close: int) -> None:
+    async def fail(self, code: ErrorCode, close: int) -> None:
         """Try to send a public error event before closing with the given WebSocket status."""
         with contextlib.suppress(Exception):
-            await self.send_json({"type": "error", "code": code})
+            await self.send_json({"type": "error", "code": code.code})
         await self.close(close)
 
     async def close(self, code: int = 1000) -> None:
@@ -143,7 +158,7 @@ class Relay:
             )
         except (ApiError, GoogleAPIError, ConnectionError, TimeoutError) as exc:
             if not isinstance(exc, ApiError) or exc.status >= 500:
-                log.emit("relay_auth_failed", logging.WARNING, exc_class=log.exception_class(exc))
+                log.emit("relay_auth_failed", logging.WARNING, exc=log.unwrap_exception(exc))
             return None
         return user.uid
 
@@ -175,7 +190,8 @@ class Relay:
         try:  # ownership first: a non-owner must not even cut the owner's socket
             await _io(interview_docs.get_interview, self.db, uid, self.iid)
         except NotFoundError:
-            await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
+            # same for foreign and missing
+            await self.fail(ErrorCode.NOT_FOUND, CLOSE_NOT_FOUND)
             return
 
         registry: dict[str, Connection] = st.voice_connections
@@ -190,8 +206,8 @@ class Relay:
         try:
             await self._serve(conn)
         except Exception as e:  # noqa: BLE001
-            log.emit("voice_error", logging.ERROR, exc_class=type(e).__name__)
-            await self.fail("internal_error", 1011)
+            log.emit("voice_error", logging.ERROR, exc=e)
+            await self.fail(ErrorCode.INTERNAL_ERROR, 1011)
         finally:
             if registry.get(self.iid) is conn:
                 del registry[self.iid]
@@ -203,14 +219,15 @@ class Relay:
         try:
             doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
         except NotFoundError:
-            await self.fail("interview_not_found", CLOSE_NOT_FOUND)  # same for foreign and missing
+            # same for foreign and missing
+            await self.fail(ErrorCode.NOT_FOUND, CLOSE_NOT_FOUND)
             return
         if doc.state not in INTERVIEW_OPEN_STATES:
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         sc_ok = doc.scenario_id in self.ws.app.state.scenarios
         if not sc_ok:
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
 
         resumed = doc.state == INTERVIEW_LIVE
@@ -222,7 +239,7 @@ class Relay:
                 settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ABANDONED,
                 self.clock.wall(),
             )  # fmt: skip
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         if resumed and doc.disconnected_at is not None:
             gap = (self.clock.wall() - doc.disconnected_at).total_seconds()
@@ -231,19 +248,19 @@ class Relay:
                     settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                     self.clock.wall(),
                 )  # fmt: skip
-                await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+                await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
                 return
         if doc.connects >= settings.ai_max_connects:  # a reconnect loop: end it as it stands
             await _io(
                 settle_interview, self.db, settings, self.uid, self.iid, INTERVIEW_ENDED,
                 self.clock.wall(),
             )  # fmt: skip
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         carried = doc.duration_s or 0.0
         if carried >= settings.ai_max_seconds:
             await self._finish(carried)
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
         self.handle = doc.resumption_handle if resumed else None
         self.conn_id = uuid.uuid4().hex
@@ -267,7 +284,7 @@ class Relay:
             live_fields,
         )  # fmt: skip
         if won is None:
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
             return
 
         timer = ConnectedTimer(self.clock, carried)
@@ -275,7 +292,7 @@ class Relay:
             await self._open_upstream(doc)
         except VoiceProviderError:
             await self._checkpoint(timer, disconnected=True)
-            await self.fail("upstream_unavailable", 1011)
+            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE, 1011)
             return
         log.emit("voice_open", outcome="resumed" if resumed else "new")
         try:
@@ -289,25 +306,25 @@ class Relay:
             return
 
         tasks = {
-            "up": asyncio.create_task(self._pump_up(), name="up"),
-            "down": asyncio.create_task(self._pump_down(doc, timer), name="down"),
-            "timer": asyncio.create_task(self._run_timer(timer), name="timer"),
-            "poll": asyncio.create_task(self._run_poll(timer), name="poll"),
-            "stop": asyncio.create_task(conn.stop.wait(), name="stop"),
+            Outcome.UP: asyncio.create_task(self._pump_up(), name="up"),
+            Outcome.DOWN: asyncio.create_task(self._pump_down(doc, timer), name="down"),
+            Outcome.TIMER: asyncio.create_task(self._run_timer(timer), name="timer"),
+            Outcome.POLL: asyncio.create_task(self._run_poll(timer), name="poll"),
+            Outcome.STOP: asyncio.create_task(conn.stop.wait(), name="stop"),
         }
-        outcome = "client_drop"
+        outcome: Outcome | ErrorCode = Outcome.CLIENT_DROP
         try:
             done, _ = await asyncio.wait(tasks.values(), return_when=asyncio.FIRST_COMPLETED)
             for name, t in tasks.items():
                 if t in done:
                     outcome = name
-                    if name in ("up", "down", "timer", "poll") and t.exception() is not None:
+                    if name is not Outcome.STOP and t.exception() is not None:
                         exc = t.exception()
                         if isinstance(exc, _Fatal):
                             outcome = exc.outcome
                         else:
                             raise exc
-                    elif name in ("up", "down", "timer", "poll"):
+                    elif name is not Outcome.STOP:
                         outcome = t.result() or name
         finally:
             for t in tasks.values():
@@ -316,17 +333,18 @@ class Relay:
             await self._close_upstream()
 
         elapsed = min(timer.elapsed(), float(settings.ai_max_seconds))
-        if outcome == "not_live":  # settled elsewhere (End/abandon) or a newer connection owns it
-            await self.fail("interview_not_live", CLOSE_NOT_LIVE)  # no checkpoint: not ours now
-        elif outcome == "time_up":
+        if outcome is Outcome.NOT_LIVE:
+            # A different connection or settlement owns it. Skip the checkpoint.
+            await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
+        elif outcome is Outcome.TIME_UP:
             await self._finish(float(settings.ai_max_seconds))
             await self.close(1000)
-        elif outcome == "end":
+        elif outcome is Outcome.END:
             await self._finish(elapsed)
             await self.close(1000)
-        elif outcome == "upstream_unavailable":
+        elif outcome is ErrorCode.UPSTREAM_UNAVAILABLE:
             await self._checkpoint(timer, disconnected=True)
-            await self.fail("upstream_unavailable", 1011)
+            await self.fail(ErrorCode.UPSTREAM_UNAVAILABLE, 1011)
         elif conn.superseded:
             await self._checkpoint(timer, disconnected=False)
             await self.close(1000)
@@ -376,7 +394,7 @@ class Relay:
             with contextlib.suppress(Exception):
                 await s.close()
 
-    async def _pump_up(self) -> str | None:
+    async def _pump_up(self) -> Outcome | ErrorCode | None:
         """Limit microphone traffic, mute it during AI speech if enabled and watch for end."""
         gate = self.settings.ai_mic_gate
         max_frame = self.settings.ai_max_frame_bytes
@@ -385,19 +403,19 @@ class Relay:
         while True:
             msg = await self.ws.receive()
             if msg["type"] == "websocket.disconnect":
-                return "client_drop"
+                return Outcome.CLIENT_DROP
             data = msg.get("bytes")
             if data is not None:
                 if len(data) > max_frame:
-                    await self.fail("frame_too_large", CLOSE_TOO_BIG)
-                    return "frame_too_large"
+                    await self.fail(ErrorCode.BODY_TOO_LARGE, CLOSE_TOO_BIG)
+                    return ErrorCode.BODY_TOO_LARGE
                 now = self.clock.monotonic()
                 if now - window_start >= 1.0:
                     window_start, window_bytes = now, 0
                 window_bytes += len(data)
                 if window_bytes > max_rate:
-                    await self.fail("rate_limited", CLOSE_POLICY)
-                    return "rate_limited"
+                    await self.fail(ErrorCode.RATE_LIMITED, CLOSE_POLICY)
+                    return ErrorCode.RATE_LIMITED
                 if gate and self.ai_speaking:
                     continue
                 s = self.session
@@ -409,14 +427,14 @@ class Relay:
             if text is None:
                 continue
             if len(text) > RELAY_MAX_TEXT_FRAME_BYTES:
-                await self.fail("frame_too_large", CLOSE_TOO_BIG)
-                return "frame_too_large"
+                await self.fail(ErrorCode.BODY_TOO_LARGE, CLOSE_TOO_BIG)
+                return ErrorCode.BODY_TOO_LARGE
             try:
                 obj = json.loads(text)
             except ValueError:
                 continue
             if isinstance(obj, dict) and obj.get("type") == "end":
-                return "end"
+                return Outcome.END
 
     async def _set_speaking(self, on: bool) -> None:
         """Tell the client when AI speech starts or stops and update the microphone gate."""
@@ -432,7 +450,7 @@ class Relay:
             session = self.session
             reopen = False
             if session is None:
-                raise _Fatal("upstream_unavailable")
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE)
             try:
                 async for ev in session.events():
                     if isinstance(ev, (AudioOut, TurnComplete, Interrupted, ResumptionHandle)):
@@ -448,7 +466,7 @@ class Relay:
                     elif isinstance(ev, ResumptionHandle):
                         self.handle = ev.h
                         if not await self._checkpoint(timer, disconnected=False):
-                            raise _Fatal("not_live")  # another connection owns it now
+                            raise _Fatal(Outcome.NOT_LIVE)  # another connection owns it now
                     elif isinstance(ev, GoAway):
                         reopen = True
                         break
@@ -463,7 +481,7 @@ class Relay:
                 return None
             fruitless += 1
             if fruitless > RELAY_MAX_REOPENS:
-                raise _Fatal("upstream_unavailable")
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE)
             await self._close_upstream()
             await self._set_speaking(False)
             if fruitless > 1:  # a session that dies right after open: do not hot-loop
@@ -471,7 +489,7 @@ class Relay:
             try:
                 await self._open_upstream(doc)
             except VoiceProviderError:
-                raise _Fatal("upstream_unavailable") from None
+                raise _Fatal(ErrorCode.UPSTREAM_UNAVAILABLE) from None
 
     # ---- clock ----
 
@@ -483,9 +501,9 @@ class Relay:
             try:
                 doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
             except NotFoundError:
-                raise _Fatal("not_live") from None
+                raise _Fatal(Outcome.NOT_LIVE) from None
             if doc.state != INTERVIEW_LIVE or doc.conn_id != self.conn_id:
-                raise _Fatal("not_live")
+                raise _Fatal(Outcome.NOT_LIVE)
             checkpoint = asyncio.create_task(self._checkpoint(timer, disconnected=False))
             try:
                 current = await asyncio.shield(checkpoint)
@@ -495,9 +513,9 @@ class Relay:
                 await asyncio.gather(checkpoint, return_exceptions=True)
                 raise
             if not current:
-                raise _Fatal("not_live")
+                raise _Fatal(Outcome.NOT_LIVE)
 
-    async def _run_timer(self, timer: ConnectedTimer) -> str:
+    async def _run_timer(self, timer: ConnectedTimer) -> Outcome:
         """Warn the client at the configured threshold and signal when connected time runs out."""
         s = self.settings
         if timer.elapsed() < s.ai_warn_seconds:
@@ -505,13 +523,14 @@ class Relay:
             await self.send_json({"type": "warn", "at_s": s.ai_warn_seconds})
         await self.clock.sleep(max(0.0, s.ai_max_seconds - timer.elapsed()))
         await self.send_json({"type": "time_up"})
-        return "time_up"
+        return Outcome.TIME_UP
 
 
 class _Fatal(Exception):
-    """Carries a relay outcome that stops the current connection's work."""
-    def __init__(self, outcome: str) -> None:
-        super().__init__(outcome)
+    """Carries the outcome that stops the current connection's work: an internal `Outcome`, or
+    the `ErrorCode` the client is told."""
+    def __init__(self, outcome: Outcome | ErrorCode) -> None:
+        super().__init__(outcome.code if isinstance(outcome, ErrorCode) else outcome)
         self.outcome = outcome
 
 

@@ -28,9 +28,10 @@ def assert_failed(repo, blobs, sid, code):
     assert blobs.list_keys(f"alice/{sid}/") == []
 
 
-async def test_success_layout_recording_and_next_step(settings, repo, blobs):
+async def test_success_layout_recording_and_next_step(settings, repo, blobs, caplog):
     tools = StubTools(probe=OK)
-    app, sid = await run_validate(settings, repo, blobs, tiny_wav(), tools)
+    with caplog.at_level("INFO", logger="onolys_api.events"):
+        app, sid = await run_validate(settings, repo, blobs, tiny_wav(), tools)
     s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
     assert s.steps["validate"].status == "done"
@@ -46,6 +47,8 @@ async def test_success_layout_recording_and_next_step(settings, repo, blobs):
     assert len(rec.sha256) == 64
     assert tools.transcoded == [("in.bin", None)]
     assert f"{sid}-transcribe" in app.state.queue.seen  # enqueued
+    (event,) = [r.fields for r in caplog.records if r.getMessage() == "upload_validated"]
+    assert (event["session_id"], event["step"], event["status"]) == (sid, "validate", "done")
 
 
 @pytest.mark.parametrize("fmt", ["mp3", "wav", "m4a", "webm", "ogg"])
@@ -98,6 +101,55 @@ async def test_duration_bounds(settings, repo, blobs, seconds, ok):
     else:
         code = "audio_unreadable" if seconds < 1 else "audio_too_long"
         assert_failed(repo, blobs, sid, code)
+
+
+@pytest.fixture
+def long_audio_ok(monkeypatch):
+    """Raise the provider's audio ceiling above the coded limit so only the coded check can fail."""
+    from onolys_api.pipeline.presets import PresetResolver
+
+    monkeypatch.setattr(PresetResolver, "max_audio_s", lambda self, provider, model: 3600.0)
+
+
+@pytest.mark.usefixtures("long_audio_ok")
+async def test_a_whole_recording_over_25_minutes_fails_before_transcoding(settings, repo, blobs):
+    tools = StubTools(probe=ProbeResult(duration_s=25 * 60 + 1.0, audio_streams=1))
+    app, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools)
+    assert_failed(repo, blobs, sid, "session_too_long")  # discarded like audio_too_long
+    assert tools.transcoded == []  # before any work, and so before transcription
+    assert f"{sid}-transcribe" not in app.state.queue.seen
+
+
+@pytest.mark.usefixtures("long_audio_ok")
+async def test_a_recording_of_exactly_25_minutes_passes(settings, repo, blobs):
+    tools = StubTools(probe=ProbeResult(duration_s=25 * 60.0, audio_streams=1))
+    _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools)
+    assert sessions_docs.get_session(repo, "alice", sid).state == "transcribing"
+
+
+@pytest.mark.usefixtures("long_audio_ok")
+async def test_a_long_recording_with_a_narrow_time_span_passes(settings, repo, blobs):
+    tools = StubTools(probe=ProbeResult(duration_s=40 * 60.0, audio_streams=1))
+    body = {"coded_span": {"start_ms": 60_000, "end_ms": 660_000}}
+    _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools, session=body)
+    assert sessions_docs.get_session(repo, "alice", sid).state == "transcribing"
+
+
+async def test_a_time_span_starting_beyond_the_recording_fails_before_transcoding(
+    settings, repo, blobs
+):
+    tools = StubTools(probe=ProbeResult(duration_s=600.0, audio_streams=1))
+    body = {"coded_span": {"start_ms": 900_000, "end_ms": 960_000}}
+    _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools, session=body)
+    assert_failed(repo, blobs, sid, "invalid_coded_span")
+    assert tools.transcoded == []
+
+
+async def test_a_turn_span_is_not_checked_against_the_recording(settings, repo, blobs):
+    tools = StubTools(probe=OK)
+    body = {"coded_span": {"start_turn": 0, "end_turn": 4000}}
+    _, sid = await run_validate(settings, repo, blobs, MAGIC["wav"], tools, session=body)
+    assert sessions_docs.get_session(repo, "alice", sid).state == "transcribing"
 
 
 async def test_short_recording_warning_only(settings, repo, blobs):

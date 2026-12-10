@@ -90,7 +90,7 @@ class ScriptedFixture(FixtureClient):
 
         def scripted(request):
             if error:
-                error_type = (LLMUnavailable if error in {"provider_error", "provider_unavailable"}
+                error_type = (LLMUnavailable if error == "upstream_unavailable"
                               else LLMBadOutput)
                 raise error_type("Synthetic provider failure")
             if evaluation == "miti-jev":

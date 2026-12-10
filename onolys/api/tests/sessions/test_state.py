@@ -60,6 +60,7 @@ def test_happy_path_and_progress_table(repo):
         ("running", "awaiting_input"),
         ("report_ready", "uploading"),
         ("report_ready", "report_ready"),
+        ("report_ready", "running"),
     ],
 )
 def test_illegal_transitions_are_409_invalid_state(repo, start, to):
@@ -77,14 +78,14 @@ def test_deleting_is_terminal_and_reachable_from_everywhere(repo):
     assert m.TRANSITIONS["deleting"] == frozenset()
 
 
-def test_rerun_goes_from_report_ready_or_failed_and_restarts_at_45(repo):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
-    walk(repo, "report_ready")
-    m.advance(repo, UID, SID, to="running")
-    assert sessions_docs.get_status(repo, UID, SID).progress == 45
-    m.advance(repo, UID, SID, to="failed", error=SessionError(code="x"))
-    m.advance(repo, UID, SID, to="running")
-    assert sessions_docs.get_status(repo, UID, SID).progress == 45
+def test_failed_is_terminal_only_delete_leaves_it(repo):
+    assert m.TRANSITIONS["failed"] == frozenset({"deleting"})
+    walk(repo, "uploading", "validating", "failed")
+    for to in ("running", "validating", "transcribing", "awaiting_input", "uploading"):
+        with pytest.raises(ApiError) as e:
+            m.advance(repo, UID, SID, to=to)
+        assert e.value.status == 409 and e.value.details[0]["code"] == "invalid_state"
+    assert sessions_docs.get_session(repo, UID, SID).state == "failed"
 
 
 def test_failed_keeps_last_progress_and_needs_an_error(repo):
@@ -97,14 +98,8 @@ def test_failed_keeps_last_progress_and_needs_an_error(repo):
     st = sessions_docs.get_status(repo, UID, SID)
     assert (st.state, st.progress, st.error_code) == ("failed", 10, "audio_unreadable")
     assert sessions_docs.get_session(repo, UID, SID).error == SessionError(
-        code="audio_unreadable", step="validate"
+        code="audio_unreadable", step="validate", counted=False
     )
-
-
-def test_error_is_cleared_when_leaving_failed(repo):
-    walk(repo, "uploading", "validating", "failed", "running")
-    assert sessions_docs.get_status(repo, UID, SID).error_code is None
-    assert sessions_docs.get_session(repo, UID, SID).error is None
 
 
 def test_stage_weights_keys_match_engine_stages():
@@ -141,11 +136,11 @@ def test_progress_never_decreases_on_repeated_or_lower_updates(repo):
 def test_flags_and_error_code_mirror_to_status_doc(repo):
     walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
     m.advance(repo, UID, SID, flags={"transcript_ready": True, "speaker_confirmed": True})
-    m.advance(repo, UID, SID, error=SessionError(code="daily_cap_reached"))
+    m.advance(repo, UID, SID, error=SessionError(code="monthly_cap_reached"))
     st, s = sessions_docs.get_status(repo, UID, SID), sessions_docs.get_session(repo, UID, SID)
     assert st.transcript_ready and st.speaker_confirmed and not st.rating_submitted
     assert s.transcript_ready and s.speaker_confirmed
-    assert st.state == "awaiting_input" and st.error_code == "daily_cap_reached"
+    assert st.state == "awaiting_input" and st.error_code == "monthly_cap_reached"
     with pytest.raises(ValueError):
         m.advance(repo, UID, SID, flags={"bogus": True})
 

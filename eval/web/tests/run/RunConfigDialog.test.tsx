@@ -7,7 +7,7 @@ import { RunConfigDialog } from '@/run/RunConfigDialog';
 
 afterEach(cleanup);
 const run = (over: Partial<RunSummary> = {}): RunSummary => ({
-  can_manage: true, run_id: 'run_7f3a', status: 'done', created_at: '2026-11-26T09:00:00Z', name: 'Pilot 4',
+  can_manage: true, error_code: null, run_id: 'run_7f3a', status: 'done', created_at: '2026-11-26T09:00:00Z', name: 'Pilot 4',
   input: { dataset_id: 'annomi-sample', session_ids: ['gi', 'persuade'] },
   launch_id: 'launch', engine: 'miti', combo: { model: 'claude-sonnet-4.5', tier: 'standard', effort: 'medium' },
   combo_key: 'claude-sonnet-4.5/standard/medium', session_count: 2, session_set_hash: 'hash', repeats: 3, change_goal: 'reduce alcohol use', language: 'en',

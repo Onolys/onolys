@@ -3,14 +3,7 @@
 from typing import Any
 
 DESCRIPTION = (
-    "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). "
-    "Documentation endpoints are available only in local/test environments. The contract is this "
-    "document. The machine-readable schemas live in `docs/contracts/public/`.\n\n"
-    "Errors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. "
-    "Each detail has a stable `code` and, for `rating_invalid`, the card `field` path. "
-    "Mutations return `202` immediately. The session `status` moves `created` → `uploading` "
-    "(→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → "
-    "`running` → `report_ready` (or `failed`)."
+    "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`)."  # noqa: E501
 )
 
 # statuses every operation can return, plus per-operation ones (kept in step with the routes)
@@ -23,7 +16,6 @@ EXTRA: dict[str, tuple[int, ...]] = {
     "completeAudioUpload": (409, 503),
     "confirmSpeakers": (409, 422),
     "putRating": (422,),
-    "startRun": (409, 422, 429, 503),
     "getTranscript": (409,),
     "getSpeakers": (409,),
     "createInterview": (422,),

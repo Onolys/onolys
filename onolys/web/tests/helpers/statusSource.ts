@@ -64,7 +64,6 @@ export function statusDoc(overrides: Partial<SessionStatusDoc> = {}): SessionSta
     progress: 0,
     error_code: null,
     error_kind: null,
-    retries_left: null,
     counted: null,
     latest_report_version: null,
     updated_at: "2026-01-01T00:00:00.000Z",

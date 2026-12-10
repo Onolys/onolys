@@ -1,7 +1,6 @@
 const { test, expect } = require("@playwright/test");
-const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport, firestore } = require("./helpers.cjs");
+const { signUpVerified, observeApi, api, uploadSession, confirmSpeaker, expectReport } = require("./helpers.cjs");
 const { accountMenu } = require("./helpers.cjs");
-const { retryFailedRun } = require("./session-fixtures.cjs");
 
 test.beforeEach(({ page }) => observeApi(page));
 
@@ -22,11 +21,17 @@ test("default journey: signup, verify, goal and audio, clinician, one final repo
   expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(1);
 });
 
-test("default journey: system failure and real Retry starts a second run", async ({ page }) => {
-  await signUpVerified(page, "journey-retry@example.com");
-  const sid = await uploadSession(page, { title: "Retry fixture [fail:code]" });
+test("default journey: system failure is final, offers a new session and no Retry", async ({ page }) => {
+  await signUpVerified(page, "journey-failure@example.com");
+  const sid = await uploadSession(page, { title: "Failure fixture [fail:code]" });
   await confirmSpeaker(page);
-  await retryFailedRun(page, sid);
+  const card = page.getByRole("alert");
+  await expect(card).toContainText(`Reference: ${sid}`, { timeout: 60_000 });
+  await expect(card.getByRole("link", { name: "Start a new session", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  const runs = (await (await api(page, `/sessions/${sid}/runs`)).json()).items;
+  expect(runs).toHaveLength(1);
+  expect(runs[0].status).toBe("failed");
 });
 
 test("deletion journey: sessions to report to confirmed deletion persists after reload", async ({ page }) => {
@@ -51,8 +56,8 @@ test("settings journey: account usage without API tools and return to sessions",
   await accountMenu(page, "Settings");
   const main = page.getByRole("main");
   const usage = await (await api(page, "/usage")).json();
-  expect(usage.eval.day.used).toBe(0);
-  await expect(main.getByRole("region", { name: "Usage", exact: true })).toContainText(`${usage.eval.day.cap} of ${usage.eval.day.cap} left today`);
+  expect(usage.eval.month.used).toBe(0);
+  await expect(main.getByRole("region", { name: "Usage", exact: true })).toContainText(`${usage.eval.month.cap} of ${usage.eval.month.cap} left this month`);
   await expect(main.getByText(/account removal/i)).toBeVisible();
   await expect(main.getByRole("button", { name: /API key|Sign out/i })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "API docs" })).toHaveCount(0);
@@ -87,26 +92,6 @@ test("user-file failure: real no-speech transcription stops with a final actiona
   expect(detail.status).toBe("failed");
   expect(detail.error.code).toBe("no_speech");
   expect(detail.error_kind).toBe("user_file");
-  expect(detail.retries_left).toBe(0);
   await expect(page.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
   expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(0);
-});
-
-test("default journey: real daily cap holds auto-start with reset time, then manual Start succeeds", async ({ page }) => {
-  await signUpVerified(page, "journey-cap@example.com");
-  const sid = await uploadSession(page, { title: "Cap held" });
-  const session = await firestore(page, `sessions/${sid}`);
-  const uid = session.fields.uid.stringValue;
-  // Scope the quota override to this fresh user's pre-start fixture; the API decides the held state.
-  const limits = (day) => ({ limits: { mapValue: { fields: { eval: { mapValue: { fields: { day: { integerValue: String(day) } } } } } } } });
-  await firestore(page, `users/${uid}`, limits(0));
-  await confirmSpeaker(page);
-  await expect(page.getByRole("status")).toContainText(/You've reached today's limit\. You can start the coding run after .+\./);
-  expect((await (await api(page, `/sessions/${sid}/runs`)).json()).items).toHaveLength(0);
-  await firestore(page, `users/${uid}`, limits(20));
-  await page.reload();
-  const response = page.waitForResponse((r) => r.url().endsWith(`/sessions/${sid}/runs`) && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  expect((await response).status()).toBe(202);
-  await expectReport(page, sid);
 });

@@ -13,7 +13,7 @@ DEPLOYED = {"ENV": "prod", "UID_HMAC_KEY": "k", "GCP_PROJECT": "p",
 def test_defaults_local():
     s = settings_from_env({"ENV": "local"})
     assert (s.env, s.service_mode, s.adapters) == ("local", "combined", "stub")
-    assert (s.session_cap_day, s.ai_cap_day) == (10, 5)
+    assert (s.session_cap_month, s.ai_cap_month) == (10, 5)
     assert s.session_bucket == ""
     assert s.app_base_url == ""
 
@@ -42,8 +42,8 @@ def test_env_is_required():
 
 
 def test_bad_scalar_value():
-    with pytest.raises(ConfigError, match="SESSION_CAP_DAY"):
-        settings_from_env({"ENV": "local", "SESSION_CAP_DAY": "many"})
+    with pytest.raises(ConfigError, match="SESSION_CAP_MONTH"):
+        settings_from_env({"ENV": "local", "SESSION_CAP_MONTH": "many"})
 
 
 @pytest.mark.parametrize("env", ["local", "test", "staging", "prod"])

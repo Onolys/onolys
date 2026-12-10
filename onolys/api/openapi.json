@@ -81,10 +81,10 @@
         "type": "object"
       },
       "CancelResult": {
-        "description": "Whether stopping processing consumed a unit of the caller's daily allowance.",
+        "description": "Whether stopping processing consumed a unit of the caller's monthly allowance.",
         "properties": {
           "counted": {
-            "description": "Did the cancel use a unit of the daily limit",
+            "description": "Did the session hold a unit of the monthly limit at cancel",
             "title": "Counted",
             "type": "boolean"
           }
@@ -506,31 +506,25 @@
               "speakers_not_separated",
               "transcription_failed",
               "rating_invalid",
-              "daily_cap_reached",
+              "monthly_cap_reached",
               "interview_cap_reached",
-              "concurrent_runs",
               "email_unverified",
               "conflict",
               "interview_too_long",
               "email_unavailable",
               "feature_disabled",
               "no_access",
-              "provider_credits_exhausted"
+              "provider_credits_exhausted",
+              "email_unconfigured",
+              "email_send_failed",
+              "auth_links_failed",
+              "enqueue_failed",
+              "configuration_error",
+              "attempts_exhausted",
+              "scheduler_error"
             ],
             "title": "Code",
             "type": "string"
-          },
-          "field": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`/`-joined path of the offending field in the rating card or transcript (e.g. `globals/cct/reason`); `$` is the whole input. Set on `rating_invalid` or transcript upload errors. A path only, never user text.",
-            "title": "Field"
           },
           "issue": {
             "anyOf": [
@@ -551,7 +545,7 @@
                 "type": "null"
               }
             ],
-            "description": "What is wrong at `field`. Set on rating or transcript upload errors.",
+            "description": "What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors.",
             "title": "Issue"
           },
           "message": {
@@ -561,14 +555,14 @@
           "period": {
             "anyOf": [
               {
-                "const": "day",
+                "const": "month",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Which usage period was exhausted. Set on `daily_cap_reached` and `interview_cap_reached`.",
+            "description": "Which usage period was exhausted. Set on `monthly_cap_reached` and `interview_cap_reached`.",
             "title": "Period"
           }
         },
@@ -778,14 +772,14 @@
         "type": "object"
       },
       "KindUsage": {
-        "description": "The daily quota snapshot for one metered activity.",
+        "description": "The monthly quota snapshot for one metered activity.",
         "properties": {
-          "day": {
+          "month": {
             "$ref": "#/components/schemas/Period"
           }
         },
         "required": [
-          "day"
+          "month"
         ],
         "title": "KindUsage",
         "type": "object"
@@ -1111,31 +1105,6 @@
         "title": "ResetRequest",
         "type": "object"
       },
-      "RetryStarted": {
-        "description": "The resumed processing state and the new job ID when coding restarts.",
-        "properties": {
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The new run, when the failed step was `run`",
-            "title": "Run Id"
-          },
-          "session": {
-            "$ref": "#/components/schemas/SessionRef"
-          }
-        },
-        "required": [
-          "session"
-        ],
-        "title": "RetryStarted",
-        "type": "object"
-      },
       "RunList": {
         "description": "The coding attempts available for one session, ordered from earliest to latest.",
         "properties": {
@@ -1151,70 +1120,6 @@
           "items"
         ],
         "title": "RunList",
-        "type": "object"
-      },
-      "RunRequest": {
-        "additionalProperties": false,
-        "description": "Optional overrides for a coding job that reuses the session's transcript.",
-        "properties": {
-          "coded_span": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CodedSpan"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Half-open milliseconds or zero-based turn range; null codes all turns."
-          },
-          "n_runs": {
-            "anyOf": [
-              {
-                "maximum": 5.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Default: the session's",
-            "title": "N Runs"
-          },
-          "preset": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Allowlisted; LLM routes only",
-            "title": "Preset"
-          }
-        },
-        "title": "RunRequest",
-        "type": "object"
-      },
-      "RunStarted": {
-        "description": "Acknowledgement with the identifier clients can use to follow the queued job.",
-        "properties": {
-          "run_id": {
-            "title": "Run Id",
-            "type": "string"
-          },
-          "session": {
-            "$ref": "#/components/schemas/SessionRef"
-          }
-        },
-        "required": [
-          "run_id",
-          "session"
-        ],
-        "title": "RunStarted",
         "type": "object"
       },
       "RunView": {
@@ -1482,7 +1387,7 @@
                 "type": "null"
               }
             ],
-            "description": "Did the session end (cancelled or failed) having used a unit; null n/a",
+            "description": "Did the session end (cancelled or failed) still holding a unit; null n/a",
             "title": "Counted"
           },
           "created_at": {
@@ -1522,7 +1427,7 @@
           },
           "free_run": {
             "default": false,
-            "description": "True for an interview session whose free run stands: its run, and Try again after a failed free run, cost nothing against the daily evaluation cap.",
+            "description": "True for an interview session whose free run stands: its run costs nothing against the monthly evaluation cap.",
             "title": "Free Run",
             "type": "boolean"
           },
@@ -1595,18 +1500,6 @@
             "description": "Base percent of the next stage (99 on the last); null when none",
             "title": "Progress Next"
           },
-          "retries_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Retries left after a transient failure (0 otherwise); null if ok",
-            "title": "Retries Left"
-          },
           "stage_expected_s": {
             "anyOf": [
               {
@@ -1642,7 +1535,7 @@
                 "type": "null"
               }
             ],
-            "description": "First entry to uploading (a re-run: its start); null before",
+            "description": "First entry to uploading. Null before uploading begins.",
             "title": "Started At"
           },
           "status": {
@@ -1772,7 +1665,7 @@
                 "type": "null"
               }
             ],
-            "description": "Did the session end (cancelled or failed) having used a unit; null n/a",
+            "description": "Did the session end (cancelled or failed) still holding a unit; null n/a",
             "title": "Counted"
           },
           "created_at": {
@@ -2155,11 +2048,6 @@
             "title": "Coded Max Duration S",
             "type": "integer"
           },
-          "coded_max_words": {
-            "description": "Most words in a coded portion",
-            "title": "Coded Max Words",
-            "type": "integer"
-          },
           "extensions": {
             "items": {
               "type": "string"
@@ -2213,14 +2101,13 @@
           "transcript_max_bytes",
           "transcript_min_words",
           "session_title_max_chars",
-          "coded_max_duration_s",
-          "coded_max_words"
+          "coded_max_duration_s"
         ],
         "title": "UploadLimits",
         "type": "object"
       },
       "Usage": {
-        "description": "The caller's separate daily allowances for coding and practice interviews.",
+        "description": "The caller's separate monthly allowances for coding and practice interviews.",
         "properties": {
           "eval": {
             "$ref": "#/components/schemas/KindUsage"
@@ -2267,7 +2154,7 @@
     }
   },
   "info": {
-    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the card `field` path. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
+    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
     "title": "Onolys API",
     "version": "0.1.0"
   },
@@ -2326,7 +2213,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2398,7 +2285,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2516,7 +2403,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2615,7 +2502,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2731,7 +2618,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2798,7 +2685,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2897,7 +2784,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -2964,7 +2851,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3072,7 +2959,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3169,7 +3056,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -3189,7 +3076,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3281,7 +3168,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3388,7 +3275,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3487,7 +3374,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3584,7 +3471,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -3604,7 +3491,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3697,7 +3584,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -3717,7 +3604,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3753,7 +3640,7 @@
     },
     "/v1/sessions/{id}/cancel": {
       "post": {
-        "description": "Moves a session in any in-progress state (`created` ... `running`) to the terminal `cancelled` state in one transaction; workers stop at their next check and nothing is deleted. `counted` says whether a unit was used: transcription had started and no run was reserved (interview sessions never count). Repeating it answers 200 with the same `counted` and charges nothing more. Never 429, even over the cap. `report_ready` and `failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404.",
+        "description": "Moves a session in any in-progress state (`created` ... `running`) to the terminal `cancelled` state in one transaction; workers stop at their next check and nothing is deleted. `counted` says whether the session holds a charged unit (a refunded one, or an interview session, never counts); a cancel itself charges and refunds nothing. Repeating it answers 200 with the same `counted`. Never 429, even over the cap. `report_ready` and `failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404.",
         "operationId": "cancelSession",
         "parameters": [
           {
@@ -3826,7 +3713,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -3925,7 +3812,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4032,7 +3919,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4131,7 +4018,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4241,7 +4128,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4262,105 +4149,6 @@
         "summary": "One report by integer version (the public report address)",
         "tags": [
           "runs"
-        ]
-      }
-    },
-    "/v1/sessions/{id}/retry": {
-      "post": {
-        "description": "Allowed only for a `failed` session whose error kind is `transient`, with retries left (`MAX_SESSION_RETRIES`, 3) and no final rating; otherwise 409 `invalid_state`. One transaction counts the retry and moves the state: `validate` re-enters `validating` (409 if the staged upload is gone), `transcribe` re-enters `transcribing` with a fresh step record, `run` starts a new run with the failed run's preset, n_runs and span, reserving a unit like a fresh start (429 `daily_cap_reached` or `concurrent_runs`; a refused retry is not counted).",
-        "operationId": "retrySession",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "pattern": "^[0-9a-f]{32}$",
-              "title": "Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RetryStarted"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Retry the step that failed (capped, one path for every step)",
-        "tags": [
-          "sessions"
         ]
       }
     },
@@ -4439,7 +4227,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4458,140 +4246,6 @@
           }
         ],
         "summary": "The session's runs, oldest first",
-        "tags": [
-          "runs"
-        ]
-      },
-      "post": {
-        "description": "Needs the transcript and the confirmed speaker; uses the stored final rating revision or runs as no-rating. `preset` changes LLM routes only (the transcript is reused). Counts against the daily cap: 429 `daily_cap_reached`; 429 `concurrent_runs` while another run is in progress. 409 `rating_final` once a report exists (the rating is final: no re-run, interview sessions included). 409 `invalid_state` while a run is in progress, before the inputs exist, or on a failed session (use `POST /sessions/{id}/retry`).",
-        "operationId": "startRun",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "pattern": "^[0-9a-f]{32}$",
-              "title": "Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/RunRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunStarted"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`internal_error`"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "`upstream_unavailable`: retry shortly"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Start the first run by hand (held back by the cap)",
         "tags": [
           "runs"
         ]
@@ -4662,7 +4316,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -4682,7 +4336,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4781,7 +4435,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -4801,7 +4455,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -4890,7 +4544,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -4910,7 +4564,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5022,7 +4676,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5089,7 +4743,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5115,7 +4769,7 @@
     },
     "/v1/usage": {
       "get": {
-        "description": "Check your daily allowance, amount used and reset time for each metered activity.",
+        "description": "Check your monthly allowance, amount used and reset time for each metered activity.",
         "operationId": "getUsage",
         "responses": {
           "200": {
@@ -5156,7 +4810,7 @@
                 }
               }
             },
-            "description": "`daily_cap_reached` (daily run cap), `concurrent_runs` (a run is already in progress) or `rate_limited`"
+            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
           },
           "500": {
             "content": {
@@ -5174,7 +4828,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Usage and caps (UTC day)",
+        "summary": "Usage and caps (UTC month)",
         "tags": [
           "usage"
         ]

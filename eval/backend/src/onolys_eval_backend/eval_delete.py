@@ -4,7 +4,8 @@ import hashlib
 import hmac
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import require_run
 from onolys_eval_backend.constants import (
@@ -16,6 +17,7 @@ from onolys_eval_backend.constants import (
 from onolys_eval_backend.constants import (
     TERMINAL_RUN_STATES,
 )
+from onolys_eval_backend.errors import error, integer_label
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.responses import DeleteRequest, SavedRun
 from onolys_eval_backend.scheduler.plan import provider_of
@@ -52,9 +54,11 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
     except Exception as exc:
         emit(
             logger, "eval_run_delete_failed", logging.ERROR,
-            eval_run_id=eval_run_id, n=n, exc_class=type(exc).__name__,
+            exc=exc, eval_run_id=eval_run_id, n=n, error_code=ErrorCode.INTERNAL_ERROR,
         )
-        repository.update_run(eval_run_id, {"delete_error": "internal_error", "delete_n": n})
+        repository.update_run(
+            eval_run_id, {"delete_error": ErrorCode.INTERNAL_ERROR.code, "delete_n": n},
+        )
         if n < MAX_ATTEMPTS:
             services.queue.enqueue(
                 "delete", {"eval_run_id": eval_run_id, "n": n + 1}, delay_seconds=RETRY_DELAY_S,
@@ -70,14 +74,17 @@ def delete_run(request: Request, run_id: str, body: DeleteRequest):
     """Queue deletion of a finished run after its ID is confirmed."""
     services = request.app.state.services
     if body.confirm_run_id != run_id:
-        raise HTTPException(422, "confirm_run_id must equal the run id.")
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="confirm_run_id does not match the run id in the request path",
+        )
     repository = services.repository
     doc = require_run(repository, run_id, request.state.user_uid, write=True)
     if doc.get("status") not in TERMINAL_RUN_STATES | {"deleting"}:
-        raise HTTPException(409, {
-            "code": "run_active",
-            "message": "Cancel the run and wait for it to finish before deleting it.",
-        })
+        error(
+            ErrorCode.INVALID_STATE,
+            detail=f"run {run_id} is {doc.get('status')}; only a finished run can be deleted",
+        )
     n = int(doc.get("delete_n") or 0) + 1
     repository.update_run(run_id, {"status": "deleting", "delete_n": n, "delete_error": None})
     emit(
@@ -96,7 +103,10 @@ def dispatch_delete(services, body: dict):
     """Validate the queued run and attempt identifiers before processing deletion."""
     eval_run_id, n = body.get("eval_run_id"), body.get("n")
     if not isinstance(eval_run_id, str) or not eval_run_id or not isinstance(n, int) or n < 1:
-        raise HTTPException(422, "An eval run id and attempt number are required.")
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"eval_run_id is {type(eval_run_id).__name__}, n is {integer_label(n)}; a non-empty eval_run_id and an attempt number of at least 1 are required",  # noqa: E501
+        )
     run_delete(services, eval_run_id, n)
     return {"status": "ok"}
 

@@ -18,15 +18,18 @@ from google.api_core.exceptions import (
     TooManyRequests,
 )
 from onolys_api.external.gcs.blobs import drop, pack
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import (
     ConfigError,
     Engine,
     EngineError,
     LLMConfig,
+    LLMCreditsExhausted,
     MetricsCollector,
     OutputInvalid,
     RunOptions,
     RunRequest,
+    is_transient,
     make_client,
 )
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,6 +43,7 @@ from onolys_eval_backend.constants import (
     ROUTER_COOLDOWN_S,
     ROUTER_INTERNAL_RETRIES,
 )
+from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_sessions import canonical_sha256, read_transcript
 from onolys_eval_backend.logs import emit
 
@@ -61,17 +65,21 @@ def _usage(metrics):
     }
 
 
-def _error_code(error):
-    """Map validation, deadline, configuration, and engine failures to stored cell codes."""
+def _error_code(error: Exception) -> ErrorCode:
+    """Classify a cell failure and preserve specific codes from the engine."""
     if isinstance(error, (OutputInvalid, jsonschema.ValidationError)):
-        return "output_invalid"
-    if isinstance(error, TimeoutError):
-        return "deadline_exceeded"
+        return ErrorCode.OUTPUT_INVALID
     if isinstance(error, ConfigError):
-        return "configuration_error"
+        return ErrorCode.CONFIGURATION_ERROR
+    if isinstance(error, TimeoutError):
+        return ErrorCode.DEADLINE_EXCEEDED
+    if isinstance(error, LLMCreditsExhausted):
+        return ErrorCode.PROVIDER_CREDITS_EXHAUSTED
+    if is_transient(error):
+        return ErrorCode.UPSTREAM_UNAVAILABLE
     if isinstance(error, EngineError):
-        return getattr(error, "code", "run_failed")
-    return "internal_error"
+        return ErrorCode.from_code(getattr(error, "code", None)) or ErrorCode.RUN_FAILED
+    return ErrorCode.INTERNAL_ERROR
 
 
 class CellWorker:
@@ -125,7 +133,7 @@ class CellWorker:
             await asyncio.to_thread(drop, self.repository.db.blobs, pointer)
         except Exception as error:
             emit(logger, "report_blob_cleanup_failed", logging.WARNING,
-                 run_id=cell_id, exc_class=type(error).__name__)
+                 run_id=cell_id, exc=error)
 
     async def execute(self, cell_id: str) -> str:
         """Claim an attempt, validate its output, and retry after transient storage errors."""
@@ -173,16 +181,18 @@ class CellWorker:
                 updates = {
                     "status": "done", "report": None if pointer else result.output,
                     "report_pointer": pointer.model_dump() if pointer else None,
-                    "usage": result.run_info.usage.model_dump(mode="json"), "error": None,
+                    "usage": result.run_info.usage.model_dump(mode="json"), "error_code": None,
                     "run_info": result.run_info.model_dump(mode="json"),
                 }
             except TRANSIENT_STORAGE:
                 raise
             except Exception as error:
-                emit(logger, "cell_failed", logging.ERROR, **fields,
-                     error_code=_error_code(error), exc_class=type(error).__name__)
-                updates = {"status": "failed", "error": {"code": _error_code(error)},
-                           "usage": _usage(metrics), "report": None, "report_pointer": None}
+                code = _error_code(error)
+                emit(logger, "cell_failed", logging.ERROR, **fields, error_code=code, exc=error)
+                updates = {
+                    **failed_update(code), "usage": _usage(metrics),
+                    "report": None, "report_pointer": None,
+                }
             updates["timing"] = {"elapsed_s": round(monotonic() - started, 3)}
             saved = await asyncio.to_thread(
                 repo.finish_cell, cell_id, owner, cell.attempt, updates,

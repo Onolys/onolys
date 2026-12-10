@@ -5,8 +5,10 @@ from copy import deepcopy
 
 import pytest
 from helpers.app import AUTH, client
+from helpers.errors import assert_registry_error
 from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, start
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import MAX_CHANGE_GOAL_CHARS
 
 from onolys_eval_backend.constants import CELL_MAX_ATTEMPTS, MAX_UNITS
@@ -168,13 +170,8 @@ def test_rerun_rejects_saved_model_kind_mismatch(
     services.repository.update_run(rid, {"model_kind": saved_kind})
     before = list_runs(services.repository)
     response = rerun(c, rid)
-    assert response.status_code == 422, response.text
-    assert response.json()["error"] == {
-        "code": "model_kind_mismatch",
-        "message": f"Evaluation {engine!r} cannot use model {model!r}.",
-        "engine": engine,
-        "model": model,
-    }
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    assert engine not in response.text and model not in response.text
     assert list_runs(services.repository) == before
     assert len(sessions_of(services)) == 1 and len(queued(services)) == 1
 
@@ -188,13 +185,13 @@ def test_rerun_refused_when_pinned_session_missing_or_transcript_changed(service
 
     services.repository.update_run(rid, {"sessions": {"f" * 32: entry}})
     r = rerun(c, rid)
-    assert r.status_code == 409 and "no longer" in r.json()["detail"].lower()
+    assert_registry_error(r, ErrorCode.INVALID_STATE)
 
     changed = deepcopy(entry)
     changed["transcript_sha256"] = "0" * 64
     services.repository.update_run(rid, {"sessions": {sid: changed}})
     r = rerun(c, rid)
-    assert r.status_code == 409 and "changed" in r.json()["detail"].lower()
+    assert_registry_error(r, ErrorCode.INVALID_STATE)
     assert snapshot == (len(queued(services)), len(list_runs(services.repository)))
 
 
@@ -205,7 +202,7 @@ def test_rerun_refused_when_pinned_transcript_blob_is_gone(services):
     assert services.blobs.delete(services.repository.get_session(sid).transcript_ref.path)
     snapshot = (len(queued(services)), len(list_runs(services.repository)))
     r = rerun(c, rid)
-    assert r.status_code == 409 and "no longer" in r.json()["detail"].lower()
+    assert_registry_error(r, ErrorCode.INVALID_STATE)
     assert snapshot == (len(queued(services)), len(list_runs(services.repository)))
 
 

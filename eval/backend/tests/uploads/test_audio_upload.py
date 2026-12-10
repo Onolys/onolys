@@ -126,7 +126,7 @@ def test_upload_json_is_bounded_before_route_dispatch(path, services):
 
     response = asyncio.run(post())
     assert response.status_code == 413
-    assert response.json()["error"]["code"] == "upload_too_large"
+    assert response.json()["error"]["code"] == "body_too_large"
     assert response.headers["cache-control"] == "private, no-store"
     assert response.headers["access-control-allow-origin"] == ENV["CORS_ORIGINS"]
     assert {doc.id for doc in uploads.stream()} == before

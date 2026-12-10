@@ -2,6 +2,7 @@
 
 from helpers.app import AUTH, client
 from helpers.uploads import upload_recording
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.constants import TRANSCRIBE_DEADLINE_S
 
@@ -24,5 +25,7 @@ def test_lost_last_poll_is_reconciled_on_read(services, clock):
     assert c.get(f"/v1/uploads/{uid}", headers=AUTH).json()["status"] == "transcribing"
     clock.advance(TRANSCRIBE_DEADLINE_S + 1)
     body = c.get(f"/v1/uploads/{uid}", headers=AUTH).json()
-    assert body["status"] == "failed" and body["error"]["code"] == "transcription_timeout"
+    assert body["status"] == "failed" and body["error"] == {
+        "code": "deadline_exceeded", "message": ErrorCode.DEADLINE_EXCEEDED.message,
+    }
     assert services.repository.get_upload(uid)["status"] == "failed"

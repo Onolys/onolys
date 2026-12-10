@@ -21,6 +21,7 @@ from onolys_api.tasks.errors import PermanentError
 from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec
 from onolys_api.usage import docs as usage_docs
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.unit
 INFRA = Path(__file__).resolve().parents[3] / "infra/modules/runtime-core/main.tf"
@@ -64,20 +65,17 @@ async def test_file_check_failure_discards_session_and_keeps_only_a_stub(
     settings, repo, blobs, name
 ):
     data, tools, size, code = CASES[name]
-    before = usage_docs.get_usage(repo, "alice", "2026-01-01")
+    before = usage_docs.get_usage_month(repo, "alice", "2026-01")
     if code == "audio_too_large":  # the staged object is over the limit (never uploaded for real)
         real_size = blobs.size
         blobs.size = lambda k: MAX_UPLOAD_BYTES + 1 if k.startswith("uploads/") else real_size(k)  # type: ignore[method-assign]
     app, sid = await run_validate(settings, repo, blobs, data, tools, size=size)
     assert_discarded(repo, blobs, sid, code)
-    assert usage_docs.get_usage(repo, "alice", "2026-01-01") == before  # nothing counted
+    assert usage_docs.get_usage_month(repo, "alice", "2026-01") == before  # nothing counted
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).status_code == 404
         listed = (await c.get("/v1/sessions", headers=alice_headers())).json()
         assert sid not in [s["id"] for s in listed["items"]]
-    # upload-failed stubs are not retryable
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        assert (await c.post(f"/v1/sessions/{sid}/retry", headers=alice_headers())).status_code == 404
 
 
 async def test_discard_removes_recordings_and_runs_too(repo):
@@ -116,7 +114,7 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
     app = create_app(settings, db=repo, blobs=blobs, audio_tools=StubTools(probe=OK))
 
     def boom(ctx):
-        raise PermanentError("transcription_failed")
+        raise PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
     app.state.runner.handlers["transcribe"] = HandlerSpec(step="transcribe", failure_stage="stt").bind(boom)
     calls: list[str] = []
@@ -149,7 +147,7 @@ async def test_transient_validate_error_keeps_data(settings, repo, blobs):
     sessions_docs.update_session(repo, "alice", sid, {"steps.validate.status": "pending", "state": "validating"})
 
     def fn(ctx):
-        raise PermanentError("internal_error")
+        raise PermanentError(ErrorCode.INTERNAL_ERROR)
 
     app.state.runner.handlers["validate"] = HANDLER_SPECS["validate"].bind(fn)
     app.state.runner.handle(TaskPayload(kind="validate", uid="alice", sid=sid))

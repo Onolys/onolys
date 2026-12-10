@@ -8,11 +8,12 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { unwrap } from "../../api/client";
 import { describeError, pageLoadError } from "../../api/errors";
+import { ApiErrorCode } from "../../api/errorCodes";
 import { useApiClient } from "../../api/useApiClient";
 import { reasonForError, track } from "../../app/analytics";
 import { ErrorCard } from "../../api/ErrorCard";
 import { UsageBar } from "../usage/UsageBar";
-import { blockingPeriod } from "../usage/usage";
+import { blockingPeriod, formatResetDate } from "../usage/usage";
 import { USAGE_KEY, useUsage } from "../usage/useUsage";
 import { interviewCapText } from "./capText";
 import { ROUTES, interviewPath } from "../../constants";
@@ -30,7 +31,7 @@ export function NewInterviewPage() {
     queryFn: async () => unwrap(await client.GET("/scenarios")),
   });
   const usage = useUsage();
-  const blocking = blockingPeriod(usage.data, "interview");
+  const blocking = blockingPeriod(usage.isError ? undefined : usage.data, "interview");
 
   const [scenarioId, setScenarioId] = useState<string | null>(null);
   const [voice, setVoice] = useState<string | null>(null);
@@ -93,6 +94,7 @@ export function NewInterviewPage() {
   }
 
   const err = start.error ? describeError(start.error) : null;
+  const capError = err?.code === ApiErrorCode.INTERVIEW_CAP_REACHED;
 
   return (
     <div className={PAGE}>
@@ -154,8 +156,10 @@ export function NewInterviewPage() {
           <ErrorNote role="alert">We couldn't use your microphone. Allow it in your browser's site settings and test again.</ErrorNote>
         ) : null}
 
-        {blocking ? <Notice>{interviewCapText(blocking)}</Notice> : null}
-        {err ? <ErrorCard code={err.code} reference={err.requestId} /> : null}
+        {blocking && !capError ? <Notice>{interviewCapText(blocking)}</Notice> : null}
+        {err ? (
+          <ErrorCard code={err.code} reference={err.requestId} resetsAt={formatResetDate(usage.data?.interview.month.resets_at)} />
+        ) : null}
 
         <div className={ACTIONS}>
           <Button type="submit" disabled={!chosen || blocking !== null || start.isPending}>

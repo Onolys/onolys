@@ -12,6 +12,7 @@ from onolys_api.sessions import inputs
 from onolys_api.sessions.creation import CreateSessionResponse, SessionRef
 from onolys_api.sessions.inputs import persist_transcript, transcript_upload_session
 from onolys_api.utils.constants import MAX_TRANSCRIPT_BYTES
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_RESPONSES, ApiError
 from onolys_api.utils.ids import ResourceId
 from onolys_api.utils.request_body import BodyTooLarge, read_bounded_body
@@ -26,19 +27,8 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 def _public_error(error: TranscriptInputError) -> ApiError:
-    """Keep the input issue in the API response and use 413 for oversized input."""
-    return ApiError(
-        413 if error.code == "transcript_too_large" else 422,
-        error.message,
-        [
-            {
-                "code": error.code,
-                "message": error.message,
-                "field": error.field,
-                "issue": error.issue,
-            }
-        ],
-    )
+    """Keep the input issue code in the API response; its constructed detail is logged."""
+    return ApiError(error.code, issue=error.issue, detail=error.detail)
 
 
 @router.put(
@@ -69,7 +59,10 @@ async def upload_transcript(
     session = await run_in_threadpool(transcript_upload_session, db, user.uid, id)
     media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if media not in ("application/json", "text/plain"):
-        raise ApiError.of(415, "unsupported_media_type", "Use application/json or text/plain.")
+        raise ApiError(
+            ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+            detail=f"unsupported transcript Content-Type ({len(media)} characters)",
+        )
 
     # Keep the transcript-specific size error and validate the whole body before parsing.
     try:
@@ -77,7 +70,8 @@ async def upload_transcript(
         transcript, clinician = decode_transcript(bytes(raw), media)
     except BodyTooLarge:
         raise _public_error(TranscriptInputError(
-            "transcript_too_large", "The transcript may contain at most 1 MiB.", "$", "too_large"
+            ErrorCode.TRANSCRIPT_TOO_LARGE,
+            f"transcript body exceeds {MAX_TRANSCRIPT_BYTES} bytes", "too_large",
         )) from None
     except TranscriptInputError as error:
         raise _public_error(error) from None
@@ -131,8 +125,7 @@ class TranscriptView(Transcript):
     response_model=SpeakersView,
     summary="Speakers with sample lines, for picking the clinician",
     description=(
-        "Every speaker in first-appearance order, each with up to 3 sample lines. 409 "
-        "`invalid_state` until the transcript is ready."
+        "Every speaker in first-appearance order, each with up to 3 sample lines. 409 `invalid_state` until the transcript is ready."  # noqa: E501
     ),
 )
 def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
@@ -148,10 +141,7 @@ def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
     response_model=ConfirmResponse,
     summary="Pick the clinician speaker (every other speaker is the client)",
     description=(
-        "First selection is allowed in `awaiting_input` once the transcript is ready. "
-        "An identical confirmed selection returns 202 without writing and may start the first "
-        "run, including after a run starts. A different selection or a failed/cancelled session "
-        "is 409 `invalid_state`; deleting sessions are 404."
+        "First selection is allowed in `awaiting_input` once the transcript is ready. An identical confirmed selection returns 202 without writing and may start the first run, including after a run starts. A different selection or a failed/cancelled session is 409 `invalid_state`; deleting sessions are 404."  # noqa: E501
     ),
 )
 def confirm_speakers(
@@ -174,8 +164,7 @@ def confirm_speakers(
     response_model=TranscriptView,
     summary="The transcript, with roles once the clinician is confirmed",
     description=(
-        "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into "
-        "`turn.text`. 409 `invalid_state` before transcription finishes."
+        "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes."  # noqa: E501
     ),
 )
 def get_transcript(

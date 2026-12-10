@@ -72,15 +72,18 @@ class StubTools:
 OK = ProbeResult(duration_s=15 * 60.0, audio_streams=1, video_streams=0)
 
 
-async def run_validate(settings, repo, blobs, data: bytes, tools, ct="audio/wav", size=None):
-    """Create a session, stage `data`, complete, drain the queue; return (app, sid)."""
+async def run_validate(
+    settings, repo, blobs, data: bytes, tools, ct="audio/wav", size=None, session=None,
+):
+    """Create a session (with the `session` body), stage `data`, complete, drain the queue;
+    return (app, sid)."""
     import httpx
 
     app = create_app(settings, db=repo, blobs=blobs, audio_tools=tools)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as c:
-        sid = (await c.post("/v1/sessions", json={}, headers=alice_headers())).json()["session"]["id"]
+        sid = (await c.post("/v1/sessions", json=session or {}, headers=alice_headers())).json()["session"]["id"]
         up = (
             await c.post(
                 f"/v1/sessions/{sid}/audio",

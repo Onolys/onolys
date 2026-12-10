@@ -54,7 +54,7 @@ def test_no_new_admission_while_live_worker_finishes(native_services, first_outc
         outcome = first_outcome if i == 0 else "failed"
         assert s.repository.finish_cell(cell.cell_id, "paid-worker", 1, {
             "status": outcome,
-            "error": None if outcome == "done" else {"code": "deadline_exceeded"},
+            "error_code": None if outcome == "done" else "deadline_exceeded",
         })
     tick(s, rid)
     saved = s.repository.get_run(rid)

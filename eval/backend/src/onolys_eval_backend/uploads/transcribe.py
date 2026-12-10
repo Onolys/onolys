@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from onolys_api.external.stt.chain import SttEnqueueError, SttPollChain
 from onolys_api.external.stt.types import AudioRef, SttCompletion, SttParams
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.transcript_input import (
     validate_transcript_input,
 )
@@ -17,16 +18,16 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
+from onolys_eval_backend.errors import error, failed_update, integer_label
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.uploads.common import (
     bundle,
     discard_candidate,
-    error,
     read_json,
     utc_now,
     write_json,
 )
-from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, transition
+from onolys_eval_backend.uploads.stt_state import stt_job, transition
 from onolys_eval_backend.uploads.validation import (
     UPLOAD_SPAN,
     transcript_metadata,
@@ -67,7 +68,10 @@ async def dispatch_transcribe(services, body: dict):
     n = body.get("n", 0) if isinstance(body, dict) else None
     if (not isinstance(uid, str) or not uid or not isinstance(n, int)
             or isinstance(n, bool) or n < 0):
-        error(422, "task_invalid", "An upload ID and poll number are required.")
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"upload_id is {type(uid).__name__}, n is {integer_label(n)}; a non-empty upload_id and a poll number of at least 0 are required",  # noqa: E501
+        )
     saved = await asyncio.to_thread(services.repository.get_upload, uid)
     if saved is None or saved["status"] != "transcribing":
         return {"status": "ok"}
@@ -113,18 +117,18 @@ async def dispatch_transcribe(services, body: dict):
         )
         delivery = await chain.deliver(job, n, start)
         if delivery.state == "expired":
-            await transition(services, uid, current, TRANSCRIBE_TIMEOUT)
+            await transition(
+                services, uid, current,
+                failed_update(ErrorCode.DEADLINE_EXCEEDED),
+            )
         elif delivery.state == "done":
             await _finish_transcription(services, uid, current, saved, delivery.completion)
     except SttEnqueueError:
         raise  # Delivery stays retryable; it must not become a provider failure.
     except Exception as exc:
-        emit(logger, "transcribe_failed", logging.ERROR,
-             upload_id=uid, exc_class=type(exc).__name__)
-        await transition(services, uid, current, {
-            "status": "failed",
-            "error": {"code": "transcription_failed", "message": "Transcription failed."},
-        })
+        code = ErrorCode.TRANSCRIPTION_FAILED
+        emit(logger, "transcribe_failed", logging.ERROR, exc=exc, upload_id=uid, error_code=code)
+        await transition(services, uid, current, failed_update(code))
     return {"status": "ok"}
 
 
@@ -133,6 +137,9 @@ async def transcribe_task(request: Request):
     """Resume transcription for an upload, polling the provider at most once per delivery."""
     try:
         body = await request.json()
-    except ValueError:
-        error(422, "task_invalid", "An upload ID is required.")
+    except ValueError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="the task body is not JSON", exc=exc,
+        )
     return await dispatch_transcribe(bundle(request), body)

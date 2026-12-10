@@ -22,8 +22,8 @@ def test_write_mode_emits_one_schema_per_model(out):
     assert {f"{key}.schema.json" for key in gen_contracts.MODELS} <= names
     assert "rating/rating-card.schema.json" in names
     assert "errors/public-error-response.schema.json" not in names
-    doc = json.loads((out / "runs/run-request.schema.json").read_text())
-    assert doc["$id"] == "run-request.schema.json"
+    doc = json.loads((out / "runs/run-view.schema.json").read_text())
+    assert doc["$id"] == "run-view.schema.json"
     assert doc["$schema"].endswith("2020-12/schema")
 
 

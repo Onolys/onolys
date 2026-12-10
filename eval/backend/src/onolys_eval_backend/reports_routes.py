@@ -3,9 +3,11 @@ reasoning, session lines and turn popup drill-downs."""
 import base64
 import binascii
 import json
+from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine
 from onolys_eval.constants import (
     DEFAULT_EVALUATION,
@@ -22,7 +24,7 @@ from onolys_eval.summary.transcript_view import TranscriptChanged
 from onolys_eval_backend.compare.data import CompareData
 from onolys_eval_backend.compare.global_view import session_globals, verified_evidence
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
-from onolys_eval_backend.compare.request import fail, load_saved_view, load_view
+from onolys_eval_backend.compare.request import load_saved_view, load_view
 from onolys_eval_backend.compare.responses import (
     CompareAllLines,
     CompareGlobals,
@@ -35,6 +37,7 @@ from onolys_eval_backend.compare.responses import (
     Reports,
 )
 from onolys_eval_backend.constants import REPORT_PAGE_SIZE
+from onolys_eval_backend.errors import error
 from onolys_eval_backend.reports import evaluate
 
 compare_router = APIRouter(prefix="/v1/compare")
@@ -68,7 +71,10 @@ def _report_file(request, data):
     families = [request.app.state.reports[combo["engine"]]
                 for combo in data.projection.group["combos"]]
     if len({family.id for family in families}) != 1:
-        fail(422, "mixed_evaluation_families")
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"the selected combos use {len(families)} reports from {len({family.id for family in families})} evaluation families; one is required",  # noqa: E501
+        )
     return families[0]
 
 
@@ -97,7 +103,10 @@ def get_report(request: Request, tab_id: str, data: CompareView):
     family = _report_file(request, data)
     tab = next((tab for tab in family.tabs if tab.id == tab_id), None)
     if tab is None:
-        fail(404, "not_found")
+        error(
+            ErrorCode.NOT_FOUND,
+            detail=f"tab_id did not match any of the {len(family.tabs)} tabs in report {family.id}",
+        )
     return {**evaluate(tab, data, data.keys),
             "meta": {**envelope(data), "cohorts": data.metrics.cohorts}}
 
@@ -118,7 +127,10 @@ def _cursor_decode(cursor, scope):
             return data["offset"]
     except (ValueError, TypeError, KeyError, binascii.Error):
         pass
-    fail(422, "invalid_cursor")
+    error(
+        ErrorCode.INVALID_PARAMETERS,
+        detail=f"a {len(cursor)}-char cursor is not a valid page token for the current filters",
+    )
 
 
 def _human_notes(v, code, session):
@@ -144,11 +156,18 @@ def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
               session: str | None = None, kind: str | None = None,
               cursor: str | None = Query(None, max_length=2048)):
     """Page through coding evidence and eligible human notes, grouped by code or rating."""
-    if combo is not None and combo not in v.keys or code and code not in (*COUNT_IDS, *GLOBAL_IDS) \
-            or kind not in (None, "global"):
-        fail(422, "invalid_filter")
+    invalid_filters = [name for name, invalid in (
+        ("combo", combo is not None and combo not in v.keys),
+        ("code", bool(code) and code not in (*COUNT_IDS, *GLOBAL_IDS)),
+        ("kind", kind not in (None, "global")),
+    ) if invalid]
+    if invalid_filters:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"invalid reasoning filters: {', '.join(invalid_filters)}",
+        )
     if session is not None and session not in v.projection.sessions:
-        fail(404, "not_found")
+        error(ErrorCode.NOT_FOUND, detail="session filter did not match any selected session")
     scope = [sorted(v.keys), code, combo, session, kind]
     offset = _cursor_decode(cursor, scope) if cursor else 0
     rows = []
@@ -188,19 +207,20 @@ def _engines(v):
     return {c["combo_key"]: c["engine"] for c in v.combos}
 
 
-def _checked_turns(read_turns, projection, sid):
-    """Load source turns, returning 409 for changes and 404 for missing sources."""
+@contextmanager
+def _source_errors():
+    """Single-session routes: a changed or absent source is the registry's 409 or 404."""
     try:
-        return read_turns(projection, sid)
-    except TranscriptChanged:
-        fail(409, "transcript_changed")
-    except SourceNotFound:
-        fail(404, "not_found")
+        yield
+    except TranscriptChanged as exc:
+        error(ErrorCode.CONFLICT, detail="the selected session transcript changed", exc=exc)
+    except SourceNotFound as exc:
+        error(ErrorCode.NOT_FOUND, detail="the requested transcript is unavailable", exc=exc)
 
 
 def _session(v, sid):
     """Pair one session's comparison results with its verified source turns."""
-    turns = _checked_turns(v.loader.session_turns, v.projection, sid)
+    turns = v.loader.session_turns(v.projection, sid)
     s = next(s for s in v.sessions if s.session_id == sid)
     return s, turns
 
@@ -236,8 +256,12 @@ def line_matches(v: CompareView):
 @compare_router.get("/line-table", response_model=CompareLineTable)
 def get_line_table(request: Request, v: CompareView):
     """Get the utterance-level comparison table for supported evaluations."""
-    if _report_file(request, v).id != LINE_TABLE_EVALUATION:
-        fail(422, "unsupported_evaluation")
+    family = _report_file(request, v)
+    if family.id != LINE_TABLE_EVALUATION:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"report {family.id} has no line table (only {LINE_TABLE_EVALUATION} does)",
+        )
     return line_table(v)
 
 
@@ -247,11 +271,10 @@ def _all_sessions(projection, build):
     for sid in projection.sessions:
         try:
             sessions.append(build(sid))
-        except HTTPException as exc:
-            if exc.status_code not in (404, 409):  # changed transcript or missing source
-                raise
-            detail = exc.detail if isinstance(exc.detail, dict) else {}
-            unavailable.append({"session_id": sid, "reason": detail.get("code", "unavailable")})
+        except TranscriptChanged:
+            unavailable.append({"session_id": sid, "reason": ErrorCode.CONFLICT.code})
+        except SourceNotFound:
+            unavailable.append({"session_id": sid, "reason": ErrorCode.NOT_FOUND.code})
     return {"sessions": sessions, "unavailable": unavailable}
 
 
@@ -259,7 +282,8 @@ def _all_sessions(projection, build):
 def lines(v: CompareView, session: str | None = None):
     """Get transcript turns and coding disagreements for one session or all available sessions."""
     if session not in (None, "all"):
-        return _session_lines(v, session)
+        with _source_errors():
+            return _session_lines(v, session)
     return _all_sessions(v.projection, lambda sid: _session_lines(v, sid))
 
 
@@ -268,26 +292,29 @@ def globals_view(view: SavedView, session: str | None = None,
                  global_ids: str | None = Query(None, alias="globals")):
     """Compare global ratings and evidence for selected sessions and rating IDs."""
     selected = global_ids.split(",") if global_ids else GLOBAL_IDS
-    if any(key not in GLOBAL_IDS for key in selected):
-        fail(422, "invalid_filter")
+    unknown = sum(key not in GLOBAL_IDS for key in selected)
+    if unknown:
+        error(ErrorCode.INVALID_PARAMETERS, detail=f"{unknown} unknown global ids in selection")
     loader, projection, run_ids = view
 
     def build(sid):
-        turns = _checked_turns(loader.session_run_turns, projection, sid)
+        turns = loader.session_run_turns(projection, sid)
         return session_globals(projection, sid, run_ids, selected, turns)
 
     if session not in (None, "all"):
-        return {"sessions": [build(session)]}
+        with _source_errors():
+            return {"sessions": [build(session)]}
     return _all_sessions(projection, build)
 
 
 @compare_router.get("/turn", response_model=CompareTurn)
 def turn_popup(v: CompareView, session: str, turn_id: str):
     """Get one transcript turn with human codes and model coding evidence where available."""
-    s, turns = _session(v, session)
+    with _source_errors():
+        s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
     if turn is None:
-        fail(404, "not_found")
+        error(ErrorCode.NOT_FOUND, detail="the requested turn is absent from the transcript")
     human = next((row for row in s.human.utterance_codes or () if row.turn_id == turn_id), None)
     engines = _engines(v)
     combos_out = {}

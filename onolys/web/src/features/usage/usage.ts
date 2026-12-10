@@ -1,11 +1,10 @@
 /** Usage helpers: pure functions over the `GET /usage` shape. */
 import type { components } from "../../api/schema";
-import { formatResetTime } from "@ds";
+import { formatDate } from "@ds";
 
 export type Usage = components["schemas"]["Usage"];
 export type Period = components["schemas"]["Period"];
 export type UsageKind = keyof Usage;
-export type PeriodName = "day";
 
 /** What is left in a period, never below zero. */
 export function remaining(period: Period): number {
@@ -13,24 +12,28 @@ export function remaining(period: Period): number {
 }
 
 export interface Blocking {
-  name: PeriodName;
   period: Period;
 }
 
-/** The exhausted period for a kind (the daily cap), else null (also null until usage loads). */
+/** The exhausted monthly period for a kind, else null (also null until usage loads). */
 export function blockingPeriod(usage: Usage | undefined, kind: UsageKind): Blocking | null {
   if (!usage) return null;
-  const k = usage[kind];
-  if (remaining(k.day) === 0) return { name: "day", period: k.day };
-  return null;
+  const month = usage[kind].month;
+  return remaining(month) === 0 ? { period: month } : null;
 }
 
-/** "3 of 5 left today". */
+/** "3 of 5 left this month". */
 export function usageLeftText(period: Period): string {
-  return `${remaining(period)} of ${period.cap} left today`;
+  return `${remaining(period)} of ${period.cap} left this month`;
 }
 
-/** When the daily cap resets, for display (a time of day). */
+/** Display the calendar date of the monthly reset in UTC. */
+export function formatResetDate(resetsAt: string | undefined): string | undefined {
+  if (!resetsAt || Number.isNaN(new Date(resetsAt).getTime())) return undefined;
+  return `${formatDate(resetsAt, { timeZone: "UTC" })} (UTC)`;
+}
+
+/** The reset date of an exhausted period, for display. */
 export function formatBlockingReset(b: Blocking | null): string | undefined {
-  return b ? formatResetTime(b.period.resets_at) : undefined;
+  return b ? formatResetDate(b.period.resets_at) : undefined;
 }

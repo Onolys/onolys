@@ -12,6 +12,7 @@ from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
 from onolys_api.utils.constants import AUTH_CLOCK_SKEW_S
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 _INIT_LOCK = threading.Lock()
@@ -40,7 +41,7 @@ def firebase_app(project: str) -> firebase_admin.App:
 
 def _unavailable() -> ApiError:
     """Give callers a generic 503 when signing certificates cannot be fetched."""
-    return ApiError.of(503, "upstream_unavailable", "Service temporarily unavailable.")
+    return ApiError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
 
 class FirebaseVerifier:

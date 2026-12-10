@@ -76,7 +76,7 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(l7["scenarios"][0]["sources"]["usd_per_run"], "measured")
         l3 = r["layers"]["3"]
         run, a, iv = l3["usd_per_run"], l3["usd_per_audio_min"], l3["usd_per_interview_min"] or 0.0
-        self.assertAlmostEqual(l7["scenarios"][0]["worst_case"]["per_user_day_usd"],
+        self.assertAlmostEqual(l7["scenarios"][0]["worst_case"]["per_user_month_usd"],
                                10 * (20 * a + run) + 5 * (10 * iv + run))
         self.assertEqual(self.build()["layers"]["7"]["scenarios"], [])
 

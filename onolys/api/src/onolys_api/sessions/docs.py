@@ -52,6 +52,15 @@ def session_ref(db: Db, uid: str, sid: str):
     return _owned_session(db, uid, sid)[0]
 
 
+def read_reserved_run(db: Db, sid: str, run_id: str | None, txn):
+    """Read the session's reserved run in the same transaction as its parent."""
+    if run_id is None:
+        return None
+    ref = db.client.document(paths.child(sid, c.RUNS_COLLECTION, run_id))
+    snap = ref.get(transaction=txn)
+    return snap if snap.exists else None
+
+
 def create_child(
     db: Db, uid: str, sid: str, ref, data: dict[str, Any], *, exclusive: bool
 ) -> None:

@@ -22,8 +22,6 @@ from onolys_api.routes.runs import (
     ReportList,
     ReportView,
     RunList,
-    RunRequest,
-    RunStarted,
     RunView,
 )
 from onolys_api.routes.sessions import CreateSessionRequest, SessionDetail, SessionList
@@ -54,8 +52,6 @@ MODELS: dict[str, type[BaseModel]] = {
     "transcript/confirm-request": ConfirmRequest,
     "transcript/confirm-response": ConfirmResponse,
     "transcript/transcript-view": TranscriptView,
-    "runs/run-request": RunRequest,
-    "runs/run-started": RunStarted,
     "runs/run-view": RunView,
     "runs/run-list": RunList,
     "runs/report-view": ReportView,

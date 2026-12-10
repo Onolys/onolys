@@ -10,16 +10,14 @@ from pydantic import ValidationError
 
 from onolys_api.external.firestore.doc import BlobPointer
 from onolys_api.pipeline import reservations as pipeline_reservations
-from onolys_api.pipeline.reservations import StartPolicy
 from onolys_api.runs import docs as run_docs
 from onolys_api.runs.docs import RunDoc
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import TranscriptDoc
-from onolys_api.usage import charge as usage_charge
 from onolys_api.usage.limits import LimitDefaults
-from pipeline.test_first_run import new_session, repo, user_counters  # noqa: F401
+from pipeline.test_first_run import new_session, repo, units_used  # noqa: F401
 
-D = LimitDefaults(eval_day=20, interview_day=5)
+D = LimitDefaults(eval_month=20, interview_month=5)
 DATE = "2026-11-24"
 
 
@@ -27,13 +25,8 @@ def raw(repo, path, value):
     repo.client.document(path).set(value)
 
 
-def start(repo, uid, sid, entry, rid="r1", **kw):
-    args = (uid, sid, rid, DATE, D, 5, "test-version", 45)
-    if entry == "first":
-        return pipeline_reservations.start_run(repo, *args, pipeline_reservations.FIRST_RUN)
-    return pipeline_reservations.start_run(
-        repo, *args, StartPolicy(allowed_states=("awaiting_input", "failed"), **kw)
-    )
+def start(repo, uid, sid, rid="r1"):
+    return pipeline_reservations.start_run(repo, uid, sid, rid, "test-version", 45)
 
 
 def ready(repo):
@@ -70,11 +63,8 @@ def test_run_snapshot_fields_required(field):
         RunDoc(**values)
 
 
-@pytest.mark.parametrize("entry", ["first", "manual"])
 @pytest.mark.parametrize("pointer,language", [(False, "en"), (True, "auto")])
-def test_start_copies_metadata_without_loading_transcript(
-    repo, monkeypatch, entry, pointer, language
-):
+def test_start_copies_metadata_without_loading_transcript(repo, monkeypatch, pointer, language):
     uid, sid = ready(repo)
     transcript = Transcript(turns=[TranscriptTurn(id="t1", speaker="S1", text="Hello")], language=None)
     doc = TranscriptDoc.build(
@@ -86,7 +76,7 @@ def test_start_copies_metadata_without_loading_transcript(
     )
     raw(repo, f"sessions/{sid}/transcripts/current", doc.to_store())
     monkeypatch.setattr(sessions_docs, "get_transcript", lambda *a: pytest.fail("body loaded at start"))
-    assert start(repo, uid, sid, entry) == "started"
+    assert start(repo, uid, sid) == "started"
     run = run_docs.get_run(repo, uid, sid, "r1")
     assert (run.change_goal, run.clinician_speaker, run.language, run.transcript_sha256) == (
         "Walk daily",
@@ -102,7 +92,6 @@ def test_start_copies_metadata_without_loading_transcript(
     )
 
 
-@pytest.mark.parametrize("entry", ["first", "manual"])
 @pytest.mark.parametrize(
     "missing",
     [
@@ -115,7 +104,7 @@ def test_start_copies_metadata_without_loading_transcript(
         "language_empty",
     ],
 )
-def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
+def test_start_refuses_missing_inputs_without_charging(repo, missing):
     uid, sid = ready(repo)
     if missing == "clinician_speaker":
         sessions_docs.update_session(repo, uid, sid, {"clinician_speaker": None})
@@ -135,40 +124,13 @@ def test_start_refuses_missing_inputs_without_charging(repo, entry, missing):
         else:
             doc.pop("sha256" if missing == "hash" else "language")
         raw(repo, f"sessions/{sid}/transcripts/current", doc)
-    assert start(repo, uid, sid, entry) == "not_ready"
+    assert start(repo, uid, sid) == "not_ready"
     assert run_docs.list_runs(repo, uid, sid) == []
-    assert user_counters(repo, uid, DATE) == (0, 0)
+    assert units_used(repo, uid) == 0
 
 
-def test_manual_start_without_rating_snapshots_empty_goal(repo):
+def test_start_without_a_submitted_rating_is_not_ready(repo):
     uid, sid = ready(repo)
     sessions_docs.update_session(repo, uid, sid, {"rating_submitted": False, "change_goal": None})
-    assert start(repo, uid, sid, "manual") == "started"
-    assert run_docs.get_run(repo, uid, sid, "r1").change_goal == ""
-
-
-@pytest.mark.parametrize("changed", [False, True])
-def test_retry_keeps_failed_run_and_inputs_or_refuses_changed_hash(repo, changed):
-    uid, sid = ready(repo)
-    assert start(repo, uid, sid, "first") == "started"
-    run_docs.update_run(repo, uid, sid, "r1", {"status": "failed"})
-    usage_charge.release_run_slot(repo, uid, sid, "r1", True, DATE)
-    sessions_docs.update_session(repo,
-        uid, sid, {"state": "failed", "error": {"code": "upstream_unavailable", "step": "run", "kind": "transient"}}
-    )
-    old = run_docs.get_run(repo, uid, sid, "r1")
-    if changed:
-        doc = sessions_docs.get_transcript(repo, uid, sid, "current").to_store()
-        doc["sha256"] = "different"
-        raw(repo, f"sessions/{sid}/transcripts/current", doc)
-    assert start(repo, uid, sid, "manual", rid="r2", retry_max=3) == (
-        "not_ready" if changed else "started"
-    )
-    assert run_docs.get_run(repo, uid, sid, "r1") == old
-    assert sessions_docs.get_session(repo, uid, sid).first_run_id == "r1"
-    assert sessions_docs.get_session(repo, uid, sid).retry_count == (0 if changed else 1)
-    if not changed:
-        new = run_docs.get_run(repo, uid, sid, "r2")
-        for field in ("change_goal", "clinician_speaker", "language", "transcript_sha256"):
-            assert getattr(new, field) == getattr(old, field)
-    assert user_counters(repo, uid, DATE) == ((0, 0) if changed else (1, 1))
+    assert start(repo, uid, sid) == "not_ready"
+    assert run_docs.list_runs(repo, uid, sid) == []

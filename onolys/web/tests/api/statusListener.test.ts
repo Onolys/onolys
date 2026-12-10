@@ -14,7 +14,6 @@ const doc = (over: Partial<SessionStatusDoc> = {}): SessionStatusDoc => ({
   error_code: null,
   latest_report_version: null,
   error_kind: null,
-  retries_left: null,
   counted: null,
   started_at: null,
   stage_started_at: null,

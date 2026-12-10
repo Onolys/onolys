@@ -49,12 +49,12 @@ class BuildTest(unittest.TestCase):
         self.assertAlmostEqual(row["cost_usd"], 640.0)
         self.assertAlmostEqual(row["price_usd"], 640.0 / 0.3)
         w = row["worst_case"]
-        self.assertEqual((w["session_cap_day"], w["ai_cap_day"]), (10, 5))
-        # per day: 10 uploads (20 min audio + run) + 5 interviews (10 min + run) = 5.0 + 3.0
-        self.assertAlmostEqual(w["per_user_day_usd"], 10 * (20 * 0.02 + 0.10) + 5 * (10 * 0.05 + 0.10))
-        self.assertAlmostEqual(w["per_user_day_usd"], 8.0)
-        self.assertAlmostEqual(w["per_user_month_usd"], 8.0 * scenario.MONTH_DAYS)
-        self.assertAlmostEqual(w["variable_usd"], 50 * 8.0 * scenario.MONTH_DAYS)
+        self.assertEqual((w["session_cap_month"], w["ai_cap_month"]), (10, 5))
+        # per month: 10 uploads (20 min audio + run) + 5 interviews (10 min + run) = 5.0 + 3.0
+        self.assertAlmostEqual(w["per_user_month_usd"], 10 * (20 * 0.02 + 0.10) + 5 * (10 * 0.05 + 0.10))
+        self.assertAlmostEqual(w["per_user_month_usd"], 8.0)
+        self.assertNotIn("per_user_day_usd", w)
+        self.assertAlmostEqual(w["variable_usd"], 50 * 8.0)
         self.assertAlmostEqual(w["cost_usd"], w["variable_usd"] + 90.0)
         self.assertAlmostEqual(w["price_usd"], w["cost_usd"] / 0.3)
 
@@ -71,7 +71,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(d["interview_min"], 10)
         self.assertEqual((d["input_tokens"], d["output_tokens"]), (40000, 4000))
         self.assertAlmostEqual(d["llm_usd_per_run"], 0.12)
-        self.assertEqual((d["caps"]["session_cap_day"], d["caps"]["ai_cap_day"]), (10, 5))
+        self.assertEqual((d["caps"]["session_cap_month"], d["caps"]["ai_cap_month"]), (10, 5))
         m = {r["name"]: r for r in out["comparison"]}
         self.assertEqual(m["usd_per_run"]["measured"], 0.10)
         self.assertAlmostEqual(m["usd_per_run"]["design"], 0.12)

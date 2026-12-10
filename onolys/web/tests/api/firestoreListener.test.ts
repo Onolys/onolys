@@ -76,14 +76,13 @@ describe("firestore status listener (emulator)", () => {
   };
   const cases: { name: string; raw: Record<string, unknown>; expected: Record<string, unknown> }[] = [
     {
-      name: "failed transient with retries left",
+      name: "failed transient",
       raw: {
         ...base,
         state: "failed",
         progress: 45,
         error_code: "stt_timeout",
         error_kind: "transient",
-        retries_left: 2,
         counted: false,
         started_at: ts("2026-01-02T03:00:00.000Z"),
         stage_started_at: ts("2026-01-02T03:04:00.000Z"),
@@ -97,7 +96,6 @@ describe("firestore status listener (emulator)", () => {
         progress: 45,
         error_code: "stt_timeout",
         error_kind: "transient",
-        retries_left: 2,
         counted: false,
         started_at: "2026-01-02T03:00:00.000Z",
         stage_started_at: "2026-01-02T03:04:00.000Z",
@@ -108,14 +106,13 @@ describe("firestore status listener (emulator)", () => {
       },
     },
     {
-      name: "failed user_file counted, retries 0",
-      raw: { ...base, state: "failed", error_code: "audio_too_short", error_kind: "user_file", retries_left: 0, counted: true },
+      name: "failed user_file counted",
+      raw: { ...base, state: "failed", error_code: "audio_too_short", error_kind: "user_file", counted: true },
       expected: {
         ...base,
         state: "failed",
         error_code: "audio_too_short",
         error_kind: "user_file",
-        retries_left: 0,
         counted: true,
         started_at: null,
         stage_started_at: null,
@@ -127,13 +124,12 @@ describe("firestore status listener (emulator)", () => {
     },
     {
       name: "failed permanent_internal",
-      raw: { ...base, state: "failed", error_code: "internal", error_kind: "permanent_internal", retries_left: 0, counted: null },
+      raw: { ...base, state: "failed", error_code: "internal", error_kind: "permanent_internal", counted: null },
       expected: {
         ...base,
         state: "failed",
         error_code: "internal",
         error_kind: "permanent_internal",
-        retries_left: 0,
         counted: null,
         started_at: null,
         stage_started_at: null,
@@ -151,7 +147,6 @@ describe("firestore status listener (emulator)", () => {
         state: "uploading",
         progress: 5,
         error_kind: null,
-        retries_left: null,
         counted: null,
         started_at: "2026-01-02T03:04:00.000Z",
         stage_started_at: null,
@@ -185,7 +180,6 @@ describe("firestore status listener (emulator)", () => {
         step: "tips",
         progress: 70,
         error_kind: null,
-        retries_left: null,
         counted: null,
         latest_report_version: 1,
         started_at: "2026-01-02T03:00:00.000Z",
@@ -241,7 +235,6 @@ describe("firestore status listener (emulator)", () => {
       progress: raw.progress,
       error: raw.error_code ? { code: raw.error_code } : null,
       error_kind: raw.error_kind,
-      retries_left: raw.retries_left,
       counted: raw.counted,
       latest_report_version: raw.latest_report_version,
       updated_at: iso(raw.updated_at),
@@ -259,7 +252,7 @@ describe("firestore status listener (emulator)", () => {
     } as unknown as Parameters<typeof detailToDoc>[0]);
     expect({ ...live, uid: "" }).toEqual(rest); // REST detail carries no uid
     expect(failureView(live)).toEqual(failureView(rest));
-    if (raw.error_kind === "transient") expect(failureView(live).action).toBe("retry");
+    if (raw.error_kind === "transient") expect(failureView(live).action).toBe("new_session");
     if (raw.error_kind === "user_file") expect(failureView(live).action).toBe("upload_different");
   });
 

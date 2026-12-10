@@ -30,7 +30,6 @@ const docOf = (state: SessionStatusDoc["state"], over: Partial<SessionStatusDoc>
   error_code: null,
   latest_report_version: null,
   error_kind: null,
-  retries_left: null,
   counted: null,
   updated_at: iso(NOW - 120_000),
   started_at: iso(NOW - 180_000),
@@ -95,7 +94,7 @@ describe("useSessionStatus: progress", () => {
     expect(deriveProgress(doc, NOW).elapsedMs).toBe(180_000);
   });
 
-  it("fallback poll maps error_kind, retries_left and counted so the failure card still decides", async () => {
+  it("fallback poll maps error_kind and counted so the failure card still decides", async () => {
     const poll = async (over: Record<string, unknown>) => {
       queryClient.clear();
       get.mockResolvedValue({
@@ -111,8 +110,8 @@ describe("useSessionStatus: progress", () => {
       unmount();
       return doc;
     };
-    expect(failureView(await poll({ error_kind: "transient", retries_left: 2 })).action).toBe("retry");
-    const uf = failureView(await poll({ error_kind: "user_file", retries_left: 0, counted: true }));
+    expect(failureView(await poll({ error_kind: "transient" })).action).toBe("new_session");
+    const uf = failureView(await poll({ error_kind: "user_file", counted: true }));
     expect(uf.action).toBe("upload_different");
     expect(uf.note).toBe("This counted toward your limit.");
     expect((await poll({ status: "cancelled", counted: true })).counted).toBe(true);

@@ -87,7 +87,7 @@ def test_verified_allowed_firebase_user_can_access_public_api(emulator_user):
 @pytest.mark.parametrize("case, status, code", [
     ("malformed", 401, "unauthenticated"),
     ("unverified", 403, "email_unverified"),
-    ("not_allowlisted", 403, "not_allowlisted"),
+    ("no_access", 403, "no_access"),
     ("foreign_project", 401, "unauthenticated"),
 ])
 def test_firebase_user_denials_keep_http_contract(emulator_user, case, status, code):
@@ -95,7 +95,7 @@ def test_firebase_user_denials_keep_http_contract(emulator_user, case, status, c
     email, token = sign_in(verified=case != "unverified")
     if case == "malformed":
         token = "malformed-token"
-    if case == "not_allowlisted":
+    if case == "no_access":
         email = "someone-else@example.test"
     if case == "foreign_project":
         project = "demo-foreign-auth"

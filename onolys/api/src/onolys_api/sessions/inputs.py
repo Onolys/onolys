@@ -16,6 +16,7 @@ from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.models import SessionDoc, TranscriptDoc
 from onolys_api.sessions.state import invalid_state, transition_plan
+from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
@@ -30,6 +31,7 @@ from onolys_api.utils.constants import (
     TRANSCRIPTS_COLLECTION,
     SessionState,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.transcript_input import session_language, speaker_samples
 
@@ -45,6 +47,7 @@ def transcript_upload_session(db: Db, uid: str, sid: str) -> SessionDoc:
 def store_transcript(
     db, blobs, uid: str, sid: str, session: SessionDoc, transcript: Transcript,
     clinician: str | None, *, transition_plan: Callable, transition_session: Callable,
+    charge: LimitDefaults | None = None,
 ) -> None:  # fmt: skip
     """Synchronous storage/Firestore sequence; call from a worker thread when on the event loop."""
     # ONE transaction: the `created` check, the transcript doc and the move to
@@ -70,6 +73,7 @@ def store_transcript(
             children=((
                 paths.relative_child(TRANSCRIPTS_COLLECTION, TRANSCRIPT_ID), tdoc.to_store(), False,
             ),),
+            charge=charge,
         )  # fmt: skip
     except Exception:
         if pointer is not None:
@@ -87,6 +91,7 @@ def persist_transcript(
     store_transcript(
         db, blobs, uid, sid, session, transcript, clinician,
         transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session,
+        charge=LimitDefaults.from_settings(settings),
     )
     maybe_start_first_run(db, queue, uid, sid, settings, request_id)
     return sessions_docs.get_session(db, uid, sid).state
@@ -134,8 +139,12 @@ def confirm_speakers(
     else:
         if session.state not in SPEAKER_CONFIRM_STATES:
             raise invalid_state()
-        if clinician not in {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}:
-            raise ApiError.of(422, "invalid_parameters", "clinician_speaker: unknown speaker")
+        speakers = {i["speaker"] for i in _speakers(_transcript(db, uid, sid))}
+        if clinician not in speakers:  # a speaker label is transcript text: log only the count
+            raise ApiError(
+                ErrorCode.INVALID_PARAMETERS,
+                detail=f"clinician speaker is none of the {len(speakers)} speakers in session {sid}"
+            )
     outcome = sessions_lifecycle.confirm_speaker(db, uid, sid, clinician, SPEAKER_CONFIRM_STATES)
     if outcome == "conflict":
         raise invalid_state()

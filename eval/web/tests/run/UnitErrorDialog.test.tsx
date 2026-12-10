@@ -7,9 +7,9 @@ import { UnitErrorBadge } from '@/run/UnitErrorDialog';
 
 afterEach(cleanup);
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
-const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
-const unit = (patch: Partial<RunUnit> = {}): RunUnit => ({ ...unitMetadata, unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'failed', stage: 'coding', error: { code: 'invalid_parameters' }, ...patch });
-const show = (u = unit()) => render(<UnitErrorBadge unit={u} code={u.error!.code} />);
+const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error_code: null };
+const unit = (patch: Partial<RunUnit> = {}): RunUnit => ({ ...unitMetadata, unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'failed', stage: 'coding', error_code: 'invalid_parameters', ...patch });
+const show = (u = unit()) => render(<UnitErrorBadge unit={u} />);
 const open = () => { const b = screen.getByRole('button', { name: /error details/i }); fireEvent.click(b); return b; };
 
 it('badge is a danger chip button showing the error code', () => {
@@ -24,7 +24,7 @@ it('known code: popup title with unit id, chips, explanation, fix, copyable ids,
   const d = screen.getByRole('dialog', { name: 'Unit abc123 failed' });
   expect(within(d).getAllByText('invalid_parameters')).toHaveLength(2);
   expect(within(d).getByText('coding')).toBeTruthy();
-  expect(within(d).getByText(/engine rejected the selected session parameters/)).toBeTruthy();
+  expect(within(d).getByText(/request could not be run with this input/)).toBeTruthy();
   expect(within(d).getByText(/Check the run config/)).toBeTruthy();
   expect(within(d).getByRole('button', { name: 'Copy unit id' })).toBeTruthy();
   expect(within(d).getByRole('button', { name: 'Copy session id' })).toBeTruthy();
@@ -32,7 +32,7 @@ it('known code: popup title with unit id, chips, explanation, fix, copyable ids,
   expect(within(d).getByText(/Only the error code is stored/).className).toContain('text-muted-foreground');
 });
 it('unknown code shows the code and a generic hint', () => {
-  show(unit({ error: { code: 'weird_thing' } })); open();
+  show(unit({ error_code: 'weird_thing' })); open();
   const d = screen.getByRole('dialog');
   expect(within(d).getAllByText('weird_thing').length).toBeGreaterThan(0);
   expect(within(d).getByText(/not recognised/)).toBeTruthy();

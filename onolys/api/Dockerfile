@@ -31,7 +31,7 @@ FROM base
 RUN apt-get update -o APT::Update::Error-Mode=any \
     && apt-get install -y --no-install-recommends eatmydata \
     && eatmydata apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
-    && eatmydata apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g \
+    && eatmydata apt-get install -y --only-upgrade libpam-modules libpam-modules-bin libpam-runtime libpam0g zlib1g libc6 libc-bin util-linux util-linux-extra libblkid1 libmount1 libsmartcols1 libuuid1 mount bsdutils \
     && apt-get purge -y eatmydata libeatmydata1 \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/local/share/debian-packages.tsv \
     && rm -rf /var/lib/apt/lists/* \

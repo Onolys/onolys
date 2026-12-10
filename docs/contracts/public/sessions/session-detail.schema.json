@@ -108,7 +108,7 @@
         }
       ],
       "default": null,
-      "description": "Did the session end (cancelled or failed) having used a unit; null n/a",
+      "description": "Did the session end (cancelled or failed) still holding a unit; null n/a",
       "title": "Counted"
     },
     "created_at": {
@@ -150,7 +150,7 @@
     },
     "free_run": {
       "default": false,
-      "description": "True for an interview session whose free run stands: its run, and Try again after a failed free run, cost nothing against the daily evaluation cap.",
+      "description": "True for an interview session whose free run stands: its run costs nothing against the monthly evaluation cap.",
       "title": "Free Run",
       "type": "boolean"
     },
@@ -227,19 +227,6 @@
       "description": "Base percent of the next stage (99 on the last); null when none",
       "title": "Progress Next"
     },
-    "retries_left": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "description": "Retries left after a transient failure (0 otherwise); null if ok",
-      "title": "Retries Left"
-    },
     "stage_expected_s": {
       "anyOf": [
         {
@@ -278,7 +265,7 @@
         }
       ],
       "default": null,
-      "description": "First entry to uploading (a re-run: its start); null before",
+      "description": "First entry to uploading. Null before uploading begins.",
       "title": "Started At"
     },
     "status": {

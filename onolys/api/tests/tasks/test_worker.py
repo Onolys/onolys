@@ -20,6 +20,7 @@ from onolys_api.tasks.handlers import HANDLER_SPECS, HandlerSpec, task_handlers,
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import LEASE_GRACE_S
+from onolys_api.utils.error_codes import ErrorCode
 
 UID, SID, RUN = "u1", "s1", "r1"
 WORKER_URL = "https://onolys-worker-staging-1.us-central1.run.app"
@@ -72,13 +73,12 @@ def runner_with(repo, fn, kind="validate", **spec_kw):
 def test_task_names():
     tasks = [
         (payload("validate"), "s1-validate"),
-        (payload("validate", retry=2), "s1-validate-r2"),
         (payload("transcribe"), "s1-transcribe"),
         (payload("transcribe", n=3, key="poll-3"), "s1-poll-3"),
-        (payload("transcribe", n=0, key="recover-x", retry=1), "s1-recover-x-r1"),
+        (payload("transcribe", n=0, key="recover-x"), "s1-recover-x"),
         (payload("run", run_id="r1"), "r1-run"),
         (payload("delete"), "s1-delete"),
-        (payload("delete", n=123, retry=2), "s1-delete-123"),
+        (payload("delete", n=123), "s1-delete-123"),
         (payload("interview-sweep"), "s1-interview-sweep"),
         (payload("interview-sweep", n=2), "s1-interview-sweep-2"),
         (payload("reset-email", key="opaque"), "reset-opaque"),
@@ -101,7 +101,7 @@ def test_transient_failure_succeeds_on_attempt_2(repo):
     def fn(ctx):
         calls.append(ctx.attempt)
         if ctx.attempt == 1:
-            raise RetryableError("upstream_unavailable")
+            raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     runner = runner_with(repo, fn)
     r1 = runner.handle(payload(), retry_count=0)
@@ -115,7 +115,7 @@ def test_transient_failure_succeeds_on_attempt_2(repo):
 
 def test_two_failures_end_failed_no_third_attempt(repo):
     runner = runner_with(
-        repo, lambda ctx: (_ for _ in ()).throw(RetryableError("upstream_unavailable"))
+        repo, lambda ctx: (_ for _ in ()).throw(RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE))
     )
     assert runner.handle(payload(), retry_count=0).status_code == 503
     last = runner.handle(payload(), retry_count=1)
@@ -136,12 +136,12 @@ def test_permanent_error_not_retried(repo):
 
     def fn(ctx):
         calls.append(1)
-        raise PermanentError("invalid_audio")
+        raise PermanentError(ErrorCode.UNSUPPORTED_AUDIO)
 
     runner = runner_with(repo, fn)
     r = runner.handle(payload(), retry_count=0)
     assert r.status_code == 200 and calls == [1]
-    assert sessions_docs.get_status(repo, UID, SID).error_code == "invalid_audio"
+    assert sessions_docs.get_status(repo, UID, SID).error_code == "unsupported_audio"
     assert sessions_docs.get_session(repo, UID, SID).state == "failed"
 
 
@@ -198,7 +198,7 @@ def test_last_attempt_follows_the_claim_counter_after_a_lease_reclaim(repo):
 
     def fn(ctx):
         seen.append(ctx.attempt)
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     r = runner_with(repo, fn).handle(payload(), retry_count=0)
     assert seen == [2]
@@ -210,7 +210,7 @@ def test_lease_busy_deliveries_do_not_burn_the_apps_attempt_budget(repo):
 
     def fn(ctx):
         seen.append(ctx.attempt)
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     assert tasks_runner.claim_step(repo, UID, SID, "validate", datetime.now(UTC), 540).outcome == "claimed"
     runner = runner_with(repo, fn)
@@ -229,13 +229,13 @@ def test_run_scope_claims_run_record_and_fails_session(repo):
 
     def fn(ctx):
         calls.append(ctx.attempt)
-        raise PermanentError("evaluation_failed")
+        raise PermanentError(ErrorCode.RUN_FAILED)
 
     runner = runner_with(repo, fn, kind="run")
     assert runner.handle(payload("run", run_id=RUN), retry_count=0).status_code == 200
     assert run_docs.get_run(repo, UID, SID, RUN).status == "failed"
-    assert run_docs.get_run(repo, UID, SID, RUN).error == "evaluation_failed"
-    assert sessions_docs.get_status(repo, UID, SID).error_code == "evaluation_failed"
+    assert run_docs.get_run(repo, UID, SID, RUN).error == "run_failed"
+    assert sessions_docs.get_status(repo, UID, SID).error_code == "run_failed"
     assert runner.handle(payload("run", run_id=RUN), retry_count=0).outcome == "duplicate"
     assert calls == [1]
 
@@ -266,9 +266,7 @@ def test_late_run_delivery_cannot_change_the_new_claim(repo, caplog, error):
     result = runner.handle(payload("run", run_id=RUN))
     assert (result.status_code, result.outcome) == (200, "superseded")
     run = run_docs.get_run(repo, UID, SID, RUN)
-    assert (run.status, run.attempts, run.error, run.ended, run.released) == (
-        "running", 2, None, None, False,
-    )
+    assert (run.status, run.attempts, run.error, run.ended) == ("running", 2, None, None)
     assert sessions_docs.get_session(repo, UID, SID).state == "running"
     assert sessions_docs.get_status(repo, UID, SID).state == "running"
     assert "run_failed" not in caplog.text and "task_retry" not in caplog.text
@@ -299,7 +297,7 @@ def test_expired_deadline_is_retryable(repo):
 
 def test_no_claim_handler_failure_still_fails_step(repo):
     def fn(ctx):
-        raise PermanentError("transcription_failed")
+        raise PermanentError(ErrorCode.TRANSCRIPTION_FAILED)
 
     runner = runner_with(repo, fn, kind="transcribe", step="transcribe", claim=False)
     r = runner.handle(payload("transcribe", n=1, key="poll-1"), retry_count=0)
@@ -322,7 +320,7 @@ def test_in_process_queue_dedups_names_and_retries(repo):
     def fn(ctx):
         calls.append(ctx.attempt)
         if ctx.attempt == 1:
-            raise RetryableError("upstream_unavailable")
+            raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     runner = runner_with(repo, fn)
     q = runner.queue

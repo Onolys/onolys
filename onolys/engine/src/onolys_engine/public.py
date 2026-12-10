@@ -10,6 +10,7 @@ from .implementation.core.engine import EngineResult
 from .implementation.core.fixtures import fixture_client, fixture_reply, fixture_transcript
 from .implementation.core.presets import PresetInfo, list_presets
 from .implementation.core.request import ProgressCb, RunOptions, RunRequest, Stage
+from .implementation.core.spans import check_coded_span
 from .implementation.core.transcript_v1 import Transcript, TranscriptTurn
 from .implementation.llm import (
     FixtureClient,
@@ -38,7 +39,6 @@ from .implementation.utils.constants import (
     LOG_FIELDS,
     MAX_CHANGE_GOAL_CHARS,
     MITI_MAX_CODED_MINUTES,
-    MITI_MAX_CODED_WORDS,
     MODEL_ENV,
     MODEL_KINDS,
     PROVIDER_ENV,
@@ -130,7 +130,6 @@ __all__ = [
     "LOG_FIELDS",
     "MAX_CHANGE_GOAL_CHARS",
     "MITI_MAX_CODED_MINUTES",
-    "MITI_MAX_CODED_WORDS",
     "MODEL_KINDS",
     "MetricsCollector",
     "Model",
@@ -154,6 +153,7 @@ __all__ = [
     "Transcript",
     "TranscriptTurn",
     "changelog",
+    "check_coded_span",
     "engine_version",
     "fixture_client",
     "fixture_reply",

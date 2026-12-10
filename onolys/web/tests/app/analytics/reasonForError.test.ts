@@ -34,7 +34,7 @@ describe("analytics error reasons", () => {
   it.each([
     ["upstream_unavailable", "upstream"],
     ["email_unavailable", "upstream"],
-    ["daily_cap_reached", "cap_reached"],
+    ["monthly_cap_reached", "cap_reached"],
     ["interview_cap_reached", "cap_reached"],
     ["unsupported_audio", "invalid_file"],
     ["audio_too_large", "invalid_file"],
@@ -63,7 +63,6 @@ describe("analytics error reasons", () => {
     ["invalid_state", "invalid_state"],
     ["conflict", "invalid_state"],
     ["rating_final", "invalid_state"],
-    ["concurrent_runs", "invalid_state"],
   ])("maps ApiError %s to %s", (code, reason) => {
     expect(reasonForError(new ApiError(422, code, []))).toBe(reason);
   });

@@ -210,7 +210,7 @@ def _drive(services, scenario, rid, outcomes):
                 if key not in expected:
                     if cancel_at or scenario["status"] == "running":
                         continue
-                    deliveries = [{"status": "failed", "error": "invalid_output"}]
+                    deliveries = [{"status": "failed", "error": "output_invalid"}]
                 else:
                     deliveries = outcomes[key]
                 cell_task = next(task for task in tasks if task.kind == "cell"

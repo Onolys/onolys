@@ -4,6 +4,7 @@ scenario loading, and the `/v1/scenarios` and `/v1/interviews` routes."""
 import json
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -12,19 +13,18 @@ from jsonschema import Draft202012Validator
 from onolys_engine import ConfigError
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
-from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned, uid_query
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.external.voice.provider import allowed_voices
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.usage.limits import (
-    LimitDefaults,
-    Reservation,
-    ReserveUsageOutcome,
-    decide_reserve,
-    refuse_cap,
-    release,
-    utc_date,
+from onolys_api.usage import slots
+from onolys_api.usage.allowance import (
+    RefundLog,
+    Usage,
+    log_charge,
+    log_refund,
 )
+from onolys_api.usage.limits import LimitDefaults, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -36,10 +36,11 @@ from onolys_api.utils.constants import (
     INTERVIEW_OPEN_STATES,
     InterviewState,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
-from onolys_api.voice.docs import InterviewDoc, interview_refundable
+from onolys_api.voice.docs import InterviewDoc
 
 
 def settle_interview(
@@ -52,20 +53,18 @@ def settle_interview(
     duration_s: float | None = None,
     expected_conn_id: str | None = None,
 ) -> InterviewDoc:
-    """Move an open interview to `to_state` and settle its usage unit exactly once.
-    Returns the interview as it now is (unchanged when it was already settled)."""
+    """Move an open interview to `to_state`; a short one gives its month unit back in the same
+    transaction, so the refund happens exactly once. Returns the interview as it now is
+    (unchanged when it was already settled)."""
     fields = {"ended_at": now}
     if duration_s is not None:
         fields.update(duration_s=duration_s, seen_at=now)
     doc = transition_interview(db,
         uid, iid, c.INTERVIEW_OPEN_STATES, to_state, fields,
-        refund_rule=(now, float(settings.ai_abandon_count_seconds), settings.ai_refunds_per_day),
+        settlement=(now, settings),
         expected_conn_id=expected_conn_id,
     )  # fmt: skip
-    if doc is None:
-        return interview_docs.get_interview(db, uid, iid)
-    release(db, uid, Reservation("interview", doc.reservation_date), doc.refunded)
-    return doc
+    return interview_docs.get_interview(db, uid, iid) if doc is None else doc
 
 
 def abandon_open_interviews(db: Db, settings: Settings, uid: str, now: datetime) -> None:
@@ -139,25 +138,33 @@ def create_interview(
     """Validate the selection and atomically reserve a practice trial, with a delayed sweep."""
     scenario = scenarios.get(scenario_id)
     if scenario is None:
-        raise ApiError.of(422, "invalid_parameters", "scenario_id: unknown scenario")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"unknown scenario_id ({len(scenario_id)} characters)",
+        )
     voice = voice or scenario["voice"]
     if voice not in voices:
-        raise ApiError.of(422, "invalid_parameters", "voice: unknown voice")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS, detail=f"unknown voice ({len(voice)} characters)"
+        )
     now = clock()
     abandon_open_interviews(db, settings, uid, now)
     iid = uuid4().hex
-    reservation = start_interview(
+    start_interview(
         db, settings, uid, iid,
         InterviewDoc(
             uid=uid, scenario_id=scenario_id, voice=voice, created_at=now,
-            reservation_date=utc_date(now), client=client,
+            reservation_month=utc_month(now), client=client,
         ),
     )
     try:
         enqueue_sweep(queue, settings, uid, iid)
     except Exception:
-        transition_interview(db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED)
-        release(db, uid, reservation, refund=True)
+        # Reverse the charge in the same transaction as the abandon.
+        transition_interview(
+            db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED,
+            settlement=(now, settings), start_failed=True,
+        )
         raise
     return interview_docs.get_interview(db, uid, iid)
 
@@ -177,78 +184,75 @@ def end_interview(
     return settle_interview(db, settings, uid, iid, to_state, clock())
 
 
+class InterviewReservationOutcome(StrEnum):
+    """Whether an interview was created or an open one already exists."""
+
+    CREATED = "ok"
+    OPEN_EXISTS = "open_exists"
+
+
 def create_interview_reserved(
-    db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults, max_active: int
-) -> ReserveUsageOutcome | Literal["open_exists"]:
-    """In one transaction, reject a second open trial or reserve quota and write the new record."""
+    db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults
+) -> InterviewReservationOutcome:
+    """In one transaction, reject a second open trial or charge the month's interview unit
+    (`doc.reservation_month`) and write the new record. Raises 429 `interview_cap_reached` when the
+    month is full."""
     if doc.uid != uid:
         raise ValueError("document uid does not match the caller")
-    date = doc.reservation_date
-    day_ref = db.client.document(paths.usage(uid, date))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     iv_ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
-    open_q = uid_query(
-        db.client.collection(paths.collection(c.INTERVIEWS_COLLECTION)),
-        uid,
-        where=(("state", "in", list(INTERVIEW_OPEN_STATES)),))
 
     def txn_fn(txn):
-        if any(True for _ in open_q.get(transaction=txn)):
-            return "open_exists"
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        day = day_ref.get(transaction=txn).to_dict() or {}
-        outcome = decide_reserve(user, day, "interview", defaults, max_active)
-        if outcome != "ok":
-            return outcome
-        field = c.KIND_FIELD["interview"]
-        txn.set(day_ref, {"uid": uid, "date": date, field: day.get(field, 0) + 1}, merge=True)
-        txn.create(iv_ref, doc.to_store())
-        return "ok"
+        if slots.open_interview_exists(db, txn, uid):
+            return InterviewReservationOutcome.OPEN_EXISTS
+        store = doc.to_store()
+        Usage.interview(db, txn, uid, iv_ref, store).charge(defaults=defaults)
+        txn.create(iv_ref, store)
+        return InterviewReservationOutcome.CREATED
 
-    return in_transaction(db, txn_fn)
+    try:
+        outcome = in_transaction(db, txn_fn)
+    except ApiError as error:
+        log_charge(uid, "interview", iid, error=error)
+        raise
+    if outcome is InterviewReservationOutcome.CREATED:
+        log_charge(uid, "interview", iid)
+    return outcome
 
 
 def transition_interview(
     db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
     to_state: InterviewState, fields: dict[str, Any] | None = None,
-    refund_rule: tuple[datetime, float, int] | None = None,
+    settlement: tuple[datetime, Settings] | None = None,
     expected_conn_id: str | None = None,
+    *, start_failed: bool = False,
 ) -> InterviewDoc | None:  # fmt: skip
-    """Change state if the expected state and lease match, counting any refund atomically."""
+    """Change state if the expected state and lease match, settling usage when requested."""
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
 
-    def txn_fn(txn) -> dict | None:
+    def txn_fn(txn) -> tuple[dict | None, RefundLog | None]:
         data = ref.get(transaction=txn).to_dict() or {}
         if data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") not in from_states:
-            return None
+            return None, None
         if expected_conn_id is not None and (
             data.get("state") != INTERVIEW_LIVE or data.get("conn_id") != expected_conn_id
         ):
-            return None
+            return None, None
         data = {**data, **(fields or {}), "state": to_state}
-        if refund_rule is not None:
-            data["refunded"] = interview_refundable(data, *refund_rule[:2])
-            if data["refunded"]:
-                day_ref = db.client.document(paths.usage(uid, data["reservation_date"]))
-                given = (day_ref.get(transaction=txn).to_dict() or {}).get(
-                    "interview_refunds", 0
-                )
-                if given >= refund_rule[2]:
-                    data["refunded"] = False
-                else:
-                    txn.set(
-                        day_ref,
-                        {"uid": uid, "date": data["reservation_date"],
-                         "interview_refunds": given + 1},
-                        merge=True,
-                    )  # fmt: skip
+        refund = None
+        if settlement is not None:
+            usage = Usage.interview(db, txn, uid, ref, data)
+            # Usage sets `refunded` on `data` when it refunds
+            usage.refund_interview(*settlement, reason=to_state, start_failed=start_failed)
+            refund = usage.refund_log
+            data.setdefault("refunded", False)
         txn.set(ref, data)
-        return data
+        return data, refund
 
-    data = in_transaction(db, txn_fn)
+    data, refund = in_transaction(db, txn_fn)
+    log_refund(refund)
     return None if data is None else InterviewDoc.model_validate({**data, "id": iid})
 
 
@@ -323,16 +327,12 @@ def public_view(sc: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def start_interview(
-    db: Db, settings: Settings, uid: str, iid: str, doc: InterviewDoc
-) -> Reservation:
-    """Reserve one interview unit and create `doc` in ONE db transaction: concurrent starts
-    cannot both reserve. 429 when capped; 409 `conflict` when the caller already has an open one."""
-    outcome = create_interview_reserved(db,
-        uid, iid, doc, LimitDefaults.from_settings(settings), settings.max_active_runs
-    )
-    if outcome == "ok":
-        return Reservation("interview", doc.reservation_date)
-    if outcome == "open_exists":
-        raise ApiError.of(409, "conflict", "Another interview is already starting.")
-    refuse_cap("interview", outcome)
+def start_interview(db: Db, settings: Settings, uid: str, iid: str, doc: InterviewDoc) -> None:
+    """Charge one interview unit and create `doc` in ONE db transaction: concurrent starts
+    cannot both charge. 429 `interview_cap_reached` when the month is full; 409 `conflict`
+    when the caller already has an open one."""
+    outcome = create_interview_reserved(db, uid, iid, doc, LimitDefaults.from_settings(settings))
+    if outcome is InterviewReservationOutcome.OPEN_EXISTS:
+        raise ApiError(
+            ErrorCode.CONFLICT, detail=f"interview {iid} not started: an open interview exists"
+        )

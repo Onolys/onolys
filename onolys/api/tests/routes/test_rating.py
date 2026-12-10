@@ -113,16 +113,26 @@ async def test_draft_checks_shape_and_limits_only(env):
     ],
 )
 @pytest.mark.parametrize("final", [False, True])
-async def test_invalid_card_returns_field_and_issue_code(env, bad, path, code, final):
+async def test_invalid_card_returns_issue_code_without_field(env, bad, path, code, final):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": final, "card": card(**bad)})
     assert r.status_code == 422, r.text
     details = r.json()["details"]
-    assert [(d["field"], d["issue"], d["code"]) for d in details] == [
-        (path, code, "rating_invalid"),
+    assert details == [
+        {"code": "rating_invalid", "message": "The rating card is not valid.", "issue": code},
     ]
     assert rating_docs.latest_rating(repo, uid, sid) is None
     assert rating_docs.get_rating_draft(repo, uid, sid) is None
+
+
+async def test_unknown_card_key_is_not_logged(env, caplog):
+    c, h, repo, uid, sid = env
+    with caplog.at_level("WARNING"):
+        r = await put(c, h, sid, {"final": False, "card": card(globals={"USER-TYPED-KEY": {}})})
+    assert r.status_code == 422
+    (record,) = [x for x in caplog.records if x.getMessage() == "api_error"]
+    assert record.fields["detail"] == "invalid rating card: 1 unknown_key"
+    assert "USER-TYPED-KEY" not in str(record.fields)
 
 
 async def test_draft_with_unset_change_goal_still_autosaves(env):

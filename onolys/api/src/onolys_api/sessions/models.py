@@ -12,13 +12,11 @@ from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
 from pydantic import BaseModel, Field
 
 from onolys_api.external.firestore.doc import BlobPointer, Doc, utcnow
-from onolys_api.utils import constants as c
 from onolys_api.utils.constants import (
-    FAILURE_TRANSIENT,
     SESSION_CREATED,
-    SESSION_FAILED,
     TASK_PENDING,
     UPLOAD_FAILED_TTL,
+    ChargeState,
     FailureKind,
     SessionState,
     StatusState,
@@ -57,35 +55,19 @@ class UploadInfo(BaseModel):
     size_bytes: int
 
 
-def error_status_fields(error: "SessionError | None", retry_count: int) -> dict[str, Any]:
-    """The status-doc mirror of a session error: `error_code`, `error_kind`, `counted`,
-    `retries_left` (retries still allowed when the kind is transient, else 0). One place for
-    every writer (advance, fail_stale_session)."""
+def error_status_fields(error: "SessionError | None") -> dict[str, Any]:
+    """The status-doc mirror of a session error: `error_code`, `error_kind`, `counted`. One
+    place for every writer (advance, fail_stale_session)."""
     if error is None:
-        return {"error_code": None, "error_kind": None, "retries_left": 0, "counted": None}
-    kind = error.kind
-    left = max(0, c.MAX_SESSION_RETRIES - retry_count) if kind == FAILURE_TRANSIENT else 0
-    return {"error_code": error.code, "error_kind": kind, "retries_left": left,
-            "counted": error.counted}  # fmt: skip
-
-
-def retry_allowed(sess: dict[str, Any], max_retries: int, step: str | None = None) -> bool:
-    """The one retry rule on a stored session dict, for the db transactions: `failed`, a
-    `transient` error, room under the cap, and the failed
-    `step` when the caller names one."""
-    if sess.get("state") != SESSION_FAILED or not sess.get("error"):
-        return False
-    err = SessionError.model_validate(sess["error"])
-    if err.kind != FAILURE_TRANSIENT or sess.get("retry_count", 0) >= max_retries:
-        return False
-    return step is None or err.step == step
+        return {"error_code": None, "error_kind": None, "counted": None}
+    return {"error_code": error.code, "error_kind": error.kind, "counted": error.counted}
 
 
 class SessionError(BaseModel):
-    """Describes why processing stopped and how the failure affects retries and usage."""
+    """Describes why processing stopped and how the failure affects usage."""
     code: str
     step: str | None = None
-    kind: FailureKind | None = None  # set by the writer from the code (`kind_for_code`)
+    kind: FailureKind | None = None  # set by the writer from the code (`ErrorCode.category`)
     counted: bool | None = None  # did this failure use a unit of the user's limit (None: n/a)
 
 
@@ -95,6 +77,14 @@ class SessionCancel(BaseModel):
     counted: bool
     units: int
     at: datetime
+
+
+class SessionCharge(BaseModel):
+    """The upload unit taken at submit: `state` is the idempotency key of charge and refund."""
+
+    month: str  # UTC `YYYY-MM` of the usage doc that was charged (a refund decrements this one)
+    units: int
+    state: ChargeState
 
 
 class SessionDoc(Doc):
@@ -115,7 +105,6 @@ class SessionDoc(Doc):
     rating_submitted: bool = False
     has_rating: bool = False
     first_run_id: str | None = None
-    retry_count: int = 0  # user-visible retries used; capped at MAX_SESSION_RETRIES
     client: ClientInfo = Field(default_factory=ClientInfo)  # web build / browser that created it
     interview_id: str | None = None  # set by the AI interview: its first run is free
     upload: UploadInfo | None = None
@@ -123,6 +112,7 @@ class SessionDoc(Doc):
     warnings: list[str] = Field(default_factory=list)
     error: SessionError | None = None
     cancel: SessionCancel | None = None
+    charge: SessionCharge | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
     stage_started_at: datetime | None = None  # entered this state; other writes never bump it
@@ -139,13 +129,12 @@ class SessionStatusDoc(Doc):
     progress: int = 0
     error_code: str | None = None
     error_kind: FailureKind | None = None
-    retries_left: int = 0
     counted: bool | None = None
     latest_report_version: int | None = None
     updated_at: datetime = Field(default_factory=utcnow)
     expire_at: datetime | None = None  # only an `upload_failed` stub: Firestore TTL deletes it
     # numbers and timestamps the processing screen interpolates
-    started_at: datetime | None = None  # first `uploading` (a re-run: its start)
+    started_at: datetime | None = None  # first `uploading`
     stage_started_at: datetime | None = None  # entered the current state
     waited_ms: int = 0  # total time spent in `awaiting_input`
     audio_s: float | None = None  # recording duration

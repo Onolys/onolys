@@ -112,30 +112,42 @@ def _in(ts: str | None, start: date, end: date) -> bool:
     return d is not None and start <= d.astimezone(timezone.utc).date() < end
 
 
+def _whole_months(start: date, end: date) -> frozenset[str] | None:
+    """`YYYY-MM` keys of [start, end) when it is whole calendar months, else None."""
+    if start.day != 1 or end.day != 1 or end <= start:
+        return None
+    out, d = [], start
+    while d < end:
+        out.append(d.strftime("%Y-%m"))
+        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    return frozenset(out)
+
+
+def _month_sum(counters: Iterable[Mapping], field: str, months: frozenset[str]) -> int:
+    return sum(int(c.get(field) or 0) for c in counters if c.get("month") in months)
+
+
 def usage_inputs(raw: Mapping, start: date, end: date) -> dict:
     """layers usage dict from fetch_usage output.
 
     Sessions are those created in [start, end); their runs and recordings follow them. Recordings are
     in_window when the transcribe step started in the window (or has no start time). Active users =
     distinct uids with a session or an interview created in the window (counted, never emitted).
-    Counter gap inputs (layer 1 compares counter vs units, same days, same unit): `counter_runs` /
-    `counter_interviews` = sum of the `usage/{uid}_{date}` `runs` / `interviews` fields for days in the window
-    (None when not fetched). `run_units` = units still held by runs reserved on those days (`cap_date`, else the
-    session's created day): `units` of runs with `counted` true and `unit_kept` not false. `interview_units` =
-    interviews reserved on those days (`reservation_date`) and not refunded. Runs are read from every fetched
-    session (updated in or after the window), not only sessions created in it, because a run reserved in the
-    window on an older session counts in the counter too; this assumes a reservation bumps the session's
-    `updated_at`. What the counter holds beyond these units is usage whose docs are gone (deleted sessions).
+    Counter gap inputs (layer 1 compares counter vs units, same months, same unit) exist for whole-month
+    windows only (first day of a month to the first day of a later month): the monthly counters cannot be
+    split by day, so any other window leaves all four None. `counter_runs` / `counter_interviews` = sum of
+    the `usage/{uid}_{YYYY-MM}` `runs` / `interviews` fields of the window months (None when not fetched).
+    `run_units` = sum of `charge.units` of sessions whose `charge` is `held` in a window month.
+    `interview_units` = interviews with a window `reservation_month` and not refunded. Sessions are read
+    from every fetched one (updated in or after the window), not only those created in it, because a
+    session charged in the window may be older; this assumes a charge bumps the session's `updated_at`.
+    What the counter holds beyond these units is usage whose docs are gone (deleted sessions).
     """
     sessions, runs, recs, uids = [], [], [], set()
-    run_units = 0
+    months = _whole_months(start, end)
+    run_units = sum(int(c.get("units") or 1) for s in raw.get("sessions", [])
+                    if (c := s.get("charge")) and c.get("state") == "held" and c.get("month") in (months or ()))
     for s in raw.get("sessions", []):
-        for r in s.get("runs", []):
-            if r.get("counted") is not False and r.get("unit_kept") is not False:
-                created = _parse(s.get("created_at"))
-                day = r.get("cap_date") or (created.astimezone(timezone.utc).date().isoformat() if created else "")
-                if start.isoformat() <= day < end.isoformat():
-                    run_units += int(r.get("units") or 1)
         if not _in(s.get("created_at"), start, end):
             continue
         sessions.append({"id": s["id"], "completed": s.get("latest_report_version") is not None})
@@ -158,18 +170,17 @@ def usage_inputs(raw: Mapping, start: date, end: date) -> dict:
         if i.get("uid"):
             uids.add(i["uid"])
     counters = raw.get("usage_counters")
-    days = [c for c in counters or [] if c.get("date") and start.isoformat() <= c["date"] < end.isoformat()]
-
-    def counter(field: str) -> int | None:
-        """Sum of one counter field over the window days (None when counters were not fetched)."""
-        return None if counters is None else sum(int(c.get(field) or 0) for c in days)
-
-    interview_units = sum(1 for i in raw.get("interviews", [])
-                          if not i.get("refunded") and start.isoformat() <= (i.get("reservation_date") or "") < end.isoformat())
+    if months is None:
+        counter_runs = counter_ivs = interview_units = run_units = None
+    else:
+        counter_runs = None if counters is None else _month_sum(counters, "runs", months)
+        counter_ivs = None if counters is None else _month_sum(counters, "interviews", months)
+        interview_units = sum(1 for i in raw.get("interviews", [])
+                              if not i.get("refunded") and i.get("reservation_month") in months)
     return {"users_total": raw.get("users_total"), "users_active": len(uids), "sessions": sessions,
             "runs": runs, "recordings": recs, "interviews": interviews,
-            "counter_runs": counter("runs"), "run_units": run_units,
-            "counter_interviews": counter("interviews"), "interview_units": interview_units}
+            "counter_runs": counter_runs, "run_units": run_units,
+            "counter_interviews": counter_ivs, "interview_units": interview_units}
 
 
 def eval_cells(raw: Mapping) -> list[dict]:

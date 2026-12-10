@@ -34,6 +34,7 @@ from onolys_api.utils.constants import (
     STUB_FAIL_TRANSCRIPTION,
     STUB_HINT_KEY,
 )
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def uri_hash(uri: str) -> str:
@@ -43,7 +44,7 @@ def uri_hash(uri: str) -> str:
 
 def _dialogue(hint: str) -> list[Word]:
     """Make timed fixture words, with options to simulate no speech or a single speaker."""
-    if hint == "no_speech":
+    if hint == ErrorCode.NO_SPEECH.code:
         return []
     words = []
     position = 0
@@ -107,10 +108,10 @@ class FixtureStt(SttAdapter):
         if polls < self._polls_before_ready:
             self._jobs[handle] = (words, lang, polls + 1, hint)
             return None
-        if hint == "transcription_failed":
+        if hint == ErrorCode.TRANSCRIPTION_FAILED.code:
             from onolys_api.utils.errors import AdapterError
 
-            raise AdapterError("transcription_failed")
+            raise AdapterError(ErrorCode.TRANSCRIPTION_FAILED)
         run = SttRun(
             provider="fixture",
             model="fixture",
@@ -155,9 +156,9 @@ def select_stt(
 def stub_hint(title: str | None) -> str:
     """Reduce a local failure marker to one non-sensitive fixture option."""
     for marker, hint in (
-        (STUB_FAIL_NO_SPEECH, "no_speech"),
+        (STUB_FAIL_NO_SPEECH, ErrorCode.NO_SPEECH.code),
         (STUB_FAIL_SPEAKERS, "one_speaker"),
-        (STUB_FAIL_TRANSCRIPTION, "transcription_failed"),
+        (STUB_FAIL_TRANSCRIPTION, ErrorCode.TRANSCRIPTION_FAILED.code),
         (STUB_FAIL_CODE, "code"),
         (STUB_FAIL_TIPS, "tips"),
     ):

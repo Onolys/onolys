@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import hmac
+import io
 import json
 import logging
 import subprocess
@@ -42,6 +43,7 @@ from onolys_api.tasks.errors import PermanentError, RetryableError
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.http import RequestIdMiddleware
 from onolys_api.utils.log import ALLOWED_FIELDS, PhiFilter
 
@@ -135,7 +137,7 @@ async def test_request_line_for_unmatched_route_has_no_path_or_query(env, caplog
 def test_failed_step_writes_exactly_one_line_with_required_keys(repo, caplog):
 
     def boom(ctx):
-        raise PermanentError("invalid_audio")
+        raise PermanentError(ErrorCode.UNSUPPORTED_AUDIO)
 
     runner = runner_with(repo, boom)
     p = TaskPayload(kind="validate", uid=test_worker.UID, sid=SID, request_id="rid-step")
@@ -145,7 +147,7 @@ def test_failed_step_writes_exactly_one_line_with_required_keys(repo, caplog):
     (f,) = failed(caplog)
     assert {"session_id", "step", "error_code", "exc_class", "request_id"} <= set(f)
     assert (f["session_id"], f["step"], f["error_code"], f["request_id"]) == (
-        SID, "validate", "invalid_audio", "rid-step",
+        SID, "validate", "unsupported_audio", "rid-step",
     )  # fmt: skip
     assert f["exc_class"] == "PermanentError" and f["severity"] == "ERROR"
 
@@ -153,7 +155,7 @@ def test_failed_step_writes_exactly_one_line_with_required_keys(repo, caplog):
 def test_retry_is_not_failed_until_last_attempt(repo, caplog):
 
     def flaky(ctx):
-        raise RetryableError("upstream_unavailable")
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     runner = runner_with(repo, flaky)
     p = payload()
@@ -182,18 +184,27 @@ class ExplodingEval(RecordingEvaluation):
         raise ValueError("SENTINEL-EVAL-MESSAGE")
 
 
+async def submit_rating(env, sid, request_id):
+    """Confirm the speaker and submit the final rating: the rating PUT auto-starts the first run."""
+    await env.c.post(
+        f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h
+    )
+    return await env.c.put(
+        f"/v1/sessions/{sid}/rating",
+        json={"final": True, "card": CARD},
+        headers={**env.h, "X-Request-ID": request_id},
+    )
+
+
 async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
     test_run.swap_eval(env, ExplodingEval())
-    sid = await env.start(rate=False)
-    env.drain()  # the first run fails
+    sid = await env.new_session()
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await env.c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={**env.h, "X-Request-ID": "rid-run"}
-        )
-        assert r.status_code == 202
-        run_id = r.json()["run_id"]
+        r = await submit_rating(env, sid, "rid-run")
+        assert r.status_code in (200, 202)
         env.drain()
+    run_id = sessions_docs.get_session(env.db, env.uid, sid).first_run_id
     (f,) = failed(caplog)
     assert REQUIRED_FAILED <= set(f)
     assert (f["session_id"], f["run_id"], f["step"]) == (sid, run_id, "run")
@@ -204,7 +215,7 @@ async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
 
 
 async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
-    sid = await env.start(rate=False)  # a first run held back: the only manual start left
+    sid = await env.new_session()
 
     class Down:
         def enqueue(self, payload, delay_s=0.0):
@@ -213,10 +224,7 @@ async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
     env.app.state.queue = Down()
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await env.c.post(
-            f"/v1/sessions/{sid}/runs", json={}, headers={**env.h, "X-Request-ID": "rid-q"}
-        )
-    assert r.status_code == 503
+        await submit_rating(env, sid, "rid-q")
     (f,) = failed(caplog)
     assert REQUIRED_FAILED <= set(f)
     assert (f["exc_class"], f["error_code"], f["request_id"]) == (
@@ -430,7 +438,7 @@ def test_handle_lines_carry_all_four_ids_and_context_is_clean_after(repo, cap): 
 
 def test_error_path_lines_carry_ids_and_context_is_clean(repo, cap):  # noqa: F811
     def boom(ctx):
-        raise PermanentError("internal_error")
+        raise PermanentError(ErrorCode.INTERNAL_ERROR)
 
     runner = runner_with(repo, boom)
     runner.handle(payload(run_id="r1"))
@@ -654,11 +662,12 @@ def cfg(capsys, monkeypatch):
 def test_failed_line_has_top_level_status_failed_and_request_id(cfg):
     log.failed(
         "run_failed", session_id="s1", run_id="r1", step="run", error_code="llm_failed",
-        exc_class="LLMError", request_id="rq-7",
+        exc="LLMError", request_id="rq-7",
     )
     (d,) = cfg()
     # Cloud Logging exposes these as jsonPayload.status / jsonPayload.request_id
     assert d["status"] == "failed" and d["request_id"] == "rq-7"
+    assert d["exc_class"] == "LLMError"
     assert d["severity"] == "ERROR" and d["message"] == d["event"] == "run_failed"
     assert d["session_id"] == "s1" and d["run_id"] == "r1" and d["code_version"] == "abc123"
 
@@ -732,6 +741,20 @@ def test_exception_reduced_to_class_name_for_all_loggers(cfg):
     assert "SENTINEL" not in raw and "SECRET-ARG" not in raw and "Traceback" not in raw
 
 
+def test_event_with_exception_keeps_only_the_class_before_handlers(cfg, monkeypatch):
+    unfiltered = io.StringIO()
+    monkeypatch.setattr(log.log, "handlers", [logging.StreamHandler(unfiltered)])
+    try:
+        raise KeyError(SENTINEL)
+    except KeyError as exc:
+        log.emit("api_error", logging.ERROR, error_code="not_found", exc=exc)
+    assert unfiltered.getvalue() == "api_error\n"
+    (d,) = cfg()
+    assert d["event"] == d["message"] == "api_error"
+    assert d["error_code"] == "not_found" and d["exc_class"] == "KeyError"
+    assert SENTINEL not in json.dumps(d)
+
+
 def test_message_is_one_line_and_capped(cfg):
     logging.getLogger("onolys_engine").info("y" * 1000)
     (d,) = cfg()
@@ -744,6 +767,34 @@ def test_filter_is_safe_to_run_twice_on_one_record():
     f = PhiFilter("v", allowed_fields=ALLOWED_FIELDS)
     assert f.filter(rec) and f.filter(rec)
     assert rec.json_fields == {"event": "ev", "request_id": "r", "calls": 1, "code_version": "v"}
+
+
+def test_an_error_code_member_logs_as_its_wire_string():
+    assert log.clean_value("error_code", ErrorCode.DEADLINE_EXCEEDED) == "deadline_exceeded"
+    rec = logging.LogRecord("onolys_api.events", logging.INFO, "f", 1, "ev", None, None)
+    rec.fields = {"error_code": ErrorCode.NO_SPEECH, "outcome": ErrorCode.RATE_LIMITED}
+    assert PhiFilter("v", allowed_fields=ALLOWED_FIELDS).filter(rec)
+    assert rec.json_fields["error_code"] == "no_speech"
+    assert rec.json_fields["outcome"] == "rate_limited"
+
+
+def test_session_stale_line_carries_the_wire_code(cfg, monkeypatch):
+    from datetime import UTC, datetime
+
+    from onolys_api.sessions import sweep
+    from onolys_api.utils.constants import FAILURES, SESSION_RUNNING
+
+    assert SESSION_RUNNING in FAILURES
+    old = datetime(2020, 1, 1, tzinfo=UTC)
+    stale = SimpleNamespace(
+        id="s1", uid="u1", state=SESSION_RUNNING, stage_started_at=old, updated_at=old
+    )
+    monkeypatch.setattr(sweep, "fail_stale_session", lambda *a, **kw: True)
+    monkeypatch.setattr(sweep.sessions_docs, "get_session", lambda *a, **kw: stale)
+    sweep.settle_if_stale(None, stale, datetime.now(UTC), Settings())
+    (line,) = [d for d in cfg() if d.get("event") == "session_stale"]
+    assert line["error_code"] == "deadline_exceeded"
+    assert line["status"] == "failed" and line["exc_class"] == "StaleSession"
 
 
 # ---- shape, levels, configure ----

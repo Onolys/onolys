@@ -2,7 +2,7 @@
  * Session timeline derived from `state` + flags. There is no per-gate
  * state: the speaker and the change goal are flags, and `awaiting_input` is the one wait state.
  */
-import { messageForCode } from "../../api/errors";
+import { failsTranscription } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 
 export type StepKey = "upload" | "transcribe" | "speaker" | "run" | "report";
@@ -21,8 +21,6 @@ export interface Timeline {
   lines: string[];
   /** One-line leave/stay hint for the phase; null in terminal states. */
   hint: string | null;
-  /** `awaiting_input` stopped by the daily cap: offer Start. */
-  capReached: boolean;
 }
 
 export type TimelineInput = Pick<
@@ -46,11 +44,9 @@ const RUN_SUBLABELS: Record<string, string> = {
 };
 const DEFAULT_SUBLABEL = RUN_SUBLABELS.code;
 
-const TRANSCRIBE_CODES = new Set(["no_speech", "speakers_not_separated", "transcription_failed"]);
-
 /** Which step a `failed` session stopped at, from the error code and what had finished. */
 function failedAt(code: string | null, transcriptReady: boolean): StepKey {
-  if (code && TRANSCRIBE_CODES.has(code)) return "transcribe";
+  if (failsTranscription(code)) return "transcribe";
   return transcriptReady ? "run" : "transcribe";
 }
 
@@ -71,13 +67,8 @@ function hintFor(state: TimelineInput["state"]): string | null {
   }
 }
 
-export interface TimelineOptions {
-  /** Reset time for the cap message, already formatted for display. */
-  resetsAt?: string;
-}
-
 /** Translate session state and completed inputs into step statuses, including where a run failed. */
-export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): Timeline {
+export function deriveTimeline(doc: TimelineInput): Timeline {
   const { state, transcript_ready: tr, speaker_confirmed: sp, rating_submitted: rt } = doc;
   const inputs = state === "awaiting_input";
   const afterTranscribe = inputs || state === "running" || state === "report_ready";
@@ -130,7 +121,6 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
   const runLabel = state === "running" ? (RUN_SUBLABELS[doc.step ?? ""] ?? DEFAULT_SUBLABEL) : undefined;
   if (runLabel) runStep.subLabel = runLabel;
 
-  let capReached = false;
   let lines: string[];
   switch (state) {
     case "created":
@@ -149,17 +139,6 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
       lines = ["Transcribing the recording."];
       break;
     case "awaiting_input": {
-      if (doc.error_code === "concurrent_runs") {
-        // held by another running rating: Start is offered, and no reset time applies
-        capReached = true;
-        lines = [messageForCode(doc.error_code)];
-        break;
-      }
-      if (doc.error_code === "daily_cap_reached") {
-        capReached = true;
-        lines = [messageForCode(doc.error_code, { resetsAt: opts.resetsAt })];
-        break;
-      }
       lines = [];
       if (!sp) lines.push("Confirm who the clinician is");
       if (!rt) lines.push("Waiting for your change goal");
@@ -189,5 +168,5 @@ export function deriveTimeline(doc: TimelineInput, opts: TimelineOptions = {}): 
     }
   }
 
-  return { steps, lines, hint: hintFor(state), capReached };
+  return { steps, lines, hint: hintFor(state) };
 }

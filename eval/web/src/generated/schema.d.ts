@@ -503,7 +503,7 @@ export type components = {
          * @description New recording upload state paired with the signed target for transferring the file.
          */
         AudioUploadResponse: {
-            error?: components["schemas"]["UploadError"];
+            error?: components["schemas"]["ErrorDetail"];
             /** Has Gold */
             has_gold: boolean;
             /** Speakers */
@@ -992,9 +992,11 @@ export type components = {
              * Code
              * @constant
              */
-            code: "duplicate_runs";
+            code: "conflict";
             /** Matches */
             matches: components["schemas"]["DuplicateRun"][];
+            /** Message */
+            message: string;
         };
         /**
          * DuplicateRun
@@ -1053,12 +1055,21 @@ export type components = {
             version?: string | null;
         };
         /**
-         * ErrorCode
-         * @description A public error identifier that clients can look up in the error catalog.
+         * ErrorDetail
+         * @description Public registry code and message for an Eval failure.
          */
-        ErrorCode: {
+        ErrorDetail: {
             /** Code */
             code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ErrorResponse
+         * @description Eval's HTTP error envelope.
+         */
+        ErrorResponse: {
+            error: components["schemas"]["ErrorDetail"];
         };
         /**
          * Evidence
@@ -1635,7 +1646,8 @@ export type components = {
             engine_git_sha: string;
             /** Engine Version */
             engine_version: number;
-            error?: components["schemas"]["ErrorCode"] | null;
+            /** Error Code */
+            error_code: string | null;
             /** Eval Git Sha */
             eval_git_sha: string;
             /** Failed Units */
@@ -1757,7 +1769,8 @@ export type components = {
             engine_git_sha: string;
             /** Engine Version */
             engine_version: number;
-            error?: components["schemas"]["ErrorCode"] | null;
+            /** Error Code */
+            error_code: string | null;
             /** Eval Git Sha */
             eval_git_sha: string;
             /** Failed Units */
@@ -1812,7 +1825,8 @@ export type components = {
             ended?: string | null;
             /** Engine */
             engine: string;
-            error: components["schemas"]["UnitError"] | null;
+            /** Error Code */
+            error_code: string | null;
             /** Final */
             final?: boolean;
             /** Output */
@@ -2000,26 +2014,6 @@ export type components = {
             r: number;
         };
         /**
-         * UnitError
-         * @description A unit failure with an error code and optional client-facing detail.
-         */
-        UnitError: {
-            /** Code */
-            code: string;
-            /** Message */
-            message?: string;
-        };
-        /**
-         * UploadError
-         * @description Stable failure code and display message for an upload that could not proceed.
-         */
-        UploadError: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-        };
-        /**
          * UploadInput
          * @description A saved upload used as the only session for a run.
          */
@@ -2032,7 +2026,7 @@ export type components = {
          * @description Progress and speaker choices for a transcript or recording upload.
          */
         UploadResponse: {
-            error?: components["schemas"]["UploadError"];
+            error?: components["schemas"]["ErrorDetail"];
             /** Has Gold */
             has_gold: boolean;
             /** Speakers */
@@ -2802,6 +2796,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AudioUploadResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

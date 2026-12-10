@@ -14,8 +14,6 @@ from onolys_api.utils import paths
     (lambda: paths.session("s"), "sessions/s"),
     (lambda: paths.child("s", "transcripts", "current"), "sessions/s/transcripts/current"),
     (lambda: paths.child_collection("s", "reports"), "sessions/s/reports"),
-    (lambda: paths.usage("u", "2026-11-28"), "usage/u_2026-11-28"),
-    (lambda: paths.active_scan(), "_maintenance/sweep_active_runs"),
     (lambda: paths.staging_key("u", "s", "upload"), "uploads/u/s/upload"),
     (lambda: paths.original_key("u", "s", "wav"), "u/s/audio/original.wav"),
     (lambda: paths.canonical_key("u", "s"), "u/s/audio/canonical.flac"),

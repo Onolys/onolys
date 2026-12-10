@@ -32,4 +32,4 @@ Apply to every UI: `onolys/web/` and `eval/web/`. Read before changing frontend 
 
 7. **The design system holds only pieces usable by both web and eval.**
    - Keep reusable UI in [`design-system/`](../../onolys/web/src/design-system/) so both apps can import it through `@ds`.
-   - Keep feature-specific UI in its owning feature. Keep the shared product [API error card](../../onolys/web/src/api/ErrorCard.tsx) with the API error messages.
+   - Keep feature-specific UI in its owning feature. Keep the shared product [API error card](../../onolys/web/src/api/ErrorCard.tsx) and the web's one [error code module](../../onolys/web/src/api/errorCodes.ts), which holds the message for each API error code, with the API code.

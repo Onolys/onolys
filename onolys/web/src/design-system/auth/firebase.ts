@@ -26,6 +26,7 @@ import {
   verifyPasswordResetCode as fbVerifyPasswordResetCode,
   type User,
 } from "firebase/auth";
+import { AuthErrorCode, errorCode, isBadCredential, isPopupFallback } from "./errors";
 import { AuthError, type AuthService, type AuthUser, type EmailChangeKind } from "./types";
 
 const OPERATION: Record<EmailChangeKind, string> = {
@@ -61,12 +62,6 @@ export interface FirebaseServiceOptions {
 const /** Copy the account fields used by the UI and preserve the signed-out null value. */ toUser = (u: User | null): AuthUser | null =>
   u ? { uid: u.uid, email: u.email, displayName: u.displayName, emailVerified: u.emailVerified } : null;
 
-const POPUP_FALLBACK = new Set([
-  "auth/popup-blocked",
-  "auth/operation-not-supported-in-this-environment",
-  "auth/web-storage-unsupported",
-]);
-
 const /** Recognize Android and iOS user agents so Google sign-in can go straight to a redirect. */ isMobile = () => /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent ?? "");
 
 /** Normalize network failures and non-2xx responses to the same email delivery error. */
@@ -75,9 +70,9 @@ async function emailCall(run: () => Promise<number>): Promise<void> {
   try {
     status = await run();
   } catch {
-    throw new AuthError("email/unavailable");
+    throw new AuthError(AuthErrorCode.EMAIL_UNAVAILABLE);
   }
-  if (status < 200 || status >= 300) throw new AuthError("email/unavailable");
+  if (status < 200 || status >= 300) throw new AuthError(AuthErrorCode.EMAIL_UNAVAILABLE);
 }
 
 /** Connect the app’s account operations to Firebase, with optional Auth emulation and server-sent email. */
@@ -101,18 +96,18 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
   // Completes a redirect sign-in; the token listener below reports the user.
   let redirectError: Promise<string | undefined> | undefined = getRedirectResult(auth, resolver).then(
     () => undefined,
-    (err: unknown) => (err as { code?: string } | null)?.code ?? "auth/unknown",
+    (err: unknown) => (err as { code?: string } | null)?.code ?? AuthErrorCode.UNKNOWN,
   );
   onIdTokenChanged(auth, emit);
 
   const requestVerification = (user: User, next?: string) =>
     emailCall(async () => {
-      if (!emailApi) throw new AuthError("email/unavailable");
+      if (!emailApi) throw new AuthError(AuthErrorCode.EMAIL_UNAVAILABLE);
       return emailApi.sendVerification(() => user.getIdToken(), next);
     });
 
   const need = (): User => {
-    if (!auth.currentUser) throw new AuthError("auth/requires-recent-login");
+    if (!auth.currentUser) throw new AuthError(AuthErrorCode.REQUIRES_RECENT_LOGIN);
     return auth.currentUser;
   };
 
@@ -139,16 +134,15 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
       try {
         cred = await createUserWithEmailAndPassword(auth, email, password);
       } catch (err) {
-        if ((err as { code?: string } | null)?.code !== "auth/email-already-in-use") throw err;
+        if (errorCode(err) !== AuthErrorCode.EMAIL_ALREADY_IN_USE) throw err;
         // Existing account (e.g. unverified, user came back to Sign up): the right password just signs in,
         // and the guards route to the verify page or the app. No new verification email (each send voids earlier links).
         try {
           await signInWithEmailAndPassword(auth, email, password);
         } catch (signInErr) {
-          const code = (signInErr as { code?: string } | null)?.code;
           // Wrong password / no such credential: keep the "already exists, log in instead" error.
           // Anything else (rate limit, network, disabled account) is its own problem: surface it.
-          if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") throw err;
+          if (isBadCredential(signInErr)) throw err;
           throw signInErr;
         }
         return;
@@ -174,14 +168,13 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
       try {
         await signInWithPopup(auth, provider, resolver);
       } catch (err) {
-        const code = (err as { code?: string }).code ?? "";
-        if (POPUP_FALLBACK.has(code)) return signInWithRedirect(auth, provider, resolver);
+        if (isPopupFallback(err)) return signInWithRedirect(auth, provider, resolver);
         throw err;
       }
     },
     async sendPasswordReset(email) {
       await emailCall(async () => {
-        if (!emailApi) throw new AuthError("email/unavailable");
+        if (!emailApi) throw new AuthError(AuthErrorCode.EMAIL_UNAVAILABLE);
         return emailApi.sendPasswordReset(email);
       });
     },
@@ -197,7 +190,7 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
     async checkEmailVerificationCode(oobCode) {
       const info = await checkActionCode(auth, oobCode); // does not consume the code
       const email = info.data.email;
-      if (info.operation !== "VERIFY_EMAIL" || !email) throw new AuthError("auth/invalid-action-code");
+      if (info.operation !== "VERIFY_EMAIL" || !email) throw new AuthError(AuthErrorCode.INVALID_ACTION_CODE);
       return email;
     },
     async verifyPasswordResetCode(oobCode) {
@@ -209,7 +202,7 @@ export function createFirebaseAuthService(config: FirebaseWebConfig, options: Fi
     async checkEmailChangeCode(oobCode, kind) {
       const info = await checkActionCode(auth, oobCode); // does not consume the code
       const email = info.data.email;
-      if (info.operation !== OPERATION[kind] || !email) throw new AuthError("auth/invalid-action-code");
+      if (info.operation !== OPERATION[kind] || !email) throw new AuthError(AuthErrorCode.INVALID_ACTION_CODE);
       return { email, previousEmail: info.data.previousEmail ?? null };
     },
     async applyEmailChange(oobCode) {

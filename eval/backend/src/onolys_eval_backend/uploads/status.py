@@ -4,6 +4,7 @@ import asyncio
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.transcript_input import (
     validate_transcript_input,
 )
@@ -12,18 +13,18 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
+from onolys_eval_backend.errors import error, failed_update
 from onolys_eval_backend.uploads.common import (
     UploadResponse,
     bundle,
     discard_candidate,
-    error,
     read_json,
     read_upload,
     response,
     utc_now,
     write_json,
 )
-from onolys_eval_backend.uploads.stt_state import TRANSCRIBE_TIMEOUT, stt_job, transition
+from onolys_eval_backend.uploads.stt_state import stt_job, transition
 from onolys_eval_backend.uploads.validation import transcript_metadata
 
 router = APIRouter()
@@ -38,8 +39,9 @@ async def get_upload(upload_id: str, request: Request):
         utc_now() - stt_job(saved).queued_at
     ).total_seconds() > TRANSCRIBE_DEADLINE_S:
         # Reconcile a chain whose last poll was lost: the budget, not a task, ends it.
-        changed = await transition(bundle(request), upload_id, stt_job(saved), TRANSCRIBE_TIMEOUT)
-        saved = ({**saved, **TRANSCRIBE_TIMEOUT} if changed
+        timeout = failed_update(ErrorCode.DEADLINE_EXCEEDED)
+        changed = await transition(bundle(request), upload_id, stt_job(saved), timeout)
+        saved = ({**saved, **timeout} if changed
                  else await read_upload(request, upload_id))
     return response(upload_id, saved)
 
@@ -56,14 +58,24 @@ async def pick_speaker(upload_id: str, request: Request):
     """Choose an observed speaker as the clinician so the transcript is ready for evaluation."""
     saved = await read_upload(request, upload_id)
     if saved["status"] not in {"ready", "awaiting_speakers"}:
-        error(409, "upload_not_ready", "Transcription is not ready.")
+        error(
+            ErrorCode.INVALID_STATE,
+            detail=f"upload {upload_id} is {saved['status']}; speakers can be chosen once it is ready or awaiting_speakers",  # noqa: E501
+        )
     try:
         body = await request.json()
-    except ValueError:
-        error(422, "speaker_invalid", "Choose an observed speaker.")
+    except ValueError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"upload {upload_id}: the body is not JSON", exc=exc,
+        )
     speaker = body.get(_SPEAKER_FIELD) if isinstance(body, dict) else None
-    if not isinstance(speaker, str) or speaker not in {row["speaker"] for row in saved["speakers"]}:
-        error(422, "speaker_invalid", "Choose an observed speaker.")
+    observed = {row["speaker"] for row in saved["speakers"]}
+    if not isinstance(speaker, str) or speaker not in observed:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"upload {upload_id}: {_SPEAKER_FIELD} is {'an unobserved label' if isinstance(speaker, str) else type(speaker).__name__}; {len(observed)} speakers were observed",  # noqa: E501
+        )
     services = bundle(request)
     transcript = validate_transcript_input(
         await asyncio.to_thread(read_json, services.session_bucket, saved["transcript_path"])
@@ -97,4 +109,7 @@ async def pick_speaker(upload_id: str, request: Request):
     current = await read_upload(request, upload_id)
     if current["status"] == "ready" and current.get("clinician_speaker") == speaker:
         return response(upload_id, current)
-    error(409, "speaker_conflict", "The speaker choice changed. Reload the upload and try again.")
+    error(
+        ErrorCode.CONFLICT,
+        detail=f"upload {upload_id} changed while choosing the speaker (now {current['status']})",
+    )

@@ -5,13 +5,13 @@ import { createEvalApi, type RunDetail, type RunUnit } from '@/api';
 import { UnitTable } from '@/run/UnitTable';
 
 afterEach(cleanup);
-const base: Omit<RunDetail, 'units'> = { can_manage: true, run_id: 'r1', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'd', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 2, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha' };
+const base: Omit<RunDetail, 'units'> = { can_manage: true, error_code: null, run_id: 'r1', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'd', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 2, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha' };
 const combo = (model: string, tier: string, effort: string) => ({ model, tier, effort });
 const units: RunUnit[] = [
-  { unit_id: 'u-b', session_id: 's2', engine: 'miti', combo: combo('claude', 'sonnet', 'high'), combo_key: 'claude/sonnet/high', error: null, repeat: 1, status: 'done', stage: 'saved' },
-  { unit_id: 'u-a', session_id: 's1', engine: 'miti', combo: combo('gemini', 'pro', 'low'), combo_key: 'gemini/pro/low', repeat: 0, status: 'failed', stage: 'coding', error: { code: 'invalid_parameters' } },
-  { unit_id: 'u-single', session_id: 's3', engine: 'miti', combo: base.combo, combo_key: base.combo_key, repeat: 0, status: 'done', error: null },
-  { unit_id: 'u-c', session_id: 's4', engine: 'miti', combo: combo('claude', 'opus', 'mid'), combo_key: 'claude/opus/mid', error: null, repeat: 2, status: 'running', stage: 'coding' },
+  { unit_id: 'u-b', session_id: 's2', engine: 'miti', combo: combo('claude', 'sonnet', 'high'), combo_key: 'claude/sonnet/high', error_code: null, repeat: 1, status: 'done', stage: 'saved' },
+  { unit_id: 'u-a', session_id: 's1', engine: 'miti', combo: combo('gemini', 'pro', 'low'), combo_key: 'gemini/pro/low', repeat: 0, status: 'failed', stage: 'coding', error_code: 'invalid_parameters' },
+  { unit_id: 'u-single', session_id: 's3', engine: 'miti', combo: base.combo, combo_key: base.combo_key, repeat: 0, status: 'done', error_code: null },
+  { unit_id: 'u-c', session_id: 's4', engine: 'miti', combo: combo('claude', 'opus', 'mid'), combo_key: 'claude/opus/mid', error_code: null, repeat: 2, status: 'running', stage: 'coding' },
 ];
 const run = (): RunDetail => ({ ...base, units });
 const show = (r = run(), api = createEvalApi('', vi.fn())) => render(<UnitTable api={api} runId="r1" run={r} />);
@@ -62,6 +62,11 @@ it('result cell: failed shows an error-code badge; done shows View JSON with no 
   const buttons = screen.getAllByRole('button', { name: 'View JSON' });
   expect(buttons).toHaveLength(2);
   for (const b of buttons) expect(b.textContent).not.toMatch(/u-b|u-single/);
+});
+it('keeps error details available when a failed unit has no code', () => {
+  show({ ...run(), units: units.map(unit => ({ ...unit, error_code: null })) });
+  fireEvent.click(screen.getByRole('button', { name: 'View error details' }));
+  expect(within(screen.getByRole('dialog')).getByText('Unknown error')).toBeTruthy();
 });
 it('View JSON opens a popup that shows the unit id (copyable) and the output', async () => {
   const api = { ...createEvalApi('', vi.fn()), output: vi.fn().mockResolvedValue({ stored: true }) };

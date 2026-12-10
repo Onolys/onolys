@@ -1,70 +1,30 @@
-"""Start evaluations after input arrives, by hand, or by retrying a failed step."""
+"""Start the first evaluation automatically once its inputs arrive."""
 
-from collections.abc import Callable
 from uuid import uuid4
-
-from onolys_engine import CodedSpan
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError
-from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
-from onolys_api.pipeline.engine import validate_coded_input
-from onolys_api.pipeline.presets import PresetResolver, UnknownPreset
 from onolys_api.runs import docs as run_docs
-from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions import sweep as sessions_sweep
-from onolys_api.sessions.models import SessionDoc, SessionError, retry_allowed
-from onolys_api.sessions.state import (
-    advance,
-    check_transition,
-    has_final_report,
-    invalid_state,
-    rating_final,
-)
-from onolys_api.tasks.errors import kind_for_code
-from onolys_api.usage import limits as caps
-from onolys_api.usage.charge import release_once
-from onolys_api.usage.limits import LimitDefaults
+from onolys_api.sessions.models import SessionError
+from onolys_api.sessions.state import advance
 from onolys_api.utils import constants as c
 from onolys_api.utils import log
 from onolys_api.utils.config import Settings
-from onolys_api.utils.constants import (
-    CANONICAL_TYPES,
-    RUN_START_PROGRESS,
-    SESSION_DELETING,
-    SESSION_FAILED,
-    SESSION_RUNNING,
-    STATE_PROGRESS,
-    SessionState,
-)
-from onolys_api.utils.errors import ApiError
-from onolys_api.utils.paths import original_key, staging_key
+from onolys_api.utils.constants import RUN_START_PROGRESS, SESSION_FAILED
+from onolys_api.utils.error_codes import ErrorCode
 
 
 def maybe_start_first_run(
     db: Db, queue: TaskQueue, uid: str, sid: str, settings: Settings,
     request_id: str | None = None,
 ) -> None:  # fmt: skip
-    """Queue the automatic evaluation when inputs are ready and quota permits it."""
+    """Queue the automatic evaluation when inputs are ready."""
     run_id = uuid4().hex
-    date = caps.utc_date()
-    outcome = start_with_repair(
-        db, uid,
-        lambda: pipeline_reservations.start_run(db,
-            uid, sid, run_id, date, LimitDefaults.from_settings(settings),
-            settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
-            pipeline_reservations.FIRST_RUN,
-        ),
-    )  # fmt: skip
-    if outcome != "started":
-        if outcome in ("daily_cap", "concurrent"):
-            log.emit(
-                "first_run_held",
-                session_id=sid,
-                error_code=c.HELD_ERROR_CODE[outcome],
-                request_id=request_id,
-            )
+    outcome = pipeline_reservations.start_run(
+        db, uid, sid, run_id, settings.git_sha, RUN_START_PROGRESS
+    )
+    if outcome is not pipeline_reservations.StartOutcome.STARTED:
         return
     try:
         queue.enqueue(
@@ -73,184 +33,26 @@ def maybe_start_first_run(
     except Exception as e:
         log.failed(
             "run_failed", session_id=sid, run_id=run_id, step=c.TASK_RUN,
-            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
+            error_code=ErrorCode.UPSTREAM_UNAVAILABLE.code, exc=e,
             request_id=request_id,
         )  # fmt: skip
-        run_docs.update_run(
-            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
-        )
-        counted = release_once(db, uid, sid, run_id, True, date)  # refunds unless it was free
-        advance(
+        _compensate(db, uid, sid, run_id)
+        advance(  # the failure hook refunds the session's charge in this transaction
             db, uid, sid, to=SESSION_FAILED, step=None,
             error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE), counted=counted,
+                code=ErrorCode.UPSTREAM_UNAVAILABLE.code, step=c.TASK_RUN,
+                kind=ErrorCode.UPSTREAM_UNAVAILABLE.category,
             ),
         )  # fmt: skip
 
 
-def create_run(
-    db: Db, queue: TaskQueue, settings: Settings, presets: PresetResolver,
-    uid: str, id: str, *, n_runs: int | None = None, preset: str | None = None,
-    coded_span: CodedSpan | None = None, override_coded_span: bool = False,
-    retry_max: int | None = None, run_id: str | None = None, request_id: str | None = None,
-) -> str:  # fmt: skip
-    """The one place runs are created: `POST /runs` (`retry_max=None`) or the run branch of
-    `POST /sessions/{id}/retry` (`retry_max` = the cap). A retry re-runs the SAME submission (the
-    failed run's preset, n_runs and span) as a new run id; it reserves a unit like a fresh start
-    (429 at a cap), and the db transaction counts the retry only when the run starts.
-    A supplied span replaces the saved span only when override_coded_span is set, including
-    when the caller explicitly cleared the span. If no run id is given, generate a new one.
-    """
-    s = sessions_docs.get_session(db, uid, id)
-    if s.state == SESSION_DELETING:
-        raise NotFoundError()
-    retry = retry_max is not None
-    if has_final_report(db, uid, id, s.state):
-        raise rating_final()
-    allowed = (SESSION_FAILED,) if retry else c.MANUAL_RUN_STATES
-    if s.state not in allowed or not (
-        s.transcript_ready and s.speaker_confirmed and s.clinician_speaker
-    ):
-        raise invalid_state()
-    requested_preset = preset
-    preset = s.preset
-    span = s.coded_span
-    if retry:
-        prior = run_docs.list_runs(db, uid, id)
-        if prior:
-            preset, n_runs = prior[-1].preset, prior[-1].n_runs
-            span = prior[-1].coded_span
-    elif requested_preset is not None:
-        try:
-            preset, _ = presets.resolve(requested_preset, s.language)
-        except UnknownPreset as e:
-            raise ApiError.of(422, "invalid_parameters", f"preset: {e}") from None
-    if override_coded_span:
-        span = coded_span
-    transcript = sessions_docs.get_transcript(db, uid, id, c.TRANSCRIPT_ID).transcript
-    if transcript is None:
-        raise invalid_state()
-    validate_coded_input(transcript, span)
-    run_id = run_id or uuid4().hex
-    date = caps.utc_date()
-    # One transaction: state check, cap reservation, run creation, first_run_id and `running`.
-    # The loser of a race gets 409 and holds no slot.
-    outcome = start_with_repair(
-        db, uid,
-        lambda: pipeline_reservations.start_run(db,
-            uid, id, run_id, date, LimitDefaults.from_settings(settings),
-            settings.max_active_runs, settings.git_sha, RUN_START_PROGRESS,
-            pipeline_reservations.StartPolicy(
-                allowed_states=allowed, n_runs=n_runs, preset=preset,
-                coded_span=span.model_dump(exclude_none=True) if span else None,
-                retry_max=retry_max,
-            ),
-        ),
-    )  # fmt: skip
-    if outcome == "not_ready":
-        raise invalid_state()
-    if outcome == "daily_cap":
-        raise ApiError.of(429, "daily_cap_reached", c.DAILY_MESSAGE, period="day")
-    if outcome == "concurrent":
-        raise ApiError.of(429, "concurrent_runs", c.CONCURRENT_MESSAGE)
-    try:
-        queue.enqueue(
-            TaskPayload(
-                kind=c.TASK_RUN, uid=uid, sid=id, run_id=run_id,
-                request_id=request_id,
-            )
-        )  # fmt: skip
-    except Exception as e:
-        log.failed(
-            "run_failed", session_id=id, run_id=run_id, step=c.TASK_RUN,
-            error_code=c.ERROR_UPSTREAM_UNAVAILABLE, exc_class=type(e).__name__,
-            request_id=request_id,
-        )  # fmt: skip
-        _compensate(db, uid, id, run_id, date)
-        advance(
-            db, uid, id, to=SESSION_FAILED, step=None,
-            error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=c.TASK_RUN,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
-            ),
-        )  # fmt: skip
-        raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the run.") from None
-    return run_id
-
-
-def _compensate(db, uid: str, sid: str, run_id: str, date: str) -> None:
-    """The run never started: mark it failed and give the slot (and the day's count) back."""
+def _compensate(db, uid: str, sid: str, run_id: str) -> None:
+    """The run never started: mark it failed. The upload unit is refunded by the failure hook
+    of the `advance(FAILED)` that follows."""
     try:
         run_docs.update_run(
-            db, uid, sid, run_id, {"status": c.TASK_FAILED, "error": c.ERROR_UPSTREAM_UNAVAILABLE}
+            db, uid, sid, run_id,
+            {"status": c.TASK_FAILED, "error": ErrorCode.UPSTREAM_UNAVAILABLE.code},
         )
     except NotFoundError:
         pass
-    release_once(db, uid, sid, run_id, True, date)
-
-
-def retry_session(
-    db: Db, blobs: BlobStore, queue: TaskQueue, settings: Settings,
-    presets: PresetResolver,
-    uid: str, id: str, request_id: str | None = None,
-) -> tuple[SessionState, str | None]:
-    """Retry the failed submission, counting the retry only once the state changes."""
-    s = sessions_docs.get_session(db, uid, id)
-    if s.state == SESSION_DELETING:
-        raise NotFoundError()
-    cap = c.MAX_SESSION_RETRIES  # the same constant `retries_left` reads
-    step = s.error.step if s.error else None
-    if (
-        step not in (c.TASK_RUN, *c.RETRY_STEP_STATES)
-        or not retry_allowed(s.model_dump(), cap, step)
-        or has_final_report(db, uid, id, s.state)
-    ):
-        raise invalid_state()
-    if step == c.TASK_RUN:
-        run_id = create_run(db, queue, settings, presets, uid, id,
-                            retry_max=cap, request_id=request_id)
-        return SESSION_RUNNING, run_id
-    to = c.RETRY_STEP_STATES[step]
-    check_transition(s.state, to)
-    if step == c.TASK_VALIDATE and not _upload_still_there(blobs, uid, id, s):
-        raise invalid_state()
-    if not pipeline_reservations.retry_step(db, uid, id, step, to, cap, STATE_PROGRESS[to]):
-        raise invalid_state()  # lost a race: another retry won, or the session moved on
-    # the stored count (this retry's own increment), not the pre-read: a stale read would repeat
-    # an earlier task name and Cloud Tasks would drop the retry
-    retries = max(s.retry_count + 1, sessions_docs.get_session(db, uid, id).retry_count)
-    try:
-        queue.enqueue(TaskPayload(kind=step, uid=uid, sid=id, request_id=request_id, retry=retries))  # type: ignore[arg-type]
-    except Exception as e:
-        log.failed(
-            "step_failed", session_id=id, step=step, error_code=c.ERROR_UPSTREAM_UNAVAILABLE,
-            exc_class=type(e).__name__, request_id=request_id,
-        )
-        advance(
-            db, uid, id, to=SESSION_FAILED, step=step,
-            error=SessionError(
-                code=c.ERROR_UPSTREAM_UNAVAILABLE, step=step,
-                kind=kind_for_code(c.ERROR_UPSTREAM_UNAVAILABLE),
-            ),
-        )  # fmt: skip
-        raise ApiError.of(503, c.ERROR_UPSTREAM_UNAVAILABLE, "Could not start the retry.") from None
-    return to, None  # type: ignore[return-value]
-
-
-def _upload_still_there(blobs, uid: str, sid: str, s: SessionDoc) -> bool:
-    """`validate` reads the staged copy (or an original an earlier attempt already moved); the
-    bucket deletes staged objects after a day."""
-    if any(blobs.exists(original_key(uid, sid, fmt)) for fmt in CANONICAL_TYPES):
-        return True
-    return s.upload is not None and blobs.exists(staging_key(uid, sid, s.upload.upload_id))
-
-
-def start_with_repair(db: Db, uid: str, start: Callable[[], str]) -> str:
-    """Run a start transaction; when it is refused for the concurrent-run cap, first reconcile
-    the user's `active_runs` against the runs that really hold a slot (a leaked slot would
-    otherwise 429 the user forever) and try once more if that freed any."""
-    outcome = start()
-    if outcome == "concurrent" and sessions_sweep.reconcile_active_runs(db, uid) > 0:
-        outcome = start()
-    return outcome

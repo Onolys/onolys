@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import PriceBook
 from onolys_eval.metrics.agreement import NOT_LABELED, SessionInput, compute_metrics
 from onolys_eval.metrics.lines import LineSession, line_cohort, line_result
@@ -77,15 +78,25 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
     """Load saved runs and check that the selection is ready for comparison."""
     try:
         projection = loader.load(run_ids)
-    except SourceNotFound:
-        raise CompareError(404, "not_found") from None
-    except GoldHashMismatch:
-        raise CompareError(409, "gold_changed") from None
-    except ReadLimitExceeded:
-        raise CompareError(409, "compare_limit_exceeded") from None
-    code = gate(projection.group, projection.attempts)
-    if code:
-        raise CompareError(409, code)
+    except SourceNotFound as exc:
+        raise CompareError(
+            ErrorCode.NOT_FOUND,
+            f"at least one of the {len(run_ids)} selected runs is no longer available",
+        ) from exc
+    except GoldHashMismatch as exc:
+        raise CompareError(
+            ErrorCode.CONFLICT, f"gold changed since the selected runs {sorted(run_ids)} were saved"
+        ) from exc
+    except ReadLimitExceeded as exc:
+        raise CompareError(
+            ErrorCode.INVALID_PARAMETERS,
+            f"at least one of the {len(run_ids)} selected runs exceeds the compare read limit",
+        ) from exc
+    blocked = gate(projection.group, projection.attempts)
+    if blocked:
+        raise CompareError(
+            ErrorCode.INVALID_STATE, f"runs {sorted(run_ids)} cannot be compared yet: {blocked}"
+        )
     return projection
 
 
@@ -111,7 +122,7 @@ def load_compare_data(loader: CompareLoader, prices: PriceBook,
     for original in projection.attempts:
         cell = dict(original)
         doc = docs.get(cell.get("run_id"), {})
-        for field in ("started", "ended", "error"):
+        for field in ("started", "ended"):
             if doc.get(field) is not None:
                 cell[field] = doc[field]
         if "usage" in doc:

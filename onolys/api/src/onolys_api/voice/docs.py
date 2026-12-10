@@ -32,15 +32,15 @@ class RelayInfo(BaseModel):
 
 class InterviewDoc(Doc):
     """`interviews/{id}`. `state`: created -> live -> ended|abandoned -> uploaded.
-    `duration_s` and `live` are written by the voice relay; `reservation_date` is the UTC day key
-    of the usage reservation, used for its one refund."""
+    `duration_s` and `live` are written by the voice relay; `reservation_month` is the UTC month key
+    of the usage doc charged, which its one refund decrements."""
 
     uid: str
     scenario_id: str
     voice: str
     state: InterviewState = INTERVIEW_CREATED
     created_at: datetime = Field(default_factory=utcnow)
-    reservation_date: str
+    reservation_month: str
     duration_s: float | None = None
     ended_at: datetime | None = None
     session_id: str | None = None  # set once, with the session, by `create_session_for_interview`
@@ -54,17 +54,6 @@ class InterviewDoc(Doc):
     connects: int = 0  # relay connections that went live; capped by AI_MAX_CONNECTS
     client: ClientInfo = Field(default_factory=ClientInfo)  # web build / browser / recorder
     relay: RelayInfo | None = None  # relay build that last served it (written at connect)
-
-
-def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float) -> bool:
-    """Refund rule for a settling interview: the best known elapsed time is under
-    `threshold_s`. A still-connected relay's last checkpoint is aged by `now - seen_at`, so a stale
-    `duration_s` cannot be used to dodge the charge. `created` (never live) is 0 s."""
-    elapsed = float(data.get("duration_s") or 0.0)
-    seen = data.get("seen_at")
-    if seen is not None and data.get("disconnected_at") is None:
-        elapsed += max(0.0, (now - seen).total_seconds())
-    return elapsed < threshold_s
 
 
 def create_interview(db: Db, uid: str, iid: str, doc: InterviewDoc) -> None:

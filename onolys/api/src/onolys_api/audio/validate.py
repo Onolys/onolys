@@ -1,14 +1,19 @@
 """The `validate` step: bytes in safely, one canonical format out.
 
 Checks in order: object size, magic bytes, ffprobe (audio stream, no video, at least 1 s, at
-most the STT provider's `max_audio_s`; an AI interview recording has its own, tighter ceiling).
+most the STT provider's `max_audio_s`; an AI interview recording has its own, tighter ceiling),
+then the coded portion: a recording (or time span) over the engine's 25-minute limit is
+`session_too_long` and a time span starting past the end of the recording is
+`invalid_coded_span`, both before any transcription is paid for.
 A passing upload moves to `{uid}/{sid}/audio/original.{ext}`, is transcoded to
 `canonical.flac` (16 kHz mono), the staged object is deleted, the recording doc is written,
 and `transcribe` is enqueued. A file-check failure (`audio_unreadable`,
-`audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`) is an UPLOAD
+`audio_too_large`, `unsupported_audio`, `audio_too_long`, `interview_too_long`,
+`session_too_long`, `invalid_coded_span`) is an UPLOAD
 failure, the one case that deletes user data: `discard_upload_data()` removes the session's
-audio, `db.discard_failed_upload` deletes the session doc and its subcollections and leaves a
-data-free status stub (state `upload_failed`, the public code, 7 days). Nothing was counted.
+audio, `discard_failed_upload` deletes the session doc and its subcollections and leaves a
+data-free status stub (state `upload_failed`, the public code, 7 days).
+The upload unit is refunded in the same transaction.
 Every other failure, here or in a later step, keeps the user's data.
 Idempotent: a redelivery after the move resumes from the original.
 Logs carry codes only, never file names or content.
@@ -19,11 +24,15 @@ import logging
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn
+
+from onolys_engine import CodedSpan
 
 from onolys_api.audio.ffmpeg import AudioTools, ProbeResult, ToolError
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.store import ConflictError, NotFoundError
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
+from onolys_api.pipeline.engine import coded_span_error
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import discard_upload_data
 from onolys_api.sessions.lifecycle import ensure_active as _ensure_active
@@ -55,6 +64,7 @@ from onolys_api.utils.constants import (
     SHORT_WARNING,
     UNKNOWN_DURATION_MARGIN_S,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.http import ClientInfo
 from onolys_api.utils.paths import canonical_key, original_key, staging_key
 from onolys_api.voice import docs as interview_docs
@@ -135,15 +145,15 @@ def make_validate_handler(
     def ensure_active(ctx: TaskContext) -> None:
         _ensure_active(ctx.db, blobs, ctx.uid, ctx.sid)
 
-    def fail(ctx: TaskContext, code: str) -> PermanentError:
+    def reject_upload(ctx: TaskContext, code: ErrorCode) -> NoReturn:
         """A file-check failure: discard the upload (audio, session doc, subcollections)."""
         try:
             # The transactional discard refuses `cancelled`; purge only after it succeeds, so a
             # cancel racing this failure keeps the audio.
-            discard_upload_data(ctx.db, blobs, ctx.uid, ctx.sid, code)
+            discard_upload_data(ctx.db, blobs, ctx.uid, ctx.sid, code.code)
         except ConflictError:  # cancelled: keep everything
             raise Cancelled() from None
-        return UploadFailedError(code)
+        raise UploadFailedError(code) from None
 
     def find_source(ctx: TaskContext, upload_id: str | None) -> tuple[str, bool] | None:
         """(key, already_moved): an original left by an earlier attempt, else the staged object.
@@ -160,12 +170,18 @@ def make_validate_handler(
         return None
 
     def check_duration(
-        ctx: TaskContext, seconds: float, limit: float, too_long: str = "audio_too_long"
-    ) -> None:
+        ctx: TaskContext, seconds: float, limit: float, too_long: ErrorCode,
+        coded_span: CodedSpan | None,
+    ) -> int:
+        """Reject invalid durations before paying for transcription and return the validated ms."""
         if seconds > limit:
-            raise fail(ctx, too_long)
+            reject_upload(ctx, too_long)
         if seconds < MIN_DURATION_S:
-            raise fail(ctx, "audio_unreadable")
+            reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
+        duration_ms = round(seconds * 1000)
+        if code := coded_span_error(coded_span, duration_ms):
+            reject_upload(ctx, code)
+        return duration_ms
 
     def _audio_matches_relay(
         ctx: TaskContext, session, seconds: float, fmt: str, probe: ProbeResult
@@ -202,24 +218,24 @@ def make_validate_handler(
             raise Cancelled()
         source = find_source(ctx, session.upload.upload_id if session.upload else None)
         if source is None:
-            raise fail(ctx, "audio_unreadable")
+            reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
         src_key, moved = source
         stt = session.stt
         if stt is None:
-            raise PermanentError("internal_error")
+            raise PermanentError(ErrorCode.INTERNAL_ERROR)
         limit = max_audio_s(stt.provider, stt.model)
 
-        too_long = "audio_too_long"
+        too_long = ErrorCode.AUDIO_TOO_LONG
         if session.interview_id:  # an AI interview recording: its own, tighter ceiling
             interview_limit = float(settings.ai_max_seconds + settings.ai_tolerance_seconds)
             if interview_limit <= limit:
-                limit, too_long = interview_limit, "interview_too_long"
+                limit, too_long = interview_limit, ErrorCode.INTERVIEW_TOO_LONG
 
         size = blobs.size(src_key)
         if size is None:
-            raise fail(ctx, "audio_unreadable")
+            reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
         if size > MAX_UPLOAD_BYTES:
-            raise fail(ctx, "audio_too_large")
+            reject_upload(ctx, ErrorCode.AUDIO_TOO_LARGE)
 
         with tempfile.TemporaryDirectory(prefix="onolys-validate-") as tmp:
             local = Path(tmp) / "in.bin"
@@ -230,19 +246,20 @@ def make_validate_handler(
             with local.open("rb") as f:
                 fmt = sniff(f.read(AUDIO_SNIFF_BYTES))
             if fmt is None:
-                raise fail(ctx, "unsupported_audio")
+                reject_upload(ctx, ErrorCode.UNSUPPORTED_AUDIO)
 
             try:
                 probe = tools.probe(local, fmt)
             except ToolError:
-                raise fail(ctx, "audio_unreadable") from None
+                reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
             if probe.video_streams > 0:
-                raise fail(ctx, "unsupported_audio")
+                reject_upload(ctx, ErrorCode.UNSUPPORTED_AUDIO)
             if probe.audio_streams < 1:
-                raise fail(ctx, "audio_unreadable")
+                reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
             seconds = probe.duration_s
+            duration_ms = None
             if seconds is not None:
-                check_duration(ctx, seconds, limit, too_long)
+                duration_ms = check_duration(ctx, seconds, limit, too_long, session.coded_span)
 
             try:
                 cap = None if seconds is not None else limit + UNKNOWN_DURATION_MARGIN_S
@@ -250,10 +267,11 @@ def make_validate_handler(
                 if seconds is None:  # header carried no duration: measure the transcoded file
                     seconds = tools.probe(flac).duration_s
             except ToolError:
-                raise fail(ctx, "audio_unreadable") from None
+                reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
             if seconds is None:
-                raise fail(ctx, "audio_unreadable")
-            check_duration(ctx, seconds, limit, too_long)
+                reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)
+            if duration_ms is None:
+                duration_ms = check_duration(ctx, seconds, limit, too_long, session.coded_span)
             ctx.check_deadline()
 
             orig = original_key(uid, sid, fmt)
@@ -277,7 +295,7 @@ def make_validate_handler(
         if session.interview_id:
             # a mismatch is OUR error: no upload discard, data kept, no retry
             if not _audio_matches_relay(ctx, session, seconds, fmt, probe):
-                raise PermanentError("internal_error")
+                raise PermanentError(ErrorCode.INTERNAL_ERROR)
         sessions_docs.add_recording(ctx.db,
             uid,
             sid,
@@ -285,7 +303,7 @@ def make_validate_handler(
             RecordingDoc(
                 gcs_uri=blobs.uri(orig),
                 size=nbytes,
-                duration_ms=round(seconds * 1000),
+                duration_ms=duration_ms,
                 format=fmt,
                 sha256=digest,
             ),
@@ -305,6 +323,10 @@ def make_validate_handler(
                 uid, sid, {}, status={"audio_s": round(seconds, 1)}
             )
             advance(ctx.db, uid, sid, to=SESSION_TRANSCRIBING, step="transcribe")
-        ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid, retry=ctx.payload.retry))
+            log.emit(
+                "upload_validated", status="done", session_id=sid, step="validate",
+                audio_ms=duration_ms, audio_format=fmt,
+            )  # fmt: skip
+        ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid))
 
     return validate

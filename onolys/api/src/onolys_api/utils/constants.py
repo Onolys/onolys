@@ -2,6 +2,7 @@
 
 import re
 from datetime import timedelta
+from enum import StrEnum
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -25,9 +26,6 @@ APP_HOSTS = frozenset({
 # Local development and tests use the onolys/infra/ files when ROUTES_FILE is unset.
 LOCAL_CONFIG_DIR = Path(__file__).resolve().parents[4] / "infra"
 
-# User-visible retries of a transient failure; not environment-configurable.
-MAX_SESSION_RETRIES = 3
-
 # Native Firestore commit attempts before retrying an aborted transaction.
 FIRESTORE_TRANSACTION_ATTEMPTS = 5
 FIRESTORE_PAGE_LIMIT = 50
@@ -45,8 +43,6 @@ USAGE_COLLECTION = "usage"
 INTERVIEWS_COLLECTION = "interviews"
 FEATURE_FLAGS_COLLECTION = "feature_flags"
 IDEMPOTENCY_COLLECTION = "idempotency"
-MAINTENANCE_COLLECTION = "_maintenance"
-ACTIVE_SCAN_ID = "sweep_active_runs"
 RATING_DRAFT_ID = "draft"
 TRANSCRIPT_ID = "current"
 
@@ -110,13 +106,6 @@ TASK_PENDING, TASK_RUNNING, TASK_DONE, TASK_FAILED = get_args(TaskStatus)
 FailureKind = Literal["transient", "permanent_internal", "user_file"]
 FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE = get_args(FailureKind)
 
-ERROR_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
-ERROR_DEADLINE_EXCEEDED = "deadline_exceeded"
-ERROR_TRANSCRIPTION_FAILED = "transcription_failed"
-ERROR_INTERNAL = "internal_error"
-ERROR_CREDITS_EXHAUSTED = "provider_credits_exhausted"
-RETRYABLE_CODES = (ERROR_UPSTREAM_UNAVAILABLE, ERROR_DEADLINE_EXCEEDED, "rate_limited")
-
 # Usage quotas and their refusal states.
 
 # Kind -> usage-doc counter field. `runs` is the stored eval count.
@@ -125,15 +114,6 @@ _CANCEL_EARLY = frozenset({
     SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
 })
 CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
-# Run-start refusals and the session error code held first runs expose.
-START_OUTCOME = {"day_cap": "daily_cap", "concurrent": "concurrent"}
-HELD_ERROR_CODE = {
-    "daily_cap": "daily_cap_reached",
-    "concurrent": "concurrent_runs",
-}
-DAILY_MESSAGE = "Daily run limit reached."
-CONCURRENT_MESSAGE = "Too many runs in progress."
-INTERVIEW_DAILY_MESSAGE = "Daily AI interview limit reached."
 
 AUTH_CLOCK_SKEW_S = 10
 # Users whose user doc a process already ensured: bound and refresh interval.
@@ -261,11 +241,8 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     SESSION_RUNNING: frozenset(
         {SESSION_REPORT_READY, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
-    SESSION_REPORT_READY: frozenset({SESSION_RUNNING, SESSION_DELETING}),  # re-run
-    # one retry path: re-enter the step that failed (`POST /sessions/{id}/retry`)
-    SESSION_FAILED: frozenset(
-        {SESSION_RUNNING, SESSION_VALIDATING, SESSION_TRANSCRIBING, SESSION_DELETING}
-    ),
+    SESSION_REPORT_READY: frozenset({SESSION_DELETING}),
+    SESSION_FAILED: frozenset({SESSION_DELETING}),  # terminal: only Delete leaves it
     SESSION_CANCELLED: frozenset({SESSION_DELETING}),  # terminal: only Delete leaves it
     SESSION_DELETING: frozenset(),
 }
@@ -333,8 +310,6 @@ FAILURES = {
     SESSION_TRANSCRIBING: TASK_TRANSCRIBE, SESSION_VALIDATING: TASK_VALIDATE,
     SESSION_RUNNING: TASK_RUN,
 }
-RETRY_STEP_STATES = {TASK_VALIDATE: SESSION_VALIDATING, TASK_TRANSCRIBE: SESSION_TRANSCRIBING}
-MANUAL_RUN_STATES = (SESSION_AWAITING_INPUT,)
 UPLOAD_STATES = (SESSION_CREATED, SESSION_UPLOADING)
 BATCH = 25
 DELETING_GRACE_S = 600
@@ -364,6 +339,12 @@ INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ENDED, INTERVIEW_ABANDONED, INTERVI
 )
 INTERVIEW_OPEN_STATES = (INTERVIEW_CREATED, INTERVIEW_LIVE)
 INTERVIEW_SWEEP_GRACE_S = 60
+
+class ChargeState(StrEnum):
+    """Whether a session's monthly allowance unit is held or refunded."""
+
+    HELD = "held"
+    REFUNDED = "refunded"
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 
 # Direct transcript upload and speaker selection.

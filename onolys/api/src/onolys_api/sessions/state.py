@@ -5,8 +5,8 @@ through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE db 
 (`lifecycle.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
-The first-run gate and manual starts use pipeline reservation transactions because they
-also reserve usage.
+The first run starts automatically once the session's inputs are ready (`pipeline.start`, via a
+pipeline reservation transaction); there is no manual start, no retry and no concurrency limit.
 """
 
 from collections.abc import Callable, Mapping
@@ -38,6 +38,7 @@ from onolys_api.utils.constants import (
     TRANSCRIBE_PER_AUDIO_S,
     TRANSITIONS,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
 _KEEP: Any = object()
@@ -45,14 +46,12 @@ _KEEP: Any = object()
 
 def invalid_state() -> ApiError:
     """Build the shared 409 when the current processing state prevents an operation."""
-    return ApiError.of(409, "invalid_state", "The session is not in a state that allows this.")
+    return ApiError(ErrorCode.INVALID_STATE)
 
 
 def rating_final() -> ApiError:
     """Build the 409 for edits or new coding runs after the rating is locked."""
-    return ApiError.of(
-        409, "rating_final", "The rating is final once submitted and cannot be changed or re-run."
-    )
+    return ApiError(ErrorCode.RATING_FINAL)
 
 
 def has_final_report(db, uid: str, sid: str, state: str) -> bool:
@@ -67,8 +66,7 @@ def check_transition(current: str, to: str) -> None:
 
 
 def next_progress(current: int, to: str) -> int:
-    """Progress after entering `to`. Never decreases, except a re-run restarting at 45 (see
-    `advance`); `failed`/`deleting` keep the last value."""
+    """Progress after entering `to`. Never decreases; `failed`/`deleting` keep the last value."""
     return max(current, STATE_PROGRESS.get(to, current))
 
 
@@ -134,9 +132,7 @@ def _build_fields(
     """Compute private and client-visible updates together, including stage timing and progress."""
     new_state = to or session.state
     progress = status.progress
-    if to == c.SESSION_RUNNING and session.state in (c.SESSION_REPORT_READY, c.SESSION_FAILED):
-        progress = RUN_START_PROGRESS  # a re-run restarts
-    elif to is not None:
+    if to is not None:
         progress = next_progress(progress, to)
     if stage_done is not None:
         progress = stage_progress(progress, stage_done)
@@ -163,7 +159,7 @@ def _build_fields(
         st_fields["step"] = step
     if error is not _KEEP:
         s_fields["error"] = error.model_dump() if error else None
-        st_fields.update(error_status_fields(error, session.retry_count))
+        st_fields.update(error_status_fields(error))
     if latest_report_version is not _KEEP:
         s_fields["latest_report_version"] = latest_report_version
         st_fields["latest_report_version"] = latest_report_version
@@ -251,7 +247,7 @@ def timing_fields(
     now: datetime,
 ) -> dict[str, Any]:
     """`stage_started_at`, plus `started_at` (first `uploading`, or a transcript upload leaving
-    `created`; a re-run from `report_ready` restarts it and `waited_ms`) and `waited_ms` (grows
+    `created`) and `waited_ms` (grows
     when `awaiting_input` is left)."""
     out: dict[str, Any] = {"stage_started_at": now}
     waited = status.get("waited_ms") or 0
@@ -263,8 +259,6 @@ def timing_fields(
     )
     if first and not status.get("started_at"):
         out["started_at"] = now
-    if to == c.SESSION_RUNNING and prev_state == c.SESSION_REPORT_READY:
-        out["started_at"], waited = now, 0
     out["waited_ms"] = waited
     return out
 

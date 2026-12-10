@@ -120,11 +120,11 @@ def test_product_wrapper_retains_dedup_metadata(monkeypatch):
     )
     name = MagicMock(wraps=task_name)
     queue = CloudTasksQueue(settings, task_name_fn=name, client=client)
-    payload = TaskPayload(kind="transcribe", uid="u", sid="s", n=2, key="poll-2", request_id="req", retry=1)
+    payload = TaskPayload(kind="transcribe", uid="u", sid="s", n=2, key="poll-2", request_id="req")
     queue.enqueue(payload)
     name.assert_called_once_with(payload)
     task = client.create_task.call_args.kwargs["request"]["task"]
-    assert task["name"].endswith("/tasks/s-poll-2-r1")
+    assert task["name"].endswith("/tasks/s-poll-2")
     assert task["http_request"]["url"] == "https://worker.example/tasks/transcribe"
     assert task["http_request"]["oidc_token"]["audience"] == "https://worker.example"
     assert events == [("task_deduplicated", {

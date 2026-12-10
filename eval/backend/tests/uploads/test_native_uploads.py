@@ -8,6 +8,7 @@ import pytest
 from google.api_core.exceptions import ServiceUnavailable
 from onolys_api.external.stt.chain import SttEnqueueError
 from onolys_api.external.stt.types import SttParams
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.task_dispatch import bind_local_tasks
 from onolys_eval_backend.uploads.common import read_json
@@ -93,7 +94,12 @@ def test_provider_failure_is_logged_without_content(native_services, monkeypatch
     monkeypatch.setattr(adapter, "start", start)
     with caplog.at_level("ERROR"):
         asyncio.run(dispatch_transcribe(services, {"upload_id": uid}))
-    assert services.repository.get_upload(uid)["error"]["code"] == "transcription_failed"
+    saved = services.repository.get_upload(uid)
+    assert saved["error_code"] == ErrorCode.TRANSCRIPTION_FAILED.code
     (record,) = (r for r in caplog.records if r.message == "transcribe_failed")
-    assert record.fields == {"upload_id": uid, "exc_class": "RuntimeError"}
-    assert "synthetic-private-content" not in caplog.text
+    assert record.fields == {
+        "upload_id": uid, "exc_class": "RuntimeError", "error_code": ErrorCode.TRANSCRIPTION_FAILED,
+    }
+    assert record.exc_info is None
+    assert record.exc_text is None
+    assert "synthetic-private-content" not in record.getMessage()

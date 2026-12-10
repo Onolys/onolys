@@ -48,7 +48,7 @@ def interview(repo, iid="a1b2c3d4" + "0" * 24, state="ended", **kw):
     interview_docs.create_interview(repo,
         UID, iid,
         InterviewDoc(uid=UID, scenario_id=SCENARIO, voice="Kore", state=state,
-                     reservation_date="2026-11-21", **kw),
+                     reservation_month="2026-11", **kw),
     )  # fmt: skip
     return iid
 

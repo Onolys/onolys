@@ -1,8 +1,10 @@
-"""Measuring a selected transcript portion and checking it against the portion limits."""
+"""Measuring the duration of a selected transcript portion and checking it against the limit."""
 
 from collections.abc import Sequence
 
-from ..utils.errors import SessionTooLong
+from ..scoring.result import CodedSpan
+from ..utils.constants import MITI_MAX_CODED_MINUTES, MS_PER_MINUTE
+from ..utils.errors import InvalidCodedSpan, SessionTooLong
 from .transcript_v1 import Transcript, TranscriptTurn
 
 
@@ -23,13 +25,25 @@ def selected_duration_ms(
     return max(ends) if ends else source.duration_ms
 
 
-def validate_portion_limits(turns: Sequence[TranscriptTurn], *, max_words: int) -> None:
-    """Reject an oversized coded portion without inspecting or changing source metadata.
-
-    Word counts use the selected turns only.
-    """
-    if sum(len(turn.text.split()) for turn in turns) > max_words:
+def require_duration_limit(duration_ms: int | None) -> None:
+    """Reject a portion longer than the coding limit and ask for a narrower span."""
+    if duration_ms is not None and duration_ms > MITI_MAX_CODED_MINUTES * MS_PER_MINUTE:
         raise SessionTooLong(
-            f"session_too_long: coded portion exceeds {max_words} words; "
-            "supply a narrower coded_span"
+            f"duration_max: session longer than {MITI_MAX_CODED_MINUTES:g} min; supply a narrower coded_span"  # noqa: E501
         )
+
+
+def check_coded_span(span: CodedSpan | None, audio_ms: int | None = None) -> None:
+    """Check a coded span, and the length of the recording it selects from, with no transcript.
+
+    A time span longer than the limit, or no span over a recording longer than it, raises
+    `SessionTooLong`. A time span that starts at or after the end of the recording (when its
+    length is known) selects nothing and raises `InvalidCodedSpan`; one that merely overhangs the
+    end passes, as in `Engine.check_input`. A turn span needs the transcript, so it always passes.
+    """
+    if span is None:
+        require_duration_limit(audio_ms)
+    elif span.start_ms is not None:
+        if audio_ms is not None and span.start_ms >= audio_ms:
+            raise InvalidCodedSpan("invalid_coded_span: time range starts after the recording ends")
+        require_duration_limit(span.end_ms - span.start_ms)

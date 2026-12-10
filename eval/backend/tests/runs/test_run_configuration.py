@@ -6,7 +6,6 @@ from helpers.read_runs import detail, make_run
 from helpers.repository import list_runs
 from helpers.runs import queued, start
 
-from onolys_eval_backend.eval_sessions import legacy_session_set_hash
 from onolys_eval_backend.runs import create
 
 
@@ -67,13 +66,12 @@ def test_rerun_uses_current_engine_and_preserves_existing_settings(services, mon
 
 
 @pytest.mark.parametrize("corrupted", [False, True])
-def test_rerun_verifies_legacy_sessions_and_saves_current_hash(services, corrupted):
+def test_rerun_verifies_saved_sessions(services, corrupted):
     c = client(services=services)
     rid, sids = make_run(c)
     repository = services.repository
     saved = repository.get_run(rid)
     session = repository.get_session(sids["one"])
-    repository.update_run(rid, {"session_set_hash": legacy_session_set_hash([session])})
     if corrupted:
         repository.sessions.document(session.sid).update({"change_goal": "Tampered goal"})
 

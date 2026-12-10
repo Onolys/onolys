@@ -4,24 +4,23 @@
  * The upload, change-goal recovery form and speaker gate mount in
  * `slots.tsx`.
  */
-import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed, formatResetTime } from "@ds";
+import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed } from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
-import { cancelErrorMessage, describeError, failureView, isUploadLimitError } from "../../api/errors";
+import { cancelErrorMessage, failureView } from "../../api/errors";
+import { ApiErrorCode, hasErrorCode, isUploadLimitError } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
 import { reasonForError, track } from "../../app/analytics";
 import { codePointLength, sliceCodePoints } from "../report/codepoints";
-import { blockingPeriod, formatBlockingReset } from "../usage/usage";
-import { USAGE_KEY, useUsage } from "../usage/useUsage";
+import { USAGE_KEY } from "../usage/useUsage";
 import { CancelLink, isCancellable } from "./CancelLink";
 import { CancelledView } from "./CancelledView";
 import { DeleteSession } from "./DeleteSession";
 import { ErrorCard } from "../../api/ErrorCard";
-import { RetryButton } from "./RetryButton";
 import { UploadFailedView } from "./UploadFailedView";
 import { GoalSlot, SpeakerGateSlot, UploadSlot } from "./slots";
 import { deriveTimeline } from "./timeline";
@@ -58,20 +57,6 @@ function SessionView({ id }: { id: string }) {
   const progress = useProgress(doc, uploadFraction);
   const limits = useUploadLimits(isUploadLimitError(doc?.error_code));
 
-  const needsUsage =
-    doc !== null && doc.error_code === "daily_cap_reached";
-  const usage = useUsage({ enabled: needsUsage });
-  const blocking = blockingPeriod(usage.data, "eval");
-  const atCap = blocking !== null;
-  // A held start (not a real cap) still shows when the day resets.
-  const resetsAt = formatBlockingReset(blocking) ?? formatResetTime(usage.data?.eval.day.resets_at);
-
-  // An interview-linked session's first run is free, so a held first start is not blocked by
-  // the eval cap. The status doc is PHI-free; session detail supplies the free-run flag.
-  const firstStartHeld =
-    doc !== null &&
-    doc.state === "awaiting_input" &&
-    (doc.error_code === "daily_cap_reached" || doc.error_code === "concurrent_runs");
   const detail = useQuery({
     queryKey: ["session-detail", id],
     // The status document omits session names; load private metadata through the API.
@@ -87,7 +72,6 @@ function SessionView({ id }: { id: string }) {
   const goal = typeof savedGoal === "string" ? savedGoal.trim() : "";
   const label = detail.data?.title?.trim() || (goal ? `${sliceCodePoints(goal, 0, SESSION_GOAL_HEADING_CHARS)}${codePointLength(goal) > SESSION_GOAL_HEADING_CHARS ? "…" : ""}` : "");
   const heading = label ? `Session - ${label}` : "Session";
-  const freeFirstRun = firstStartHeld && Boolean(detail.data?.free_run);
 
   // Cancel: idempotent, so a failed POST is safe to retry.
   const cancel = useMutation({
@@ -99,36 +83,6 @@ function SessionView({ id }: { id: string }) {
     onError: (error) => track("session_cancel", { outcome: "error", reason: reasonForError(error) }),
   });
 
-  const run = useMutation({
-    mutationFn: async () => unwrap(await client.POST("/sessions/{id}/runs", { params: { path: { id } } })),
-    onSuccess: () => {
-      track("coding_start", { outcome: "success" });
-      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-    },
-    onError: (error) => {
-      track("coding_start", { outcome: "error", reason: reasonForError(error) });
-      void queryClient.invalidateQueries({ queryKey: USAGE_KEY });
-    },
-  });
-
-  // Retry of a failed step.
-  const retry = useMutation({
-    mutationFn: async () => unwrap(await client.POST("/sessions/{id}/retry", { params: { path: { id } } })),
-    onSuccess: () => track("coding_retry", { outcome: "success" }),
-    onError: (error) => track("coding_retry", { outcome: "error", reason: reasonForError(error) }),
-  });
-
-  // A successful POST keeps the buttons locked until the status doc moves on (else a second POST races it).
-  const { reset: resetRun } = run;
-  const docState = doc?.state;
-  // A merged failed -> failed snapshot keeps the state but changes retries_left: also a move-on.
-  const retriesLeft = doc?.retries_left;
-  const { reset: resetRetry } = retry;
-  useEffect(() => {
-    resetRun();
-    resetRetry();
-  }, [docState, retriesLeft, resetRun, resetRetry]);
-
   const reportVersion = doc?.latest_report_version ?? detail.data?.latest_report_version;
   if (reportVersion != null) return <Navigate to={reportPath(id, reportVersion)} replace />;
 
@@ -139,13 +93,13 @@ function SessionView({ id }: { id: string }) {
         {/* A failed upload with a stub shows UploadFailedView; a missing session without one is generic not-found. */}
         <ErrorCard
           code={view.error.code}
-          message={view.error.code === "not_found" ? NOT_FOUND_MESSAGE : undefined}
+          message={hasErrorCode(view.error, ApiErrorCode.NOT_FOUND) ? NOT_FOUND_MESSAGE : undefined}
           reference={view.error.requestId}
         >
           <Link to={ROUTES.sessions} className={LINK}>
             Back to your sessions
           </Link>
-          {view.error.code === "not_found" ? (
+          {hasErrorCode(view.error, ApiErrorCode.NOT_FOUND) ? (
             <Link to={ROUTES.sessionNew} className={LINK}>
               Start a new session
             </Link>
@@ -166,10 +120,8 @@ function SessionView({ id }: { id: string }) {
 
   const cancelled = doc?.state === "cancelled" || cancel.isSuccess;
   const cancelledCounted = doc?.state === "cancelled" ? doc.counted : cancel.data?.counted;
-  const timeline = doc ? deriveTimeline(doc, { resetsAt }) : null;
+  const timeline = doc ? deriveTimeline(doc) : null;
   const failure = doc?.state === "failed" ? failureView(doc, { limits }) : null;
-  const runError = run.error ? describeError(run.error, { resetsAt }) : null;
-  const retryError = retry.error ? describeError(retry.error) : null;
 
   return (
     <div className={PAGE}>
@@ -253,23 +205,9 @@ function SessionView({ id }: { id: string }) {
             </div>
           ) : null}
 
-          {timeline.capReached ? (
-            <div>
-              <Button
-                type="button"
-                disabled={run.isPending || run.isSuccess || (atCap && !freeFirstRun)}
-                onClick={() => run.mutate()}
-              >
-                Start
-              </Button>
-            </div>
-          ) : null}
-
           {failure ? (
             <ErrorCard code={doc.error_code ?? undefined} message={failure.message} note={failure.note} reference={id}>
-              {failure.action === "retry" ? (
-                <RetryButton pending={retry.isPending || retry.isSuccess} onRetry={() => retry.mutate()} />
-              ) : failure.action === "upload_different" ? (
+              {failure.action === "upload_different" ? (
                 <Button asChild>
                   <Link to={`${ROUTES.sessionNew}?from=${encodeURIComponent(id)}`} data-track="upload_different">Upload a different file</Link>
                 </Button>
@@ -281,9 +219,6 @@ function SessionView({ id }: { id: string }) {
             </ErrorCard>
           ) : null}
           {failure ? <DeleteSession id={id} onBusyChange={(busy) => { quiet.current = busy; }} /> : null}
-
-          {retryError ? <ErrorCard code={retryError.code} reference={retryError.requestId} /> : null}
-          {runError ? <ErrorCard code={runError.code} reference={runError.requestId} resetsAt={resetsAt} /> : null}
 
           {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
           <GoalSlot sessionId={id} doc={doc} />

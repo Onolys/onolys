@@ -13,7 +13,6 @@ from onolys_api.sessions.lifecycle import SessionPlan, write_session_in_transact
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
 from onolys_api.tasks.errors import Cancelled, Superseded
 from onolys_api.tasks.runner import RunAttempt
-from onolys_api.usage import charge as usage_charge
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 
@@ -28,7 +27,7 @@ def publish_report(
     attempt: RunAttempt, doc: ReportDoc, run_fields: dict[str, Any],
     plan_for: Callable[[int], SessionPlan], *, artifacts: dict[str, bytes] | None = None,
 ) -> ReportDoc:  # fmt: skip
-    """Publish a versioned result under the run claim and release the quota slot."""
+    """Publish a versioned result under the run claim."""
     db, uid, sid, run_id = attempt.db, attempt.uid, attempt.sid, attempt.run_id
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     rep_ref = db.client.document(paths.child(sid, c.REPORTS_COLLECTION, run_id))
@@ -48,16 +47,13 @@ def publish_report(
 
     def publish(txn, session, run_snap) -> ReportDoc:
         status = owned(stref, uid, transaction=txn)
-        run = run_snap.to_dict() or {}
         version = max(_report_versions(db, sid, txn), default=0) + 1
-        usage = usage_charge.read_run_usage(db, txn, uid, run)
         fields, status_fields = plan_for(version)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
         )
         now = utcnow()
         final = stored.model_copy(update={"id": run_id, "version": version})
         txn.create(rep_ref, final.to_store())
-        usage_charge.release_run_in_transaction(txn, run_snap.reference, run, *usage, False)
         txn.update(run_snap.reference, {
             **run_fields,
             "status": c.TASK_DONE,
@@ -82,4 +78,4 @@ def _discard_candidates(db: Db, prefix: str, discard_report: Callable[[], object
         try:
             discard()
         except Exception as exc:
-            log.emit("run_blob_cleanup_failed", logging.WARNING, exc_class=type(exc).__name__)
+            log.emit("run_blob_cleanup_failed", logging.WARNING, exc=exc)

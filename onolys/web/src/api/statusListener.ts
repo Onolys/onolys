@@ -12,12 +12,11 @@ export interface SessionStatusDoc {
   error_code: string | null;
   /** The status doc is a Firestore document, not an OpenAPI schema. */
   error_kind: FailureKind | null;
-  retries_left: number | null;
   counted: boolean | null;
   latest_report_version: number | null;
   updated_at: string;
   /** Progress fields: PHI-free numbers and ISO timestamps. */
-  /** First entry to `uploading` (a re-run: its start); null before. */
+  /** First entry to `uploading`. Null before uploading begins. */
   started_at: string | null;
   /** When the current state was entered. */
   stage_started_at: string | null;
@@ -64,7 +63,6 @@ export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc
     progress,
     error_code: typeof d.error_code === "string" ? d.error_code : null,
     error_kind: typeof d.error_kind === "string" ? (d.error_kind as FailureKind) : null,
-    retries_left: numOrNull(d.retries_left),
     counted: typeof d.counted === "boolean" ? d.counted : null,
     latest_report_version: numOrNull(d.latest_report_version),
     updated_at: updatedAt,

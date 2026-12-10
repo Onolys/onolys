@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from "@ds";
 import type { ReactNode } from "react";
-import { messageForCode } from "./errors";
+import { messageFor } from "./errorCodes";
 
 /** Plain message per error code plus the reference id support can look up. */
 export function ErrorCard({
@@ -22,7 +22,7 @@ export function ErrorCard({
   return (
     <Alert variant="destructive" className="border-destructive">
       <AlertDescription>
-        <p className="font-semibold">{message ?? messageForCode(code, { resetsAt })}</p>
+        <p className="font-semibold">{message ?? messageFor(code, { resetsAt })}</p>
         {note ? <p>{note}</p> : null}
         {reference ? <p className="text-muted-foreground">Reference: {reference}</p> : null}
         {children ? <div className="flex flex-wrap gap-3">{children}</div> : null}

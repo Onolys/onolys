@@ -53,8 +53,7 @@ class MitagsConverter(Converter):
             rows = [r for r in source[kind][1] if r["Video Title"] == session.title]
             if rows:
                 if len({r["Annotator"] for r in rows}) > 1 or len(rows) > 1 and kind == "globals":
-                    raise ValueError(f"Multiple annotators for {session.title}; "
-                                     "choose one explicitly")
+                    raise ValueError(f"Multiple annotators for {session.title}; choose one explicitly")
                 return kind, rows
         raise ValueError(f"Video title not found: {session.title}")
 
@@ -106,8 +105,7 @@ class MitagsConverter(Converter):
         if not left:
             return []
         videos = len({r["Video Title"] for r in left})
-        return [f"{len(left)} utterance rows from {videos} videos not converted "
-                "(isolated sample utterances, not sessions)"]
+        return [f"{len(left)} utterance rows from {videos} videos not converted (isolated sample utterances, not sessions)"]
 
     def _tagged_turns(self, tagged: str):
         """Split ``T: [Code] text`` lines into (speaker, text, tag); wrapped lines join on."""

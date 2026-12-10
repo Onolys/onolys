@@ -59,8 +59,8 @@ def _seconds(c: Mapping[str, Any]) -> float | None:
 
 def _error_code(c: Mapping[str, Any]) -> str:
     """Read the recorded failure code, falling back to unknown when it is unavailable."""
-    err = c.get("error")
-    return (err.get("code") if isinstance(err, Mapping) else None) or "unknown"
+    code = c.get("error_code")
+    return code if isinstance(code, str) and code else "unknown"
 
 
 def cost_cell(costs: Sequence[float | None], unpriced_reason: str) -> dict[str, Any]:

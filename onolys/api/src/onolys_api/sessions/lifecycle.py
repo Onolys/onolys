@@ -8,6 +8,7 @@ Cancellation keeps the data and stops further work.
 import logging
 from collections.abc import Callable
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, Literal
 
 from google.api_core.exceptions import NotFound as GoogleNotFound
@@ -24,12 +25,12 @@ from onolys_api.external.firestore.store import (
 from onolys_api.external.firestore.store import load as _load
 from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions.models import SessionDoc, SessionStatusDoc
+from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDoc
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled
-from onolys_api.usage import charge as usage_charge
-from onolys_api.usage.limits import LimitDefaults, decide_cancel, utc_date
+from onolys_api.usage.allowance import RefundLog, Usage, charge_counted, log_charge, log_refund
+from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -39,9 +40,18 @@ from onolys_api.utils.constants import (
     SESSION_FAILED,
     SESSION_RUNNING,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
-CancelOutcome = tuple[Literal["cancelled"], bool] | tuple[Literal["invalid"]]
+
+class CancelResult(StrEnum):
+    """Whether cancellation succeeded or the session has already ended."""
+
+    CANCELLED = "cancelled"
+    INVALID = "invalid"
+
+
+CancelOutcome = tuple[Literal[CancelResult.CANCELLED], bool] | tuple[Literal[CancelResult.INVALID]]
 
 
 ChildWrite = tuple[str, dict[str, Any], bool]
@@ -57,9 +67,18 @@ def write_session_in_transaction(txn, sref, stref, uid, fields, status_fields, n
 
 
 def transition_session(
-    db: Db, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = ()
+    db: Db, uid: str, sid: str, plan: SessionPlan, children: tuple[ChildWrite, ...] = (),
+    charge: LimitDefaults | None = None,
 ) -> SessionDoc | None:
-    """Apply the plan and return the prior session from the transaction that committed it."""
+    """Apply the plan and return the prior session from the transaction that committed it.
+
+    `charge` (the configured defaults): a submit. In the same transaction the session's `n_runs`
+    are charged to the current month (`Usage.charge`: cap check, usage increment,
+    `charge=held`); over the cap raises 429 `monthly_cap_reached` and nothing is written.
+
+    A plan that writes `failed` also refunds a held charge in this transaction when the failure's
+    rule says so (`Usage.refund`), so the state and the refund commit together or not
+    at all; the stored error's `counted` says whether the unit stayed spent."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     refs = []
@@ -67,7 +86,7 @@ def transition_session(
         coll, doc_id = rel.split("/")
         refs.append((db.client.document(paths.child(sid, coll, doc_id)), data, exclusive))
 
-    def txn_fn(txn) -> SessionDoc | None:
+    def txn_fn(txn) -> tuple[SessionDoc | None, bool, RefundLog | None]:
         snap = owned(sref, uid, transaction=txn)
         stsnap = owned(stref, uid, transaction=txn)
         for ref, _, exclusive in refs:
@@ -76,15 +95,32 @@ def transition_session(
         session = _load(SessionDoc, snap)
         result = plan(session, _load(SessionStatusDoc, stsnap))
         if result is None:
-            return None
+            return None, False, None
+        allowance = Usage.session(db, txn, uid, sref, snap.to_dict() or {})
+        # The usage reads and writes precede our own first write.
+        charged = charge is not None and allowance.charge(session.n_runs, defaults=charge)
         s_fields, st_fields = result
+        if s_fields.get("state") == c.SESSION_FAILED and s_fields.get("error"):
+            allowance.refund(SessionError.model_validate(s_fields["error"]))
+            counted = allowance.counted
+            s_fields = {**s_fields, "error": {**s_fields["error"], "counted": counted}}
+            st_fields = {**st_fields, "counted": counted}
         now = utcnow()
         write_session_in_transaction(txn, sref, stref, uid, s_fields, st_fields, now)
         for ref, data, _ in refs:
             txn.set(ref, data)
-        return session
+        return session, charged, allowance.refund_log
 
-    return in_transaction(db, txn_fn)
+    try:
+        session, charged, refund = in_transaction(db, txn_fn)
+    except ApiError as error:
+        if charge is not None:
+            log_charge(uid, "eval", sid, error=error)
+        raise
+    if charged:
+        log_charge(uid, "eval", sid)
+    log_refund(refund)
+    return session
 
 
 def confirm_speaker(
@@ -120,22 +156,11 @@ def confirm_speaker(
     return in_transaction(db, txn_fn)
 
 
-def _unreleased_run(db: Db, sid: str, txn):
-    """Read the first unreleased run after checking its parent owner in the transaction."""
-    runs = db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION))
-    for rs in runs.stream(transaction=txn):
-        rd = rs.to_dict() or {}
-        if not rd.get("released"):
-            return rs.reference, rd
-    return None, None
-
-
-def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefaults) -> CancelOutcome:
-    """Stop processing and settle usage atomically, preserving the charge on repeat calls."""
+def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
+    """Stop processing atomically. A cancel neither charges nor refunds:
+    `counted` reports whether the session holds a charge, and repeat calls answer the same."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
-    usage_ref = db.client.document(paths.usage(uid, date))
-    user_ref = db.client.document(paths.document(c.USERS_COLLECTION, uid))
     done: dict[str, Any] = {}  # filled by the committing pass; logged after the commit
 
     def txn_fn(txn) -> CancelOutcome:
@@ -146,52 +171,34 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
         if state == SESSION_DELETING:
             raise NotFoundError()
         if state == SESSION_CANCELLED:
-            return ("cancelled", bool((sess.get("cancel") or {}).get("counted")))
+            return (CancelResult.CANCELLED, bool((sess.get("cancel") or {}).get("counted")))
         if state not in c.CANCELLABLE_STATES:
-            return ("invalid",)
+            return (CancelResult.INVALID,)
         # all reads before any write
         owned(stref, uid, missing_ok=True, transaction=txn)
-        usage = usage_ref.get(transaction=txn).to_dict() or {}
-        user = user_ref.get(transaction=txn).to_dict() or {}
-        run_ref, run = None, None
-        if state == SESSION_RUNNING:
-            run_ref, run = _unreleased_run(db, sid, txn)
-        run_day = (run.get("cap_date") or date) if run else None
-        run_day_ref = db.client.document(paths.usage(uid, run_day)) if run_day else None
-        run_day_doc = {}
-        if run_day_ref is not None:
-            run_day_doc = (
-                usage if run_day == date
-                else (run_day_ref.get(transaction=txn).to_dict() or {})
-            )  # fmt: skip
-        op = ((sess.get("steps") or {}).get("transcribe") or {}).get("stt_operation")
-        charge = decide_cancel(
-            state, bool(op), run.get("counted", True) if run else None,
-            sess.get("interview_id"),
-        )  # fmt: skip
+        run = (
+            sessions_docs.read_reserved_run(db, sid, sess.get("first_run_id"), txn)
+            if state == SESSION_RUNNING else None
+        )
+        open_run = run is not None and run.get("status") in (c.TASK_PENDING, c.TASK_RUNNING)
+        charge = sess.get("charge") or {}
+        held = charge_counted(charge)
+        units = charge.get("units", 0) if held else 0
         now = utcnow()
-        if run is not None and run_ref is not None:
-            if run.get("status") != "done":
-                txn.update(run_ref, {"status": "failed", "error": "cancelled", "ended": now})
-            usage_charge.release_run_in_transaction(
-                txn, run_ref, run, user_ref, user, run_day_ref, run_day_doc, False
-            )
-        if charge.units:
-            txn.set(
-                usage_ref,
-                {"uid": uid, "date": date, "runs": usage.get("runs", 0) + charge.units},
-                merge=True,
+        if open_run:
+            txn.update(
+                run.reference, {"status": c.TASK_FAILED, "error": SESSION_CANCELLED, "ended": now}
             )
         txn.update(
             sref,
             {"state": SESSION_CANCELLED, "updated_at": now, "stage_started_at": now,
-             "cancel": {"counted": charge.counted, "units": charge.units, "at": now}},
+             "cancel": {"counted": held, "units": units, "at": now}},
         )  # fmt: skip
         txn.set(
             stref,
             {
                 "state": SESSION_CANCELLED,
-                "counted": charge.counted,
+                "counted": held,
                 "uid": uid,
                 "updated_at": now,
                 "stage_started_at": now,
@@ -201,10 +208,10 @@ def cancel_session(db: Db, uid: str, sid: str, date: str, defaults: LimitDefault
             merge=True,
         )
         done.update(
-            from_state=state, counted=charge.counted,
-            run_id=run_ref.id if run_ref is not None else None,
+            from_state=state, counted=held,
+            run_id=run.id if open_run else None,
         )  # fmt: skip
-        return ("cancelled", charge.counted)
+        return (CancelResult.CANCELLED, held)
 
     try:
         outcome = in_transaction(db, txn_fn)
@@ -247,7 +254,10 @@ def list_sessions(
     try:
         page = sessions_docs.list_sessions(db, uid, limit=limit, cursor=cursor)
     except NotFoundError:
-        raise ApiError.of(422, "invalid_parameters", "cursor: invalid cursor") from None
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"cursor of {len(cursor or '')} characters matches no session (limit {limit})",
+        ) from None
     now = clock()
     sessions = [settle_if_stale(db, s, now, settings) for s in page.items]
     visible = [s for s in sessions if s.state != SESSION_DELETING]
@@ -264,22 +274,19 @@ def get_session(
     return session, sessions_docs.get_status(db, uid, sid)
 
 
-def request_cancel(
-    db: Db, uid: str, sid: str, settings: Settings, clock: Callable[[], datetime],
-) -> bool:
-    """Cancel without stale settlement; repeat calls preserve the committed charge."""
+def request_cancel(db: Db, uid: str, sid: str) -> bool:
+    """Cancel without stale settlement; repeat calls answer the same."""
     session = sessions_docs.get_session(db, uid, sid)
     if session.state == SESSION_DELETING:
         raise NotFoundError()
-    defaults = LimitDefaults.from_settings(settings)
     log.emit("session_cancel_requested", from_state=session.state)
     try:
-        outcome = cancel_session(db, uid, sid, utc_date(clock()), defaults)
+        outcome = cancel_session(db, uid, sid)
     except NotFoundError:
         raise
     except Exception as e:
-        log.emit("session_cancel_failed", logging.ERROR, exc_class=type(e).__name__)
+        log.emit("session_cancel_failed", logging.ERROR, exc=e)
         raise
-    if outcome[0] == "invalid":
+    if outcome[0] is CancelResult.INVALID:
         raise invalid_state()
     return outcome[1]

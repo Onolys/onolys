@@ -131,8 +131,7 @@ def _llm_override(env: dict[str, str], models_path: Path | None) -> dict[str, st
     if m := find_model(entries, provider, model):
         if m.kind == "classifier":
             raise ConfigError(
-                f"{PROVIDER_ENV}/{MODEL_ENV} require a chat model. "
-                f"{provider}/{model} is a classifier."
+                f"{PROVIDER_ENV}/{MODEL_ENV} require a chat model. {provider}/{model} is a classifier."  # noqa: E501
             )
         return {
             "litellm_id": f"{provider}/{model}",
@@ -154,8 +153,7 @@ def _apply_effort(raw: dict[str, dict], effort: str, entries: dict[str, Model]) 
         if model is None or effort not in model.tiers[tier].efforts:
             allowed = model.tiers[tier].efforts if model else ()
             raise ConfigError(
-                f"{EFFORT_ENV}={effort!r} unsupported for route {name!r} "
-                f"({provider}/{tier}); expected one of {allowed}"
+                f"{EFFORT_ENV}={effort!r} unsupported for route {name!r} ({provider}/{tier}); expected one of {allowed}"  # noqa: E501
             )
         entry["extra_params"] = {**entry.get("extra_params", {}), "reasoning_effort": effort}
         # Thinking tokens count against the output cap: raise (never lower) cap and timeout.

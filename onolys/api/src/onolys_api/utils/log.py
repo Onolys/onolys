@@ -28,6 +28,7 @@ from starlette.requests import HTTPConnection
 
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import FIELD_CAPS, MAX_MESSAGE_CHARS, MAX_VALUE_CHARS
+from onolys_api.utils.error_codes import ErrorCode
 
 API_FIELDS = frozenset({
     "uid_hash", "session_id", "run_id", "step", "status", "attempt", "duration_ms",
@@ -38,13 +39,15 @@ API_FIELDS = frozenset({
     "audio_ms", "stt_provider", "stt_model", "job_id",
     "voice_provider", "voice_model", "voice", "frames",
     "final", "issues", "no_rating",
-    "flag",
+    "flag", "kind", "reservation_month", "detail",
     # interview audio check and version fields
     "interview_id", "uploaded_s", "relay_s", "diff_s", "threshold_s", "result",
     "revision", "relay_version", "relay_revision", "web_version", "user_agent", "recorder_mime",
     "audio_engine", "audio_format", "audio_codec", "audio_streams",
 })  # fmt: skip
 ALLOWED_FIELDS = LOG_FIELDS | API_FIELDS
+
+LogException = BaseException | type[BaseException] | str
 
 log = logging.getLogger("onolys_api.events")
 _state = {"key": b"", "code_version": "dev"}
@@ -107,28 +110,31 @@ def uid_hash(uid: str) -> str:
     return hmac.new(_state["key"], uid.encode(), hashlib.sha256).hexdigest()[:16]
 
 
-def emit(event: str, level: int = logging.INFO, **fields) -> None:
-    """Log one line. None values are omitted; `code_version` is always added."""
-    kept = {k: v for k, v in fields.items() if v is not None}
-    kept.setdefault("code_version", _state["code_version"])
-    log.log(level, "%s", event, extra={"fields": kept})
+def emit(
+    event: str, level: int = logging.INFO, *, exc: LogException | None = None, **fields
+) -> None:
+    """Log an API event with the current code version and an optional exception class."""
+    if fields.get("code_version") is None:
+        fields["code_version"] = _state["code_version"]
+    emit_event(log, event, level, fields, exc=exc)
 
 
-def exception_class(error: BaseException) -> str:
-    """Report the class of a wrapped failure without its text."""
+def unwrap_exception(error: BaseException) -> BaseException:
+    """Select an explicit cause or the exception hidden by `raise ... from None`."""
     cause = error.__cause__
     if cause is None and error.__suppress_context__:
         cause = error.__context__
-    return type(cause or error).__name__
+    return cause or error
 
 
 def failed(
-    event: str, *, session_id, step, error_code, exc_class, request_id=None, run_id=None
+    event: str, *, session_id, step, error_code, exc: LogException, request_id=None, run_id=None,
+    detail=None,
 ) -> None:
     """The one `status=failed` line of a failed step or run (the alert and runbook match it)."""
     emit(
         event, logging.ERROR, status="failed", session_id=session_id, run_id=run_id, step=step,
-        error_code=error_code, exc_class=exc_class, request_id=request_id,
+        error_code=error_code, exc=exc, request_id=request_id, detail=detail,
     )  # fmt: skip
 
 
@@ -158,6 +164,27 @@ _HANDLER_MARK = "_onolys_json"
 _PROPAGATING = ("onolys_engine", "onolys_api.events", "httpx", *LITELLM_LOGGERS)
 
 
+def emit_event(
+    logger: logging.Logger,
+    event: str,
+    level: int,
+    fields: Mapping[str, Any],
+    *,
+    exc: LogException | None = None,
+) -> None:
+    """Keep only the exception class before passing an event to Python logging."""
+    if "exc_info" in fields or "exc_class" in fields:
+        raise TypeError("Pass exceptions through exc")
+    kept = {name: value for name, value in fields.items() if value is not None}
+    if isinstance(exc, str):
+        kept["exc_class"] = exc
+    elif isinstance(exc, type):
+        kept["exc_class"] = exc.__name__
+    elif exc is not None:
+        kept["exc_class"] = type(exc).__name__
+    logger.log(level, "%s", event, extra={"fields": kept}, stacklevel=2)
+
+
 def _blocked(name: str) -> bool:
     """Identify field names likely to carry sensitive text while allowing byte counts."""
     # body_bytes is a size, not content
@@ -165,9 +192,12 @@ def _blocked(name: str) -> bool:
 
 
 def clean_value(name: str, value):
-    """Numbers/bools as is; everything else a string capped per field (default MAX_VALUE_CHARS)."""
+    """Numbers/bools as is; an `ErrorCode` as its wire string; everything else a string capped
+    per field (default MAX_VALUE_CHARS)."""
     if isinstance(value, bool | int | float):
         return value
+    if isinstance(value, ErrorCode):
+        value = value.code
     return str(value)[: FIELD_CAPS.get(name, MAX_VALUE_CHARS)]
 
 
@@ -190,8 +220,10 @@ class FirstPartyInfoFilter(logging.Filter):
 class NoExceptionDetail(logging.Filter):
     """Reduce a record carrying an exception to its class name.
 
-    The message and args may embed exception text or PHI (a FastAPI ResponseValidationError
-    embeds the offending ``input``), so the whole message is replaced, not just the traceback.
+    The message and args of a plain record may embed exception text or PHI (a FastAPI
+    ResponseValidationError embeds the offending ``input``), so the whole message is replaced, not
+    just the traceback. A structured event (``record.fields``) has a fixed event name as its
+    message, so it keeps its name and fields and only loses the exception.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -199,8 +231,9 @@ class NoExceptionDetail(logging.Filter):
         exc = record.exc_info
         if exc or record.exc_text:
             name = exc[0].__name__ if exc and exc[0] else "Exception"
-            record.msg = f"Exception {name} (details suppressed)"
-            record.args = None
+            if not isinstance(getattr(record, "fields", None), Mapping):
+                record.msg = f"Exception {name} (details suppressed)"
+                record.args = None
             record.exc_info = record.exc_text = None
             record.stack_info = None
             record._suppressed_exc_class = name
@@ -246,8 +279,8 @@ class PhiFilter(logging.Filter):
             record.trace = record.span_id = None
             record.trace_sampled = False
         exc_class = getattr(record, "_suppressed_exc_class", None)
-        is_event = fields is not None and (self.event_loggers is None or exc_class is None)
-        if self.event_loggers is not None and not is_event and exc_class is None:
+        is_event = fields is not None
+        if self.event_loggers is not None and not is_event:
             msg = "Unstructured log message (details suppressed)"
         else:
             msg = _one_line(record.getMessage())

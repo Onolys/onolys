@@ -188,12 +188,12 @@ class Scenario:
             if status == "done" else None,
             "_idx": idx, "_combo": combo})
 
-    def add_placeholder(self, idx, combo, status, reason, repeat=1):
+    def add_placeholder(self, idx, combo, status):
         """A cell that never ran (cancelled) or has not finished (queued, running)."""
         self.cells.append({
             "session": dsid_of(idx), "engines": self.engines, "combo": combo_key(combo),
-            "repeat": repeat - 1, "attempt": 0, "status": status, "started": None, "ended": None,
-            "error": reason, "usage": None, "report": None, "_idx": idx, "_combo": combo})
+            "repeat": 0, "attempt": 0, "status": status, "started": None, "ended": None,
+            "error": None, "usage": None, "report": None, "_idx": idx, "_combo": combo})
 
     # -- output -------------------------------------------------------------------------------
     def to_dict(self):
@@ -368,7 +368,7 @@ def counts_golden():
                    globals_={g: 3 for g in GLOBAL_IDS} | {"cct": (3, 4, 5)[rep - 1]})
         sc.add_run(1, "B", rep, counts=H_COUNTS, globals_=g1)
         if rep == 2:
-            sc.add_run(2, "B", rep, 0, status="failed", error="provider_error")
+            sc.add_run(2, "B", rep, 0, status="failed", error="upstream_unavailable")
             sc.add_run(2, "B", rep, 1, counts={**h2, "cr": 4}, globals_={g: 3 for g in GLOBAL_IDS})
         else:
             sc.add_run(2, "B", rep, counts={**h2, "cr": 4}, globals_={g: 3 for g in GLOBAL_IDS})
@@ -446,9 +446,9 @@ def twelve_sessions():
                   "A reports cost_usd on odd sessions, others priced from tokens.")
     fill(sc, range(1, 13), ("A", "B", "U"),
          skip=lambda i, c, r: (i == 5 and c == "A") or (i == 3 and c == "B"))
-    sc.add_run(5, "A", 1, 0, status="failed", error="invalid_output")
-    sc.add_run(5, "A", 1, 1, status="failed", error="invalid_output")
-    sc.add_run(3, "B", 1, 0, status="failed", error="provider_error")
+    sc.add_run(5, "A", 1, 0, status="failed", error="output_invalid")
+    sc.add_run(5, "A", 1, 1, status="failed", error="output_invalid")
+    sc.add_run(3, "B", 1, 0, status="failed", error="upstream_unavailable")
     _, ours = demo_counts(3, 2)
     _, og = demo_globals(3, 2)
     sc.add_run(3, "B", 1, 1, counts=ours, globals_=og)
@@ -463,7 +463,7 @@ def cancelled_partial():
     fill(sc, range(1, 13), ("A", "B"), skip=lambda i, c, r: i > 4 or (i == 4 and c == "B"))
     for i in range(4, 13):
         for c in ("B",) if i == 4 else ("A", "B"):
-            sc.add_placeholder(i, c, "cancelled", "cancelled")
+            sc.add_placeholder(i, c, "cancelled")
     return sc
 
 
@@ -487,11 +487,11 @@ def no_completed():
     for i in (1, 2, 3):
         h, _ = demo_counts(i, 0)
         sc.add_session(i, counts=h, globals_=demo_globals(i, 0)[0])
-    sc.add_run(1, "A", 1, 0, status="failed", error="invalid_output")
-    sc.add_run(1, "A", 1, 1, status="failed", error="invalid_output")
+    sc.add_run(1, "A", 1, 0, status="failed", error="output_invalid")
+    sc.add_run(1, "A", 1, 1, status="failed", error="output_invalid")
     for i, combos in ((1, "B"), (2, "AB"), (3, "AB")):
         for c in combos:
-            sc.add_placeholder(i, c, "cancelled", "cancelled")
+            sc.add_placeholder(i, c, "cancelled")
     return sc
 
 
@@ -504,8 +504,8 @@ def running():
         sc.add_session(i, counts=h, globals_=hg)
         if i == 1:
             sc.add_run(i, "A", 1, counts=ours, globals_=og)
-    sc.add_placeholder(2, "A", "running", None)
-    sc.add_placeholder(3, "A", "queued", None)
+    sc.add_placeholder(2, "A", "running")
+    sc.add_placeholder(3, "A", "queued")
     return sc
 
 

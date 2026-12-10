@@ -137,7 +137,6 @@ const failedDoc = (sid: string, code: string): SessionStatusDoc => ({
   error_code: code,
   latest_report_version: null,
   error_kind: null,
-  retries_left: null,
   counted: null,
   started_at: null,
   stage_started_at: null,
@@ -517,7 +516,7 @@ describe("session page: failure cards", () => {
     const sid = session();
     const { router } = await open(sid);
     await ready();
-    act(() => statusSource.emit(sid, withKind(sid, "upstream_unavailable", { error_kind: "transient", retries_left: 2 })));
+    act(() => statusSource.emit(sid, withKind(sid, "upstream_unavailable", { error_kind: "transient" })));
     await screen.findByRole("alert");
     const deletes = deleteResponse();
     await userEvent.click(screen.getByRole("button", { name: "Delete session" }));
@@ -546,77 +545,19 @@ describe("session page: failure cards", () => {
     }
   });
 
-  it("transient with retries left: message, not-counted sentence, Reference, disabled Retry (5)", async () => {
-    const { sid, card } = await show({ error_kind: "transient", retries_left: 2, counted: false });
+  it("transient: message, not-counted sentence, Reference, new-session CTA, no Retry", async () => {
+    const { sid, card } = await show({ error_kind: "transient", counted: false });
     expect(card).toHaveTextContent(/busy right now/i);
     expect(card).toHaveTextContent("This did not count toward your limit.");
-    expect(card).toHaveTextContent(`Reference: ${sid}`);
-    expect(within(card).getByRole("button", { name: "Retry (5)" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(card).queryByRole("link", { name: /Start a new session|Upload a different file/ })).not.toBeInTheDocument();
-  });
-
-  it("Retry enables after 5 s and POSTs /sessions/{id}/retry", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      let posts = 0;
-      server.use(
-        http.post(endpoint("/retry"), async ({ request }) => {
-          expect(await request.text()).toBe("");
-          posts += 1;
-          return HttpResponse.json({ session: { id: SID, status: "running" } } satisfies Schemas["RetryStarted"], { status: 202 });
-        }),
-      );
-      const { card } = await show({ error_kind: "transient", retries_left: 1 });
-      await act(async () => void vi.advanceTimersByTime(5000));
-      const btn = within(card).getByRole("button", { name: "Retry" });
-      await act(async () => btn.click());
-      await waitFor(() => expect(posts).toBe(1));
-      await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "success" }));
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("Retry unlocks again when a failed->failed snapshot changes retries_left after a successful retry", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      let posts = 0;
-      server.use(
-        http.post(endpoint("/retry"), async ({ request }) => {
-          expect(await request.text()).toBe("");
-          posts += 1;
-          return HttpResponse.json({ session: { id: SID, status: "running" } } satisfies Schemas["RetryStarted"], { status: 202 });
-        }),
-      );
-      const { sid, card } = await show({ error_kind: "transient", retries_left: 2 });
-      await act(async () => void vi.advanceTimersByTime(5000));
-      await act(async () => within(card).getByRole("button", { name: "Retry" }).click());
-      await waitFor(() => expect(posts).toBe(1));
-      // locked while the successful POST waits for the status doc to move
-      await waitFor(() => expect(within(card).getByRole("button", { name: /Retry/ })).toHaveAttribute("aria-disabled", "true"));
-      act(() => statusSource.emit(sid, withKind(sid, "upstream_unavailable", { error_kind: "transient", retries_left: 1 })));
-      await act(async () => void vi.advanceTimersByTime(5000));
-      await waitFor(() =>
-        expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).not.toHaveAttribute("aria-disabled", "true"),
-      );
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("transient at retries_left=0: several-tries copy and a new-session CTA, no Retry", async () => {
-    const { sid, card } = await show({ error_kind: "transient", retries_left: 0 });
-    expect(card).toHaveTextContent("We couldn't finish this after several tries. Start a new session.");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(within(card).getByRole("link", { name: "Start a new session" })).toHaveAttribute("href", "/sessions/new");
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });
 
   it("permanent_internal: our-side copy, new-session CTA, no Retry", async () => {
-    const { sid, card } = await show({ error_kind: "permanent_internal", retries_left: 0 }, "internal_error");
-    expect(card).toHaveTextContent(
-      "Something went wrong on our side. This did not count toward your limit. Please start a new session.",
-    );
+    const { sid, card } = await show({ error_kind: "permanent_internal", counted: false }, "internal_error");
+    expect(card).toHaveTextContent("Something went wrong on our side. Please start a new session.");
+    expect(card).toHaveTextContent("This did not count toward your limit.");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(within(card).getByRole("link", { name: "Start a new session" })).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
@@ -629,7 +570,7 @@ describe("session page: failure cards", () => {
     ["speakers_not_separated", /couldn't tell the two speakers apart in this recording/i],
     ["transcription_failed", /Transcription didn't finish/i],
   ] as const)("user_file %s: per-code text, Reference, Upload a different file", async (code, message) => {
-    const { sid, card } = await show({ error_kind: "user_file", retries_left: 0, counted: false }, code);
+    const { sid, card } = await show({ error_kind: "user_file", counted: false }, code);
     expect(card).toHaveTextContent(message);
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     const uploadDifferent = within(card).getByRole("link", { name: "Upload a different file" });
@@ -638,148 +579,37 @@ describe("session page: failure cards", () => {
       "href",
       `/sessions/new?from=${sid}`,
     );
-    expect(card).not.toHaveTextContent("counted toward your limit");
+    expect(card).toHaveTextContent("This did not count toward your limit.");
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });
 
-  it("user_file with counted=true appends the counted sentence", async () => {
-    const { card } = await show({ error_kind: "user_file", retries_left: 0, counted: true }, "no_speech");
+  it.each([
+    ["transient", "upstream_unavailable"],
+    ["permanent_internal", "internal_error"],
+  ] as const)("%s with counted=true says it counted (the server keeps the unit)", async (kind, code) => {
+    const { card } = await show({ error_kind: kind, counted: true }, code);
+    expect(card).toHaveTextContent("This counted toward your limit.");
+    expect(card).not.toHaveTextContent("did not count");
+  });
+
+  it("no counted from the server means no limit note", async () => {
+    const { card } = await show({ error_kind: "transient", counted: null });
+    expect(card).not.toHaveTextContent("toward your limit");
+  });
+
+  it("user_file with counted=true shows the counted sentence", async () => {
+    const { card } = await show({ error_kind: "user_file", counted: true }, "no_speech");
     expect(card).toHaveTextContent("This counted toward your limit.");
   });
 
   it("unknown code and no kind falls back to permanent_internal copy", async () => {
     const { sid, card } = await show({}, "some_new_code");
     expect(card).toHaveTextContent(/on our side/);
+    expect(card).not.toHaveTextContent("toward your limit");
     expect(card).toHaveTextContent(`Reference: ${sid}`);
     expect(within(card).queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
   });
-
-  it("shows the API's message when Retry itself fails", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      server.use(
-        http.post(endpoint("/retry"), async ({ request }) => {
-          expect(await request.text()).toBe("");
-          return HttpResponse.json(
-            { schema_version: "0.0.1", status: 409, message: "x", details: [{ code: "invalid_state", message: "x" }], request_id: "req_abc123" } satisfies Schemas["ErrorResponse"],
-            { status: 409 },
-          );
-        }),
-      );
-      const { card } = await show({ error_kind: "transient", retries_left: 1 });
-      await act(async () => void vi.advanceTimersByTime(5000));
-      await act(async () => within(card).getByRole("button", { name: "Retry" }).click());
-      await waitFor(() => {
-        const text = screen.getAllByRole("alert").map((a) => a.textContent).join(" ");
-        expect(text).toMatch(/isn't possible at this stage/i);
-        expect(text).toContain("Reference: req_abc123");
-      });
-      expect(track).toHaveBeenCalledExactlyOnceWith("coding_retry", { outcome: "error", reason: "invalid_state" });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });
-
-describe("session page: interview-linked first run (free, works at a full eval cap)", () => {
-  const heldAtCap = (linked: boolean) => {
-    server.use(respond.usage(usage({ eval: { day: { used: 0, cap: 0, resets_at: now() } } })));
-    return session({
-      doc: awaiting({ speaker_confirmed: true, rating_submitted: true, error_code: "daily_cap_reached" }),
-      detail: { interview_id: linked ? "iv1" : null, free_run: linked }, rating: finalRating("g"),
-    });
-  };
-
-  it("keeps Start enabled at a full eval cap for an interview-linked session", async () => {
-    const sid = heldAtCap(true);
-    await open(sid);
-    await ready();
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(getCalls.length).toBeGreaterThan(0)); // the detail (interview_id) loads
-    await waitFor(() => expect(start).toBeEnabled());
-  });
-
-  it.each(["success", "error"] as const)("tracks the coding start %s", async (outcome) => {
-    const sid = heldAtCap(true);
-    server.use(http.post(endpoint("/runs"), () => outcome === "success"
-      ? HttpResponse.json({ session: { id: sid, status: "running" }, run_id: "private-run" } satisfies Schemas["RunStarted"], { status: 202 })
-      : new HttpResponse(null, { status: 500 })));
-    await open(sid);
-    await ready();
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(start).toBeEnabled());
-    await userEvent.click(start);
-    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith(
-      "coding_start", outcome === "success" ? { outcome } : { outcome, reason: "other" },
-    ));
-  });
-
-  it("still disables Start at a full eval cap for a normal session", async () => {
-    const sid = heldAtCap(false);
-    await open(sid);
-    await ready();
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(start).toBeDisabled());
-  });
-});
-
-describe("session page: free_run gates Start (review round 2)", () => {
-
-  it("a free interview session held by concurrent_runs keeps Start enabled while cached usage is at the cap", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
-    server.use(respond.sessionDetail(sid, sessionDetail({ id: sid, interview_id: "iv1", free_run: true })));
-    const { queryClient } = await open(sid);
-    const cappedUsage = usage({ eval: { day: { used: 0, cap: 0, resets_at: now() } } });
-    server.use(respond.usage(cappedUsage));
-    queryClient.setQueryData(["usage"], cappedUsage);
-    await ready();
-    act(() =>
-      statusSource.emit(sid, { ...failedDoc(sid, "concurrent_runs"), state: "awaiting_input", progress: 20 }),
-    );
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(getCalls.length).toBeGreaterThan(0)); // the detail (free_run) loads
-    await waitFor(() => expect(start).toBeEnabled());
-  });
-
-  it("a voided interview session (free_run false) held at the daily cap keeps Start disabled", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
-    server.use(respond.sessionDetail(sid, sessionDetail({ id: sid, interview_id: "iv1", free_run: false })));
-    const { queryClient } = await open(sid);
-    const cappedUsage = usage({ eval: { day: { used: 0, cap: 0, resets_at: now() } } });
-    server.use(respond.usage(cappedUsage));
-    queryClient.setQueryData(["usage"], cappedUsage);
-    await ready();
-    act(() =>
-      statusSource.emit(sid, { ...failedDoc(sid, "daily_cap_reached"), state: "awaiting_input", progress: 20 }),
-    );
-    const start = await screen.findByRole("button", { name: "Start" });
-    await waitFor(() => expect(getCalls.length).toBeGreaterThan(0));
-    await waitFor(() => expect(start).toBeDisabled());
-  });
-});
-
-describe("session page: start held by an active run", () => {
-  it("shows the concurrent message with Start enabled, not the daily limit or reset time", async () => {
-    const sid = session({ doc: awaiting(), speakers: speakerView });
-    await open(sid);
-    await ready();
-    act(() =>
-      statusSource.emit(sid, {
-        ...failedDoc(sid, "concurrent_runs"),
-        state: "awaiting_input",
-        progress: 20,
-      }),
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        "You already have a coding run in progress. Wait for it to finish.",
-      ),
-    );
-    expect(screen.getByRole("status")).not.toHaveTextContent(/limit|start the coding run after/i);
-    expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
-  });
-});
-
 describe("transcript speaker gate", () => {
   it.each([false, true])("shows detected labels only when roles are missing (confirmed=%s)", async (confirmed) => {
     const sid = session({ doc: awaiting({ speaker_confirmed: confirmed }), speakers: {
@@ -864,17 +694,17 @@ describe("session page: cancel", () => {
     }
   });
 
-  it("variant A copy before transcription, variant B once it started", async () => {
-    const sid = session({ doc: snapshot({ state: "validating", progress: 10 }) });
+  it("variant A copy before validation, variant B from validating onward", async () => {
+    const sid = session({ doc: snapshot({ state: "uploading", progress: 5 }) });
     await open(sid);
     await ready();
     let dlg = await confirm();
     expect(dlg).toHaveTextContent("Your upload stays until you delete the session. This won't count toward your limit.");
     await userEvent.click(within(dlg).getByRole("button", { name: "Keep processing" }));
-    emit(snapshot({ state: "transcribing", progress: 20 }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Transcribing the recording."));
+    emit(snapshot({ state: "validating", progress: 10 }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Checking your audio."));
     dlg = await confirm();
-    expect(dlg).toHaveTextContent("Transcription has started, so this counts toward your daily limit.");
+    expect(dlg).toHaveTextContent("This counts toward this month's limit.");
   });
 
   it("confirm shows Cancelling… with a spinner, then the not-counted message", async () => {
@@ -913,7 +743,7 @@ describe("session page: cancel", () => {
     expect(await screen.findByText("Session cancelled. This counted toward your limit.")).toBeInTheDocument();
   });
 
-  it("the cancelled view offers Delete, and no rating, speaker gate, retry or cancel link", async () => {
+  it("the cancelled view offers Delete, and no rating, speaker gate or cancel link", async () => {
     const sid = session({ doc: awaiting(), speakers: speakerView });
     await open(sid);
     await ready();
@@ -921,12 +751,11 @@ describe("session page: cancel", () => {
     await userEvent.click(confirmBtn(await confirm()));
     await screen.findByRole("heading", { name: "Cancelled" });
     expect(screen.getByRole("button", { name: "Delete session" })).toBeInTheDocument();
-    for (const name of [/cancel session/i, /start/i, /retry/i, /submit/i, /confirm/i]) {
+    for (const name of [/cancel session/i, /start/i, /submit/i, /confirm/i]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole("heading", { name: /rating|speaker/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Progress" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/retry/i)).not.toBeInTheDocument();
   });
 
   it("deleting a cancelled session confirms, calls DELETE and returns to the list", async () => {

@@ -34,13 +34,13 @@ from onolys_api.tasks.errors import (
     Superseded,
     TaskError,
     UploadFailedError,
-    kind_for_code,
     to_public,
 )
 from onolys_api.tasks.handlers import HandlerSpec, TaskHandler
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import LEASE_GRACE_S, MAX_ATTEMPTS, TASK_DEADLINE_S
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.utils.log import log_context
 
@@ -115,7 +115,7 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
         d = run.to_dict() or {}
         claim = decide_claim(d.get("status"), d.get("started"), d.get("attempts", 0), now, lease_s)
         if claim.outcome in ("claimed", "busy"):
-            _require_active_run(session, run)
+            _require_active_run(session)
         if claim.outcome == "claimed":
             txn.update(
                 run.reference,
@@ -131,12 +131,12 @@ def claim_run(db: Db, uid: str, sid: str, run_id: str, now: datetime, lease_s: f
     return in_transaction(db, txn_fn)
 
 
-def _require_active_run(session: DocumentSnapshot, run: DocumentSnapshot) -> None:
-    """Stop work after cancellation, when the session stops running or when the run is released."""
+def _require_active_run(session: DocumentSnapshot) -> None:
+    """Stop work after cancellation or when the session stops running."""
     state = session.get("state")
     if state == c.SESSION_CANCELLED:
         raise Cancelled()
-    if state != c.SESSION_RUNNING or (run.to_dict() or {}).get("released"):
+    if state != c.SESSION_RUNNING:
         raise Superseded()
 
 
@@ -160,7 +160,7 @@ class RunAttempt:
         session, run = _owned_run(self.db, self.uid, self.sid, self.run_id, txn)
         if run.get("attempts") != self.number:
             raise Superseded()
-        _require_active_run(session, run)
+        _require_active_run(session)
         if run.get("status") != c.TASK_RUNNING:
             raise Superseded()
         return effect(txn, session, run)
@@ -210,7 +210,7 @@ class TaskContext:
     def check_deadline(self) -> None:
         """Raise a retryable timeout once the handler's time budget is spent."""
         if self.remaining_s() <= 0:
-            raise RetryableError(c.ERROR_DEADLINE_EXCEEDED)
+            raise RetryableError(ErrorCode.DEADLINE_EXCEEDED)
 
     def enqueue(self, payload: TaskPayload, delay_s: float = 0.0) -> None:
         """Enqueue a follow-up task, carrying this task's request id."""
@@ -226,7 +226,7 @@ class TaskResult:
     outcome: str
 
 
-type FailRun = Callable[[RunAttempt, str, str, datetime, BaseException | None], None]
+type FailRun = Callable[[RunAttempt, str, ErrorCode, datetime, BaseException | None], None]
 
 
 class TaskRunner:
@@ -286,7 +286,7 @@ class TaskRunner:
         if spec.scope == "run" and not payload.run_id:
             log.failed(
                 "run_failed", session_id=payload.sid, step=spec.step or c.TASK_RUN,
-                error_code=c.ERROR_INTERNAL, exc_class=PermanentError.__name__,
+                error_code=ErrorCode.INTERNAL_ERROR.code, exc=PermanentError,
                 request_id=payload.request_id,
             )  # fmt: skip
             return TaskResult(200, "failed")
@@ -340,7 +340,7 @@ class TaskRunner:
             return False
         except (GoogleAPIError, ValidationError) as exc:
             log.emit(
-                "cancellation_check_failed", logging.WARNING, exc_class=log.exception_class(exc),
+                "cancellation_check_failed", logging.WARNING, exc=log.unwrap_exception(exc),
             )
             return False
 
@@ -374,24 +374,26 @@ class TaskRunner:
     ) -> TaskResult:  # fmt: skip
         """Release any claim for a retry when attempts remain. Otherwise record terminal failure."""
         p = ctx.payload
-        exc_class = type(cause or e.__context__ or e).__name__
+        logged_exc = cause or e.exc or e.__context__ or e
         if e.retryable and not last:
             if spec.claim:
                 if spec.scope == "run":
-                    self._record(spec, ctx, status=c.TASK_PENDING, error=e.code)
+                    self._record(spec, ctx, status=c.TASK_PENDING, error=e.code.code)
                 else:
-                    self._safe(self._record, spec, ctx, status=c.TASK_PENDING, error=e.code)
+                    self._safe_write(
+                        self._record, spec, ctx, status=c.TASK_PENDING, error=e.code.code
+                    )
             log.emit(
                 "task_retry", logging.WARNING, session_id=p.sid, run_id=p.run_id,
-                step=spec.step or c.TASK_RUN, error_code=e.code, exc_class=exc_class,
-                request_id=p.request_id,
+                step=spec.step or c.TASK_RUN, error_code=e.code.code, exc=logged_exc,
+                request_id=p.request_id, detail=e.detail,
             )  # fmt: skip
             return TaskResult(503, "retry")
-        self._fail(spec, ctx, e, exc_class, cause)
+        self._fail(spec, ctx, e, logged_exc, cause)
         return TaskResult(200, "failed")
 
     def _fail(
-        self, spec: HandlerSpec, ctx: TaskContext, error: TaskError, exc_class: str,
+        self, spec: HandlerSpec, ctx: TaskContext, error: TaskError, logged_exc: BaseException,
         cause: BaseException | None,
     ) -> None:
         """Record the final run or step failure, or just log an already-discarded upload."""
@@ -400,33 +402,30 @@ class TaskRunner:
         if isinstance(error, UploadFailedError):
             log.emit(
                 "upload_rejected", logging.WARNING, status="rejected", session_id=p.sid,
-                step=label, error_code=code, exc_class=exc_class, request_id=p.request_id,
+                step=label, error_code=code.code, exc=logged_exc,
+                request_id=p.request_id, detail=error.detail,
             )  # fmt: skip
             return
         if spec.scope == "run":
             assert self.fail_run is not None
-            self.fail_run(ctx.run_attempt, label, code, self.clock(), cause)
+            self.fail_run(ctx.run_attempt, label, code, self.clock(), cause or error.exc)
         log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
-            run_id=p.run_id, step=label, error_code=code, exc_class=exc_class,
-            request_id=p.request_id,
+            run_id=p.run_id, step=label, error_code=code.code, exc=logged_exc,
+            request_id=p.request_id, detail=error.detail,
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return
-        self._safe(self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code)
-        counted = None
-        try:
-            if sessions_docs.get_session(self.db, p.uid, p.sid).interview_id:
-                counted = False
-        except NotFoundError:
-            pass
-        self._safe(
+        self._safe_write(
+            self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code.code
+        )
+        self._safe_write(
             self.advance, self.db, p.uid, p.sid, to=c.SESSION_FAILED, step=label,
-            error=SessionError(code=code, step=label, kind=kind_for_code(code), counted=counted),
+            error=SessionError(code=code.code, step=label, kind=code.category),
         )  # fmt: skip
 
     @staticmethod
-    def _safe(fn, *args, **kw) -> None:
+    def _safe_write(fn, *args, **kw) -> None:
         """Log storage failures without retrying an already handled task."""
         try:
             fn(*args, **kw)
@@ -434,4 +433,4 @@ class TaskRunner:
             pass
         except (ApiError, GoogleAPIError) as exc:
             if not isinstance(exc, ApiError) or exc.status != 409:
-                log.emit("bookkeeping_failed", logging.ERROR, exc_class=log.exception_class(exc))
+                log.emit("bookkeeping_failed", logging.ERROR, exc=log.unwrap_exception(exc))

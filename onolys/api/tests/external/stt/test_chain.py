@@ -9,6 +9,7 @@ from onolys_engine import SttRun, Transcript
 
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain, poll_job
 from onolys_api.external.stt.types import SttAdapter, SttCompletion
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 
 pytestmark = pytest.mark.unit
@@ -95,7 +96,7 @@ async def test_lost_publish_queues_nothing():
 
 async def test_provider_start_error_propagates_without_publishing():
     h = Harness()
-    failure = AdapterError("upstream_unavailable")
+    failure = AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
 
     async def start():
         raise failure
@@ -175,7 +176,7 @@ async def test_failed_enqueue_after_submit_keeps_the_stored_handle():
 
 async def test_provider_poll_error_propagates_unchanged():
     h = Harness()
-    failure = AdapterError("upstream_unavailable")
+    failure = AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
     h.adapter.poll.side_effect = failure
     with pytest.raises(AdapterError) as caught:
         await h.chain().deliver(job(handle="h"), 2, h.start)
@@ -243,7 +244,7 @@ async def test_enqueue_error_prevents_provider_poll_and_propagates_unchanged():
 
 async def test_provider_error_keeps_followup_queued_and_propagates_unchanged():
     adapter = create_autospec(SttAdapter, instance=True)
-    failure = AdapterError("upstream_unavailable")
+    failure = AdapterError(ErrorCode.UPSTREAM_UNAVAILABLE)
     adapter.poll.side_effect = failure
     queued = []
 
