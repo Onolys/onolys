@@ -85,3 +85,14 @@ def test_code_is_permanent_generic_and_refunded():
     assert CODE.category == "permanent_internal"
     assert CODE.message == ErrorCode.INTERNAL_ERROR.message.replace("Try again, or start a new session.", "Run again.")
     assert CODE.refund is True
+
+
+async def test_returns_speaker_and_the_session_doc_record():
+    from onolys_engine import fixture_client
+
+    from onolys_api.utils.constants import MITI_EVALUATION
+
+    speaker, record = await detect_clinician(TURNS, llm=fixture_client(MITI_EVALUATION))
+    assert speaker in {"S1", "S2"}
+    assert set(record) == {"speaker", "model", "metrics"}
+    assert record["speaker"] == speaker

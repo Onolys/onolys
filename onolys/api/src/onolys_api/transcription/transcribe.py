@@ -40,7 +40,7 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
-from onolys_api.pipeline.engine import detect_clinician_record
+from onolys_api.pipeline.engine import detect_clinician
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import RecordingDoc, SessionDoc, StepRecord
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
@@ -299,7 +299,7 @@ def make_transcribe_handler(
         clinician = inferred_clinician_speaker(transcript)  # None unless every turn has a role
         stored: dict[str, Any] = {"clinician_speaker": clinician}
         if clinician is None:
-            clinician, record = run_sync(detect_clinician_record(
+            clinician, record = run_sync(detect_clinician(
                 transcript.turns, llm=llm_factory(session),
                 deadline=time.monotonic() + TASK_DEADLINE_S,
             ))  # fmt: skip
