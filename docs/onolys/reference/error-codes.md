@@ -60,7 +60,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `run_failed` | 500 | `permanent_internal` | The run failed. Start a new session. | n.a. | Stored on a run record that was cut short when its session failed. The session carries the specific code. |
 | `unauthenticated` | 401 | `permanent_internal` | Authentication required. | n.a. | Missing, invalid or expired bearer token (`401`). |
 | `forbidden` | 403 | `permanent_internal` | Not allowed. | n.a. | A `403` with no more specific code. |
-| `invalid_state` | 409 | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio complete with no upload (`409`). The live-interview relay sends it when the interview is no longer live. |
+| `invalid_state` | 409 | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio completion without a final change goal or upload (`409`). The live-interview relay sends it when the interview is no longer live. |
 | `rating_final` | 409 | `permanent_internal` | The rating cannot be changed after submission. | n.a. | Attempt to submit a final rating after submission or once a report exists (`409`). |
 | `unsupported_audio` | 422 | `user_file` | The audio type is not supported. | Yes | The type is not supported when an upload is requested (`422`), or the file is not a supported audio format or has a video stream (upload discarded). |
 | `audio_too_long` | 422 | `user_file` | The recording is too long. | Yes | Recording longer than the speech-to-text provider's limit (upload discarded). |
@@ -79,7 +79,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `feature_disabled` | 403 | `permanent_internal` | This feature is not available right now. | n.a. | The feature's flag is off for this account (`403`). |
 | `no_access` | 403 | `permanent_internal` | This account does not have access. | n.a. | A verified account that is not on the access list (`403`). |
 | `provider_credits_exhausted` | 503 | `permanent_internal` | Something went wrong on our side. Try again later. | Yes | The model provider is out of credit or quota. |
-| `clinician_detection_failed` | 502 | `permanent_internal` | Something went wrong on our side. Run again. | Yes | Clinician detection failed in the transcription job. The session fails and refunds any held coding charge. |
+| `clinician_detection_failed` | 502 | `permanent_internal` | Something went wrong on our side. Run again. | Yes | The clinician detection job failed. The session fails and refunds any held coding charge. |
 | `email_unconfigured` | 503 | `permanent_internal` | Email is not configured. | n.a. | The mail provider key or the public web URL is missing. Logged by email delivery only; no response carries it. |
 | `email_send_failed` | 503 | `permanent_internal` | The email could not be sent. | n.a. | The mail provider rejected or did not answer a send. Logged by email delivery only; no response carries it. |
 | `auth_links_failed` | 503 | `permanent_internal` | The sign-in link could not be created. | n.a. | The sign-in provider could not create a verification or reset link. Logged by email delivery only; no response carries it. |
@@ -99,7 +99,7 @@ An upload rejected by the file checks leaves no session: the session and its aud
 | [Request handlers](../../../onolys/api/src/onolys_api/utils/http.py) | Generic HTTP and validation errors: `unauthenticated`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `body_too_large`, `unsupported_media_type`, `rate_limited`, `invalid_parameters`, `invalid_coded_span`, `request_rejected`, `internal_error` |
 | [Session creation](../../../onolys/api/src/onolys_api/sessions/creation.py) and [coded-span check](../../../onolys/api/src/onolys_api/pipeline/engine.py) | `session_too_long`, `invalid_coded_span` before anything is stored or charged |
 | [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py) | The audio file-check codes, then the recording-length and span checks, all before transcription |
-| [Transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py) and [clinician detection](../../../onolys/api/src/onolys_api/pipeline/engine.py) | `no_speech`, `speakers_not_separated`, `transcription_failed`, `clinician_detection_failed` |
+| [Transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py) and [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py) | `no_speech`, `speakers_not_separated`, `transcription_failed`, `clinician_detection_failed` |
 | [Failure mapping](../../../onolys/api/src/onolys_api/tasks/errors.py) | Turns an exception from a step into one code and category. STT setup `InputError` becomes `internal_error`; a run-stage `InputError` becomes `invalid_parameters` |
 | [Usage](../../../onolys/api/src/onolys_api/usage/allowance.py) | `monthly_cap_reached`, `interview_cap_reached` |
 

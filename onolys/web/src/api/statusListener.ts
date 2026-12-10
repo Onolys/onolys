@@ -20,8 +20,6 @@ export interface SessionStatusDoc {
   started_at: string | null;
   /** When the current state was entered. */
   stage_started_at: string | null;
-  /** Total ms spent in `awaiting_input`. */
-  waited_ms: number;
   /** Recording duration in seconds, set once validated. */
   audio_s: number | null;
   /** Base % of the next stage (99 on the last stage); null when there is none. */
@@ -67,7 +65,6 @@ export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc
     updated_at: updatedAt,
     started_at: isoOrNull(d.started_at),
     stage_started_at: isoOrNull(d.stage_started_at),
-    waited_ms: numOrNull(d.waited_ms) ?? 0,
     audio_s: numOrNull(d.audio_s),
     progress_next: numOrNull(d.progress_next),
     stage_expected_s: numOrNull(d.stage_expected_s),

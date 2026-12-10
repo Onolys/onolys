@@ -1,4 +1,4 @@
-/** The required "Change goal" field, shared by the upload screen and the session-page recovery form. */
+/** The required change-goal field and the save shared by file uploads and practice interviews. */
 import { Label, Textarea } from "@ds";
 import { useId } from "react";
 import { unwrap } from "@/api/client";

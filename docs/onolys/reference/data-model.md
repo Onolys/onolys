@@ -119,10 +119,11 @@ flowchart TD
     Validate -->|"writes original and canonical.flac, deletes the temp file"| Rec["recordings document"]
     Rec -->|"queues transcribe"| Trans["Worker transcribes"]
     Trans -->|"saves the transcript"| Cur["transcripts/current"]
-    Cur -->|"coding run starts"| Run["runs/run_id"]
+    Cur -->|"queues detection"| Detect["Worker identifies the clinician"]
+    Detect -->|"reserves and queues the run"| Run["runs/run_id"]
     Run -->|"publishes the report"| Rep["reports/run_id"]
     Rep -->|"GET report, API resolves any pointer"| Read["Browser shows the report"]
 ```
-Source: [upload URL and completion](../../../onolys/api/src/onolys_api/routes/audio.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [report publication](../../../onolys/api/src/onolys_api/sessions/publication.py) and [report route](../../../onolys/api/src/onolys_api/routes/runs.py).
+Source: [upload URL and completion](../../../onolys/api/src/onolys_api/routes/audio.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py), [report publication](../../../onolys/api/src/onolys_api/sessions/publication.py) and [report route](../../../onolys/api/src/onolys_api/routes/runs.py).
 
 See also the [session lifecycle](../concepts/session-lifecycle.md) for the states a session moves through, and the [eval data shape](../../eval/implementation/eval-infrastructure.md#why-eval-has-its-own-data-shape).

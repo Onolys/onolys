@@ -15,7 +15,7 @@ export const SESSION_STATUS_STATES = {
   uploading: true,
   validating: true,
   transcribing: true,
-  awaiting_input: true,
+  detecting: true,
   running: true,
   report_ready: true,
   failed: true,
@@ -24,6 +24,9 @@ export const SESSION_STATUS_STATES = {
   cancelled: true,
   upload_failed: true,
 } satisfies Record<SessionStatusDoc["state"], true>;
+
+/** Worker step reported on the session status document for clinician detection. */
+export const DETECT_CLINICIAN_STEP = "detect-clinician";
 
 /** Display length for an untitled session's change-goal heading. */
 export const SESSION_GOAL_HEADING_CHARS = 20;
@@ -63,19 +66,22 @@ export const /** Fill the live interview route after the scenario picker creates
 /** Matches a report page path (wide layout); built from the `report` route pattern. */
 export const REPORT_PATH_RE = new RegExp(`^${ROUTES.report.replace(/:\w+/g, "[^/]+")}$`);
 
+const WORKER_STALE_NUDGE_AFTER_MS = 23 * 60_000;
+
 /** A session stuck in `transcribing` this long gets a `GET /sessions/{id}`, which makes the API settle it. */
 export const STALE_NUDGE_AFTER_MS = 6 * 60_000;
 /**
  * The API settles stuck sessions lazily, on a read (the api's stuck-session sweep). Per state, how long a stuck session
- * waits before that settles it: uploads = signed-URL lifetime (15 min) + 60 s; validating/running =
+ * waits before that settles it: uploads = signed-URL lifetime (15 min) + 60 s; validating/detecting/running =
  * 2 attempts x (480 s deadline + 60 s lease) + 300 s retry slack. `transcribing` has its own, shorter cap.
  */
 export const STALE_NUDGE_AFTER_BY_STATE: Partial<Record<SessionStatusDoc["state"], number>> = {
   created: 16 * 60_000,
   uploading: 16 * 60_000,
   transcribing: STALE_NUDGE_AFTER_MS,
-  validating: 23 * 60_000,
-  running: 23 * 60_000,
+  validating: WORKER_STALE_NUDGE_AFTER_MS,
+  detecting: WORKER_STALE_NUDGE_AFTER_MS,
+  running: WORKER_STALE_NUDGE_AFTER_MS,
 };
 /** While it stays in a stuck state, nudge at most this often. */
 export const STALE_NUDGE_EVERY_MS = 60_000;

@@ -1,8 +1,6 @@
 /**
- * Session page: status timeline derived from the live status doc,
- * gate slots and error cards. Completed sessions open their report automatically.
- * The upload and change-goal recovery form mount in
- * `slots.tsx`.
+ * The live status document drives the upload controls, processing timeline and error cards.
+ * Completed sessions open their report automatically.
  */
 import { Button, Progress, Spinner, H1, LINK, LINK_BTN, NOTE, PAGE, Notice, formatElapsed } from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +20,8 @@ import { CancelledView } from "./CancelledView";
 import { DeleteSession } from "./DeleteSession";
 import { ErrorCard } from "../../api/ErrorCard";
 import { UploadFailedView } from "./UploadFailedView";
-import { GoalSlot, UploadSlot } from "./slots";
+import { UploadSlot } from "../upload/UploadSlot";
+import { isUploadState } from "./progress";
 import { deriveTimeline } from "./timeline";
 import { useProgress, useSessionStatus } from "./useSessionStatus";
 import { ROUTES, SESSION_GOAL_HEADING_CHARS, reportPath } from "../../constants";
@@ -54,6 +53,7 @@ function SessionView({ id }: { id: string }) {
   const doc: SessionStatusDoc | null = view.phase === "live" || view.phase === "fallback" ? view.doc : null;
   // This tab's upload byte fraction (UploadSlot), so the bar moves during the upload.
   const [uploadFraction, setUploadFraction] = useState<number | null>(null);
+  const uploadStage = doc !== null && isUploadState(doc.state);
   const progress = useProgress(doc, uploadFraction);
   const limits = useUploadLimits(isUploadLimitError(doc?.error_code));
 
@@ -220,8 +220,7 @@ function SessionView({ id }: { id: string }) {
           ) : null}
           {failure ? <DeleteSession id={id} onBusyChange={(busy) => { quiet.current = busy; }} /> : null}
 
-          {doc.state === "created" || doc.state === "uploading" || doc.state === "upload_incomplete" ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
-          <GoalSlot sessionId={id} doc={doc} />
+          {uploadStage ? <UploadSlot sessionId={id} doc={doc} onFraction={setUploadFraction} /> : null}
 
           {cancel.error ? (
             <ErrorCard message={cancelErrorMessage(cancel.error)} code={undefined} reference={id} />

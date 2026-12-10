@@ -15,7 +15,7 @@ export const STATUS_CHIP: Record<State, ChipSpec> = {
   upload_incomplete: { text: "Upload incomplete", tone: "wait" },
   validating: { text: "Checking audio", tone: "progress" },
   transcribing: { text: "Transcribing", tone: "progress" },
-  awaiting_input: { text: "Needs your input", tone: "wait" },
+  detecting: { text: "Identifying clinician", tone: "progress" },
   running: { text: "Coding", tone: "progress" },
   report_ready: { text: "Report ready", tone: "done" },
   failed: { text: "Failed", tone: "failed" },

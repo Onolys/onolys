@@ -54,7 +54,7 @@ describe("sessions page: list", () => {
       ["upload_incomplete", "Upload incomplete"],
       ["validating", "Checking audio"],
       ["transcribing", "Transcribing"],
-      ["awaiting_input", "Needs your input"],
+      ["detecting", "Identifying clinician"],
       ["running", "Coding"],
       ["report_ready", "Report ready"],
       ["failed", "Failed"],
@@ -179,7 +179,8 @@ describe("sessions page: freshness", () => {
   it("polls every 10 s only while a session is in progress", () => {
     expect(sessionsRefetchInterval([{ status: "report_ready" }, { status: "running" }])).toBe(DASHBOARD_POLL_MS);
     expect(DASHBOARD_POLL_MS).toBe(10_000);
-    expect(sessionsRefetchInterval([{ status: "report_ready" }, { status: "failed" }, { status: "awaiting_input" }])).toBe(false);
+    expect(sessionsRefetchInterval([{ status: "report_ready" }, { status: "failed" }, { status: "upload_incomplete" }])).toBe(false);
+    expect(sessionsRefetchInterval([{ status: "detecting" }])).toBe(DASHBOARD_POLL_MS);
     expect(sessionsRefetchInterval(undefined)).toBe(false);
   });
 

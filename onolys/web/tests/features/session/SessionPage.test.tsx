@@ -25,7 +25,7 @@ const SID = "session-page";
 const endpoint = (path = "") => `${apiBaseUrl()}/sessions/${SID}${path}`;
 const now = () => new Date().toISOString();
 const snapshot = (patch: Partial<SessionStatusDoc> = {}) => statusDoc({ uid: UID, updated_at: now(), ...patch });
-const awaiting = (patch: Partial<SessionStatusDoc> = {}) => snapshot({ state: "awaiting_input", progress: 40, transcript_ready: true, ...patch });
+const detecting = (patch: Partial<SessionStatusDoc> = {}) => snapshot({ state: "detecting", progress: 40, transcript_ready: true, rating_submitted: true, ...patch });
 const finalRating = (goal: string): Schemas["RatingView"] => ({
   final: { card: { change_goal: goal }, no_rating: true, rating_id: "rating1" },
 });
@@ -55,7 +55,6 @@ let pending: Promise<unknown>[] = [];
 const open = async (sid: string) => {
   rendered = await renderApp(`/sessions/${sid}`, { user: USER });
   await waitFor(() => expect(rendered!.queryClient.isFetching()).toBe(0));
-  // SetupFallback reads imperatively rather than through the query client.
   await Promise.all(pending);
   return rendered;
 };
@@ -130,7 +129,6 @@ const failedDoc = (sid: string, code: string): SessionStatusDoc => ({
   counted: null,
   started_at: null,
   stage_started_at: null,
-  waited_ms: 0,
   audio_s: null,
   progress_next: null,
   stage_expected_s: null,
@@ -153,7 +151,7 @@ describe("session page: navigation and heading", () => {
   });
 
   it("opens an existing completed session directly as its report", async () => {
-    const sid = session({ doc: awaiting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }),
+    const sid = session({ doc: detecting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }),
       detail: { latest_report_version: 1 }, rating: finalRating("g") });
     report();
     const { router } = await open(sid);
@@ -162,7 +160,7 @@ describe("session page: navigation and heading", () => {
   });
 
   it("uses the completed detail response when the status listener has not answered", async () => {
-    const sid = session({ doc: awaiting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }),
+    const sid = session({ doc: detecting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }),
       detail: { latest_report_version: 1 }, rating: finalRating("g") });
     report();
     setStatusListener({ subscribe: () => () => {} });
@@ -203,28 +201,30 @@ describe("session page: status listener", () => {
     expect(getCalls).toContain(`/v1/sessions/${sid}`);
   });
 
-  it("names what is missing in awaiting_input: the goal, then none", async () => {
-    const sid = session({ doc: awaiting() });
+  it("shows clinician detection between transcription and scoring", async () => {
+    const sid = session({ doc: detecting() });
     await open(sid);
     const status = await ready();
-    await waitFor(() => expect(status).toHaveTextContent("Waiting for your change goal"));
-    expect(status).not.toHaveTextContent(/clinician|speaker/i);
-    emit(awaiting({ rating_submitted: true }));
-    await waitFor(() => expect(status).toHaveTextContent("Starting session scoring."));
-    expect(screen.queryByText("We'll wait here until you add your change goal")).not.toBeInTheDocument();
+    await waitFor(() => expect(status).toHaveTextContent("Identifying the clinician."));
+    expect(stepItem("Transcribe")).toHaveAttribute("data-status", "done");
+    expect(stepItem("Identify clinician")).toHaveAttribute("data-status", "current");
+    expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
+    emit(detecting({ state: "running", step: "code" }));
+    await waitFor(() => expect(stepItem("Identify clinician")).toHaveAttribute("data-status", "done"));
+    expect(stepItem("Onolys scoring")).toHaveAttribute("data-status", "current");
   });
 
   it("shows run sub-labels and elapsed time, then links the report", async () => {
-    const sid = session({ doc: awaiting({}) });
+    const sid = session({ doc: detecting({}) });
     await open(sid);
     await ready();
-    emit(awaiting({ state: "running", step: "code", rating_submitted: true }));
+    emit(detecting({ state: "running", step: "code", rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"));
     expect(screen.getByText(/Elapsed \d+:\d\d/)).toBeInTheDocument();
-    emit(awaiting({ state: "running", step: "tips", rating_submitted: true }));
+    emit(detecting({ state: "running", step: "tips", rating_submitted: true }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Writing tips"));
     report();
-    emit(awaiting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }));
+    emit(detecting({ state: "report_ready", rating_submitted: true, latest_report_version: 1 }));
     await screen.findByRole("heading", { level: 1, name: "Report" });
     // flag off: no card, no fallback (submitted); no submit buttons, no Run again
     expect(screen.queryByRole("textbox", { name: "Change goal" })).not.toBeInTheDocument();
@@ -234,14 +234,14 @@ describe("session page: status listener", () => {
   });
 
   it("does not poll GET /sessions/{id} while a session runs", async () => {
-    const sid = session({ doc: awaiting({ state: "running", step: "code", rating_submitted: true }), rating: finalRating("g") });
+    const sid = session({ doc: detecting({ state: "running", step: "code", rating_submitted: true }), rating: finalRating("g") });
     await open(sid);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"));
     vi.useFakeTimers();
     try {
       for (const step of ["code", "tips", "tips"]) {
         await act(async () => {
-          statusSource.emit(sid, awaiting({ state: "running", step, rating_submitted: true }));
+          statusSource.emit(sid, detecting({ state: "running", step, rating_submitted: true }));
           await vi.advanceTimersByTimeAsync(1000);
         });
         expect(screen.getByRole("status")).toHaveTextContent(step === "code" ? "Coding the session" : "Writing tips");
@@ -253,16 +253,16 @@ describe("session page: status listener", () => {
   });
 
   it("on a listener error polls the detail and resubscribes; no stopped notice until retries run out", async () => {
-    const sid = session({ doc: awaiting() });
+    const sid = session({ doc: detecting() });
     await open(sid);
     await ready();
     act(() => statusSource.emitError(sid, new Error("permission-denied")));
     await waitFor(() => expect(getCalls).toHaveLength(1));
-    expect(screen.getByRole("status")).toHaveTextContent("Waiting for your change goal");
+    expect(screen.getByRole("status")).toHaveTextContent("Identifying the clinician.");
     expect(screen.queryByText(/live updates stopped/i)).not.toBeInTheDocument();
     // the listener resubscribes (1 s backoff) and live updates resume
-    emit(awaiting({ rating_submitted: true }));
-    await waitFor(() => expect(screen.getByRole("status")).not.toHaveTextContent("Waiting for your change goal"), { timeout: 3000 });
+    emit(detecting({ state: "running", step: "code" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Coding the session"), { timeout: 3000 });
   });
 
   it("shows a friendly not-found card when the fallback GET is a 404", async () => {
@@ -336,80 +336,9 @@ describe("session page: slots", () => {
     await open(sid);
     await ready();
     expect(document.querySelector('[data-slot="upload"]')).not.toBeNull();
-    emit(awaiting());
+    emit(detecting());
     await waitFor(() => expect(document.querySelector('[data-slot="upload"]')).toBeNull());
     expect(screen.queryByRole("button", { name: /clinician/i })).not.toBeInTheDocument();
-  });
-});
-
-describe("session page: change goal recovery", () => {
-  it("renders no rating card or score fields", async () => {
-    const sid = session();
-    await open(sid);
-    await ready();
-    expect(document.querySelector('[data-slot="rating-card"]')).toBeNull();
-    expect(document.querySelector('[id^="rating-globals-"]')).toBeNull();
-    expect(screen.queryByRole("button", { name: /submit rating|no rating/i })).not.toBeInTheDocument();
-  });
-
-  it("shows the Continue fallback for an unsubmitted session, prefilled from the draft, PUT only", async () => {
-    const sid = session({ rating: { draft: { card: { change_goal: "Draft goal" }, updated_at: now() } } });
-    const puts: unknown[] = [];
-    server.use(http.put(endpoint("/rating"), async ({ request }) => {
-      puts.push(await request.json());
-      return HttpResponse.json({ final: true, no_rating: true, has_rating: false, updated_at: now() } satisfies Schemas["RatingSaved"]);
-    }));
-    await open(sid);
-    const field = await screen.findByLabelText("Change goal");
-    await waitFor(() => expect(field).toHaveValue("Draft goal"));
-    expect(document.querySelector('[data-slot="rating-fallback"]')).not.toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await waitFor(() => expect(puts).toEqual([{ final: true, no_rating: true, card: { change_goal: "Draft goal" } }]));
-    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("goal_save", { outcome: "success" }));
-    emit(snapshot({ rating_submitted: true }));
-    await waitFor(() => expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument());
-  });
-
-  it("shows the fallback with an empty field when there is no draft, and blocks a blank goal", async () => {
-    const mutations: string[] = [];
-    server.events.on("request:start", ({ request }) => { if (request.method === "PUT") mutations.push(request.url); });
-    const sid = session();
-    await open(sid);
-    const field = await screen.findByLabelText("Change goal");
-    expect(field).toHaveValue("");
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/required/i);
-    expect(mutations).toEqual([]);
-    expect(vi.mocked(track).mock.calls.filter(([name]) => name === "goal_save")).toEqual([]);
-  });
-
-  it("tracks a rejected change goal save with its reason", async () => {
-    const sid = session({ rating: { draft: { card: { change_goal: "Draft goal" }, updated_at: now() } } });
-    server.use(http.put(endpoint("/rating"), () => HttpResponse.json(
-      { schema_version: "0.0.1", status: 422, message: "x", details: [{ code: "rating_invalid", message: "x" }], request_id: "req_1" } satisfies Schemas["ErrorResponse"],
-      { status: 422 },
-    )));
-    await open(sid);
-    const field = await screen.findByLabelText("Change goal");
-    await waitFor(() => expect(field).toHaveValue("Draft goal"));
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("goal_save", { outcome: "error", reason: "invalid_input" }));
-  });
-
-  it("reports a draft read failure and keeps the change goal field available", async () => {
-    const sid = session();
-    server.use(http.get(endpoint("/rating"), () => new HttpResponse(null, { status: 503 })));
-    await open(sid);
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load the saved change goal.");
-    expect(screen.getByLabelText("Change goal")).toBeEnabled();
-  });
-
-  it("does not show the fallback once submitted", async () => {
-    const sid = session({ doc: awaiting({ rating_submitted: true }), rating: finalRating("g") });
-    await open(sid);
-    await ready();
-    expect(document.querySelector('[data-slot="rating-fallback"]')).toBeNull();
-    expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
   });
 });
 
@@ -419,7 +348,7 @@ describe("session page: upload incomplete", () => {
     state: "upload_incomplete",
     error_code: null,
     transcript_ready: false,
-    rating_submitted: false,
+    rating_submitted: true,
     progress: 5,
   });
 
@@ -517,10 +446,10 @@ describe("session page: failure cards", () => {
   });
 
   it("the in-progress steps view never offers Delete", async () => {
-    const sid = session({ doc: awaiting() });
+    const sid = session({ doc: detecting() });
     await open(sid);
     await ready();
-    for (const state of ["created", "validating", "transcribing", "awaiting_input", "running"] as const) {
+    for (const state of ["created", "validating", "transcribing", "detecting", "running"] as const) {
       act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state, error_code: null }));
       await screen.findByRole("list", { name: "Progress" });
       expect(screen.queryByRole("button", { name: "Delete session" })).not.toBeInTheDocument();
@@ -693,20 +622,20 @@ describe("session page: cancel", () => {
   });
 
   it("a counted cancel says so, and a reload shows the persisted message", async () => {
-    const sid = session({ doc: awaiting() });
+    const sid = session({ doc: detecting() });
     await open(sid);
     await ready();
     cancelResponse(true);
     await userEvent.click(confirmBtn(await confirm()));
     expect(await screen.findByText("Session cancelled. This counted toward your limit.")).toBeInTheDocument();
     cleanup();
-    session({ doc: awaiting({ state: "cancelled", counted: true }) });
+    session({ doc: detecting({ state: "cancelled", counted: true }) });
     await open(sid);
     expect(await screen.findByText("Session cancelled. This counted toward your limit.")).toBeInTheDocument();
   });
 
   it("the cancelled view offers Delete, and no rating or cancel link", async () => {
-    const sid = session({ doc: awaiting() });
+    const sid = session({ doc: detecting() });
     await open(sid);
     await ready();
     cancelResponse(true);
@@ -721,7 +650,7 @@ describe("session page: cancel", () => {
   });
 
   it("deleting a cancelled session confirms, calls DELETE and returns to the list", async () => {
-    const sid = session({ doc: awaiting() });
+    const sid = session({ doc: detecting() });
     const { router } = await open(sid);
     await ready();
     cancelResponse(true);
@@ -796,7 +725,7 @@ describe("session page: processing screen", () => {
     act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), error_code: null, ...patch }));
   const bar = () => screen.queryByRole("progressbar", { name: "Overall progress" });
   const slot = () => document.querySelector('[data-slot="cancel"]');
-  const CANCELLABLE = ["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input", "running"] as const;
+  const CANCELLABLE = ["created", "uploading", "upload_incomplete", "validating", "transcribing", "detecting", "running"] as const;
 
   it("shows the hint per phase, outside the live region", async () => {
     const sid = session();
@@ -805,22 +734,21 @@ describe("session page: processing screen", () => {
     const cases: [SessionStatusDoc["state"], RegExp][] = [
       ["created", /Keep this tab open until upload finishes/],
       ["uploading", /Keep this tab open until upload finishes/],
-      ["awaiting_input", /We'll wait here until you add your change goal/],
     ];
     for (const [state, re] of cases) {
-      emit(sid, { state, rating_submitted: false });
+      emit(sid, { state, rating_submitted: true });
       expect(await screen.findByText(re)).toBeInTheDocument();
       expect(status).not.toHaveTextContent(re);
       expect(screen.getAllByText(re)).toHaveLength(1);
     }
   });
 
-  it("shows bar, N% and Elapsed from created through transcribing; none at report_ready, failed, cancelled", async () => {
+  it("shows bar, N% and Elapsed from created through clinician detection; none at report_ready, failed, cancelled", async () => {
     const sid = session();
     await open(sid);
     await ready();
     const startedAt = new Date(Date.now() - 65_000).toISOString();
-    for (const state of ["created", "uploading", "transcribing"] as const) {
+    for (const state of ["created", "uploading", "transcribing", "detecting"] as const) {
       emit(sid, { state, progress: 10, started_at: startedAt, stage_started_at: startedAt, progress_next: 40 });
       await waitFor(() => expect(state && bar()).toBeInTheDocument());
       expect(screen.getByText(/^\d+%$/)).toBeInTheDocument();
@@ -838,7 +766,7 @@ describe("session page: processing screen", () => {
     const sid = session();
     await open(sid);
     const status = await ready();
-    emit(sid, { state: "awaiting_input", progress: 40 });
+    emit(sid, { state: "detecting", progress: 40, stage_started_at: now(), progress_next: 45 });
     await waitFor(() => expect(bar()).toBeInTheDocument());
     expect(bar()).toHaveAttribute("value", "40");
     expect(bar()).toHaveAttribute("max", "100");
@@ -914,16 +842,5 @@ describe("session page: processing screen", () => {
       emit(sid, { state });
       await waitFor(() => expect(slot()).toBeNull());
     }
-  });
-});
-
-describe("session page: input locks", () => {
-  it.each(["running", "failed", "report_ready"] as const)("hides the goal form in %s", async (state) => {
-    const sid = session({ doc: awaiting() });
-    await open(sid);
-    await ready();
-    act(() => statusSource.emit(sid, { ...failedDoc(sid, "x"), state, rating_submitted: false }));
-    await waitFor(() => expect(document.querySelector('[data-slot="rating-fallback"]')).toBeNull());
-    expect(screen.queryByLabelText("Change goal")).not.toBeInTheDocument();
   });
 });

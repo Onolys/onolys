@@ -264,7 +264,7 @@ export interface paths {
         put?: never;
         /**
          * Tell the server the PUT finished
-         * @description Returns 202 and enqueues `validate`; transcription starts after it passes.
+         * @description Requires a saved final change goal. Returns 409 `invalid_state` without it. Returns 202 after enqueueing validation. Transcription starts after validation passes.
          */
         post: operations["completeAudioUpload"];
         delete?: never;
@@ -308,7 +308,7 @@ export interface paths {
         get: operations["getRating"];
         /**
          * Save the rating card (draft autosave or final revision)
-         * @description `final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a "no rating" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. A final card may start the first run.
+         * @description `final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a "no rating" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. Complete audio upload after saving the final goal.
          */
         put: operations["putRating"];
         post?: never;
@@ -1114,7 +1114,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            status: "created" | "uploading" | "validating" | "transcribing" | "detecting" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
             /** Step */
             step?: string | null;
             /** Title */
@@ -1124,12 +1124,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /**
-             * Waited Ms
-             * @description Total milliseconds spent waiting for the user input
-             * @default 0
-             */
-            waited_ms?: number;
             /** Warnings */
             warnings: string[];
         };
@@ -1181,7 +1175,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            status: "created" | "uploading" | "validating" | "transcribing" | "detecting" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
             /** Title */
             title?: string | null;
         };
@@ -1196,7 +1190,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "created" | "uploading" | "validating" | "transcribing" | "awaiting_input" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
+            status: "created" | "uploading" | "validating" | "transcribing" | "detecting" | "running" | "report_ready" | "failed" | "deleting" | "upload_incomplete" | "cancelled";
         };
         /**
          * SttInfo

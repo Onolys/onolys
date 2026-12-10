@@ -8,9 +8,9 @@ import type { SessionStatusDoc } from "../../api/statusListener";
 export interface DerivedProgress {
   /** Integer 0-100; 100 only at `report_ready`, otherwise at most 99. */
   pct: number;
-  /** Time since upload start, minus time waiting for the user. */
+  /** Time since upload start. */
   elapsedMs: number;
-  /** pct and Elapsed no longer move (waiting for the user, or done). */
+  /** pct and Elapsed no longer move. */
   frozen: boolean;
   /** failed / cancelled / gone: show no bar, % or Elapsed. */
   hidden: boolean;
@@ -18,7 +18,7 @@ export interface DerivedProgress {
 
 /** States whose % moves with the clock (the page ticks once a second only while one is active). */
 export function isTimedState(state: SessionStatusDoc["state"]): boolean {
-  return state === "validating" || state === "transcribing" || state === "running";
+  return state === "validating" || state === "transcribing" || state === "detecting" || state === "running";
 }
 
 const UPLOAD_STATES = new Set<SessionStatusDoc["state"]>(["created", "uploading", "upload_incomplete"]);
@@ -47,21 +47,16 @@ function stageCeiling(doc: SessionStatusDoc): number {
   return Math.min(99, Math.max(doc.progress, next - 1));
 }
 
-/** Estimate progress from upload bytes or processing time and exclude user wait time from the elapsed display. */
+/** Estimate progress from upload bytes or processing time. */
 export function deriveProgress(doc: SessionStatusDoc, now: number, uploadFraction?: number | null): DerivedProgress {
   if (HIDDEN_STATES.has(doc.state)) return { pct: 0, elapsedMs: 0, frozen: true, hidden: true };
 
   const started = ms(doc.started_at);
-  const waited = doc.waited_ms ?? 0;
-  const elapsedAt = (at: number) => (started === null ? 0 : Math.max(0, at - started - waited));
+  const elapsedAt = (at: number) => (started === null ? 0 : Math.max(0, at - started));
   const stageStart = ms(doc.stage_started_at) ?? ms(doc.updated_at) ?? now;
 
   if (doc.state === "report_ready") {
     return { pct: 100, elapsedMs: elapsedAt(ms(doc.updated_at) ?? now), frozen: true, hidden: false };
-  }
-  if (doc.state === "awaiting_input") {
-    // The current wait is not processing time: Elapsed stops at the moment the wait began.
-    return { pct: Math.min(99, doc.progress), elapsedMs: elapsedAt(stageStart), frozen: true, hidden: false };
   }
 
   const base = doc.progress;

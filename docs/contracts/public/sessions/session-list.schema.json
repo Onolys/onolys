@@ -68,7 +68,7 @@
             "uploading",
             "validating",
             "transcribing",
-            "awaiting_input",
+            "detecting",
             "running",
             "report_ready",
             "failed",

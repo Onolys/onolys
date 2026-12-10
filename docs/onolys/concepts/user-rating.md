@@ -12,6 +12,6 @@ The web app offers a change-goal field. The API also accepts a clinician rating 
 | Coded portion | Selects the part of the transcript to code. It is a session input. |
 | Clinician rating card | Stores optional clinician judgments for clients that use the rating API. |
 
-## Recover a practice interview goal
+## Practice interview goal
 
-The practice interview tries to save its scenario's goal when the interview ends. If that save fails or the goal is missing, use **Change goal** on the session page and select **Continue**. If prefill fails, enter the goal manually. The form closes after the goal is final or a run starts. [Rating API](../reference/public-api.md), [coding workflow](how-a-session-is-coded.md).
+When the interview ends, Onolys saves its scenario’s change goal before starting the recording upload. A missing or invalid scenario goal stops the interview submission. [Rating API](../reference/public-api.md), [coding workflow](how-a-session-is-coded.md).

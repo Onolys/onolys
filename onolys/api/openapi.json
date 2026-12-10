@@ -1505,7 +1505,7 @@
               "uploading",
               "validating",
               "transcribing",
-              "awaiting_input",
+              "detecting",
               "running",
               "report_ready",
               "failed",
@@ -1542,12 +1542,6 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
-          },
-          "waited_ms": {
-            "default": 0,
-            "description": "Total milliseconds spent waiting for the user input",
-            "title": "Waited Ms",
-            "type": "integer"
           },
           "warnings": {
             "items": {
@@ -1678,7 +1672,7 @@
               "uploading",
               "validating",
               "transcribing",
-              "awaiting_input",
+              "detecting",
               "running",
               "report_ready",
               "failed",
@@ -1722,7 +1716,7 @@
               "uploading",
               "validating",
               "transcribing",
-              "awaiting_input",
+              "detecting",
               "running",
               "report_ready",
               "failed",
@@ -3462,7 +3456,7 @@
     },
     "/v1/sessions/{id}/audio/complete": {
       "post": {
-        "description": "Returns 202 and enqueues `validate`; transcription starts after it passes.",
+        "description": "Requires a saved final change goal. Returns 409 `invalid_state` without it. Returns 202 after enqueueing validation. Transcription starts after validation passes.",
         "operationId": "completeAudioUpload",
         "parameters": [
           {
@@ -3791,7 +3785,7 @@
         ]
       },
       "put": {
-        "description": "`final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a \"no rating\" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. A final card may start the first run.",
+        "description": "`final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a \"no rating\" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. Complete audio upload after saving the final goal.",
         "operationId": "putRating",
         "parameters": [
           {

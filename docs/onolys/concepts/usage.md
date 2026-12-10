@@ -10,7 +10,7 @@ Each user has a monthly allowance of coding sessions and practice interviews. Ex
 2. **Held.** Validation, transcription, the run and the report never read usage or check the cap.
 3. **Refund or kept.** A refund gives the units back to the month they were taken from and sets `charge.state = "refunded"`. Otherwise the unit stays used: the report was delivered, the user cancelled or deleted, or the failure's code keeps the unit (`no_speech`, or a code not in the registry).
 
-The first run starts by itself once the transcript, clinician and change goal are ready. There is no manual start, no retry and no limit on runs in flight: a user can have any number of sessions processing at once.
+A final change goal is required at upload completion. Once clinician detection succeeds, the worker starts the first coding run automatically. A user can have multiple sessions processing at once.
 
 A session charges once. A second submit finds a `held` charge and does nothing, so there is no top-up. A session linked to a practice interview (`interview_id`) is never charged: the interview's own unit covers it.
 

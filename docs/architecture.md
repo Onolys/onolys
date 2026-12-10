@@ -6,22 +6,22 @@ In the shipped walking-session fixture, speaker A is the clinician and the chang
 
 ## Product
 
-A product session starts with an uploaded recording or a saved AI practice interview. The worker validates the recording and transcribes it. If the transcript has no complete role assignment, the engine asks the model for a structured response that identifies the clinician from the opening turns. When the transcript, clinician and change goal are ready, the API queues the first coding run. Completing a regular recording upload charges the coding allowance. At the cap it returns `429 monthly_cap_reached`. The worker runs the engine and saves the report, and the browser opens it when it is ready. [Usage](onolys/concepts/usage.md)
+A product session starts with an uploaded recording or a saved AI practice interview. The API requires a final change goal before completing the upload. The worker validates the recording, transcribes it and queues a separate clinician detection task. When the transcript has no complete role assignment, that task uses a structured model response to identify the clinician from the opening turns. The task then reserves and queues the coding run. Completing a regular recording upload charges the coding allowance. At the cap it returns `429 monthly_cap_reached`. The worker runs the engine and saves the report, and the browser opens it when it is ready. [Usage](onolys/concepts/usage.md)
 
 During a practice interview, the browser uses the product API to create and end the interview and upload its recording. The browser exchanges live audio with the voice relay, which uses Firestore directly for interview state.
 
 ```mermaid
 flowchart TD
     Recording["Upload recording"] -->|"audio file"| Audio["Validate and transcribe recording"]
-    Audio -->|"transcript"| Clinician["Identify the clinician"]
-    Clinician -->|"transcript and roles ready"| Queue["Queue coding run"]
-    Goal["Save change goal"] --> Queue
+    Goal["Save change goal"] -->|"required at upload completion"| Audio
+    Audio -->|"transcript saved"| Clinician["Identify the clinician"]
+    Clinician -->|"clinician assigned"| Queue["Queue coding run"]
     Queue -->|"worker starts the engine"| Prepare["Prepare and segment transcript"]
     Prepare -->|"volleys"| Code["Code, rate and score"]
     Code -->|"codes, ratings, scores"| Assemble["Generate tips and build report"]
     Assemble -->|"report saved"| Ready["Report ready"]
 ```
-Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcription and clinician detection](../onolys/api/src/onolys_api/transcription/transcribe.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [first-run queueing](../onolys/api/src/onolys_api/pipeline/start.py), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
+Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcription](../onolys/api/src/onolys_api/transcription/transcribe.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [clinician detection and run queueing](../onolys/api/src/onolys_api/pipeline/clinician.py), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
 
 The engine marks roles (`prepare.mark_roles`), selects the coded span (`prepare.select_span`), runs input checks and groups turns (`segment.volleys`). It proposes behavior codes and global ratings in parallel (`llm.code_batches` and `llm.rate_globals`), then reviews reflection labels (`llm.judge_reflections`). A client response ends a clinician volley when the preceding clinician turn's final coded utterance is a reflection (`segment.split_on_reflection`). The engine then applies caps and coding rules (`globals.cap` and `rules.apply`) before `score.count` and `score.formulas`. After `aggregate.runs`, `llm.tips` proposes transcript-based tips and `report.build` assembles the report. [Volley splitting](../onolys/engine/src/onolys_engine/implementation/steps/segment/segment.py)
 

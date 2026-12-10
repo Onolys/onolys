@@ -20,7 +20,6 @@ function doc(over: Partial<SessionStatusDoc>): SessionStatusDoc {
     updated_at: iso(T0),
     started_at: iso(T0 - 30_000),
     stage_started_at: iso(T0),
-    waited_ms: 0,
     audio_s: 600,
     progress_next: 40,
     stage_expected_s: 100,
@@ -77,9 +76,9 @@ describe("deriveProgress: timed stage", () => {
     expect(r.pct).toBe(Math.floor(20 + 19 * (1 - Math.exp(-1))));
   });
 
-  it("Elapsed = now - started_at - waited_ms", () => {
-    const r = deriveProgress(doc({ waited_ms: 5000 }), T0 + 10_000);
-    expect(r.elapsedMs).toBe(30_000 + 10_000 - 5000);
+  it("measures elapsed time from upload start", () => {
+    const r = deriveProgress(doc({}), T0 + 10_000);
+    expect(r.elapsedMs).toBe(40_000);
   });
 });
 
@@ -111,18 +110,15 @@ describe("deriveProgress: upload", () => {
 });
 
 describe("deriveProgress: frozen, final, hidden", () => {
-  it("awaiting_input freezes pct and Elapsed for 10 simulated minutes", () => {
-    const d = doc({ state: "awaiting_input", progress: 40, progress_next: 45, stage_started_at: iso(T0), started_at: iso(T0 - 60_000) });
+  it("clinician detection advances progress and elapsed time before scoring", () => {
+    const d = doc({ state: "detecting", progress: 40, progress_next: 45, stage_expected_s: 15 });
     const first = deriveProgress(d, T0);
+    const later = deriveProgress(d, T0 + 30_000);
     expect(first.pct).toBe(40);
-    expect(first.frozen).toBe(true);
-    for (let m = 1; m <= 10; m++) {
-      const r = deriveProgress(d, T0 + m * MIN);
-      expect(r.pct).toBe(40);
-      expect(r.elapsedMs).toBe(first.elapsedMs);
-      expect(r.frozen).toBe(true);
-    }
-    expect(first.elapsedMs).toBe(60_000);
+    expect(later.pct).toBeGreaterThan(first.pct);
+    expect(later.pct).toBeLessThan(45);
+    expect(later.elapsedMs - first.elapsedMs).toBe(30_000);
+    expect(later.frozen).toBe(false);
   });
 
   it("report_ready is 100 and frozen", () => {
@@ -138,11 +134,10 @@ describe("deriveProgress: frozen, final, hidden", () => {
   });
 
   it("never exceeds 99 before report_ready, for every timed state", () => {
-    for (const state of ["validating", "transcribing", "running"] as const) {
+    for (const state of ["validating", "transcribing", "detecting", "running"] as const) {
       expect(isTimedState(state)).toBe(true);
       expect(deriveProgress(doc({ state, progress: 98, progress_next: 120 }), T0 + 1e9).pct).toBeLessThanOrEqual(99);
     }
-    expect(isTimedState("awaiting_input")).toBe(false);
     expect(isTimedState("uploading")).toBe(false);
   });
 });

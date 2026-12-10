@@ -25,7 +25,7 @@ Sources: [prod values](../../../onolys/infra/prod/terraform.tfvars), [prod state
 
 ## Request path
 
-A browser never talks to the worker. The API answers fast and hands slow work to a queue; the worker does it later and writes the result where the browser can see progress.
+The browser talks to the API. Cloud Tasks runs validation, transcription, clinician detection and scoring as separate worker tasks. The 15-second polling interval applies to speech-to-text provider checks. When transcription finishes, the worker queues clinician detection without that polling delay. [Worker task kinds](../../../onolys/api/src/onolys_api/tasks/handlers.py) · [Transcription polling](../../../onolys/api/src/onolys_api/transcription/transcribe.py)
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
     Tasks -->|"HTTP call with service-account token"| Worker["worker service"]
     Api -->|"sessions, signed upload URLs"| Data["Firestore + session bucket"]
     Worker -->|"results, progress, files"| Data
-    Worker -->|"transcribe, code"| Providers["Speech-to-Text and LLM providers"]
+    Worker -->|"transcribe, identify clinician, score"| Providers["Speech-to-Text and LLM providers"]
     Browser -.->|"listens to session_status"| Data
     Browser -->|"wss practice interview"| Voice["voice service"]
     Voice -->|"live audio"| Gemini["Gemini Live on Vertex AI"]

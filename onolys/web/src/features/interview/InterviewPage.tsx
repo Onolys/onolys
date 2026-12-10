@@ -26,14 +26,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { unwrap } from "../../api/client";
-import { describeError, pageLoadError } from "../../api/errors";
-import { ApiErrorCode, errorCodeOf, hasErrorCode, isUploadLimitError, liveMessageFor } from "../../api/errorCodes";
+import { ApiError, describeError, pageLoadError } from "../../api/errors";
+import { ApiErrorCode, errorCodeOf, isUploadLimitError, liveMessageFor } from "../../api/errorCodes";
 import type { Schemas } from "../../api/types";
 import { useAuth } from "@ds/auth";
 import { useApiClient } from "../../api/useApiClient";
 import { reasonForError, track } from "../../app/analytics";
 import { useUploadLimits } from "../../api/useUploadLimits";
-import { goalFromCard } from "../session/goal";
+import { goalFromCard, goalIssue } from "../session/goal";
 import { saveGoal } from "../session/SetupFields";
 import { ErrorCard } from "../../api/ErrorCard";
 import { prepareUpload } from "../upload/startUpload";
@@ -177,17 +177,11 @@ function InterviewView({ id }: { id: string }) {
       unwrap(await client.POST("/interviews/{id}/end", { params: { path: { id } }, body: { discard: false, client: info } }));
       sessionId.current ??= unwrap(await client.POST("/sessions", { body: { interview_id: id, client: info } })).session.id;
       if (!goalSaved.current) {
-        // The goal is the scenario's seeded draft; set it so the first run can start.
+        // Finalize the scenario’s seeded goal before requesting an upload.
         const data = unwrap(await client.GET("/sessions/{id}/rating", { params: { path: { id: sessionId.current } } }));
-        const goal = goalFromCard(data.draft?.card ?? data.final?.card);
-        if (goal.trim()) {
-          try {
-            await saveGoal(client, sessionId.current, goal);
-          } catch (e) {
-            // 422: leave the goal unset; the session page shows the setup form while unsubmitted.
-            if (!hasErrorCode(e, ApiErrorCode.RATING_INVALID)) throw e;
-          }
-        } // else: no draft goal, the session page shows the fallback form
+        const goal = goalFromCard(data.final?.card ?? data.draft?.card);
+        if (goalIssue(goal)) throw new ApiError(422, ApiErrorCode.RATING_INVALID, []);
+        if (!data.final) await saveGoal(client, sessionId.current, goal);
         goalSaved.current = true;
       }
       await prepareUpload(client, sessionId.current, recordingFile(blob.current));
@@ -302,6 +296,9 @@ function InterviewView({ id }: { id: string }) {
   const maxS = live?.maxS ?? iv.limits.max_s;
   const err = finish.error ?? discard.error;
   const e = err ? describeError(err, { limits }) : null;
+  const errorMessage = e?.code === ApiErrorCode.RATING_INVALID
+    ? "This interview needs a valid change goal before its recording can be uploaded."
+    : e?.message;
   const minutesLeft = live ? Math.max(1, Math.round((live.maxS - live.warnS) / 60)) : 2;
 
   return (
@@ -345,7 +342,7 @@ function InterviewView({ id }: { id: string }) {
             {finish.isPending ? <p>Saving your recording…</p> : null}
           </div>
           {live?.phase === "error" ? <Notice role="alert">{liveMessageFor(live.errorCode)}</Notice> : null}
-          {e ? <ErrorCard code={e.code} message={e.message} reference={e.requestId} /> : null}
+          {e ? <ErrorCard code={e.code} message={errorMessage} reference={e.requestId} /> : null}
           <div className={ACTIONS}>
             <Button type="button" disabled={busy} onClick={evaluate}>
               {finish.isError ? "Try again" : "End interview"}

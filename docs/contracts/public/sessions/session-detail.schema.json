@@ -269,7 +269,7 @@
         "uploading",
         "validating",
         "transcribing",
-        "awaiting_input",
+        "detecting",
         "running",
         "report_ready",
         "failed",
@@ -308,12 +308,6 @@
       "format": "date-time",
       "title": "Updated At",
       "type": "string"
-    },
-    "waited_ms": {
-      "default": 0,
-      "description": "Total milliseconds spent waiting for the user input",
-      "title": "Waited Ms",
-      "type": "integer"
     },
     "warnings": {
       "items": {

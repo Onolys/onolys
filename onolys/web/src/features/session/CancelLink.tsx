@@ -1,7 +1,7 @@
 import { ConfirmDialog, Spinner } from "@ds";
 import { useRef, useState } from "react";
 
-const CANCELLABLE = new Set(["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input", "running"]);
+const CANCELLABLE = new Set(["created", "uploading", "upload_incomplete", "validating", "transcribing", "detecting", "running"]);
 
 /** The seven in-progress states a session can be cancelled from. */
 export function isCancellable(state: string | null | undefined): boolean {

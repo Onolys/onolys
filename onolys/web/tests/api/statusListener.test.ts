@@ -17,7 +17,6 @@ const doc = (over: Partial<SessionStatusDoc> = {}): SessionStatusDoc => ({
   counted: null,
   started_at: null,
   stage_started_at: null,
-  waited_ms: 0,
   audio_s: null,
   progress_next: null,
   stage_expected_s: null,

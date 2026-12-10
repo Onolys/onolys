@@ -14,7 +14,7 @@ Regenerate (from repo root), then fail on drift:
 The default writes OpenAPI and generated schemas in their feature folders under `docs/contracts/public/`. `--check` checks both without writing. `--out PATH` writes only OpenAPI elsewhere; `--out -` prints only OpenAPI to stdout. Add `--contracts-dir DIR` to also emit the grouped schemas to another directory. Generation needs no emulator or cloud credentials and makes no RPC. Output is deterministic (sorted keys, trailing newline). [Public contracts](../../docs/contracts/README.md)
 
 ## Audio upload and `validate`
-`POST /v1/sessions/{id}/audio` (signed PUT to `uploads/{uid}/{sid}/{upload_id}`, canonical type in `required_headers`), `POST …/audio/complete` (202, enqueues `validate`), `GET …/audio` (signed read of the original). The `validate` worker step (`audio/validate.py`) checks size, magic bytes and ffprobe (audio stream, no video, 1 s to the STT provider's `max_audio_s`, 20 min for Chirp 3), moves the object to `{uid}/{sid}/audio/original.{ext}`, transcodes to `canonical.flac` (16 kHz mono) and writes the `recordings/original` doc. It needs `ffmpeg`/`ffprobe` on PATH (in the image; CI `api` job installs them; the real-ffmpeg test is skipped when they are missing). Failure codes: `unsupported_audio` (bad magic bytes, video track), `audio_too_large`, `audio_too_long` (over `max_audio_s` of the session's STT provider entry in [`stt_providers.yaml`](../infra/stt_providers.yaml), 1200 s), `audio_unreadable` (ffprobe/ffmpeg failure, no audio stream, under 1 s, object missing); each deletes every object of the session's audio. Over-300 MB and unreadable files fail before any transcode. Validation checks the full recording before applying a coded span. The [MITI coded-portion limit](../../docs/mission.md#what-it-does) is 25 minutes. `canonical_audio_ref()` (`transcription/transcribe.py`) builds the `AudioRef` STT receives.
+`POST /v1/sessions/{id}/audio` (signed PUT to `uploads/{uid}/{sid}/{upload_id}`, canonical type in `required_headers`), `POST …/audio/complete` (requires a final change goal, then answers 202 and queues `validate`), `GET …/audio` (signed read of the original). The `validate` worker step (`audio/validate.py`) checks size, magic bytes and ffprobe (audio stream, no video, 1 s to the STT provider's `max_audio_s`, 20 min for Chirp 3), moves the object to `{uid}/{sid}/audio/original.{ext}`, transcodes to `canonical.flac` (16 kHz mono) and writes the `recordings/original` doc. It needs `ffmpeg`/`ffprobe` on PATH (in the image; CI `api` job installs them; the real-ffmpeg test is skipped when they are missing). Failure codes: `unsupported_audio` (bad magic bytes, video track), `audio_too_large`, `audio_too_long` (over `max_audio_s` of the session's STT provider entry in [`stt_providers.yaml`](../infra/stt_providers.yaml), 1200 s), `audio_unreadable` (ffprobe/ffmpeg failure, no audio stream, under 1 s, object missing); each deletes every object of the session's audio. Over-300 MB and unreadable files fail before any transcode. Validation checks the full recording before applying a coded span. The [MITI coded-portion limit](../../docs/mission.md#what-it-does) is 25 minutes. `canonical_audio_ref()` (`transcription/transcribe.py`) builds the `AudioRef` STT receives.
 
 ### Measure peak memory during audio validation
 
@@ -28,7 +28,7 @@ FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
 Pass `--minutes` explicitly for a sample between one second and 20 minutes. The tool generates a stereo 44.1 kHz WAV, runs validation with ffprobe and ffmpeg against a local blob store, and prints elapsed time, file sizes and peak resident memory for Python and the largest child process. [Benchmark tool](tools/measure_validate_memory.py) · [Validation limits](src/onolys_api/audio/validate.py)
 
 ## Rating card
-`PUT/GET /v1/sessions/{id}/rating` (`routes/rating.py`) stores cards in Firestore. With `final=false`, the API validates and overwrites the draft. With `final=true`, it requires a nonblank `change_goal`, writes a `ratings/{rating_id}` revision, copies the goal to the session, sets `rating_submitted` and `has_rating`, and calls `maybe_start_first_run`. Both paths validate fields against the card schema built from `Engine.protocol()` and enforce the total card size limit.
+`PUT/GET /v1/sessions/{id}/rating` (`routes/rating.py`) stores cards in Firestore. With `final=false`, the API validates and overwrites the draft. With `final=true`, it requires a nonblank `change_goal`, writes a `ratings/{rating_id}` revision, copies the goal to the session, and sets `rating_submitted` and `has_rating`. Both paths validate fields against the card schema built from `Engine.protocol()` and enforce the total card size limit.
 
 ## Evaluation
 
@@ -41,7 +41,10 @@ version and run metadata before publishing. Missing output fields fail the run w
 The product task table in `tasks/handlers.py` defines each kind's delivery name,
 failure stage, and claim policy. Cloud Tasks and the local queue use the same
 names, including the poll or recovery key
-for transcription. The worker uses the table's failure stage to classify errors.
+for transcription. The provider poll interval is 15 seconds. Once transcription
+saves its result, it queues `detect-clinician` immediately. That task reserves
+and queues the scoring run after recording the clinician assignment. The worker
+uses the table’s failure stage to classify errors.
 The delivery runner owns step and run leases and checks the current claim before
 applying a run update. [Task runner](src/onolys_api/tasks/runner.py)
 
