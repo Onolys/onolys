@@ -14,6 +14,7 @@ from onolys_api.sessions import inputs
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.utils import paths
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.unit
 
@@ -75,7 +76,7 @@ async def test_detection_failure_writes_and_charges_nothing(
         r_.fields for r_ in caplog.records
         if r_.getMessage() == "clinician_detection_failed"
         and r_.fields.get("status") == "failed"
-        and r_.fields.get("error_code") == "clinician_detection_failed"
+        and r_.fields.get("error_code") is ErrorCode.CLINICIAN_DETECTION_FAILED
     ]  # fmt: skip
     assert len(alerts) == (1 if status == 502 else 0)
     s = sessions_docs.get_session(app.state.db, UID, sid)
