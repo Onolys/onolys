@@ -124,8 +124,8 @@ def persist_transcript(
     if not _speakers_separated(transcript):
         raise ApiError(ErrorCode.SPEAKERS_NOT_SEPARATED)
     detection = None
-    if clinician is None:  # some turn has no role: detect (a fully roled one needs no model call)
-        Usage.precheck_cap(db, settings, uid, session.n_runs)  # over the cap: 429 before any model call
+    if clinician is None:  # a transcript with every role set needs no model call
+        Usage.precheck_cap(db, settings, uid, session.n_runs)  # 429 before any paid call
         clinician, detection = _detect_before_charge(settings, session, transcript)
     store_transcript(
         db, blobs, uid, sid, session, transcript, clinician,
