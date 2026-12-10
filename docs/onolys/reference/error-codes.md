@@ -35,12 +35,12 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 
 | Error code | HTTP status | Category | Message | Refund | When it happens |
 | --- | --- | --- | --- | --- | --- |
-| `unsupported_media_type` | 415 | `user_file` | Unsupported media type. | n.a. | Transcript upload with a content type other than JSON or plain text (`415`). |
-| `empty_transcript` | 422 | `user_file` | The transcript is empty or too short. | n.a. | Transcript upload with no text or fewer than 50 words (`422`). |
+| `unsupported_media_type` | 415 | `user_file` | Unsupported media type. | n.a. | The eval site's transcript upload with a content type it does not accept (`415`). |
+| `empty_transcript` | 422 | `user_file` | The transcript is empty or too short. | n.a. | The eval site's transcript upload with no text or fewer than 50 words (`422`). |
 | `invalid_coded_span` | 422 | `user_file` | Choose a valid coded_span within the transcript; time spans require timestamps. | Yes | A `coded_span` that cannot be applied: malformed on a request (`422`), a time span that starts at or after the audio end (upload discarded after audio validation), or a span the transcript does not support. |
-| `session_too_long` | 422 | `user_file` | The coded portion exceeds 25 minutes; supply a narrower coded_span. | Yes | The coded portion is over `MITI_MAX_CODED_MINUTES` (25). Refused at session create (`422`) when the span is over the limit, at audio validation when the recording or span is over it (upload discarded), and when a transcript is saved. |
-| `transcript_invalid` | 422 | `user_file` | The transcript could not be read. | n.a. | Transcript upload that is not valid JSON or UTF-8 text, or breaks the format (`422`). |
-| `transcript_too_large` | 413 | `user_file` | The transcript is too large. | n.a. | Transcript over the size, turn, character or speaker limit (`413`). |
+| `session_too_long` | 422 | `user_file` | The coded portion exceeds 25 minutes; supply a narrower coded_span. | Yes | The coded portion is over `MITI_MAX_CODED_MINUTES` (25). Refused at session create (`422`) when the span is over the limit, at audio validation when the recording or span is over it (upload discarded), and when a transcript is saved after transcription. |
+| `transcript_invalid` | 422 | `user_file` | The transcript could not be read. | n.a. | The eval site's transcript upload that is not valid JSON or UTF-8 text, or breaks the format (`422`). |
+| `transcript_too_large` | 413 | `user_file` | The transcript is too large. | n.a. | The eval site's transcript upload over the size, turn, character or speaker limit (`413`). |
 | `invalid_parameters` | 422 | `user_file` | The request could not be run with this input. | Yes | A request field is missing or malformed (`422`). Also fails a session when the run's input check rejects its input. |
 | `output_invalid` | 500 | `permanent_internal` | The engine returned an answer that did not match its schema. | Yes | The run finished without a valid report. |
 | `body_too_large` | 413 | `user_file` | Request body too large. | n.a. | Request body over the size limit (`413`), or a live-interview relay frame over the frame limit. |

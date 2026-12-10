@@ -6,7 +6,7 @@ Each user has a monthly allowance of coding sessions and practice interviews. Ex
 
 ## The pipeline model
 
-1. **Take at submit.** A session takes its `n_runs` units (1 to 5, default 1) when its input is submitted: audio upload completed (`POST /v1/sessions/{id}/audio/complete`) or transcript saved (`PUT /v1/sessions/{id}/transcript`). The cap is checked here and nowhere else. The session then holds `charge = {month, units, state: "held"}`.
+1. **Take at submit.** A session takes its `n_runs` units (1 to 5, default 1) when its recording is submitted: audio upload completed (`POST /v1/sessions/{id}/audio/complete`). The cap is checked here and nowhere else. The session then holds `charge = {month, units, state: "held"}`.
 2. **Held.** Validation, transcription, the run and the report never read usage or check the cap.
 3. **Refund or kept.** A refund gives the units back to the month they were taken from and sets `charge.state = "refunded"`. Otherwise the unit stays used: the report was delivered, the user cancelled or deleted, or the failure's code keeps the unit (`no_speech`, or a code not in the registry).
 

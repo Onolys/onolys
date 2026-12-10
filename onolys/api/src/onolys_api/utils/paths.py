@@ -66,11 +66,6 @@ def transcript_key(uid: str, sid: str) -> str:
     return c.TRANSCRIPT_BLOB_KEY.format(uid=uid, sid=sid)
 
 
-def transcript_upload_key(uid: str, sid: str, transcript_id: str) -> str:
-    """Address a caller-supplied transcript JSON object by its transcript ID."""
-    return c.TRANSCRIPT_UPLOAD_BLOB_KEY.format(uid=uid, sid=sid, transcript_id=transcript_id)
-
-
 def report_key(uid: str, sid: str, report_id: str) -> str:
     """Locate the stored JSON for an individual report."""
     return c.REPORT_BLOB_KEY.format(uid=uid, sid=sid, report_id=report_id)

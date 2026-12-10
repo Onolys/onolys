@@ -22,7 +22,7 @@ export function Terms() {
       </p>
 
       <h2>Role-play or de-identified content only</h2>
-      <p>Upload only role-play or de-identified recordings and transcripts. Do not upload real patient health information.</p>
+      <p>Upload only role-play or de-identified recordings. Do not upload real patient health information.</p>
 
       <h2>Your account</h2>
       <p>You are responsible for your account and for keeping your sign-in details private.</p>

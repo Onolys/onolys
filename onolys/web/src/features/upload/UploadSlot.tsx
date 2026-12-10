@@ -39,7 +39,7 @@ async function retryUpload(job: UploadJob | undefined): Promise<void> {
 function ResumeUpload({ sessionId, limits }: { sessionId: string; limits?: UploadLimits }) {
   const client = useApiClient();
   const queryClient = useQueryClient();
-  const filePick = useFilePick("audio", limits);
+  const filePick = useFilePick(limits);
   const busy = useRef(false); // sync guard: a double-click must not request two URLs
   const resume = useMutation({
     mutationFn: async (f: File) => {

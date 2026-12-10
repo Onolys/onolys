@@ -18,7 +18,6 @@ from onolys_api.utils import paths
     (lambda: paths.original_key("u", "s", "wav"), "u/s/audio/original.wav"),
     (lambda: paths.canonical_key("u", "s"), "u/s/audio/canonical.flac"),
     (lambda: paths.transcript_key("u", "s"), "u/s/transcript.json"),
-    (lambda: paths.transcript_upload_key("u", "s", "unique"), "u/s/transcripts/unique.json"),
     (lambda: paths.report_key("u", "s", "run-v1"), "u/s/reports/run-v1.json"),
     (lambda: paths.session_prefix("u", "s"), "u/s/"),
     (lambda: paths.upload_prefix("u", "s"), "uploads/u/s/"),

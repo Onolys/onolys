@@ -1,6 +1,5 @@
-"""Transcript upload validation, parsing and language handling."""
+"""Transcript validation, parsing and language handling."""
 
-import json
 import re
 
 from onolys_engine import TRANSCRIPT_MAX_TURN_CHARS, TRANSCRIPT_MAX_TURNS, Transcript
@@ -89,28 +88,6 @@ def validate_transcript_input(value: object) -> Transcript:
         # Preserve an omitted upload language even though the model defaults to English.
         return transcript.model_copy(update={"language": None})
     return transcript
-
-
-def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
-    """Parse one bounded JSON or text upload and infer fully supplied clinician roles."""
-    if not raw.strip():
-        raise TranscriptInputError(
-            ErrorCode.EMPTY_TRANSCRIPT,
-            f"body of {len(raw)} bytes has no text, minimum {TRANSCRIPT_MIN_WORDS} words",
-            "required",
-        )
-    if media == "text/plain":
-        transcript = parse_transcript_txt(raw)
-    else:
-        try:
-            value = json.loads(raw)
-        except (ValueError, UnicodeDecodeError, RecursionError):
-            raise TranscriptInputError(
-                ErrorCode.TRANSCRIPT_INVALID, f"transcript body of {len(raw)} bytes is not JSON",
-                "invalid",
-            ) from None
-        transcript = validate_transcript_input(value)
-    return transcript, inferred_clinician_speaker(transcript)
 
 
 def inferred_clinician_speaker(transcript: Transcript) -> str | None:

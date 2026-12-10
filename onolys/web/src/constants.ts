@@ -28,7 +28,6 @@ export const SESSION_STATUS_STATES = {
 /** Display length for an untitled session's change-goal heading. */
 export const SESSION_GOAL_HEADING_CHARS = 20;
 export const CODED_TRANSCRIPT_HIGHLIGHT_MS = 5_000;
-export const TRANSCRIPT_FILE_EXTENSIONS: readonly string[] = ["json", "txt"];
 
 /**
  * App hosts a sign-in email link may return to when it was sent from another environment. The API allow-list

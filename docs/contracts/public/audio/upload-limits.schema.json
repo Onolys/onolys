@@ -1,7 +1,7 @@
 {
   "$id": "upload-limits.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Accepted recording formats and size, duration, transcript and coding limits.",
+  "description": "Accepted recording formats and size, duration and coding limits.",
   "properties": {
     "coded_max_duration_s": {
       "description": "Longest coded portion, seconds",
@@ -41,14 +41,6 @@
     "short_warning_s": {
       "title": "Short Warning S",
       "type": "number"
-    },
-    "transcript_max_bytes": {
-      "title": "Transcript Max Bytes",
-      "type": "integer"
-    },
-    "transcript_min_words": {
-      "title": "Transcript Min Words",
-      "type": "integer"
     }
   },
   "required": [
@@ -58,8 +50,6 @@
     "short_warning_s",
     "extensions",
     "mime_types",
-    "transcript_max_bytes",
-    "transcript_min_words",
     "session_title_max_chars",
     "coded_max_duration_s"
   ],

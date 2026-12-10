@@ -80,7 +80,7 @@ describe("analytics event tracking", () => {
       constructor: "google",
     }));
     unsafeTrack("session_create", JSON.parse(
-      '{"kind":"recording","outcome":"__proto__","reason":"constructor","__proto__":"private"}',
+      '{"outcome":"__proto__","reason":"constructor","__proto__":"private"}',
     ));
     const reason = vi.fn(() => "network");
     unsafeTrack("auth_error", Object.defineProperty({ step: "login" }, "reason", { get: reason }));
@@ -91,7 +91,7 @@ describe("analytics event tracking", () => {
     await nextTurn();
     expect(events()).toEqual([
       ["event", "login", { page_location: LOCATION, page_title: TITLE }],
-      ["event", "session_create", { page_location: LOCATION, page_title: TITLE, kind: "recording" }],
+      ["event", "session_create", { page_location: LOCATION, page_title: TITLE }],
       ["event", "auth_error", { page_location: LOCATION, page_title: TITLE, step: "login" }],
     ]);
     expect(reason).not.toHaveBeenCalled();

@@ -1,11 +1,9 @@
 """`coding_miti` gates creating upload sessions; everything else stays open."""
 
-import json
-
 import pytest
+from helpers.api_session import Queue, auth_headers, create
 from helpers.auth import email_for
 from helpers.flags import put_flag
-from helpers.transcript_upload import Queue, auth_headers, create, document, upload
 
 pytestmark = pytest.mark.unit
 UPLOAD_USER = "upload-user"
@@ -23,7 +21,6 @@ async def test_flag_off_blocks_create_only(client, app):
     assert r.status_code == 403, r.text
     assert r.json()["details"][0]["code"] == "feature_disabled"
     assert (await client.get(f"/v1/sessions/{sid}", headers=auth_headers())).status_code == 200
-    assert (await upload(client, sid, json.dumps(document()))).status_code == 202
 
 
 async def test_member_of_passes_and_others_do_not(client, app):

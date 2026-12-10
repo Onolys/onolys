@@ -55,9 +55,7 @@ class ErrorDetailModel(BaseModel):
         | None
     ) = Field(
         None,
-        description=(
-            "What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors."  # noqa: E501
-        ),
+        description="What is wrong with the rating card. Set on `rating_invalid`.",
     )
     period: Literal["month"] | None = Field(
         None,
@@ -142,13 +140,12 @@ STATUS_TEXT = {
     422: (
         "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, "
         "`audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or "
-        "`speakers_not_separated` (an uploaded transcript with under two speakers)"
+        "`speakers_not_separated`"
     ),
     429: (
         "`monthly_cap_reached` (monthly cap) or `rate_limited`"
     ),
     500: "`internal_error`",
-    502: "`clinician_detection_failed`: something went wrong on our side; nothing was charged",
     503: "`upstream_unavailable`: retry shortly",
 }
 

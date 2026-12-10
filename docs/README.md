@@ -2,16 +2,16 @@
 
 **Audience:** clinicians, contributors, and coding agents.
 
-Onolys helps clinicians and counselors review motivational interviewing sessions against MITI 4.2.1. It accepts a recording or prepared transcript, and you can also record an AI practice interview. The report shows behavior counts, global ratings, and summary scores with transcript evidence, then offers basic tips for the next session based on the change goal. [Mission and scope](mission.md)
+Onolys helps clinicians and counselors review motivational interviewing sessions against MITI 4.2.1. It accepts a recording, and you can also record an AI practice interview. The report shows behavior counts, global ratings, and summary scores with transcript evidence, then offers basic tips for the next session based on the change goal. [Mission and scope](mission.md)
 
 ## How a session flows
 
-The [product architecture diagram](architecture.md#product) shows the recording and transcript paths through the same coding workflow.
+The [product architecture diagram](architecture.md#product) shows the path from recording to report.
 
-1. Enter a change goal and upload a recording or prepared transcript, or complete an AI practice interview.
-2. Onolys validates and transcribes recordings. With a prepared transcript, it can use the supplied speaker labels directly.
+1. Enter a change goal and upload a recording, or complete an AI practice interview.
+2. Onolys validates and transcribes the recording.
 3. Onolys detects which speaker is the clinician. You are not asked to confirm it.
-4. Once the transcript and saved goal are ready, the API queues the first coding run. The monthly allowance was charged when the recording or transcript was submitted ([Usage](onolys/concepts/usage.md)). [First-run queueing](../onolys/api/src/onolys_api/pipeline/start.py) · [Session page](../onolys/web/src/features/session/SessionPage.tsx)
+4. Once the transcript and saved goal are ready, the API queues the first coding run. The monthly allowance was charged when the recording was submitted ([Usage](onolys/concepts/usage.md)). [First-run queueing](../onolys/api/src/onolys_api/pipeline/start.py) · [Session page](../onolys/web/src/features/session/SessionPage.tsx)
 5. The worker runs the MITI engine to prepare and segment the transcript, assign codes and ratings, compute scores, and assemble the report with tips.
 6. The worker publishes the report, and the web app opens it when it is ready.
 

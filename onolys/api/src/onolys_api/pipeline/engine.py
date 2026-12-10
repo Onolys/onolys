@@ -38,7 +38,6 @@ from onolys_api.utils.constants import (
     TASK_DEADLINE_S,
 )
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ApiError
 
 
 class EvaluationOutput(BaseModel):
@@ -94,12 +93,6 @@ def coded_span_error(span: CodedSpan | None, audio_ms: int | None = None) -> Err
     except (InvalidCodedSpan, SessionTooLong) as exc:
         return ErrorCode(exc.code)
     return None
-
-
-def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
-    """Raise a public 422 when the requested transcript selection cannot be scored."""
-    if code := coded_input_error(transcript, span):
-        raise ApiError(code)
 
 
 async def detect_clinician(

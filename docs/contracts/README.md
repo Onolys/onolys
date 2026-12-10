@@ -2,7 +2,7 @@
 
 **Audience:** API and web contributors.
 
-Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint methods, statuses and request and response shapes. The [public schemas](public/) describe product requests, responses, rating cards and errors. The [MITI report schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/report.schema.json) describes the report inside the report response. The [transcript schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/transcript.v1.schema.json) describes a structured transcript upload.
+Start with the [OpenAPI contract](../../onolys/api/openapi.json) for endpoint methods, statuses and request and response shapes. The [public schemas](public/) describe product requests, responses, rating cards and errors. The [MITI report schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/report.schema.json) describes the report inside the report response. The [transcript schema](../../onolys/engine/src/onolys_engine/config/shared/schemas/transcript.v1.schema.json) describes the structured transcript the session stores and returns.
 
 ## Public schema groups
 
@@ -35,7 +35,7 @@ The public error response schema is maintained by hand and checked against the A
 | `status` | The HTTP status, repeated in the body. |
 | `message` | Public error summary: the fixed text of the error code, never details of this request. |
 | `request_id` | Request identifier, when available. |
-| `details[]` | One or more entries with `code` and `message`. Use the code to select client behavior. An entry may also carry a validation reason in `issue` (rating card and transcript errors) or the usage period in `period`. |
+| `details[]` | One or more entries with `code` and `message`. Use the code to select client behavior. An entry may also carry a validation reason in `issue` (rating card errors) or the usage period in `period`. |
 
 Messages are fixed per code and never carry submitted values. The offending field is not in the response; the server logs it.
 

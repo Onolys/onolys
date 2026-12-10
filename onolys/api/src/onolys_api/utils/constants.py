@@ -59,7 +59,6 @@ STAGING_BLOB_KEY = "uploads/{uid}/{sid}/{upload_id}"
 ORIGINAL_BLOB_KEY = "{uid}/{sid}/audio/original.{fmt}"
 CANONICAL_BLOB_KEY = "{uid}/{sid}/audio/canonical.flac"
 TRANSCRIPT_BLOB_KEY = "{uid}/{sid}/transcript.json"
-TRANSCRIPT_UPLOAD_BLOB_KEY = "{uid}/{sid}/transcripts/{transcript_id}.json"
 REPORT_BLOB_KEY = "{uid}/{sid}/reports/{report_id}.json"
 MAX_INLINE_BYTES = 500 * 1024
 
@@ -165,7 +164,7 @@ AUDIO_CHECK_NO_RELAY_DURATION = "skipped_no_relay_duration"
 AUDIO_CHECK_NO_INTERVIEW = "skipped_no_interview"
 AUDIO_DEMUXERS = {"wav": "wav", "mp3": "mp3", "ogg": "ogg", "m4a": "mov", "webm": "matroska,webm"}
 
-# Transcription providers and transcript upload constraints.
+# Transcription providers and transcript limits.
 STT_MAX_GAP_MS = 2000
 STT_FIXTURE_VERSION = "fixture-1"
 STUB_FAIL_CODE = "[fail:code]"
@@ -210,7 +209,6 @@ _NOT_DELETING = (
 TRANSITIONS: dict[str, frozenset[str]] = {
     SESSION_CREATED: frozenset(
         {
-            SESSION_AWAITING_INPUT,
             SESSION_UPLOADING,
             SESSION_UPLOAD_INCOMPLETE,
             SESSION_DELETING,
@@ -301,7 +299,6 @@ DISPATCH_DEADLINE_S = 600
 
 # Recovery limits shared by workers and session sweeps.
 MAX_ATTEMPTS = 2  # the Cloud Tasks queue's one automatic retry
-DETECTION_DEADLINE_S = 30  # upload-path clinician detection budget
 TASK_DEADLINE_S = 8 * 60  # handler and evaluation budget, before lease grace
 LEASE_GRACE_S = 60
 UPLOAD_URL_TTL_S = 900
@@ -347,9 +344,6 @@ class ChargeState(StrEnum):
     HELD = "held"
     REFUNDED = "refunded"
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
-
-# Direct transcript upload and speaker selection.
-MAX_TRANSCRIPT_BYTES = 1024 * 1024
 
 # Voice relay handshake and frame limits.
 RELAY_SUBPROTOCOL = "onolys-voice"

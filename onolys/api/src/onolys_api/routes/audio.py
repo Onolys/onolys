@@ -12,10 +12,8 @@ from onolys_api.audio.rules import upload_limits
 from onolys_api.auth.deps import AuthUser, current_user
 from onolys_api.sessions.creation import SessionRef
 from onolys_api.utils.constants import (
-    MAX_TRANSCRIPT_BYTES,
     SESSION_TITLE_MAX_CHARS,
     SESSION_VALIDATING,
-    TRANSCRIPT_MIN_WORDS,
 )
 from onolys_api.utils.errors import ERROR_RESPONSES
 from onolys_api.utils.ids import ResourceId
@@ -107,15 +105,13 @@ limits_router = APIRouter(prefix="/upload-limits", tags=["upload"], responses=ER
 
 
 class UploadLimits(BaseModel):
-    """Accepted recording formats and size, duration, transcript and coding limits."""
+    """Accepted recording formats and size, duration and coding limits."""
     max_bytes: int
     max_duration_s: float
     interview_max_duration_s: float
     short_warning_s: float
     extensions: list[str]
     mime_types: list[str]
-    transcript_max_bytes: int
-    transcript_min_words: int
     session_title_max_chars: int
     coded_max_duration_s: int = Field(description="Longest coded portion, seconds")
 
@@ -124,11 +120,9 @@ class UploadLimits(BaseModel):
     "", operation_id="getUploadLimits", response_model=UploadLimits, summary="Upload limits"
 )
 def get_upload_limits(request: Request, user: User) -> UploadLimits:
-    """Check accepted formats and limits before uploading audio or a transcript."""
+    """Check accepted formats and limits before uploading audio."""
     return UploadLimits(
         **upload_limits(request.app.state.settings, request.app.state.presets),
-        transcript_max_bytes=MAX_TRANSCRIPT_BYTES,
-        transcript_min_words=TRANSCRIPT_MIN_WORDS,
         session_title_max_chars=SESSION_TITLE_MAX_CHARS,
         coded_max_duration_s=MITI_MAX_CODED_MINUTES * 60,
     )

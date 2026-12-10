@@ -5,7 +5,7 @@
 | Guide | What it covers |
 | --- | --- |
 | [Product API](public-api.md) | HTTP endpoints for sessions, inputs, runs, reports, and account actions. |
-| [Transcript format](transcript-format.md) | Structured and plain-text uploads, speaker roles, timings, and limits. |
+| [Transcript format](transcript-format.md) | Transcript turns, speaker roles and timings. |
 | [Error codes](error-codes.md) | Every public error code with its category, message, refund and when it happens. |
 | [Report warnings](warnings.md) | Warning codes the API returns and how input errors differ. |
 | [Product configuration](configuration.md) | Runtime environment variables, deployed model and web settings, and feature flags. |

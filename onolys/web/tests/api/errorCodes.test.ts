@@ -72,9 +72,7 @@ describe("messageFor", () => {
   });
 
   it("uses served limits when known and actionable generic copy when unavailable", () => {
-    const limits = uploadLimits({ transcript_max_bytes: 2 * 1024 * 1024, transcript_min_words: 75 });
-    expect(messageFor("transcript_too_large", { limits })).toContain("over 2 MB");
-    expect(messageFor("empty_transcript", { limits })).toContain("at least 75 words");
+    const limits = uploadLimits();
     expect(messageFor("transcript_too_large")).toContain("Upload a smaller file.");
     expect(messageFor("empty_transcript")).toContain("Upload a longer transcript.");
     expect(messageFor("audio_too_long", { limits })).toBe(
@@ -178,8 +176,6 @@ describe("code flags", () => {
     const flagged = Object.values(ApiErrorCode).filter(isUploadLimitError);
     expect(flagged.sort()).toEqual(
       [
-        ApiErrorCode.TRANSCRIPT_TOO_LARGE,
-        ApiErrorCode.EMPTY_TRANSCRIPT,
         ApiErrorCode.UNSUPPORTED_AUDIO,
         ApiErrorCode.AUDIO_TOO_LARGE,
         ApiErrorCode.SESSION_TOO_LONG,

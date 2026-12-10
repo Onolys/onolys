@@ -390,11 +390,7 @@ export interface paths {
          * @description Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes.
          */
         get: operations["getTranscript"];
-        /**
-         * Upload a transcript.v1 JSON or label-prefixed UTF-8 text file
-         * @description Created sessions only. Maximum 1 MiB. Needs at least two speakers (422 `speakers_not_separated`). A transcript without full roles has its clinician detected before anything is charged or stored: 503 `upstream_unavailable` (retry), 503 `provider_credits_exhausted` or 502 `clinician_detection_failed` cost nothing. May start the first run.
-         */
-        put: operations["uploadTranscript"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -411,7 +407,7 @@ export interface paths {
         };
         /**
          * Upload limits
-         * @description Check accepted formats and limits before uploading audio or a transcript.
+         * @description Check accepted formats and limits before uploading audio.
          */
         get: operations["getUploadLimits"];
         put?: never;
@@ -663,7 +659,7 @@ export interface components {
             code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "monthly_cap_reached" | "interview_cap_reached" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable" | "feature_disabled" | "no_access" | "provider_credits_exhausted" | "clinician_detection_failed" | "email_unconfigured" | "email_send_failed" | "auth_links_failed" | "enqueue_failed" | "configuration_error" | "attempts_exhausted" | "scheduler_error";
             /**
              * Issue
-             * @description What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors.
+             * @description What is wrong with the rating card. Set on `rating_invalid`.
              */
             issue?: ("invalid_type" | "too_long" | "out_of_range" | "required" | "unknown_key" | "invalid" | "order" | "too_large") | null;
             /** Message */
@@ -1282,7 +1278,7 @@ export interface components {
         };
         /**
          * UploadLimits
-         * @description Accepted recording formats and size, duration, transcript and coding limits.
+         * @description Accepted recording formats and size, duration and coding limits.
          */
         UploadLimits: {
             /**
@@ -1304,10 +1300,6 @@ export interface components {
             session_title_max_chars: number;
             /** Short Warning S */
             short_warning_s: number;
-            /** Transcript Max Bytes */
-            transcript_max_bytes: number;
-            /** Transcript Min Words */
-            transcript_min_words: number;
         };
         /**
          * Usage
@@ -1526,7 +1518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1602,7 +1594,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1682,7 +1674,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1814,7 +1806,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1938,7 +1930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2019,7 +2011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2095,7 +2087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2169,7 +2161,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2254,7 +2246,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2343,7 +2335,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2430,7 +2422,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2515,7 +2507,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2591,7 +2583,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2671,7 +2663,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2747,7 +2739,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2824,7 +2816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2900,7 +2892,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2985,7 +2977,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
+            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3005,105 +2997,6 @@ export interface operations {
             };
             /** @description `internal_error` */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    uploadTranscript: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": Record<string, never>;
-                "text/plain": string;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateSessionResponse"];
-                };
-            };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` (an uploaded transcript with under two speakers) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `internal_error` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `clinician_detection_failed`: something went wrong on our side; nothing was charged */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `upstream_unavailable`: retry shortly */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -246,18 +246,14 @@ def timing_fields(
     to: str,
     now: datetime,
 ) -> dict[str, Any]:
-    """`stage_started_at`, plus `started_at` (first `uploading`, or a transcript upload leaving
-    `created`) and `waited_ms` (grows
-    when `awaiting_input` is left)."""
+    """`stage_started_at`, plus `started_at` (first `uploading`) and `waited_ms` (grows when
+    `awaiting_input` is left)."""
     out: dict[str, Any] = {"stage_started_at": now}
     waited = status.get("waited_ms") or 0
     if prev_state == c.SESSION_AWAITING_INPUT:
         waited += _ms_between(prev_entered, now)
-    # first processing: audio enters `uploading`; a transcript goes `created` -> `awaiting_input`
-    first = to == c.SESSION_UPLOADING or (
-        prev_state == c.SESSION_CREATED and to == c.SESSION_AWAITING_INPUT
-    )
-    if first and not status.get("started_at"):
+    # first processing: audio enters `uploading`
+    if to == c.SESSION_UPLOADING and not status.get("started_at"):
         out["started_at"] = now
     out["waited_ms"] = waited
     return out

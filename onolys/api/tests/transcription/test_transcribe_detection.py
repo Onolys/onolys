@@ -1,10 +1,12 @@
 """Clinician detection on the transcribe path: one write, run start after commit."""
 
+import logging
 from functools import partial
 
 import pytest
 from helpers.transcription import SID, UID, CountingLLM, Env, fixture_stt
 from helpers.transcription import make_env as make_env
+from helpers.upload_requests import _lines
 from onolys_engine import LLMBadOutput, LLMUnavailable, Transcript, TranscriptTurn
 
 from onolys_api.external.firestore.store import in_transaction
@@ -17,6 +19,7 @@ from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import TRANSCRIPT_ID
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.unit
 
@@ -123,11 +126,19 @@ def test_transient_failure_retries_then_fails_upstream_unavailable(make_env):
     assert env.llm.calls == 2
 
 
-def test_bad_output_fails_clinician_detection_failed_and_refunds(make_env):
+def test_bad_output_fails_clinician_detection_failed_and_refunds(make_env, caplog):
     env = make_env(llm=CountingLLM(fail=LLMBadOutput("x")))
     _charge(env)
     env.start()
-    env.run_polls()
+    with caplog.at_level(logging.INFO):
+        env.run_polls()
+    # the immediate alert (infra alerts.tf) matches exactly this one `status=failed` record
+    alerts = [
+        d for d in _lines(caplog)
+        if d.get("status") == "failed"
+        and d.get("error_code") == ErrorCode.CLINICIAN_DETECTION_FAILED.code
+    ]  # fmt: skip
+    assert len(alerts) == 1
     s = env.session
     assert (s.state, s.error.code) == ("failed", "clinician_detection_failed")
     assert s.charge.state == "refunded" and s.error.counted is False

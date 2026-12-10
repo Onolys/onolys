@@ -1,13 +1,16 @@
-"""Direct transcript upload follows the existing speaker and first-run gates."""
-
+"""Create sessions over HTTP and seed a transcribed one, for route tests."""
 
 import pytest
 
 from helpers.auth import emulator_token
+from onolys_api.sessions import docs as sessions_docs
+from onolys_api.utils.constants import TRANSCRIPT_ID
+
+UID = "upload-user"
 
 
 def auth_headers():
-    return {"Authorization": "Bearer " + emulator_token('upload-user')}
+    return {"Authorization": "Bearer " + emulator_token(UID)}
 
 
 WORDS = " ".join(["word"] * 30)
@@ -52,9 +55,14 @@ def document(roles=True):
     }
 
 
-async def upload(client, sid, body, media="application/json", headers=None):
-    return await client.put(
-        f"/v1/sessions/{sid}/transcript",
-        headers={**(headers or auth_headers()), "Content-Type": media},
-        content=body,
+def seed_transcribed(app, sid, doc):
+    """Put the session where the transcribe task leaves it: transcript stored, clinician set."""
+    from onolys_engine import Transcript
+
+    sessions_docs.put_transcript(
+        app.state.db, UID, sid, TRANSCRIPT_ID, Transcript.model_validate(doc)
+    )
+    fields = {"state": "awaiting_input", "transcript_ready": True}
+    sessions_docs.update_session(
+        app.state.db, UID, sid, {**fields, "clinician_speaker": "Therapist"}, status=fields
     )

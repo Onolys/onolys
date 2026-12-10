@@ -35,7 +35,7 @@ export function PrivacyPolicy() {
       <p>We use your session data to transcribe your session, code it and show you the report. We do not sell your data.</p>
 
       <h2>Please upload only role-play or de-identified sessions</h2>
-      <p>Onolys is a practice tool. Do not upload recordings or transcripts that identify real patients.</p>
+      <p>Onolys is a practice tool. Do not upload recordings that identify real patients.</p>
 
       <h2>How to delete your data</h2>
       <p>

@@ -128,19 +128,15 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
   [ApiErrorCode.TRANSCRIPT_INVALID]: { message: "We couldn't read this transcript. Check its format and upload it again." },
   [ApiErrorCode.TRANSCRIPT_TOO_LARGE]: {
     message: "This transcript is larger than the upload limit. Upload a smaller file.",
-    withLimits: (limits) =>
-      `This transcript is over ${formatUploadSize(limits.transcript_max_bytes)}. Upload a smaller file.`,
   },
   [ApiErrorCode.EMPTY_TRANSCRIPT]: {
     message: "The transcript needs more dialogue. Upload a longer transcript.",
-    withLimits: (limits) =>
-      `The transcript needs at least ${limits.transcript_min_words.toLocaleString("en-US")} words. Upload a longer transcript.`,
   },
   [ApiErrorCode.SESSION_TOO_LONG]: {
     message:
-      "This session is too long to code. Upload a shorter recording or transcript, or set a narrower coded span on New session.",
+      "This session is too long to code. Upload a shorter recording, or set a narrower coded span on New session.",
     withLimits: (limits) =>
-      `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes. Upload a shorter recording or transcript, or set a narrower coded span on New session.`,
+      `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes. Upload a shorter recording, or set a narrower coded span on New session.`,
   },
   [ApiErrorCode.INVALID_CODED_SPAN]: { message: "The coded range is invalid. Check the range and try again." },
   [ApiErrorCode.UNSUPPORTED_AUDIO]: {

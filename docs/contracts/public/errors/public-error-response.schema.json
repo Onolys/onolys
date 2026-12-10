@@ -107,7 +107,7 @@
               "order",
               "too_large"
             ],
-            "description": "What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors."
+            "description": "What is wrong with the rating card. Set on `rating_invalid`."
           },
           "period": {
             "enum": [

@@ -85,13 +85,8 @@ def _request_id(scope: Scope) -> str | None:
 
 
 def _body_limit_exempt(scope: Scope) -> bool:
-    """Let signed blob PUTs and session transcript PUTs enforce their own size limits."""
-    path = scope["path"]
-    # Signed uploads and authenticated transcript uploads enforce their own limits.
-    return scope["method"] == "PUT" and (
-        path.startswith(f"{LOCAL_BLOB_ROUTE}/")
-        or re.fullmatch(r"/v1/sessions/[^/]+/transcript", path) is not None
-    )
+    """Let signed blob PUTs enforce their own size limits."""
+    return scope["method"] == "PUT" and scope["path"].startswith(f"{LOCAL_BLOB_ROUTE}/")
 
 
 def _body_limit_response(scope: Scope) -> JSONResponse:

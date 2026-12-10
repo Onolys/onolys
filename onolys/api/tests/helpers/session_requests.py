@@ -20,12 +20,6 @@ def alice_headers():
 SCENARIO = "sample-drinking-ambivalent"
 
 
-WORDS = " ".join(["word"] * 30)
-
-
-TXT = f"Therapist: {WORDS}\nClient: {WORDS}"
-
-
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
@@ -51,13 +45,6 @@ def interview(repo, iid="a1b2c3d4" + "0" * 24, state="ended", **kw):
                      reservation_month="2026-11", **kw),
     )  # fmt: skip
     return iid
-
-
-async def put_txt(api, sid, body=TXT):
-    return await api.put(
-        f"/v1/sessions/{sid}/transcript", content=body,
-        headers={**alice_headers(), "Content-Type": "text/plain"},
-    )
 
 
 async def new_session(api, **body):
