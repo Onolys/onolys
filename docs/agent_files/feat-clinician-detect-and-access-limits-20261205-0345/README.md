@@ -102,3 +102,7 @@ Defaults taken:
 - SP03: tick the PR-description checklist; verify a listed account loads `/new` with both cards and an unlisted one sees the no-access view. Later: add email to `app_access.memberOf` (~1-2 min lag); switch a feature off via its doc `enabled: false`.
 - SP04: if any environment sets a `session_cap_day` Terraform override, rename to `session_cap_month` before apply (none found in repo).
 - SP06: no manual capture step (placeholder fixture; owner reports the real Anthropic body when hit).
+
+## PR #208 audit follow-up
+
+[Review and verification evidence](review-2026-12-10-0015.md)
