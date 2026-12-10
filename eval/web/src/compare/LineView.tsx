@@ -1,3 +1,4 @@
+import { ApiErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { NOTE } from '@ds';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CompareAllLines, CompareLines, CompareLineTable, CompareTurn, ReportCode } from './compareApi';
@@ -101,7 +102,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  {sessions.map((d,i)=>all&&filtering&&derived[i].turns.length===0&&!derived[i].unusable?null:section(d,derived[i]))}
  {all&&data.unavailable.map(({session_id,reason})=><Fragment key={session_id}>
   <h3 className="line-verbatim">{sessionLabel(labels,session_id)}</h3>
-  <p className={NOTE}>{reason==='conflict'?changedInputsMessage:'Saved lines are unavailable for this session.'}</p>
+  <p className={NOTE}>{reason===ApiErrorCode.CONFLICT?changedInputsMessage:'Saved lines are unavailable for this session.'}</p>
  </Fragment>)}
  {all&&filtering&&derived.length>0&&derived.every(item=>item.turns.length===0&&!item.unusable)&&<p>No matching lines</p>}
  <LinePopup turnId={single?state.turn:undefined} selected={selected} letter={letter} index={index} loaded={active}

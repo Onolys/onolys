@@ -63,6 +63,10 @@ export const ApiErrorCode = {
   EMAIL_UNCONFIGURED: "email_unconfigured",
   EMAIL_SEND_FAILED: "email_send_failed",
   AUTH_LINKS_FAILED: "auth_links_failed",
+  ENQUEUE_FAILED: "enqueue_failed",
+  CONFIGURATION_ERROR: "configuration_error",
+  ATTEMPTS_EXHAUSTED: "attempts_exhausted",
+  SCHEDULER_ERROR: "scheduler_error",
 } as const satisfies Record<string, SchemaErrorCode>;
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
 
@@ -213,6 +217,10 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
   [ApiErrorCode.EMAIL_UNCONFIGURED]: GENERIC,
   [ApiErrorCode.EMAIL_SEND_FAILED]: GENERIC,
   [ApiErrorCode.AUTH_LINKS_FAILED]: GENERIC,
+  [ApiErrorCode.ENQUEUE_FAILED]: GENERIC,
+  [ApiErrorCode.CONFIGURATION_ERROR]: GENERIC,
+  [ApiErrorCode.ATTEMPTS_EXHAUSTED]: GENERIC,
+  [ApiErrorCode.SCHEDULER_ERROR]: GENERIC,
   [ClientErrorCode.UNKNOWN]: GENERIC,
 };
 

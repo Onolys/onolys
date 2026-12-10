@@ -134,6 +134,21 @@ class ErrorCode(Enum):
     EMAIL_UNCONFIGURED = ("email_unconfigured", 503, _P, "Email is not configured.")
     EMAIL_SEND_FAILED = ("email_send_failed", 503, _P, "The email could not be sent.")
     AUTH_LINKS_FAILED = ("auth_links_failed", 503, _P, "The sign-in link could not be created.")
+    ENQUEUE_FAILED = (
+        "enqueue_failed", 503, _T, "Run failed to start: could not queue it for processing.",
+    )
+    CONFIGURATION_ERROR = (
+        "configuration_error", 500, _P,
+        "The saved model configuration could not be used to run this unit.",
+    )
+    ATTEMPTS_EXHAUSTED = (
+        "attempts_exhausted", 500, _P,
+        "The worker could not finish this unit within its allowed processing attempts.",
+    )
+    SCHEDULER_ERROR = (
+        "scheduler_error", 503, _T,
+        "The service could not safely start or check this unit after repeated attempts.",
+    )
 
 
 _BY_CODE = {member.code: member for member in ErrorCode}

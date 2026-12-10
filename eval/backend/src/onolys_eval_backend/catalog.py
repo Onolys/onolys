@@ -123,11 +123,11 @@ def _upload(request: Request, upload_id: str) -> dict:
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"upload {upload_id} lookup failed", exc=exc,
+            detail="requested upload lookup failed", exc=exc,
         )
     if upload is None:
         error(
-            ErrorCode.NOT_FOUND, detail=f"upload {upload_id} is absent or not owned by the caller"
+            ErrorCode.NOT_FOUND, detail="requested upload is absent or not owned by the caller"
         )
     return upload
 
@@ -294,9 +294,9 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
         return DatasetDetail(
             **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)
     except BlobNotFoundError:
-        error(ErrorCode.NOT_FOUND, detail=f"dataset {dataset_id} has no published manifest")
+        error(ErrorCode.NOT_FOUND, detail="requested dataset has no published manifest")
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
-            detail=f"dataset {dataset_id} could not be read", exc=exc,
+            detail="requested dataset could not be read", exc=exc,
         )

@@ -77,6 +77,10 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `email_unconfigured` | 503 | `permanent_internal` | Email is not configured. | n.a. | The mail provider key or the public web URL is missing. Logged by email delivery only; no response carries it. |
 | `email_send_failed` | 503 | `permanent_internal` | The email could not be sent. | n.a. | The mail provider rejected or did not answer a send. Logged by email delivery only; no response carries it. |
 | `auth_links_failed` | 503 | `permanent_internal` | The sign-in link could not be created. | n.a. | The sign-in provider could not create a verification or reset link. Logged by email delivery only; no response carries it. |
+| `enqueue_failed` | 503 | `transient` | Run failed to start: could not queue it for processing. | n.a. | Eval could not queue the first scheduling round. |
+| `configuration_error` | 500 | `permanent_internal` | The saved model configuration could not be used to run this unit. | n.a. | The Eval worker could not load or use the saved configuration. |
+| `attempts_exhausted` | 500 | `permanent_internal` | The worker could not finish this unit within its allowed processing attempts. | n.a. | An Eval cell has reached its worker attempt limit. |
+| `scheduler_error` | 503 | `transient` | The service could not safely start or check this unit after repeated attempts. | n.a. | An Eval cell exceeded its scheduler error budget. |
 
 An upload rejected by the file checks leaves no session: the session and its audio are deleted, and a status document with the code stays for 7 days. [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py)
 

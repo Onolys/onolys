@@ -29,7 +29,11 @@ def _selection(request: Request, runs: str):
     except CompareError as exc:
         error(exc.code, detail=exc.detail, exc=exc)
     except SourceNotFound as exc:
-        error(ErrorCode.NOT_FOUND, detail=f"a selected run is absent: runs {run_ids}", exc=exc)
+        error(
+            ErrorCode.NOT_FOUND,
+            detail=f"at least one of the {len(run_ids)} selected runs is absent or inaccessible",
+            exc=exc,
+        )
     return CompareLoader(source, services.prices, request.app.state.compare_cache), run_ids
 
 

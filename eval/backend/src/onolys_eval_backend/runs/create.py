@@ -4,10 +4,12 @@ import logging
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import ConfigError, Engine, InputError
 from pydantic import TypeAdapter
 
 from onolys_eval_backend.constants import LOCAL_RUN_NAME_PREFIX, MAX_RUN_NAME_CHARS, ModelKind
+from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_group import build_run_doc, session_entry
 from onolys_eval_backend.eval_sessions import (
@@ -73,10 +75,10 @@ def _enqueue_tick(services, rid):
     except Exception as exc:
         emit(
             logger, "tick_enqueue_failed", logging.ERROR,
-            eval_run_id=rid, exc=exc,
+            eval_run_id=rid, error_code=ErrorCode.ENQUEUE_FAILED, exc=exc,
         )
         services.repository.update_run(
-            rid, {"status": "failed", "finished_at": now(), "error": {"code": "enqueue_failed"}}
+            rid, {**failed_update(ErrorCode.ENQUEUE_FAILED), "finished_at": now()}
         )
 
 

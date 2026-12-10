@@ -17,11 +17,10 @@ describe('errorCatalog', () => {
     expect(Object.keys(ERROR_CATALOG)).toEqual(expect.arrayContaining(REQUIRED));
     for (const code of Object.keys(ERROR_CATALOG)) for (const k of ['title', 'explanation', 'fix'] as const) expect(ERROR_CATALOG[code][k].trim()).not.toBe('');
   });
-  it('explains rejected session parameters in plain language', () => {
+  it('gives the registry message and recovery guidance for invalid parameters', () => {
     const e = describeError('invalid_parameters');
-    expect(e.explanation).toMatch(/rejected/i);
-    expect(e.explanation).toMatch(/session parameters/);
-    expect(e.explanation).not.toMatch(/PR #|stt_run/);
+    expect(e.explanation).toMatch(/could not be run/);
+    expect(e.fix).toMatch(/run config/);
   });
   it('unknown code keeps the code verbatim with a generic hint', () => {
     const e = describeError('weird_new_code');

@@ -1,5 +1,9 @@
 """Group rollups and cancellation account for each terminal cell once."""
+
+from onolys_api.utils.error_codes import ErrorCode
+
 from onolys_eval_backend.constants import TERMINAL_CELL_STATES as RUN_TERMINAL
+from onolys_eval_backend.errors import stored_error_code
 from onolys_eval_backend.scheduler.plan import cell_key, cell_refs
 from onolys_eval_backend.scheduler.recovery import utc_now
 
@@ -13,7 +17,7 @@ def _advance(entry: dict, cells: list[dict]) -> None:
         entry["state"] = "done"
 
 
-def fail_cell(doc: dict, entry: dict, cell: dict, cells: list[dict], code: str) -> None:
+def fail_cell(doc: dict, entry: dict, cell: dict, cells: list[dict], code: ErrorCode) -> None:
     """Fail one cell after its bounded scheduler error budget."""
     ref = next((r for r in entry["runs"] if r["run_id"] == entry["active_run_id"]), None) \
         if entry["active_run_id"] else None
@@ -21,7 +25,7 @@ def fail_cell(doc: dict, entry: dict, cell: dict, cells: list[dict], code: str) 
         ref = {"run_id": None, "combo_key": cell["combo_key"], "engine": cell["engine"],
                "repeat": cell["repeat"], "attempt": len(cell_refs(entry, cell))}
         entry["runs"].append(ref)
-    ref.update(status="failed", error=code)
+    ref.update(status="failed", error=code.code)
     entry["active_run_id"] = None
     entry["state"] = "pending"
     entry["cursor"] += 1
@@ -38,8 +42,8 @@ def fold_session(services, doc: dict, sid: str, cells: list[dict], run=None) -> 
         return
     ref = next(r for r in entry["runs"] if r["run_id"] == run.cell_id)
     ref["status"] = run.status
-    if run.error:
-        ref["error"] = run.error["code"]
+    if code := stored_error_code(run.error):
+        ref["error"] = code
     entry["active_run_id"] = None
     entry["state"] = "pending"
     entry["cursor"] += 1
@@ -92,7 +96,7 @@ def cancel_cells(doc: dict, cells: list[dict]) -> None:
             cell = cells[idx]
             entry["runs"].append({
                 "run_id": None, "combo_key": cell["combo_key"], "engine": cell["engine"],
-                "repeat": cell["repeat"], "attempt": 0, "status": "cancelled", "error": "cancelled",
+                "repeat": cell["repeat"], "attempt": 0, "status": "cancelled",
             })
             entry["skipped_idx"].append(idx)
             doc["cells_wait"].pop(cell_key(sid, cell), None)

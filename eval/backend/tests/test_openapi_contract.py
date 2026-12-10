@@ -6,6 +6,7 @@ from pathlib import Path
 
 import google.auth
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.constants import MAX_UNITS
 
@@ -34,9 +35,24 @@ def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
     duplicate = schema["components"]["schemas"]["DuplicateMatch"]
     assert set(duplicate["required"]) == {"code", "message", "matches"}
 
-    audio = schema["paths"]["/v1/uploads/audio"]["post"]["requestBody"]["content"]
+    target = schema["paths"]["/v1/uploads/audio"]["post"]
+    rejected = target["responses"]["413"]["content"]["application/json"]["schema"]
+    assert rejected["$ref"].endswith("/ErrorResponse")
+    assert set(schema["components"]["schemas"]["ErrorResponse"]["required"]) == {"error"}
+    audio = target["requestBody"]["content"]
     assert audio["application/json"]["schema"]["properties"]["size"]["maximum"] == (
         MAX_UPLOAD_BYTES
     )
     assert schema["x-eval-web"]["MAX_UNITS"] == MAX_UNITS
-    assert "provider_unavailable" in schema["x-eval-web"]["ERROR_CATALOG"]
+    catalog = schema["x-eval-web"]["ERROR_CATALOG"]
+    for wire_code, entry in catalog.items():
+        code = ErrorCode.from_code(wire_code)
+        if code is not None:
+            assert entry["explanation"] == code.message
+    for legacy, code in {
+        "provider_unavailable": ErrorCode.UPSTREAM_UNAVAILABLE,
+        "provider_error": ErrorCode.INTERNAL_ERROR,
+        "timeout": ErrorCode.DEADLINE_EXCEEDED,
+    }.items():
+        assert catalog[legacy]["explanation"] == code.message
+        assert catalog[legacy]["fix"]

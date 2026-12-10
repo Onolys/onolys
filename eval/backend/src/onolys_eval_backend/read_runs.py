@@ -11,7 +11,7 @@ from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
-from onolys_eval_backend.errors import error
+from onolys_eval_backend.errors import error, stored_error_code
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.responses import (
@@ -62,8 +62,7 @@ def run_summary(rid, run, uid):
     """Allowlist the public saved fields so storage paths never become API fields."""
     out = {"run_id": rid, **{key: run.get(key) for key in SUMMARY_FIELDS}}
     out["can_manage"] = owned_by(run, uid)
-    error = run.get("error")
-    code = error.get("code") if isinstance(error, dict) else None
+    code = stored_error_code(run.get("error"))
     out["error"] = {"code": code} if code else None  # code only; never the raw error body
     return out
 
@@ -142,7 +141,7 @@ def unit_output(request: Request, run_id: str, unit_id: str):
     # Only units of this eval run resolve: a run id from another group, or any path, is a 404.
     output = eval_view.output_for(services, run, unit_id) if valid_record_id(unit_id) else None
     if not isinstance(output, dict):
-        error(ErrorCode.NOT_FOUND, detail=f"run {run_id} has no output for unit {unit_id}")
+        error(ErrorCode.NOT_FOUND, detail=f"unit id did not match a saved output in run {run_id}")
     return output
 
 
@@ -157,9 +156,17 @@ def rerun(request: Request, run_id: str, body: RerunRequest | None = None):
             request.state.user_email, request.state.user_uid,
         )
     except ModelKindMismatch as exc:
-        error(ErrorCode.INVALID_PARAMETERS, detail=f"rerun of run {run_id}: {exc}", exc=exc)
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"rerun of run {run_id}: model kind does not match the evaluation",
+            exc=exc,
+        )
     except SavedInputUnavailable as exc:
-        error(ErrorCode.INVALID_STATE, detail=f"rerun of run {run_id}: {exc}", exc=exc)
+        error(
+            ErrorCode.INVALID_STATE,
+            detail=f"rerun of run {run_id}: saved input no longer matches an available session",
+            exc=exc,
+        )
     except (ValueError, KeyError) as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,

@@ -1,3 +1,4 @@
+import { ApiErrorCode } from '../../../onolys/web/src/api/errorCodes';
 import createClient, { type RequestBodyOption } from 'openapi-fetch';
 import { createCompareApi } from './compare/compareApi';
 import { AUDIO_NAME_PATTERN } from './constants';
@@ -57,7 +58,7 @@ export class ApiError extends Error {
 /** Carry the existing run matches so the launch form can offer to reuse them. */
 export class DuplicateRunsError extends ApiError {
   constructor(readonly matches: DuplicateRun[]) {
-    super('Duplicate runs', 409, 'conflict');
+    super('Duplicate runs', 409, ApiErrorCode.CONFLICT);
   }
 }
 /** Build the eval client with structured HTTP errors and a separate transport for signed recording uploads. */
@@ -68,7 +69,7 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
     if (response.ok) return;
     const body = await response.json().catch(() => null);
     const detail = body?.error;
-    if (response.status === 409 && detail?.code === 'conflict' && Array.isArray(detail.matches)) {
+    if (response.status === 409 && detail?.code === ApiErrorCode.CONFLICT && Array.isArray(detail.matches)) {
       throw new DuplicateRunsError(detail.matches);
     }
     throw new ApiError(errorText(body, response.status), response.status, typeof detail?.code === 'string' ? detail.code : undefined);

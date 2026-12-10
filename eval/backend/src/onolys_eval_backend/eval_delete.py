@@ -54,7 +54,7 @@ def run_delete(services, eval_run_id: str, n: int) -> str:
     except Exception as exc:
         emit(
             logger, "eval_run_delete_failed", logging.ERROR,
-            exc=exc, eval_run_id=eval_run_id, n=n,
+            exc=exc, eval_run_id=eval_run_id, n=n, error_code=ErrorCode.INTERNAL_ERROR,
         )
         repository.update_run(
             eval_run_id, {"delete_error": ErrorCode.INTERNAL_ERROR.code, "delete_n": n},
@@ -76,7 +76,7 @@ def delete_run(request: Request, run_id: str, body: DeleteRequest):
     if body.confirm_run_id != run_id:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"confirm_run_id {body.confirm_run_id!r} does not equal run id {run_id!r}",
+            detail="confirm_run_id does not match the run id in the request path",
         )
     repository = services.repository
     doc = require_run(repository, run_id, request.state.user_uid, write=True)

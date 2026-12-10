@@ -52,7 +52,7 @@ def upload_sources(services, body, owner_uid):
     if upload is None:
         error(
             ErrorCode.NOT_FOUND,
-            detail=f"upload {ref.upload_id} is absent or not owned by the caller",
+            detail="launch upload is absent or not owned by the caller",
         )
     if upload.get("status") != "ready":
         error(

@@ -13,12 +13,11 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.errors import error
+from onolys_eval_backend.errors import error, failed_update
 from onolys_eval_backend.uploads.common import (
     UploadResponse,
     bundle,
     discard_candidate,
-    failed_update,
     read_json,
     read_upload,
     response,
@@ -40,7 +39,7 @@ async def get_upload(upload_id: str, request: Request):
         utc_now() - stt_job(saved).queued_at
     ).total_seconds() > TRANSCRIBE_DEADLINE_S:
         # Reconcile a chain whose last poll was lost: the budget, not a task, ends it.
-        timeout = failed_update(ErrorCode.DEADLINE_EXCEEDED)
+        timeout = failed_update(ErrorCode.DEADLINE_EXCEEDED, include_message=True)
         changed = await transition(bundle(request), upload_id, stt_job(saved), timeout)
         saved = ({**saved, **timeout} if changed
                  else await read_upload(request, upload_id))

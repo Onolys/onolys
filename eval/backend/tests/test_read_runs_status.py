@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.app import AUTH, client
 from helpers.read_runs import LOW, detail, lean_report, make_run, put_run, scores, units_of
+from onolys_api.utils.error_codes import ErrorCode
 
 pytestmark = pytest.mark.emulator
 
@@ -103,7 +104,9 @@ def test_enqueue_failure_logs_code_and_class_without_provider_text(services, cap
         rid, _ = make_run(c)
     assert detail(c, rid)["status"] == "failed"
     (record,) = (r for r in caplog.records if r.getMessage() == "tick_enqueue_failed")
-    assert record.fields == {"eval_run_id": rid, "exc_class": "PermissionError"}
+    assert record.fields == {
+        "eval_run_id": rid, "exc_class": "PermissionError", "error_code": ErrorCode.ENQUEUE_FAILED,
+    }
     assert "403 queue denied" not in caplog.text
 
 

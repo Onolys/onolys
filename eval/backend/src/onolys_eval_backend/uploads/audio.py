@@ -20,12 +20,11 @@ from onolys_eval_backend.constants import (
     SIGNED_URL_TTL_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.errors import error, integer_label
+from onolys_eval_backend.errors import ErrorResponse, error, failed_update, integer_label
 from onolys_eval_backend.uploads.common import (
     AudioUploadResponse,
     UploadResponse,
     bundle,
-    failed_update,
     read_upload,
     response,
     utc_now,
@@ -52,6 +51,7 @@ _AUDIO_FIELDS = {
 @router.post(
     "/v1/uploads/audio",
     response_model=AudioUploadResponse,
+    responses={ErrorCode.BODY_TOO_LARGE.http_status: {"model": ErrorResponse}},
     openapi_extra={"requestBody": {"required": True, "content": {"application/json": {
         "schema": {
             "type": "object",
@@ -99,7 +99,7 @@ async def start_audio_upload(request: Request):
         )
     if size > MAX_UPLOAD_BYTES:
         error(
-            ErrorCode.AUDIO_TOO_LARGE,
+            ErrorCode.BODY_TOO_LARGE,
             detail=f"recording size {size} exceeds limit {MAX_UPLOAD_BYTES}",
         )
     change_goal, language = body.get("change_goal", ""), body.get("language", "en")
@@ -210,7 +210,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
             services.session_bucket.read_range, saved["input_path"], 0, 16,
         )
     if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.removeprefix("."):
-        failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO)
+        failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO, include_message=True)
         changed = await asyncio.to_thread(
             services.repository.transition_upload, upload_id, "awaiting_upload", failed
         )

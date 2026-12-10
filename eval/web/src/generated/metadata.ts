@@ -21,7 +21,7 @@ export const ERROR_CATALOG = {
     "title": "Configuration unavailable"
   },
   "deadline_exceeded": {
-    "explanation": "The unit ran past its deadline and was stopped.",
+    "explanation": "This took too long. Try again, or start a new session.",
     "fix": "Rerun. If it repeats, try a smaller session or a faster model or effort.",
     "title": "Deadline exceeded"
   },
@@ -36,17 +36,17 @@ export const ERROR_CATALOG = {
     "title": "Human reference unavailable"
   },
   "internal_error": {
-    "explanation": "Something went wrong on our side while running this unit.",
+    "explanation": "Something went wrong on our side. Try again, or start a new session.",
     "fix": "Rerun. If it repeats, open the unit logs and report the unit id.",
     "title": "Internal error"
   },
   "invalid_coded_span": {
-    "explanation": "The coded span does not fit inside the transcript, or time spans were used without timestamps.",
+    "explanation": "Choose a valid coded_span within the transcript; time spans require timestamps.",
     "fix": "Choose a valid span within the transcript and start a new run.",
     "title": "Invalid coded span"
   },
   "invalid_parameters": {
-    "explanation": "The engine rejected the selected session parameters.",
+    "explanation": "The request could not be run with this input.",
     "fix": "Check the run config and the engine version, then rerun. If it keeps failing, search the logs for the unit.",
     "title": "Invalid parameters"
   },
@@ -56,27 +56,32 @@ export const ERROR_CATALOG = {
     "title": "No speech found"
   },
   "output_invalid": {
-    "explanation": "The engine returned an answer that did not match its expected schema.",
+    "explanation": "The engine returned an answer that did not match its schema.",
     "fix": "Rerun. If it repeats, check the unit logs for the model and engine version.",
     "title": "Invalid engine output"
   },
+  "provider_credits_exhausted": {
+    "explanation": "Something went wrong on our side. Try again later.",
+    "fix": "Contact the team with the unit id before rerunning.",
+    "title": "Provider credits exhausted"
+  },
   "provider_error": {
-    "explanation": "The model provider returned an error while this unit was running.",
+    "explanation": "Something went wrong on our side. Try again, or start a new session.",
     "fix": "Rerun the unit. If it repeats, check the provider status and the unit logs.",
     "title": "Provider error"
   },
   "provider_unavailable": {
-    "explanation": "The model provider remained unavailable after its retry attempts.",
+    "explanation": "A service we depend on is unavailable. Try again shortly.",
     "fix": "Wait a few minutes and rerun the failed units.",
     "title": "Provider unavailable"
   },
   "rate_limited": {
-    "explanation": "The provider or API refused the request because there were too many in a short time.",
+    "explanation": "Too many requests. Try again shortly.",
     "fix": "Wait a few minutes, then rerun. Lower concurrency if it keeps happening.",
     "title": "Rate limited"
   },
   "run_failed": {
-    "explanation": "The evaluation could not complete this session.",
+    "explanation": "The run failed. Start a new session.",
     "fix": "Try again. If it repeats, contact the team with the unit id.",
     "title": "Evaluation failed"
   },
@@ -96,12 +101,12 @@ export const ERROR_CATALOG = {
     "title": "Speakers not separated"
   },
   "timeout": {
-    "explanation": "The unit took longer than the allowed time and was stopped.",
+    "explanation": "This took too long. Try again, or start a new session.",
     "fix": "Rerun. If it repeats, try a smaller session or a faster model or effort.",
-    "title": "Timed out"
+    "title": "Deadline exceeded"
   },
   "transcription_failed": {
-    "explanation": "The recording could not be transcribed.",
+    "explanation": "The recording could not be transcribed. Upload a different file.",
     "fix": "Upload a different file, or use a transcript.",
     "title": "Transcription failed"
   },
@@ -111,7 +116,7 @@ export const ERROR_CATALOG = {
     "title": "Unknown error"
   },
   "upstream_unavailable": {
-    "explanation": "A service this unit depends on was unavailable.",
+    "explanation": "A service we depend on is unavailable. Try again shortly.",
     "fix": "Run again shortly.",
     "title": "Service unavailable"
   }

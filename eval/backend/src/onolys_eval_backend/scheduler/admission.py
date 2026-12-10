@@ -4,6 +4,8 @@ import logging
 from copy import deepcopy
 from functools import partial
 
+from onolys_api.utils.error_codes import ErrorCode
+
 from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES as ACTIVE,
 )
@@ -56,7 +58,10 @@ def isolated(
         raise
     except Exception as error:
         doc.update(backup)
-        emit(logger, "tick_cell_error", logging.ERROR, cell=key, exc=error)
+        emit(
+            logger, "tick_cell_error", logging.ERROR,
+            cell=key, error_code=ErrorCode.SCHEDULER_ERROR, exc=error,
+        )
         wait = doc["cells_wait"].setdefault(key, {"internal_retries": 0})
         wait["handler_errors"] = wait.get("handler_errors", 0) + 1
         entry = doc["sessions"][sid]
@@ -64,7 +69,7 @@ def isolated(
             not preserve_active or not entry["active_run_id"] or isinstance(error, LookupError)
         )
         if wait["handler_errors"] >= HANDLER_ERROR_LIMIT and can_fail:
-            fail_cell(doc, entry, cell, cells, "scheduler_error")
+            fail_cell(doc, entry, cell, cells, ErrorCode.SCHEDULER_ERROR)
         return None
     if clear_errors and key in doc["cells_wait"]:
         doc["cells_wait"][key].pop("handler_errors", None)

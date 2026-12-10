@@ -13,6 +13,7 @@ from onolys_api.external.firestore.store import (
     query_unowned,
 )
 from onolys_api.external.gcs.blobs import unpack
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine, PriceBook, Route, resolve_cost
 from pydantic import BaseModel, Field
 
@@ -28,6 +29,7 @@ from onolys_eval_backend.constants import (
     ZERO_USAGE,
     StoredCellStatus,
 )
+from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_sessions import canonical_sha256
 from onolys_eval_backend.logs import emit
 
@@ -157,9 +159,10 @@ def claim_cell(db: Db, cell_id: str, owner: str, now: datetime, until: datetime)
             txn.update(ref, _cancelled_cell(now))
             return "terminal"
         if cell.attempt >= cell.max_attempts:
-            txn.update(ref, {"status": "failed", "ended": now,
-                             "error": {"code": "attempts_exhausted"},
-                             "lease_owner": None, "lease_until": None})
+            txn.update(ref, {
+                **failed_update(ErrorCode.ATTEMPTS_EXHAUSTED), "ended": now,
+                "lease_owner": None, "lease_until": None,
+            })
             return "terminal"
         owners = {**cell.attempt_owners, str(cell.attempt + 1): owner}
         if cell.lease_owner:
@@ -203,7 +206,7 @@ def _already_folded(parent: dict, sid: str, cell_id: str) -> bool:
     """Usage and the terminal run reference are committed together by the tick."""
     refs = parent.get("sessions", {}).get(sid, {}).get("runs", ())
     return any(ref["run_id"] == cell_id and ref["status"] in TERMINAL_CELL_STATES
-               and ref.get("error") != "scheduler_error" for ref in refs)
+               and ref.get("error") != ErrorCode.SCHEDULER_ERROR.code for ref in refs)
 
 
 def _group_totals(parent: dict, usage: dict, cost: float, unpriced: bool) -> dict:

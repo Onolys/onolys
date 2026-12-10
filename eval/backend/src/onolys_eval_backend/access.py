@@ -47,5 +47,5 @@ def require_run(repository, run_id: str, uid: str, *, write: bool = False) -> di
     allowed = owned_by(run, uid) if write else can_read_run(run, uid)
     if run is None or not allowed:
         mode = "writable" if write else "readable"
-        error(ErrorCode.NOT_FOUND, detail=f"run {run_id} is absent or not {mode} by the caller")
+        error(ErrorCode.NOT_FOUND, detail=f"requested run is absent or not {mode} by the caller")
     return run

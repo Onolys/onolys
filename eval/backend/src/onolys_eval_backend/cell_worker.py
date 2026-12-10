@@ -24,10 +24,12 @@ from onolys_engine import (
     Engine,
     EngineError,
     LLMConfig,
+    LLMCreditsExhausted,
     MetricsCollector,
     OutputInvalid,
     RunOptions,
     RunRequest,
+    is_transient,
     make_client,
 )
 from pydantic import BaseModel, ConfigDict, Field
@@ -41,6 +43,7 @@ from onolys_eval_backend.constants import (
     ROUTER_COOLDOWN_S,
     ROUTER_INTERNAL_RETRIES,
 )
+from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_sessions import canonical_sha256, read_transcript
 from onolys_eval_backend.logs import emit
 
@@ -62,17 +65,21 @@ def _usage(metrics):
     }
 
 
-def _error_code(error):
-    """Map validation, deadline, configuration, and engine failures to stored cell codes."""
+def _error_code(error: Exception) -> ErrorCode:
+    """Classify a cell failure and preserve specific codes from the engine."""
     if isinstance(error, (OutputInvalid, jsonschema.ValidationError)):
-        return ErrorCode.OUTPUT_INVALID.code
-    if isinstance(error, TimeoutError):
-        return ErrorCode.DEADLINE_EXCEEDED.code
+        return ErrorCode.OUTPUT_INVALID
     if isinstance(error, ConfigError):
-        return "configuration_error"
+        return ErrorCode.CONFIGURATION_ERROR
+    if isinstance(error, TimeoutError):
+        return ErrorCode.DEADLINE_EXCEEDED
+    if isinstance(error, LLMCreditsExhausted):
+        return ErrorCode.PROVIDER_CREDITS_EXHAUSTED
+    if is_transient(error):
+        return ErrorCode.UPSTREAM_UNAVAILABLE
     if isinstance(error, EngineError):
-        return getattr(error, "code", ErrorCode.RUN_FAILED.code)
-    return ErrorCode.INTERNAL_ERROR.code
+        return ErrorCode.from_code(getattr(error, "code", None)) or ErrorCode.RUN_FAILED
+    return ErrorCode.INTERNAL_ERROR
 
 
 class CellWorker:
@@ -180,10 +187,12 @@ class CellWorker:
             except TRANSIENT_STORAGE:
                 raise
             except Exception as error:
-                emit(logger, "cell_failed", logging.ERROR, **fields,
-                     error_code=_error_code(error), exc=error)
-                updates = {"status": "failed", "error": {"code": _error_code(error)},
-                           "usage": _usage(metrics), "report": None, "report_pointer": None}
+                code = _error_code(error)
+                emit(logger, "cell_failed", logging.ERROR, **fields, error_code=code, exc=error)
+                updates = {
+                    **failed_update(code), "usage": _usage(metrics),
+                    "report": None, "report_pointer": None,
+                }
             updates["timing"] = {"elapsed_s": round(monotonic() - started, 3)}
             saved = await asyncio.to_thread(
                 repo.finish_cell, cell_id, owner, cell.attempt, updates,

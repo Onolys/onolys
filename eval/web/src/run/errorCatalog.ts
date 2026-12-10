@@ -1,3 +1,4 @@
+import { ClientErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { ERROR_CATALOG as catalog } from '../generated/metadata';
 
 type ErrorEntry = (typeof catalog)[keyof typeof catalog];
@@ -11,7 +12,7 @@ const GENERIC_FIX = 'Rerun the unit. If it repeats, open the unit logs and repor
 /** Catalog entry for a stored code. Unknown codes show the code verbatim; empty or missing codes give a generic entry. */
 export function describeError(code: string | null | undefined): ErrorInfo {
   const c = (code ?? '').trim();
-  if (!c) return { code: '', title: 'Unknown error', explanation: 'No error code was recorded for this unit.', fix: GENERIC_FIX };
+  if (!c) return { code: '', ...ERROR_CATALOG[ClientErrorCode.UNKNOWN] };
   if (Object.hasOwn(ERROR_CATALOG, c)) return { code: c, ...ERROR_CATALOG[c] };
   return { code: c, title: c, explanation: 'This error code is not recognised in the catalog yet.', fix: GENERIC_FIX };
 }

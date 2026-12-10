@@ -6,6 +6,7 @@ import logging
 from onolys_eval.adapters import report_scores
 
 from onolys_eval_backend.constants import ZERO_USAGE
+from onolys_eval_backend.errors import stored_error_code
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import plan_cells
 
@@ -55,6 +56,7 @@ def _cells(services, doc, *, sessions=None):
                     price = None if cell.usage_unpriced else cell.usage_cost_usd
                 else:
                     price = services.prices.estimate(usage or {}, litellm_id).cost_usd
+                code = stored_error_code(cell.error if cell else ref.get("error"))
                 projected = {
                     "sid": sid, "dataset_session_id": entry["dataset_session_id"],
                     "engine": plan["engine"], "combo_key": plan["combo_key"],
@@ -64,8 +66,7 @@ def _cells(services, doc, *, sessions=None):
                     if cell else ref["status"],
                     "started": cell.started.isoformat() if cell and cell.started else None,
                     "ended": cell.ended.isoformat() if cell and cell.ended else None,
-                    "error": cell.error if cell else (
-                        {"code": ref["error"]} if ref.get("error") else None),
+                    "error": {"code": code} if code else None,
                     "run_info": {**cell.run_info, "usage": {**ZERO_USAGE, **(usage or {})},
                                  "cost_usd_est": price} if cell else None,
                     "gold_ref": gold_ref,

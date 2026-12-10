@@ -9,6 +9,7 @@ from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import InputError, InvalidCodedSpan, SessionTooLong
 
 from onolys_eval_backend.access import require_run
+from onolys_eval_backend.constants import MAX_UNITS
 from onolys_eval_backend.errors import error
 from onolys_eval_backend.eval_sessions import (
     SessionImportError,
@@ -54,8 +55,28 @@ def post_run(request: Request, body: RunRequest):
             detail="run creation rejected: invalid model selection",
             exc=exc,
         )
-    except (RunTooLarge, ModelKindMismatch, RunInputError, SessionImportError) as exc:
-        error(ErrorCode.INVALID_PARAMETERS, detail=f"run creation rejected: {exc}", exc=exc)
+    except RunTooLarge as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"run creation rejected: {exc.count} units exceed the limit of {MAX_UNITS}",
+            exc=exc,
+        )
+    except ModelKindMismatch as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: model kind does not match the evaluation",
+            exc=exc,
+        )
+    except RunInputError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: invalid coding settings", exc=exc,
+        )
+    except SessionImportError as exc:
+        error(
+            ErrorCode.INVALID_PARAMETERS,
+            detail="run creation rejected: session import failed", exc=exc,
+        )
     except DuplicateRuns as exc:
         error(
             ErrorCode.CONFLICT,

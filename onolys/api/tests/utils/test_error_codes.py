@@ -11,8 +11,7 @@ from onolys_api.utils.errors import ERROR_CODES, ErrorDetailModel
 
 pytestmark = pytest.mark.unit
 
-# The wire values of the public contract (the last three only reach logs and delivery handling):
-# they never change.
+# The wire values of the public contract never change.
 CONTRACT_CODES = (
     "unsupported_media_type", "empty_transcript", "invalid_coded_span", "session_too_long",
     "transcript_invalid", "transcript_too_large", "invalid_parameters", "output_invalid",
@@ -23,7 +22,8 @@ CONTRACT_CODES = (
     "speakers_not_separated", "transcription_failed", "rating_invalid", "monthly_cap_reached",
     "interview_cap_reached", "email_unverified", "conflict", "interview_too_long",
     "email_unavailable", "feature_disabled", "no_access", "provider_credits_exhausted",
-    "email_unconfigured", "email_send_failed", "auth_links_failed",
+    "email_unconfigured", "email_send_failed", "auth_links_failed", "enqueue_failed",
+    "configuration_error", "attempts_exhausted", "scheduler_error",
 )
 
 
@@ -58,7 +58,10 @@ def test_pydantic_literal_accepts_exactly_the_registry():
 
 
 def test_retryable_codes_are_the_transient_ones():
-    assert RETRYABLE_CODES == {"upstream_unavailable", "deadline_exceeded", "rate_limited"}
+    assert RETRYABLE_CODES == {
+        "upstream_unavailable", "deadline_exceeded", "rate_limited", "enqueue_failed",
+        "scheduler_error",
+    }
 
 
 def test_category_reads_the_registry():

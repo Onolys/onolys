@@ -8,7 +8,7 @@ together in one event and never sent.
 
 import logging
 from functools import partial
-from typing import NoReturn
+from typing import NoReturn, NotRequired, TypedDict
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +20,27 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
+
+
+class ErrorDetail(TypedDict):
+    """Public registry code and message for an Eval failure."""
+    code: str
+    message: str
+
+
+class ErrorResponse(TypedDict):
+    """Eval's HTTP error envelope."""
+    error: ErrorDetail
+
+
+class _RequestError(ErrorDetail):
+    """A request failure can carry existing runs when a launch conflicts."""
+    matches: NotRequired[list[dict]]
+
+
+def error_detail(code: ErrorCode) -> ErrorDetail:
+    """Build the public error content from the registry."""
+    return {"code": code.code, "message": code.message}
 
 
 def _log(code: ErrorCode, detail: str | None, exc: BaseException | None) -> None:
@@ -44,10 +65,22 @@ def error(
     `matches` is structured data for a `conflict` over existing runs, sent in the body.
     """
     _log(code, detail, exc)
-    body: dict = {"code": code.code, "message": code.message}
+    body: _RequestError = {**error_detail(code)}
     if matches is not None:
         body["matches"] = matches
     raise HTTPException(code.http_status, detail=body)
+
+
+def failed_update(code: ErrorCode, *, include_message: bool = False) -> dict:
+    """Store the registry code for failed work, with the public message for upload status."""
+    stored = error_detail(code) if include_message else {"code": code.code}
+    return {"status": "failed", "error": stored}
+
+
+def stored_error_code(stored: object) -> str | None:
+    """Read only the code from a saved error, including historical scalar outcomes."""
+    code = stored.get("code") if isinstance(stored, dict) else stored
+    return code if isinstance(code, str) and code else None
 
 
 def integer_label(value: object) -> str:
@@ -60,7 +93,7 @@ def install_error_handler(app: FastAPI) -> None:
 
     def render(code: ErrorCode, status: int) -> JSONResponse:
         return JSONResponse(
-            {"error": {"code": code.code, "message": code.message}}, status_code=status
+            {"error": error_detail(code)}, status_code=status
         )
 
     @app.exception_handler(StarletteHTTPException)

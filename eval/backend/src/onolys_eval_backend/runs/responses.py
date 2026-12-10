@@ -50,11 +50,6 @@ class RunErrorCode(TypedDict):
     code: str
 
 
-class UnitError(RunErrorCode):
-    """A unit failure with an error code and optional client-facing detail."""
-    message: NotRequired[str]
-
-
 class SavedRun(TypedDict):
     """The identity and current state of a persisted evaluation run."""
     run_id: str
@@ -108,7 +103,7 @@ class RunUnit(TypedDict):
     combo_key: str
     repeat: int
     status: UnitStatus
-    error: UnitError | None
+    error: RunErrorCode | None
     stage: NotRequired[str]
     started: NotRequired[str | None]
     ended: NotRequired[str | None]

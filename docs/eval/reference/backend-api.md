@@ -68,6 +68,7 @@ Every failure body is `{"error": {"code", "message"}}`. The `code` is a member o
 | Invalid cursor, filter, run selection (incl. a selection over the compare read limit), upload field, body or task payload | `invalid_parameters` (422) |
 | Run still active when deleting, upload not ready, nothing to compare yet | `invalid_state` (409) |
 | Duplicate launch, changed saved inputs (transcript or gold), a lost speaker-choice race | `conflict` (409) |
+| Declared recording size exceeds the signed-target limit | `body_too_large` (413) |
 | Storage or catalog unavailable | `upstream_unavailable` (503) |
 | Transcription ran past its budget (stored on the upload) | `deadline_exceeded` |
 

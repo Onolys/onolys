@@ -10,7 +10,7 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.errors import error
+from onolys_eval_backend.errors import ErrorDetail, error, stored_error_code
 from onolys_eval_backend.eval_group import read_record, update_record
 
 
@@ -20,19 +20,13 @@ class UploadSpeaker(TypedDict):
     samples: list[str]
 
 
-class UploadError(TypedDict):
-    """Stable failure code and its registry message for an upload that could not proceed."""
-    code: str
-    message: str
-
-
 class UploadResponse(TypedDict):
     """Progress and speaker choices for a transcript or recording upload."""
     upload_id: str
     status: Literal["awaiting_upload", "ready", "awaiting_speakers", "transcribing", "failed"]
     has_gold: bool
     speakers: list[UploadSpeaker]
-    error: NotRequired[UploadError]
+    error: NotRequired[ErrorDetail]
 
 
 class UploadTarget(TypedDict):
@@ -52,12 +46,6 @@ def utc_now():
     return datetime.now(UTC)
 
 
-def failed_update(code: ErrorCode) -> dict:
-    """Stored upload update for a failure: the code and its registry message."""
-    stored: UploadError = {"code": code.code, "message": code.message}
-    return {"status": "failed", "error": stored}
-
-
 def bundle(request):
     """Find the application services shared by upload routes and background tasks."""
     return request.app.state.services
@@ -69,7 +57,7 @@ async def read_upload(request, upload_id):
         owned_upload, bundle(request).repository, upload_id, request.state.user_uid
     )
     if saved is None:
-        error(ErrorCode.NOT_FOUND)
+        error(ErrorCode.NOT_FOUND, detail="requested upload is absent or not owned by the caller")
     return saved
 
 
@@ -93,8 +81,9 @@ def response(upload_id, saved):
         "has_gold": saved["has_gold"],
         "speakers": saved.get("speakers", []),
     }
-    if saved.get("error"):
-        data["error"] = saved["error"]
+    if code := stored_error_code(saved.get("error")):
+        registered = ErrorCode.from_code(code) or ErrorCode.INTERNAL_ERROR
+        data["error"] = {"code": code, "message": registered.message}
     return data
 
 

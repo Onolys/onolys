@@ -106,7 +106,7 @@ def get_report(request: Request, tab_id: str, data: CompareView):
     if tab is None:
         error(
             ErrorCode.NOT_FOUND,
-            detail=f"report {family.id} has no tab {tab_id!r}; tabs {[t.id for t in family.tabs]}",
+            detail=f"tab_id did not match any of the {len(family.tabs)} tabs in report {family.id}",
         )
     return {**evaluate(tab, data, data.keys),
             "meta": {**envelope(data), "cohorts": data.metrics.cohorts}}
@@ -157,15 +157,18 @@ def reasoning(v: CompareView, code: str | None = None, combo: str | None = None,
               session: str | None = None, kind: str | None = None,
               cursor: str | None = Query(None, max_length=2048)):
     """Page through coding evidence and eligible human notes, grouped by code or rating."""
-    if combo is not None and combo not in v.keys or code and code not in (*COUNT_IDS, *GLOBAL_IDS) \
-            or kind not in (None, "global"):
+    invalid_filters = [name for name, invalid in (
+        ("combo", combo is not None and combo not in v.keys),
+        ("code", bool(code) and code not in (*COUNT_IDS, *GLOBAL_IDS)),
+        ("kind", kind not in (None, "global")),
+    ) if invalid]
+    if invalid_filters:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"filter rejected: combo {combo!r}, code {code!r}, kind {kind!r} "
-            "(combo must be selected; code a count or global id; kind global)",
+            detail=f"invalid reasoning filters: {', '.join(invalid_filters)}",
         )
     if session is not None and session not in v.projection.sessions:
-        error(ErrorCode.NOT_FOUND, detail=f"session {session!r} is not in the selected runs")
+        error(ErrorCode.NOT_FOUND, detail="session filter did not match any selected session")
     scope = [sorted(v.keys), code, combo, session, kind]
     offset = _cursor_decode(cursor, scope) if cursor else 0
     rows = []

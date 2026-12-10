@@ -18,12 +18,11 @@ from onolys_eval_backend.constants import (
     TRANSCRIBE_DEADLINE_S,
     UPLOADS_PREFIX,
 )
-from onolys_eval_backend.errors import error, integer_label
+from onolys_eval_backend.errors import error, failed_update, integer_label
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.uploads.common import (
     bundle,
     discard_candidate,
-    failed_update,
     read_json,
     utc_now,
     write_json,
@@ -119,14 +118,18 @@ async def dispatch_transcribe(services, body: dict):
         )
         delivery = await chain.deliver(job, n, start)
         if delivery.state == "expired":
-            await transition(services, uid, current, failed_update(ErrorCode.DEADLINE_EXCEEDED))
+            await transition(
+                services, uid, current,
+                failed_update(ErrorCode.DEADLINE_EXCEEDED, include_message=True),
+            )
         elif delivery.state == "done":
             await _finish_transcription(services, uid, current, saved, delivery.completion)
     except SttEnqueueError:
         raise  # Delivery stays retryable; it must not become a provider failure.
     except Exception as exc:
-        emit(logger, "transcribe_failed", logging.ERROR, exc=exc, upload_id=uid)
-        await transition(services, uid, current, failed_update(ErrorCode.TRANSCRIPTION_FAILED))
+        code = ErrorCode.TRANSCRIPTION_FAILED
+        emit(logger, "transcribe_failed", logging.ERROR, exc=exc, upload_id=uid, error_code=code)
+        await transition(services, uid, current, failed_update(code, include_message=True))
     return {"status": "ok"}
 
 

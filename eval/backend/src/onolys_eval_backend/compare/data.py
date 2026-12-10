@@ -80,7 +80,8 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
         projection = loader.load(run_ids)
     except SourceNotFound as exc:
         raise CompareError(
-            ErrorCode.NOT_FOUND, f"a selected run is absent: runs {sorted(run_ids)}"
+            ErrorCode.NOT_FOUND,
+            f"at least one of the {len(run_ids)} selected runs is no longer available",
         ) from exc
     except GoldHashMismatch as exc:
         raise CompareError(
@@ -89,7 +90,7 @@ def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> ComparePro
     except ReadLimitExceeded as exc:
         raise CompareError(
             ErrorCode.INVALID_PARAMETERS,
-            f"runs {sorted(run_ids)} exceed the compare read limit (group {exc})",
+            f"at least one of the {len(run_ids)} selected runs exceeds the compare read limit",
         ) from exc
     blocked = gate(projection.group, projection.attempts)
     if blocked:

@@ -1,3 +1,4 @@
+import { ApiErrorCode } from '../../../onolys/web/src/api/errorCodes';
 import { createAuthReplayFetch } from '@ds/auth';
 
 export interface AuthFetchDeps {
@@ -20,7 +21,7 @@ export function createAuthFetch({ fetch: doFetch, getToken, onUnauthorized, onFo
     if (res.status === 403) {
       const body = await res.clone().json().catch(() => null);
       const code = body?.error?.code;
-      onForbidden(code === 'email_unverified' || code === 'no_access' ? code : undefined);
+      onForbidden(code === ApiErrorCode.EMAIL_UNVERIFIED || code === ApiErrorCode.NO_ACCESS ? code : undefined);
     }
     return res;
   };

@@ -238,7 +238,9 @@ def test_bad_manifest_detail_is_503_and_logged(catalog_services, change, caplog)
         response = client(catalog_services).get("/v1/datasets/synthetic", headers=AUTH)
     assert_registry_error(response, ErrorCode.UPSTREAM_UNAVAILABLE)
     records = [r for r in caplog.records if r.getMessage() == "api_error"]
-    assert ["dataset synthetic" in r.fields["detail"] for r in records] == [True]
+    (record,) = records
+    assert record.fields["detail"] == "requested dataset could not be read"
+    assert "synthetic" not in record.fields["detail"]
     assert "must-never-leak" not in response.text
     assert all("must-never-leak" not in r.fields["detail"] for r in records)
 
@@ -407,7 +409,8 @@ def test_unavailable_upload_returns_registry_code_and_logs_detail_with_exception
     expected = ErrorCode(code)
     assert response.json() == {"error": {"code": code, "message": expected.message}}
     (record,) = [r for r in caplog.records if r.getMessage() == "api_error"]
-    assert record.fields["error_code"] == expected and "missing" in record.fields["detail"]
+    assert record.fields["error_code"] == expected and "upload" in record.fields["detail"]
+    assert "missing" not in record.fields["detail"]
     assert "store down" not in response.text and "store down" not in record.fields["detail"]
 
 

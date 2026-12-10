@@ -2,11 +2,13 @@
 
 import json
 import logging
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 from helpers.app import AUTH, client
 from helpers.errors import assert_registry_error
+from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.errors import error
@@ -38,6 +40,19 @@ def _api_errors(caplog):
             }},
             ErrorCode.INVALID_PARAMETERS, "size is dict",
             id="audio_invalid_size",
+        ),
+        pytest.param(
+            {"method": "POST", "url": "/v1/uploads/audio", "json": {
+                "filename": f"{SECRET}.wav", "size": MAX_UPLOAD_BYTES + 1,
+            }},
+            ErrorCode.BODY_TOO_LARGE, f"recording size {MAX_UPLOAD_BYTES + 1}",
+            id="signed_recording_size",
+        ),
+        pytest.param(
+            {"method": "POST", "url": "/v1/runs/saved/delete",
+             "json": {"confirm_run_id": SECRET}},
+            ErrorCode.INVALID_PARAMETERS, "confirm_run_id does not match",
+            id="delete_confirmation",
         ),
         pytest.param(
             {"method": "POST", "url": "/tasks/tick", "json": {"n": {SECRET: 1}}},
@@ -137,8 +152,6 @@ def test_upload_rejection_logs_no_filename_or_unknown_media_type(caplog, path, b
 
 
 def test_all_sessions_reports_unavailable_without_logging_an_error(caplog):
-    from types import SimpleNamespace
-
     from onolys_eval.summary.source import SourceNotFound
     from onolys_eval.summary.transcript_view import TranscriptChanged
 
@@ -194,3 +207,74 @@ def test_no_detail_and_no_exception_logs_nothing(caplog):
     with caplog.at_level(logging.DEBUG), pytest.raises(HTTPException):
         error(ErrorCode.NOT_FOUND)
     assert _api_errors(caplog) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "params", "code", "context"),
+    [
+        (f"/reports/{SECRET}", {}, ErrorCode.NOT_FOUND, "tab_id"),
+        ("/reasoning", {"combo": SECRET, "code": SECRET, "kind": SECRET},
+         ErrorCode.INVALID_PARAMETERS, "combo, code, kind"),
+        ("/reasoning", {"session": SECRET}, ErrorCode.NOT_FOUND, "session filter"),
+    ],
+)
+def test_compare_rejections_keep_filter_context_without_input(caplog, path, params, code, context):
+    from onolys_eval_backend.reports_routes import load_view
+
+    c = client()
+    view = SimpleNamespace(
+        keys=["run"],
+        projection=SimpleNamespace(group={"combos": [{"engine": "miti"}]}, sessions={}),
+    )
+    c.app.dependency_overrides[load_view] = lambda: view
+
+    assert_registry_error(c.get(f"/v1/compare{path}", params=params, headers=AUTH), code)
+    (event,) = _api_errors(caplog)
+    assert context in event.fields["detail"]
+    assert SECRET not in event.fields["detail"]
+
+
+@pytest.mark.parametrize("rerun", [False, True])
+def test_launch_failure_logs_context_without_exception_text(caplog, monkeypatch, rerun):
+    from onolys_eval_backend import read_runs
+    from onolys_eval_backend.runs import routes
+    from onolys_eval_backend.runs.responses import ModelKindMismatch
+
+    def reject(*args):
+        raise ModelKindMismatch(SECRET, SECRET)
+
+    c = client()
+    if rerun:
+        monkeypatch.setattr(read_runs, "require_run", lambda *args, **kwargs: {})
+        monkeypatch.setattr(read_runs, "rerun_saved", reject)
+        response = c.post("/v1/runs/saved/rerun", headers=AUTH)
+    else:
+        monkeypatch.setattr(routes, "create_run", reject)
+        response = c.post("/v1/runs", headers=AUTH, json={
+            "input": {"dataset_id": "dataset", "session_ids": ["one"]},
+            "engines": ["miti"], "selection": {"models": ["fixture"]},
+        })
+
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    (event,) = _api_errors(caplog)
+    assert "model kind" in event.fields["detail"]
+    assert SECRET not in event.fields["detail"]
+
+
+@pytest.mark.parametrize("stored", ["provider_error", {"code": "provider_error", "message": SECRET}])
+def test_saved_run_keeps_historical_code_and_drops_stored_detail(stored):
+    from onolys_eval_backend.read_runs import run_summary
+
+    summary = run_summary("saved", {"error": stored}, "owner")
+    assert summary["error"] == {"code": "provider_error"}
+
+
+def test_upload_status_uses_the_registry_for_saved_errors():
+    from onolys_eval_backend.uploads.common import response
+
+    saved = {"status": "failed", "has_gold": False, "error": {
+        "code": ErrorCode.TRANSCRIPTION_FAILED.code, "message": SECRET,
+    }}
+    assert response("upload", saved)["error"] == {
+        "code": ErrorCode.TRANSCRIPTION_FAILED.code, "message": ErrorCode.TRANSCRIPTION_FAILED.message,
+    }

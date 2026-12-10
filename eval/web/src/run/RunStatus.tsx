@@ -8,12 +8,15 @@ export function partialStatusText(run: PartialRunStatus): string | null {
   if (run.status !== 'partial') return null;
   return `Partial — ${run.cancelled_at ? `cancelled at ${formatDate(run.cancelled_at, { time: true })}, ` : ''}${run.done_units} of ${run.total_units} runs done`;
 }
-const RUN_START_FAILURE = 'enqueue_failed';
-/** Give recovery advice for an enqueue failure and show the backend code for other run failures. */
+/** Give recovery advice for known run failures and identify any other stored code. */
 export function runErrorMessage(run: Pick<RunSummary, 'status' | 'error'>): string | null {
   if (run.status !== 'failed' || !run.error) return null;
-  if (run.error.code === RUN_START_FAILURE) { const entry = ERROR_CATALOG[RUN_START_FAILURE]; return `${entry.explanation} ${entry.fix}`; }
-  return `Run failed: ${run.error.code}`;
+  const { code } = run.error;
+  if (Object.hasOwn(ERROR_CATALOG, code)) {
+    const entry = ERROR_CATALOG[code];
+    return `${entry.explanation} ${entry.fix}`;
+  }
+  return `Run failed: ${code}`;
 }
 /** Announce a failed run's message as an alert when there is an error to show. */
 export function RunErrorNote({ run }: { run: Pick<RunSummary, 'status' | 'error'> }) {
