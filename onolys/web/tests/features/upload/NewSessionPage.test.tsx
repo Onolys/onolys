@@ -747,7 +747,7 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     server.use(respond.usage(usage()));
     transcriptSuccess();
     await act(() => queryClient.invalidateQueries({ queryKey: ["usage"] }));
-    expect(startBtn()).toBeEnabled();
+    await waitFor(() => expect(startBtn()).toBeEnabled());
     await userEvent.click(startBtn());
     await arrived(router);
     expect(creates()).toHaveLength(1);
