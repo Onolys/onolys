@@ -3,6 +3,8 @@ import { ComboTag } from '../../ui/ComboTag';
 import type { ComboLegendEntry } from '../compareTypes';
 import type { NA, PivotCell, PivotSpec, ReportRow } from './types';
 
+export const DETECTION_COST_HINT = 'Includes usage recorded during retries and for failed or cancelled units.';
+
 export const METRIC_LABELS: Record<string, string> = {
   count_error: 'Count error', globals_exact: 'Globals exact match', line_accuracy: 'Line match accuracy', macro_f1: 'Line match macro F1',
   ops_cost: 'Cost', ops_time: 'Time', ops_failures: 'Fails', level_agreement: 'Same MITI level', repeat_agreement: 'Repeat agreement',

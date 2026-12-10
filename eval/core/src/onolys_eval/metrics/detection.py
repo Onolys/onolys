@@ -49,7 +49,7 @@ def clinician_detection_accuracy(data, combos: Sequence[str], **opts) -> MetricR
     return MetricResult(rows)
 
 
-@metric("detection_item", better="higher")
+@metric("detection_item", better=None)
 def detection_item(data, combos: Sequence[str], **opts) -> MetricResult:
     """Per session and combo: correct repeats (`value`) out of scored (`n`) and run (`of`)."""
     grouped = _by_combo_session(data)
@@ -80,8 +80,9 @@ def detection_cost(data, combos: Sequence[str], *, by_session: bool | None = Non
     for key in combos:
         mine = grouped.get(key, {})
         if by_session is not False:
-            rows.extend(_cost_row(key, sid, cost_for_cells(mine.get(sid, ()), data.models[key]))
-                        for sid in data.session_ids)
+            for sid in data.session_ids:
+                cost = cost_for_cells(mine.get(sid, ()), data.models[key], include_cancelled=True)
+                rows.append(_cost_row(key, sid, cost))
         if by_session is not True:
             rows.append(_cost_row(key, None, data.ops[key]["cost"]))
     return MetricResult(rows)

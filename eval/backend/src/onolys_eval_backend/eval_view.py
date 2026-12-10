@@ -89,8 +89,10 @@ def _cells(services, doc, *, sessions=None):
                     "gold_ref": gold_ref,
                 }
                 if detection and cell and cell.status == "done":
-                    projected["detection_verdict"] = detection_verdict(cell.report)
-                    projected["detection_report_pointer"] = cell.report_pointer
+                    if cell.report_pointer is None:
+                        projected["detection_verdict"] = detection_verdict(cell.report)
+                    else:
+                        projected["detection_overflow_cell"] = cell
                 out.append((projected, plan, entry, cell))
     return out
 

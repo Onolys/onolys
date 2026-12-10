@@ -56,14 +56,20 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
     selection = {field: SEL1[field] + SELECTION_JEV[field] for field in SEL1}
     ids = launch(http, services, selection=selection)
     repo = services.repository
-    first, *others = repo.list_cells(ids[0])
+    first, cancelled, free = repo.list_cells(ids[0])
     repo.cells.document(first.cell_id).update({
         "attempt": 2, "attempt_usage": {"1": {"calls": 1}, "2": {"calls": 1}},
         "usage": {"calls": 2, "input_tokens": 1_000_000, "cost_usd": 88.0},
         "usage_cost_usd": 0.125, "usage_unpriced": False,
     })
-    for cell in others:
-        repo.cells.document(cell.cell_id).update({"usage_cost_usd": 0.0, "usage_unpriced": False})
+    repo.cells.document(cancelled.cell_id).update({
+        "status": "cancelled", "attempt_usage": {"1": {"calls": 1}},
+        "usage_cost_usd": 0.25, "usage_unpriced": False,
+    })
+    repo.cells.document(free.cell_id).update({"usage_cost_usd": 0.0, "usage_unpriced": False})
+    repo.update_run(ids[0], {
+        "status": "partial", "done_units": 2, "completed_units": 2, "cancelled_units": 1,
+    })
     per_run_reads = []
     list_cells = repo.list_cells
 
@@ -98,16 +104,19 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
             assert 0.0 <= row["value"] <= 1.0 and row["n"] == 1 and row["of"] == 1
     assert {(r["session"], r["combo"]) for r in grid["rows"]} == {
         (s, k) for s in out["meta"]["session_labels"] for k in ids}
+    assert not any(row["best"] for row in grid["rows"])
     assert {(r["session"], r["combo"]) for r in costs["rows"]} == {
         (s, k) for s in out["meta"]["session_labels"] for k in ids}
     (priced_run,) = [row for row in board["rows"]
                      if row["metric"] == "detection_cost" and row["combo"] == ids[0]]
-    assert priced_run["value"] == pytest.approx(0.125)
+    (priced_session,) = [row for row in costs["rows"] if row["combo"] == ids[0]]
+    assert priced_run["value"] == priced_session["value"] == pytest.approx(0.375)
     meta = out["meta"]
     assert meta["run_ids"] == sorted(ids) or set(meta["run_ids"]) == set(ids)
     assert all(c["engine"] == DETECT_ENGINE for c in meta["combos"])
     assert {c["model"] for c in meta["combos"]} == {"claude", "typesafe"}
-    assert meta["coverage"]["runs_done"] == meta["coverage"]["runs_total"] == 6
+    assert meta["coverage"]["eval_status"] == "partial"
+    assert (meta["coverage"]["runs_done"], meta["coverage"]["runs_total"]) == (5, 6)
     assert get(http, ids, "/nope").status_code == 404
 
 
@@ -164,7 +173,9 @@ def test_terminal_detection_without_two_known_speakers_has_failure_rows(services
     assert board["detection_cost"]["na"]["reason"] == "no usage recorded"
 
 
-def test_detection_uses_overflow_output_and_excludes_invalid_completed_verdicts(services):
+def test_detection_uses_overflow_output_and_excludes_invalid_completed_verdicts(
+    services, monkeypatch,
+):
     http = client(services=services)
     (rid,) = launch(http, services, selection=SEL1, repeats=3)
     repo = services.repository
@@ -178,6 +189,11 @@ def test_detection_uses_overflow_output_and_excludes_invalid_completed_verdicts(
         repo.cells.document(cell.cell_id).update(
             {"report": None, "report_pointer": pointer.model_dump()})
     repo.cells.document(missing_report.cell_id).update({"report": None})
+
+    def unexpected_cell_read(*args):
+        pytest.fail("Reading a detection report blob must reuse the bulk-loaded cell")
+
+    monkeypatch.setattr(repo, "get_cell", unexpected_cell_read)
     response = get(http, [rid])
     assert response.status_code == 200, response.text
     meta = response.json()["meta"]

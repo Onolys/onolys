@@ -4,7 +4,7 @@ import { EvalLink } from '../../CompareLink';
 import type { CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
 import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
-import { comboIndex, comboLetterOf, fmtRow, hasBestMark, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
+import { DETECTION_COST_HINT, comboIndex, comboLetterOf, fmtRow, hasBestMark, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
 import { Button, StatusChip, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
@@ -58,7 +58,9 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
               const bias = !bad && !r.na && num(r.extra.bias) !== null ? signed(num(r.extra.bias)!) : null;
               const next = open(key, id);
               const shown = hideScore ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{fmtRow(r)}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && !detectionSession && <small>n={r.n} · {r.repeats} repeats</small>}</>;
-              return <TableCell key={key} title={best ? 'Best in row' : !detectionSession && r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
+              const title = r.metric === 'detection_cost' && r.value !== null && !r.na ? DETECTION_COST_HINT
+                : best ? 'Best in row' : !detectionSession && r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined;
+              return <TableCell key={key} title={title} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
                 {linked ? <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>{shown}</EvalLink> : <span>{shown}</span>}{best && <span className="ui-sr">best in row</span>}</TableCell>;
             })}
           </TableRow>;

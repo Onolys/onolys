@@ -133,14 +133,19 @@ def comparison_common(group, selected, final, unscored, *, paired, has_human=Fal
     }
 
 
+def selected_combos(group: dict, run_ids: Sequence[str]) -> list[dict]:
+    """Return combo metadata in the order requested by the caller."""
+    available = {c["combo_key"]: c for c in group["combos"]}
+    return [available[key] for key in run_ids]
+
+
 def load_compare_data(loader: CompareLoader, prices: PriceBook,
                       run_ids: Sequence[str]) -> CompareData:
     """Read selected runs and compute session metrics and operations."""
     projection = load_projection(loader, run_ids)
     group = projection.group
-    available = {c["combo_key"]: c for c in group["combos"]}
     keys = list(run_ids)
-    selected = [available[k] for k in keys]
+    selected = selected_combos(group, keys)
     pairs = [(r.cell, r.parsed) for r in projection.runs]
     runs, bad = split_parsed(pairs)
     sessions = [SessionInput(sid, s.gold, runs.get(sid, {}))

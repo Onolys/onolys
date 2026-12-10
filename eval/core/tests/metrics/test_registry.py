@@ -59,7 +59,7 @@ def test_duplicate_id_rejected():
     assert registry.METRICS["acc"].fn is first
 
 
-def test_better_must_be_higher_or_lower():
+def test_invalid_ranking_direction_is_rejected():
     with pytest.raises(ValueError, match="better"):
         metric("x", better="bigger")
 

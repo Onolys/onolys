@@ -56,7 +56,7 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
 | `POST` | `/tasks/transcribe` | Transcribe a saved recording for speaker confirmation. |
 
-For Compare, `runs` takes up to four comma-separated IDs. The backend checks the pinned inputs for session-set compatibility before comparing results. An inaccessible run yields `404 not_found`. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code. Selections that are still running return `409 invalid_state`. Finished selections require at least one completed unit for coding or at least one completed or failed unit for detection.
+For Compare, `runs` takes up to four comma-separated IDs. An inaccessible run yields `404 not_found`. For detection, `GET /v1/compare/reports` lists the available tabs after checking access, even while the selected runs are active. Reading a tab's results checks pinned inputs for session-set compatibility and returns `409 invalid_state` while a selected run is active. Finished selections require at least one completed unit for coding or at least one completed or failed unit for detection. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code.
 
 ## Errors
 
@@ -88,7 +88,7 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 
 Import requires one confirmed clinician speaker, at least one client turn and a role on each turn. Assigning the same speaker label to both roles is an input error. A transcript with distinct labels can still have a client labeled `unknown`. The detector skips unknown speaker turns, so a session with fewer than two known speakers fails with `speakers_not_separated` and contributes no accuracy. [Session import](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [speaker validation](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
 
-The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose one of two labels, `clinician` or `client`, for speaker A. The cell worker maps the answer to an original speaker label, compares it with the confirmed clinician and saves a `detection.v1` output. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
+The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose one of two labels, `clinician` or `client`, for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares it with the confirmed clinician and saves a `detection.v1` output. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
 
 | Field | Meaning |
 |---|---|

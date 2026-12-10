@@ -4,7 +4,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from onolys_api.external.gcs.blobs import BlobNotFoundError, unpack
+from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.summary.source import SourceNotFound
 
@@ -142,11 +142,11 @@ class ServiceEvalRunSource:
 
     def detection_verdict(self, cell: dict) -> bool | None:
         """Read a verdict from the authorized cell projection, fetching only overflow blobs."""
-        pointer = cell.get("detection_report_pointer")
-        if pointer is None:
+        overflow_cell = cell.get("detection_overflow_cell")
+        if overflow_cell is None:
             return cell.get("detection_verdict")
         try:
-            return eval_view.detection_verdict(unpack(self.services.blobs, pointer))
+            return eval_view.detection_verdict(self.services.repository.get_report(overflow_cell))
         except (BlobNotFoundError, ValueError):
             return None
 

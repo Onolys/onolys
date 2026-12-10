@@ -2,7 +2,7 @@ import { ComboTag } from '../../../ui/ComboTag';
 import { EvalLink } from '../../CompareLink';
 import type { CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
-import { comboIndex, comboLabelOf, comboLetterOf, fmtRow, itemLabel, metricLabel, num, pivotRows, round2, uniq } from '../helpers';
+import { DETECTION_COST_HINT, comboIndex, comboLabelOf, comboLetterOf, fmtRow, itemLabel, metricLabel, num, pivotRows, round2, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, PivotSpec, ReportRow } from '../types';
 import { StatusChip, DataTable, type Column } from '@ds';
@@ -20,7 +20,7 @@ function Cell({ row }: { row: ReportRow | undefined }) {
   if (row.na) return <><span className="chart-na-text">n/a</span><small>{row.na.reason}</small></>;
   const fails = row.metric === 'ops_failures' ? failureList(row) : [];
   return <>
-    {row.metric === 'ops_failures' ? (fails.length ? fails.map(f => <span key={f.code} className="chart-code" title={`${f.count} × ${f.code}`}>{f.count} × {f.code}</span>) : <span>0</span>) : <span>{fmtRow(row)}</span>}
+    {row.metric === 'ops_failures' ? (fails.length ? fails.map(f => <span key={f.code} className="chart-code" title={`${f.count} × ${f.code}`}>{f.count} × {f.code}</span>) : <span>0</span>) : <span title={row.metric === 'detection_cost' ? DETECTION_COST_HINT : undefined}>{fmtRow(row)}</span>}
     {row.best && <span className="chart-best">★ best</span>}
     <small>{row.of > 0 ? `${row.n} of ${row.of} paired` : `n=${row.n}`}</small>
   </>;

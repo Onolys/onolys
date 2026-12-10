@@ -426,6 +426,7 @@ it('shows detection counts over scored repeats and session costs in the detectio
  expect(within(data.getByRole('table', { name: 'Per session data' })).queryByText(/★ best/)).toBeNull();
  const costs = within(screen.getByRole('table', { name: 'Cost by session' }));
  expect(costs.getByText('$0.000008')).toBeTruthy();
+ expect(costs.getByTitle(/failed or cancelled units/)).toBeTruthy();
  expect(costs.getByText('no usage recorded')).toBeTruthy();
  expect(client.compareReport).toHaveBeenCalledExactlyOnceWith(runs, 'clinician-detection', expect.any(AbortSignal));
 });

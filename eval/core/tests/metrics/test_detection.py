@@ -19,7 +19,8 @@ def cell(sid, repeat=1, combo="a", status="done", attempt=0, usage=USAGE, cost=2
 def data(cells, correct, sessions=("s1", "s2"), keys=("a",), models=None):
     """`correct` maps (sid, combo, repeat) to the cell's stored `correct` flag."""
     models = models or dict.fromkeys(keys, "m")
-    ops = operational(cells, [{"combo_key": k, "litellm_id": models[k]} for k in keys])
+    ops = operational(cells, [{"combo_key": k, "litellm_id": models[k]} for k in keys],
+                      include_cancelled_cost=True)
     return SimpleNamespace(keys=list(keys), session_ids=list(sessions), cells=cells,
                            correct=correct, models=models, ops=ops)
 
@@ -61,12 +62,14 @@ def test_no_scored_sessions_is_na():
     assert row.value is None and row.na and row.n == 0 and row.of == 1 and not row.best
 
 
-def test_item_rows_per_session_and_combo_count_correct_of_repeats():
-    cells = [cell("s1", 1), cell("s1", 2), cell("s1", 1, combo="b")]
-    d = data(cells, {("s1", "a", 1): True, ("s1", "a", 2): True, ("s1", "b", 1): False},
+def test_item_rows_keep_their_counts_without_ranking_unequal_repeat_coverage():
+    cells = [cell("s1", 1), cell("s1", 2), cell("s1", 3), cell("s1", 1, combo="b")]
+    d = data(cells, {("s1", "a", 1): True, ("s1", "a", 2): True, ("s1", "a", 3): False,
+                     ("s1", "b", 1): True},
              sessions=("s1",), keys=("a", "b"))
-    got = {(r.session, r.combo): (r.value, r.n, r.of) for r in rows("detection_item", d)}
-    assert got == {("s1", "a"): (2, 2, 2), ("s1", "b"): (0, 1, 1)}
+    got = {(r.session, r.combo): (r.value, r.n, r.of, r.best)
+           for r in rows("detection_item", d)}
+    assert got == {("s1", "a"): (2, 3, 3, False), ("s1", "b"): (1, 1, 1, False)}
 
 
 def test_best_marked_higher_accuracy():
@@ -79,15 +82,19 @@ def test_best_marked_higher_accuracy():
 
 def test_cost_per_session_and_total_use_saved_cost_once_including_retries_and_zero():
     cells = [cell("s1", 1, cost=35), cell("s1", 1, attempt=1, cost=2),
-             cell("s1", 2, status="failed", cost=3), cell("s2", 1, cost=0)]
+             cell("s1", 2, status="failed", cost=3), cell("s2", 1, cost=0),
+             cell("s2", 2, status="cancelled", cost=4),
+             cell("s2", 3, status="cancelled", usage=None)]
     d = data(cells, {})
     got = {r.session: r for r in rows("detection_cost", d)}
-    assert got["s1"].value == pytest.approx(5.0) and got["s2"].value == 0
-    assert got[None].value == pytest.approx(5.0) and got[None].n == 3
+    assert got["s1"].value == pytest.approx(5.0)
+    assert (got["s2"].value, got["s2"].n) == (4.0, 2)
+    assert got[None].value == pytest.approx(9.0) and got[None].n == 4
 
 
 def test_unpriced_cost_is_na_not_zero():
-    d = data([cell("s1", cost=None), cell("s2", cost=0)], {}, models={"a": "unpriced/model"})
+    d = data([cell("s1", status="cancelled", cost=None), cell("s2", cost=0)], {},
+             models={"a": "unpriced/model"})
     got = {r.session: r for r in rows("detection_cost", d)}
     assert got["s2"].value == 0
     assert got[None].value is None and got[None].na == {"reason": "no price for unpriced/model"}
@@ -101,7 +108,7 @@ def test_missing_usage_is_na():
 
 def test_registry_ids_unique_and_directions():
     ids = ["clinician_detection_accuracy", "detection_item", "detection_cost"]
-    assert [METRICS[i].better for i in ids] == ["higher", "higher", "lower"]
+    assert [METRICS[i].better for i in ids] == ["higher", None, "lower"]
     with pytest.raises(ValueError, match="duplicate"):
         from onolys_eval.metrics.registry import metric
         metric("detection_cost", better="lower")(lambda d, c: None)

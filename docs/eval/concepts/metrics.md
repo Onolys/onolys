@@ -62,7 +62,7 @@ A **clinician detection** run asks which speaker is the clinician once per sessi
 |---|---|
 | Clinician detection accuracy | Per session, the share of scored repeats that picked the right speaker. Then average over sessions with equal weight. Only completed repeats with a saved verdict enter the calculation. Sessions without scored repeats show n/a and are excluded from the average. |
 | Per-session detection | Correct repeats out of scored repeats for each session and run. This fills the per-session grid. |
-| Detection cost | Estimated USD per session and in total from saved attempt accounting, including recorded costs from failures and retries. The estimate shows n/a when no usage was recorded or any recorded usage is unpriced. |
+| Detection cost | Estimated USD per session and in total from saved attempt accounting. Includes usage recorded during retries and usage from units that failed or were cancelled. The estimate shows n/a when no usage was recorded or any recorded usage is unpriced. |
 
 See [detection calculations](../../../eval/core/src/onolys_eval/metrics/detection.py) and the [detection report layout](../../../eval/backend/src/onolys_eval_backend/reports/detection.yaml).
 

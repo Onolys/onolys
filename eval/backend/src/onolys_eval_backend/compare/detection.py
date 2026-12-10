@@ -7,7 +7,12 @@ from dataclasses import dataclass
 
 from onolys_eval.metrics.operations import final_attempts, operational
 
-from onolys_eval_backend.compare.data import comparison_common, read_selected, require_ready
+from onolys_eval_backend.compare.data import (
+    comparison_common,
+    read_selected,
+    require_ready,
+    selected_combos,
+)
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
 
 
@@ -29,9 +34,8 @@ def load_detection_data(loader: CompareLoader, run_ids: Sequence[str]) -> Detect
     """Read detection runs on one session set and build the metrics' `data`."""
     _, group, cells = read_selected(run_ids, lambda: loader.pin(run_ids))
     require_ready(run_ids, group, cells, compare_failed=True)
-    available = {c["combo_key"]: c for c in group["combos"]}
     keys = list(run_ids)
-    selected = [available[k] for k in keys]
+    selected = selected_combos(group, keys)
     final = final_attempts(cells)
     correct, unscored = {}, set()
     for cell in final:
@@ -51,5 +55,5 @@ def load_detection_data(loader: CompareLoader, run_ids: Sequence[str]) -> Detect
     return DetectionData(
         CompareProjection(group, {}, (), tuple(cells)), keys, session_ids, cells, correct,
         {c["combo_key"]: c["litellm_id"] for c in selected},
-        operational(cells, selected, unparseable=unscored), common,
+        operational(cells, selected, unparseable=unscored, include_cancelled_cost=True), common,
         loader.source.dataset_info(group.get("dataset_id")))
