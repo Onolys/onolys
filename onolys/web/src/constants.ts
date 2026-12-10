@@ -10,6 +10,8 @@ export const ANALYTICS_PAGE_SETTLE_MS = 100;
 
 /** Firestore collection holding the PHI-free live status doc of each session. */
 export const SESSION_STATUS_COLLECTION = "session_status";
+/** Older Firestore status documents use this value until the session settles. */
+export const LEGACY_AWAITING_INPUT = "awaiting_input";
 export const SESSION_STATUS_STATES = {
   created: true,
   uploading: true,

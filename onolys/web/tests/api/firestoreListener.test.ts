@@ -151,7 +151,24 @@ describe("firestore status listener (emulator)", () => {
       },
     },
     {
-      name: "running with stage timing, waited and flags",
+      name: "legacy pending snapshot",
+      raw: { ...base, state: "awaiting_input", progress: 40, transcript_ready: true },
+      expected: {
+        ...base,
+        state: "detecting",
+        progress: 40,
+        transcript_ready: true,
+        error_kind: null,
+        counted: null,
+        started_at: null,
+        stage_started_at: null,
+        audio_s: null,
+        progress_next: null,
+        stage_expected_s: null,
+      },
+    },
+    {
+      name: "running with stage timing and flags",
       raw: {
         ...base,
         state: "running",

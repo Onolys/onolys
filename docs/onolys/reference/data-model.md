@@ -98,9 +98,12 @@ The session bucket (`SESSION_BUCKET`, one per environment) holds files only.
 | `uploads/{uid}/{sid}/{upload_id}` | An upload that has not been checked yet | Deleted after 1 day by a bucket rule |
 | `{uid}/{sid}/audio/original.<ext>` | The user's file, unchanged | With the session |
 | `{uid}/{sid}/audio/canonical.flac` | One standard format (16 kHz mono FLAC) for speech-to-text | With the session |
-| `{uid}/{sid}/transcript.json` | The transcript, only when over 500 KB | With the session |
+| `{uid}/{sid}/transcripts/{candidate}.json` | A transcript over 500 KB. Each delivery writes to a unique key. | With the session |
+| `{uid}/{sid}/transcript.json` | An existing transcript stored at the fixed key | With the session |
 | `{uid}/{sid}/reports/{run_id}-{candidate}.json` | The report, only when over 500 KB | With the session |
 | `{uid}/{sid}/runs/{run_id}/attempts/{attempt}-{candidate}/code.json`, `tips.json` | Coding and tips artifacts of one attempt | With the session |
+
+The transcript document stores the winning object’s pointer. Reads follow that pointer, including pointers to the fixed key. [Transcription worker](../../../onolys/api/src/onolys_api/transcription/transcribe.py) · [Transcript reader](../../../onolys/api/src/onolys_api/sessions/docs.py)
 
 Sources: [blob keys](../../../onolys/api/src/onolys_api/utils/constants.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py) and [bucket rule](../../../onolys/infra/modules/runtime-core/main.tf).
 
