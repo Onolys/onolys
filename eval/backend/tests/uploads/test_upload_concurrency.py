@@ -97,7 +97,7 @@ def test_initial_start_losing_ownership_cannot_publish_handle(services):
     services.repository.update_upload(uid, {"stt_handle": None})
 
     async def start(audio, params):
-        services.repository.update_upload(uid, {"status": "failed", "error": {"code": "timeout"}})
+        services.repository.update_upload(uid, {"status": "failed", "error_code": "deadline_exceeded"})
         return "late-handle"
 
     services.stt.start = start

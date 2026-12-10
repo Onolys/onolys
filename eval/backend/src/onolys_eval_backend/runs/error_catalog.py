@@ -2,17 +2,10 @@
 
 from onolys_api.utils.error_codes import ErrorCode
 
-
-def entry(title: str, explanation: str, fix: str) -> dict[str, str]:
-    """Give the UI display text and a recovery action for a recorded error code."""
-    return {"title": title, "explanation": explanation, "fix": fix}
-
-
 _ENTRIES = {
     ErrorCode.INVALID_PARAMETERS: (
         'Invalid parameters',
-        'Check the run config and the engine version, then rerun. If it keeps failing, search '
-        'the logs for the unit.',
+        'Check the run config and the engine version, then rerun. If it keeps failing, search the logs for the unit.',  # noqa: E501
     ),
     ErrorCode.UPSTREAM_UNAVAILABLE: (
         'Service unavailable',
@@ -81,35 +74,6 @@ _ENTRIES = {
 }
 
 RUN_ERROR_CATALOG = {
-    code.code: entry(title, code.message, fix) for code, (title, fix) in _ENTRIES.items()
+    code.code: {"title": title, "explanation": code.message, "fix": fix}
+    for code, (title, fix) in _ENTRIES.items()
 }
-
-# Keep guidance for stored outcomes that current workers no longer write.
-RUN_ERROR_CATALOG.update({
-    "provider_unavailable": entry(
-        'Provider unavailable',
-        ErrorCode.UPSTREAM_UNAVAILABLE.message,
-        'Wait a few minutes and rerun the failed units.',
-    ),
-    "provider_error": entry(
-        'Provider error',
-        ErrorCode.INTERNAL_ERROR.message,
-        'Rerun the unit. If it repeats, check the provider status and the unit logs.',
-    ),
-    "timeout": RUN_ERROR_CATALOG[ErrorCode.DEADLINE_EXCEEDED.code],
-    "cancelled": entry(
-        'Cancelled',
-        'The run was cancelled before this unit finished.',
-        'Rerun the run if you still need these units.',
-    ),
-    "gold_unavailable": entry(
-        'Human reference unavailable',
-        'The human reference for this session could not be loaded.',
-        'Check the dataset session has a human reference, then rerun.',
-    ),
-    "unknown": entry(
-        'Unknown error',
-        'The unit failed but no error code was recorded.',
-        'Open the unit logs to see what happened.',
-    ),
-})

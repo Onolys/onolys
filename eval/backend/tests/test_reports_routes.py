@@ -244,7 +244,7 @@ def repeat_gap(routes):
     first_combo = combo_key("A")
     first, second, third = [cell for cell in scenario["cells"]
                             if cell["session"] == first_session and cell["combo"] == first_combo]
-    first.update(status="failed", error="synthetic_failure", report=None)
+    first.update(status="failed", error="output_invalid", report=None)
     for repeat, cell in enumerate((second, third), start=2):
         report = cell["report"]
         question = next(row for row in report["behaviours"] if row["item_id"] == "question")
@@ -260,7 +260,7 @@ def repeat_gap(routes):
     saved = repository.get_run(key)
     saved["sessions"][seeded.sids[0]]["runs"].append({
         "repeat": 3, "engine": "miti", "combo_key": first_combo, "attempt": 0,
-        "status": "cancelled", "error": "cancelled", "run_id": None,
+        "status": "cancelled", "run_id": None,
     })
     repository.update_run(key, {"repeats": 5, "sessions": saved["sessions"]})
     repository.update_run(other, {"repeats": 2})

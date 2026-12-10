@@ -94,11 +94,8 @@ def test_provider_failure_is_logged_without_content(native_services, monkeypatch
     monkeypatch.setattr(adapter, "start", start)
     with caplog.at_level("ERROR"):
         asyncio.run(dispatch_transcribe(services, {"upload_id": uid}))
-    stored = services.repository.get_upload(uid)["error"]
-    assert stored == {
-        "code": ErrorCode.TRANSCRIPTION_FAILED.code,
-        "message": ErrorCode.TRANSCRIPTION_FAILED.message,
-    }
+    saved = services.repository.get_upload(uid)
+    assert saved["error_code"] == ErrorCode.TRANSCRIPTION_FAILED.code
     (record,) = (r for r in caplog.records if r.message == "transcribe_failed")
     assert record.fields == {
         "upload_id": uid, "exc_class": "RuntimeError", "error_code": ErrorCode.TRANSCRIPTION_FAILED,

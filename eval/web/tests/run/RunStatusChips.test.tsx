@@ -7,7 +7,7 @@ import { UsageTiles } from '@/run/UsageTiles';
 import { AlertsStrip } from '@/run/AlertsStrip';
 
 afterEach(cleanup);
-const run = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, run_id: 'r1', name: 'Pilot', status: 'running', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 3, completed_units: 1, done_units: 1, running_units: 1, queued_units: 1, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
+const run = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, error_code: null, run_id: 'r1', name: 'Pilot', status: 'running', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 3, completed_units: 1, done_units: 1, running_units: 1, queued_units: 1, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
 const chip = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-slot="badge"]')!;
 
 it('shows one chip per state with tone; zero counts are muted', () => {
@@ -87,6 +87,6 @@ it('alerts strip shows cancellation, partial completion and run errors', () => {
   cleanup();
   render(<AlertsStrip run={run({ cancel_requested: true })} />);
   expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy(); cleanup();
-  render(<AlertsStrip run={run({ status: 'failed', error: { code: 'enqueue_failed' } })} />);
+  render(<AlertsStrip run={run({ status: 'failed', error_code: 'enqueue_failed' })} />);
   expect(screen.getByRole('alert').textContent).toContain('Run failed to start');
 });

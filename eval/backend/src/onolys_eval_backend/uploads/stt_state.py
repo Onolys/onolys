@@ -10,7 +10,7 @@ def stt_job(saved) -> SttJob:
     """The persisted STT job: the time budget starts when transcription was queued."""
     until = saved.get("stt_start_until")
     return SttJob(
-        queued_at=datetime.fromisoformat(saved.get("transcribing_since") or saved["created_at"]),
+        queued_at=datetime.fromisoformat(saved["transcribing_since"]),
         handle=saved.get("stt_handle"),
         start_owner=saved.get("stt_start_owner"),
         start_until=datetime.fromisoformat(until) if until else None,

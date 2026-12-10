@@ -12,9 +12,9 @@ def scenario(name):
 
 
 def cell(combo="c", sid="s1", repeat=1, attempt=0, status="done", started="2026-01-01T00:00:00Z",
-         ended="2026-01-01T00:01:00Z", error=None, usage=None):
+         ended="2026-01-01T00:01:00Z", error_code=None, usage=None):
     return {"sid": sid, "combo_key": combo, "repeat": repeat, "attempt": attempt, "status": status,
-            "started": started, "ended": ended, "error": error, "run_id": f"r{attempt}",
+            "started": started, "ended": ended, "error_code": error_code, "run_id": f"r{attempt}",
             "run_info": {"usage": usage} if usage is not None else None}
 
 
@@ -60,23 +60,23 @@ def test_unknown_model_cost_is_na_not_zero():
 
 def test_failed_runs_still_cost_and_reported_cost_wins():
     cells = [cell(usage={"input_tokens": 1_000_000, "output_tokens": 0}),
-             cell(sid="s2", status="failed", error={"code": "invalid_output"},
+             cell(sid="s2", status="failed", error_code="output_invalid",
                   usage={"input_tokens": 1_000_000, "output_tokens": 0}),
              cell(sid="s3", usage={"cost_usd": 0.5, "input_tokens": 9})]
     book = PriceBook({"m": {"input_usd_per_million": 2.0, "output_usd_per_million": 4.0}})
     out = ops.operational(cells, [{"combo_key": "c", "litellm_id": "m"}], book)["c"]
     assert out["cost"]["total_usd"] == 4.5 and out["cost"]["n"] == 3
-    assert out["failures"] == [{"code": "invalid_output", "count": 1}]
+    assert out["failures"] == [{"code": "output_invalid", "count": 1}]
 
 
 def test_failures_include_unparseable():
-    cells = [cell("a", sid="s1"), cell("b", sid="s1", status="failed", error={"code": "provider_error"}),
-             cell("b", sid="s2", status="failed", error={"code": "provider_error"}),
+    cells = [cell("a", sid="s1"), cell("b", sid="s1", status="failed", error_code="upstream_unavailable"),
+             cell("b", sid="s2", status="failed", error_code="upstream_unavailable"),
              cell("b", sid="s3", status="queued", started=None, ended=None)]
     combos = [{"combo_key": "a", "litellm_id": "m"}, {"combo_key": "b", "litellm_id": "m"}]
     out = ops.operational(ops.final_attempts(cells), combos, PriceBook({}),
                           unparseable={("s1", "a", 1)})
-    assert out["b"]["failures"] == [{"code": "provider_error", "count": 2}]
+    assert out["b"]["failures"] == [{"code": "upstream_unavailable", "count": 2}]
     assert out["a"]["failures"] == [{"code": "unparseable", "count": 1}]
     assert out["b"]["time"]["n"] == 2  # the queued cell has no time
 

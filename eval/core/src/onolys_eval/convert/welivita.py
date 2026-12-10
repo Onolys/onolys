@@ -59,10 +59,7 @@ class WelivitaConverter(Converter):
                 "clinician_labels": ["helper"], "code_header": None,
                 "change_goal": "Not stated (forum post seeking support or advice)",
                 "change_goal_source": "curated", "coded_span": None,
-                "notes": (f"{'CounselChat (professional counsellor answers)' if counsel else 'Reddit peer support'}; "
-                          f"{len(turns)} turns; helper sentences: {stats['mapped']} mapped, "
-                          f"{stats['unmapped']} labelled but not mapped, "
-                          f"{stats['unresolved']} unresolved (not counted)")})
+                "notes": (f"{'CounselChat (professional counsellor answers)' if counsel else 'Reddit peer support'}; {len(turns)} turns; helper sentences: {stats['mapped']} mapped, {stats['unmapped']} labelled but not mapped, {stats['unresolved']} unresolved (not counted)")})
         return specs
 
     def turns(self, source, session):

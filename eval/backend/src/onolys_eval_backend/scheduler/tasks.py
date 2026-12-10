@@ -21,8 +21,7 @@ def dispatch_tick(services, body: dict):
     if not isinstance(eval_run_id, str) or not eval_run_id or not isinstance(n, int) or n < 1:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"eval_run_id is {type(eval_run_id).__name__}, n is {integer_label(n)}; "
-            "a non-empty eval_run_id and a tick number of at least 1 are required",
+            detail=f"eval_run_id is {type(eval_run_id).__name__}, n is {integer_label(n)}; a non-empty eval_run_id and a tick number of at least 1 are required",  # noqa: E501
         )
     if body.get("recover") is True:
         doc = services.repository.get_run(eval_run_id)

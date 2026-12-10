@@ -181,7 +181,7 @@ class CellWorker:
                 updates = {
                     "status": "done", "report": None if pointer else result.output,
                     "report_pointer": pointer.model_dump() if pointer else None,
-                    "usage": result.run_info.usage.model_dump(mode="json"), "error": None,
+                    "usage": result.run_info.usage.model_dump(mode="json"), "error_code": None,
                     "run_info": result.run_info.model_dump(mode="json"),
                 }
             except TRANSIENT_STORAGE:

@@ -70,8 +70,7 @@ async def dispatch_transcribe(services, body: dict):
             or isinstance(n, bool) or n < 0):
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"upload_id is {type(uid).__name__}, n is {integer_label(n)}; "
-            "a non-empty upload_id and a poll number of at least 0 are required",
+            detail=f"upload_id is {type(uid).__name__}, n is {integer_label(n)}; a non-empty upload_id and a poll number of at least 0 are required",  # noqa: E501
         )
     saved = await asyncio.to_thread(services.repository.get_upload, uid)
     if saved is None or saved["status"] != "transcribing":
@@ -120,7 +119,7 @@ async def dispatch_transcribe(services, body: dict):
         if delivery.state == "expired":
             await transition(
                 services, uid, current,
-                failed_update(ErrorCode.DEADLINE_EXCEEDED, include_message=True),
+                failed_update(ErrorCode.DEADLINE_EXCEEDED),
             )
         elif delivery.state == "done":
             await _finish_transcription(services, uid, current, saved, delivery.completion)
@@ -129,7 +128,7 @@ async def dispatch_transcribe(services, body: dict):
     except Exception as exc:
         code = ErrorCode.TRANSCRIPTION_FAILED
         emit(logger, "transcribe_failed", logging.ERROR, exc=exc, upload_id=uid, error_code=code)
-        await transition(services, uid, current, failed_update(code, include_message=True))
+        await transition(services, uid, current, failed_update(code))
     return {"status": "ok"}
 
 

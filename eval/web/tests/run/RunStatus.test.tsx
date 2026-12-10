@@ -8,8 +8,8 @@ import { PartialBadge } from '@/run/RunStatus';
 import { createEvalApi, type RunDetail } from '@/api';
 afterEach(cleanup);
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
-const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error: null };
-const saved = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, run_id: 'r1', name: 'Morning', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 9, completed_units: 8, done_units: 3, failed_units: 2, cancelled_units: 3, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
+const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error_code: null };
+const saved = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, error_code: null, run_id: 'r1', name: 'Morning', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 9, completed_units: 8, done_units: 3, failed_units: 2, cancelled_units: 3, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
 it.each(['detail', 'history'])('%s shows each partial/cancelled variant with API done counters', async page => {
  for (const [patch, expected] of [
   [{ cancelled_at: '2026-11-23T12:34:00Z' }, `Partial — cancelled at ${new Date('2026-11-23T12:34:00Z').toLocaleString()}, 3 of 9 runs done`],
@@ -47,7 +47,7 @@ it('shows running units with their stage, queued units without one, and live run
  expect(screen.getByText('1 of 3 units done, 1 running')).toBeTruthy();
 });
 it('shows a readable reason for a run that failed before starting (enqueue_failed)', async () => {
- const run = saved({ status: 'failed', done_units: 0, failed_units: 0, cancelled_units: 0, error: { code: 'enqueue_failed' } });
+ const run = saved({ status: 'failed', done_units: 0, failed_units: 0, cancelled_units: 0, error_code: 'enqueue_failed' });
  render(<RunView api={{ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(run) }} runId="r1" />); await act(async () => {});
  expect(screen.getByRole('alert').textContent).toContain('Run failed to start: could not queue it for processing');
  expect(screen.getAllByRole('status').some(el => el.textContent?.includes('failed'))).toBe(true);

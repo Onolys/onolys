@@ -70,8 +70,7 @@ async def upload(request: Request):
             unknown = len(set(form) - _FORM_FIELDS.keys())
             error(
                 ErrorCode.INVALID_PARAMETERS,
-                detail=f"{unknown} unknown form fields; {len(form.multi_items())} values for "
-                f"{len(form)} fields (each field may appear once)",
+                detail=f"{unknown} unknown form fields; {len(form.multi_items())} values for {len(form)} fields (each field may appear once)",  # noqa: E501
             )
         file, gold_file = form.get("file"), form.get("gold")
         if not isinstance(file, UploadFile) or (
@@ -79,8 +78,7 @@ async def upload(request: Request):
         ):
             error(
                 ErrorCode.INVALID_PARAMETERS,
-                detail=f"file is {type(file).__name__}, gold is {type(gold_file).__name__}; "
-                "both must be uploaded files, and file is required",
+                detail=f"file is {type(file).__name__}, gold is {type(gold_file).__name__}; both must be uploaded files, and file is required",  # noqa: E501
             )
         ext = Path(file.filename or "").suffix.lower()
         media = (file.content_type or "").split(";", 1)[0].strip().lower()
@@ -88,9 +86,7 @@ async def upload(request: Request):
         if ext not in allowed or (media and media != allowed[ext]):
             error(
                 ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-                detail=f"extension {allowed_value_label(ext, allowed)} "
-                f"with media type {allowed_value_label(media, allowed.values())}; "
-                f"allowed {sorted(allowed.items())}",
+                detail=f"extension {allowed_value_label(ext, allowed)} with media type {allowed_value_label(media, allowed.values())}; allowed {sorted(allowed.items())}",  # noqa: E501
             )
         raw = await file.read(MAX_TRANSCRIPT_BYTES + 1)
         if len(raw) > MAX_TRANSCRIPT_BYTES:
@@ -109,9 +105,7 @@ async def upload(request: Request):
         ):
             error(
                 ErrorCode.INVALID_PARAMETERS,
-                detail=f"change_goal is {type(change_goal).__name__} "
-                f"(max {MAX_CHANGE_GOAL_CHARS} chars), language is {type(language).__name__} "
-                f"(1 to {MAX_UPLOAD_LANGUAGE_CHARS} chars)",
+                detail=f"change_goal is {type(change_goal).__name__} (max {MAX_CHANGE_GOAL_CHARS} chars), language is {type(language).__name__} (1 to {MAX_UPLOAD_LANGUAGE_CHARS} chars)",  # noqa: E501
             )
         span_value = form.get("coded_span")
         span = UPLOAD_SPAN.validate_python(json.loads(span_value) if span_value else None)

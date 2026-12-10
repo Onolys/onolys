@@ -77,7 +77,7 @@ def test_terminal_router_failure_advances_without_repeating_paid_cell(native_ser
     rid = group(s, repeats=3)
     tick(s, rid)
     cell = s.repository.list_cells(rid)[0]
-    finish(s, cell, "failed", error="provider_unavailable", usage={"input_tokens": 10})
+    finish(s, cell, "failed", error="upstream_unavailable", usage={"input_tokens": 10})
     tick(s, rid)
     cells = s.repository.list_cells(rid)
     assert len(cells) == 2 and {cell.repeat for cell in cells} == {0, 1}
@@ -105,7 +105,7 @@ def test_late_usage_is_visible_across_terminal_fold(native_services, monkeypatch
     paid = {"calls": 1, "input_tokens": 5, "output_tokens": 2, "cost_usd": .25}
     final = {"status": "done", "report": {"kept": True}, "usage": paid}
     assert repo.finish_cell(cell.cell_id, "new", 2, final, now=later)
-    stale = {"status": "failed", "error": {"code": "late"}, "usage": paid}
+    stale = {"status": "failed", "error_code": "internal_error", "usage": paid}
     if before_save:
         save_tick = repo.save_tick
 
@@ -121,7 +121,7 @@ def test_late_usage_is_visible_across_terminal_fold(native_services, monkeypatch
     assert not repo.retry_cell(cell.cell_id, "old", 1, paid)
     assert not repo.retry_cell(cell.cell_id, "new", 2, paid)
     saved = repo.get_cell(cell.cell_id)
-    assert saved.status == "done" and saved.report == {"kept": True} and saved.error is None
+    assert saved.status == "done" and saved.report == {"kept": True} and saved.error_code is None
     assert saved.usage == {"calls": 2, "input_tokens": 10, "output_tokens": 4, "cost_usd": .5}
     assert set(saved.attempt_usage) == {"1", "2"}
     run = repo.get_run(rid)

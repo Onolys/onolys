@@ -39,7 +39,7 @@ async def get_upload(upload_id: str, request: Request):
         utc_now() - stt_job(saved).queued_at
     ).total_seconds() > TRANSCRIBE_DEADLINE_S:
         # Reconcile a chain whose last poll was lost: the budget, not a task, ends it.
-        timeout = failed_update(ErrorCode.DEADLINE_EXCEEDED, include_message=True)
+        timeout = failed_update(ErrorCode.DEADLINE_EXCEEDED)
         changed = await transition(bundle(request), upload_id, stt_job(saved), timeout)
         saved = ({**saved, **timeout} if changed
                  else await read_upload(request, upload_id))
@@ -60,8 +60,7 @@ async def pick_speaker(upload_id: str, request: Request):
     if saved["status"] not in {"ready", "awaiting_speakers"}:
         error(
             ErrorCode.INVALID_STATE,
-            detail=f"upload {upload_id} is {saved['status']}; speakers can be chosen once it is "
-            "ready or awaiting_speakers",
+            detail=f"upload {upload_id} is {saved['status']}; speakers can be chosen once it is ready or awaiting_speakers",  # noqa: E501
         )
     try:
         body = await request.json()
@@ -75,9 +74,7 @@ async def pick_speaker(upload_id: str, request: Request):
     if not isinstance(speaker, str) or speaker not in observed:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"upload {upload_id}: {_SPEAKER_FIELD} is "
-            f"{'an unobserved label' if isinstance(speaker, str) else type(speaker).__name__}; "
-            f"{len(observed)} speakers were observed",
+            detail=f"upload {upload_id}: {_SPEAKER_FIELD} is {'an unobserved label' if isinstance(speaker, str) else type(speaker).__name__}; {len(observed)} speakers were observed",  # noqa: E501
         )
     services = bundle(request)
     transcript = validate_transcript_input(
@@ -114,6 +111,5 @@ async def pick_speaker(upload_id: str, request: Request):
         return response(upload_id, current)
     error(
         ErrorCode.CONFLICT,
-        detail=f"upload {upload_id} changed while choosing the speaker "
-        f"(now {current['status']})",
+        detail=f"upload {upload_id} changed while choosing the speaker (now {current['status']})",
     )

@@ -147,8 +147,7 @@ def validate_run_ids(run_ids: Sequence[str]) -> None:
     ):
         raise CompareError(
             ErrorCode.INVALID_PARAMETERS,
-            f"{len(run_ids)} run ids ({len(set(run_ids))} distinct) include an empty, repeated "
-            "or malformed id",
+            f"{len(run_ids)} run ids ({len(set(run_ids))} distinct) include an empty, repeated or malformed id",  # noqa: E501
         )
 
 

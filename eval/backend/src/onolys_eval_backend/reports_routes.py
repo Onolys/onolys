@@ -73,8 +73,7 @@ def _report_file(request, data):
     if len({family.id for family in families}) != 1:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"the selected combos use {len(families)} reports from "
-            f"{len({family.id for family in families})} evaluation families; one is required",
+            detail=f"the selected combos use {len(families)} reports from {len({family.id for family in families})} evaluation families; one is required",  # noqa: E501
         )
     return families[0]
 
@@ -261,8 +260,7 @@ def get_line_table(request: Request, v: CompareView):
     if family.id != LINE_TABLE_EVALUATION:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"report {family.id} has no line table "
-            f"(only {LINE_TABLE_EVALUATION} does)",
+            detail=f"report {family.id} has no line table (only {LINE_TABLE_EVALUATION} does)",
         )
     return line_table(v)
 

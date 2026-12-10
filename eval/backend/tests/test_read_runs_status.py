@@ -57,11 +57,11 @@ def test_scheduler_failed_cell_without_run_id_is_listed(services):
     doc = services.repository.get_run(rid)
     doc["sessions"][sid]["runs"].append({
         "run_id": None, "combo_key": LOW, "engine": "miti", "repeat": 0, "attempt": 0,
-        "status": "failed", "error": "scheduler_error"})
+        "status": "failed", "error_code": ErrorCode.SCHEDULER_ERROR.code})
     services.repository.update_run(rid, {"sessions": doc["sessions"]})
     (unit,) = units_of(detail(c, rid), engine="miti")
     assert unit["status"] == "failed" and unit["run_id"] is None
-    assert unit["error"] == {"code": "scheduler_error"}
+    assert unit["error_code"] == ErrorCode.SCHEDULER_ERROR.code
 
 
 def test_done_run_with_unreadable_report_is_listed_without_scores(services):
@@ -85,11 +85,11 @@ def test_failed_run_exposes_error_code_in_summary_and_detail(services):
     c = client(services=services)
     rid, _ = make_run(c)
     services.repository.update_run(
-        rid, {"status": "failed", "error": {"code": "enqueue_failed", "secret": "x"}}
+        rid, {"status": "failed", "error_code": ErrorCode.ENQUEUE_FAILED.code}
     )
     (summary,) = c.get("/v1/runs", headers=AUTH).json()["runs"]
-    assert summary["error"] == {"code": "enqueue_failed"}
-    assert detail(c, rid)["error"] == {"code": "enqueue_failed"}
+    assert summary["error_code"] == ErrorCode.ENQUEUE_FAILED.code
+    assert detail(c, rid)["error_code"] == ErrorCode.ENQUEUE_FAILED.code
 
 
 def test_enqueue_failure_logs_code_and_class_without_provider_text(services, caplog):

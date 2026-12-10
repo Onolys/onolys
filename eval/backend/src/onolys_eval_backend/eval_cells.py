@@ -72,7 +72,7 @@ class EvalCell(Doc):
     usage_cost_usd: float = 0.0
     usage_unpriced: bool = False
     timing: dict[str, float] = Field(default_factory=dict)
-    error: dict[str, str] | None = None
+    error_code: str | None = None
     report: dict[str, Any] | None = None
     report_pointer: BlobPointer | None = None
     run_info: dict[str, Any] = Field(default_factory=dict)
@@ -206,7 +206,7 @@ def _already_folded(parent: dict, sid: str, cell_id: str) -> bool:
     """Usage and the terminal run reference are committed together by the tick."""
     refs = parent.get("sessions", {}).get(sid, {}).get("runs", ())
     return any(ref["run_id"] == cell_id and ref["status"] in TERMINAL_CELL_STATES
-               and ref.get("error") != ErrorCode.SCHEDULER_ERROR.code for ref in refs)
+               and ref.get("error_code") != ErrorCode.SCHEDULER_ERROR.code for ref in refs)
 
 
 def _group_totals(parent: dict, usage: dict, cost: float, unpriced: bool) -> dict:
@@ -311,7 +311,7 @@ def finish_cell(
 ) -> bool:
     """Validate the terminal result and publish it only while the worker lease is live."""
     stamp = now or datetime.now(UTC)
-    allowed = {"status", "usage", "timing", "error", "report", "report_pointer", "run_info"}
+    allowed = {"status", "usage", "timing", "error_code", "report", "report_pointer", "run_info"}
     if set(updates) - allowed or updates.get("status") not in TERMINAL_CELL_STATES:
         raise ValueError("Invalid cell result")
     result = {k: v for k, v in updates.items() if k != "usage"}

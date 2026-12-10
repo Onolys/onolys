@@ -45,11 +45,6 @@ class Usage(TypedDict):
     cost_usd: NotRequired[float | None]
 
 
-class RunErrorCode(TypedDict):
-    """A public error identifier that clients can look up in the error catalog."""
-    code: str
-
-
 class SavedRun(TypedDict):
     """The identity and current state of a persisted evaluation run."""
     run_id: str
@@ -85,7 +80,7 @@ class RunSummary(SavedRun):
     usage: Usage
     cost_usd_est: float | None
     unpriced_units: int
-    error: NotRequired[RunErrorCode | None]
+    error_code: str | None
     engine_version: int
     engine_git_sha: str
     eval_git_sha: str
@@ -103,7 +98,7 @@ class RunUnit(TypedDict):
     combo_key: str
     repeat: int
     status: UnitStatus
-    error: RunErrorCode | None
+    error_code: str | None
     stage: NotRequired[str]
     started: NotRequired[str | None]
     ended: NotRequired[str | None]

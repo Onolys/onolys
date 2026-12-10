@@ -62,8 +62,8 @@ def run_summary(rid, run, uid):
     """Allowlist the public saved fields so storage paths never become API fields."""
     out = {"run_id": rid, **{key: run.get(key) for key in SUMMARY_FIELDS}}
     out["can_manage"] = owned_by(run, uid)
-    code = stored_error_code(run.get("error"))
-    out["error"] = {"code": code} if code else None  # code only; never the raw error body
+    code = stored_error_code(run.get("error_code"))
+    out["error_code"] = code.code if code else None
     return out
 
 

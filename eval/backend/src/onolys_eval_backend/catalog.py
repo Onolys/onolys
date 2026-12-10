@@ -152,8 +152,7 @@ def options(
             note = None
             if name == "miti-jev":
                 note = (
-                    "Classifier probabilities produce global ratings without reasons or evidence. "
-                    "This evaluation omits global rating caps and tips."
+                    "Classifier probabilities produce global ratings without reasons or evidence. This evaluation omits global rating caps and tips."  # noqa: E501
                 )
             engines.append(EngineOption(
                 id=name, label=name + (" (prod)" if prod else ""), engine=name,

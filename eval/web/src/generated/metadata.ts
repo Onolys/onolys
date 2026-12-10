@@ -10,11 +10,6 @@ export const ERROR_CATALOG = {
     "fix": "Start a new run. If it repeats, contact the team with the unit id.",
     "title": "Processing attempts exhausted"
   },
-  "cancelled": {
-    "explanation": "The run was cancelled before this unit finished.",
-    "fix": "Rerun the run if you still need these units.",
-    "title": "Cancelled"
-  },
   "configuration_error": {
     "explanation": "The saved model configuration could not be used to run this unit.",
     "fix": "Start a new run. If it repeats, contact the team with the unit id.",
@@ -29,11 +24,6 @@ export const ERROR_CATALOG = {
     "explanation": "Run failed to start: could not queue it for processing.",
     "fix": "Rerun to try again.",
     "title": "Could not start"
-  },
-  "gold_unavailable": {
-    "explanation": "The human reference for this session could not be loaded.",
-    "fix": "Check the dataset session has a human reference, then rerun.",
-    "title": "Human reference unavailable"
   },
   "internal_error": {
     "explanation": "Something went wrong on our side. Try again, or start a new session.",
@@ -65,16 +55,6 @@ export const ERROR_CATALOG = {
     "fix": "Contact the team with the unit id before rerunning.",
     "title": "Provider credits exhausted"
   },
-  "provider_error": {
-    "explanation": "Something went wrong on our side. Try again, or start a new session.",
-    "fix": "Rerun the unit. If it repeats, check the provider status and the unit logs.",
-    "title": "Provider error"
-  },
-  "provider_unavailable": {
-    "explanation": "A service we depend on is unavailable. Try again shortly.",
-    "fix": "Wait a few minutes and rerun the failed units.",
-    "title": "Provider unavailable"
-  },
   "rate_limited": {
     "explanation": "Too many requests. Try again shortly.",
     "fix": "Wait a few minutes, then rerun. Lower concurrency if it keeps happening.",
@@ -100,20 +80,10 @@ export const ERROR_CATALOG = {
     "fix": "Use a recording with clearer separate speakers, or upload a transcript.",
     "title": "Speakers not separated"
   },
-  "timeout": {
-    "explanation": "This took too long. Try again, or start a new session.",
-    "fix": "Rerun. If it repeats, try a smaller session or a faster model or effort.",
-    "title": "Deadline exceeded"
-  },
   "transcription_failed": {
     "explanation": "The recording could not be transcribed. Upload a different file.",
     "fix": "Upload a different file, or use a transcript.",
     "title": "Transcription failed"
-  },
-  "unknown": {
-    "explanation": "The unit failed but no error code was recorded.",
-    "fix": "Open the unit logs to see what happened.",
-    "title": "Unknown error"
   },
   "upstream_unavailable": {
     "explanation": "A service we depend on is unavailable. Try again shortly.",

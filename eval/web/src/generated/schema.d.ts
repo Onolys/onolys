@@ -1646,7 +1646,8 @@ export type components = {
             engine_git_sha: string;
             /** Engine Version */
             engine_version: number;
-            error?: components["schemas"]["RunErrorCode"] | null;
+            /** Error Code */
+            error_code: string | null;
             /** Eval Git Sha */
             eval_git_sha: string;
             /** Failed Units */
@@ -1686,14 +1687,6 @@ export type components = {
             /** Unpriced Units */
             unpriced_units: number;
             usage: components["schemas"]["Usage"];
-        };
-        /**
-         * RunErrorCode
-         * @description A public error identifier that clients can look up in the error catalog.
-         */
-        RunErrorCode: {
-            /** Code */
-            code: string;
         };
         /**
          * RunHistory
@@ -1776,7 +1769,8 @@ export type components = {
             engine_git_sha: string;
             /** Engine Version */
             engine_version: number;
-            error?: components["schemas"]["RunErrorCode"] | null;
+            /** Error Code */
+            error_code: string | null;
             /** Eval Git Sha */
             eval_git_sha: string;
             /** Failed Units */
@@ -1831,7 +1825,8 @@ export type components = {
             ended?: string | null;
             /** Engine */
             engine: string;
-            error: components["schemas"]["RunErrorCode"] | null;
+            /** Error Code */
+            error_code: string | null;
             /** Final */
             final?: boolean;
             /** Output */

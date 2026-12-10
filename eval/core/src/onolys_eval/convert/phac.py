@@ -86,8 +86,7 @@ class PhacConverter(Converter):
         if {t["role"] for t in turns} != {"clinician", "client"}:
             raise ValueError("Transcript lacks a clinician or a client speaker")
         by_category = Counter(category for category, _ in excluded)
-        self.note(f"{session.session_id}: {len(turns)} turns; excluded {len(excluded)} "
-                  f"non-dialogue paragraphs ({', '.join(f'{n} {c}' for c, n in sorted(by_category.items()))})")
+        self.note(f"{session.session_id}: {len(turns)} turns; excluded {len(excluded)} non-dialogue paragraphs ({', '.join(f'{n} {c}' for c, n in sorted(by_category.items()))})")
         for category, text in excluded:
             if category.startswith("narrator"):
                 self.note(f"{session.session_id}: excluded {category}: {text[:80]}...")

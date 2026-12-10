@@ -45,14 +45,13 @@ def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
     )
     assert schema["x-eval-web"]["MAX_UNITS"] == MAX_UNITS
     catalog = schema["x-eval-web"]["ERROR_CATALOG"]
+    assert catalog
     for wire_code, entry in catalog.items():
         code = ErrorCode.from_code(wire_code)
-        if code is not None:
-            assert entry["explanation"] == code.message
-    for legacy, code in {
-        "provider_unavailable": ErrorCode.UPSTREAM_UNAVAILABLE,
-        "provider_error": ErrorCode.INTERNAL_ERROR,
-        "timeout": ErrorCode.DEADLINE_EXCEEDED,
-    }.items():
-        assert catalog[legacy]["explanation"] == code.message
-        assert catalog[legacy]["fix"]
+        assert code is not None
+        assert entry["explanation"] == code.message
+
+    for name in ("RunSummary", "RunDetail", "RunUnit"):
+        fields = schema["components"]["schemas"][name]["properties"]
+        assert {variant["type"] for variant in fields["error_code"]["anyOf"]} == {"string", "null"}
+        assert "error" not in fields

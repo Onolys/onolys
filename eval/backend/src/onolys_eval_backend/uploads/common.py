@@ -10,7 +10,7 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.errors import ErrorDetail, error, stored_error_code
+from onolys_eval_backend.errors import ErrorDetail, error, error_detail, stored_error_code
 from onolys_eval_backend.eval_group import read_record, update_record
 
 
@@ -81,9 +81,9 @@ def response(upload_id, saved):
         "has_gold": saved["has_gold"],
         "speakers": saved.get("speakers", []),
     }
-    if code := stored_error_code(saved.get("error")):
-        registered = ErrorCode.from_code(code) or ErrorCode.INTERNAL_ERROR
-        data["error"] = {"code": code, "message": registered.message}
+    if saved["status"] == "failed":
+        code = stored_error_code(saved.get("error_code")) or ErrorCode.INTERNAL_ERROR
+        data["error"] = error_detail(code)
     return data
 
 

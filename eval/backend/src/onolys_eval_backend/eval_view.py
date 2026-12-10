@@ -56,7 +56,7 @@ def _cells(services, doc, *, sessions=None):
                     price = None if cell.usage_unpriced else cell.usage_cost_usd
                 else:
                     price = services.prices.estimate(usage or {}, litellm_id).cost_usd
-                code = stored_error_code(cell.error if cell else ref.get("error"))
+                code = stored_error_code(cell.error_code if cell else ref.get("error_code"))
                 projected = {
                     "sid": sid, "dataset_session_id": entry["dataset_session_id"],
                     "engine": plan["engine"], "combo_key": plan["combo_key"],
@@ -66,7 +66,7 @@ def _cells(services, doc, *, sessions=None):
                     if cell else ref["status"],
                     "started": cell.started.isoformat() if cell and cell.started else None,
                     "ended": cell.ended.isoformat() if cell and cell.ended else None,
-                    "error": {"code": code} if code else None,
+                    "error_code": code.code if code else None,
                     "run_info": {**cell.run_info, "usage": {**ZERO_USAGE, **(usage or {})},
                                  "cost_usd_est": price} if cell else None,
                     "gold_ref": gold_ref,
@@ -110,7 +110,8 @@ def build_units(services, doc):
                 "session_id": cell["dataset_session_id"], "run_id": cell["run_id"],
                 "attempt": cell["attempt"], "final": True,
                 "engine": cell["engine"], "combo": plan["combo"], "combo_key": cell["combo_key"],
-                "repeat": cell["repeat"], "status": cell["status"], "error": cell["error"],
+                "repeat": cell["repeat"], "status": cell["status"],
+                "error_code": cell["error_code"],
                 "started": cell["started"], "ended": cell["ended"], "run_info": cell["run_info"],
                 "cost_usd_est": (cell["run_info"] or {}).get("cost_usd_est"),
             }

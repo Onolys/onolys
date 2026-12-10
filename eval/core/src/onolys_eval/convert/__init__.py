@@ -21,8 +21,7 @@ def converter_class(manifest: DatasetManifest) -> type[Converter]:
     try:
         return CONVERTERS[manifest.source_format]
     except KeyError:
-        raise ValueError(f"No converter for source_format {manifest.source_format!r}; "
-                         f"known: {sorted(CONVERTERS)}") from None
+        raise ValueError(f"No converter for source_format {manifest.source_format!r}; known: {sorted(CONVERTERS)}") from None
 
 
 def resolve_sessions(manifest: DatasetManifest, cache: Path | None = None) -> DatasetManifest:

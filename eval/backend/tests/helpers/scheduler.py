@@ -49,7 +49,7 @@ def reply(request):
 
 def finish(services, cell, status="done", *, error=None, usage=None):
     """Deliver one admitted cell using scripted LLM output and synthetic usage."""
-    failure = (error or "provider_error") if status == "failed" else None
+    failure = (error or "upstream_unavailable") if status == "failed" else None
     worker = CellWorker(services.repository, llm_factory=lambda saved:
                         ScriptedFixture(saved.engine, report={}, usage=usage, error=failure))
     assert asyncio.run(worker.execute(cell.cell_id)) == status

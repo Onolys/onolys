@@ -22,7 +22,7 @@ def view(name):
                 "sid": c["session"], "engine": engine, "combo_key": f"{engine}|{c['combo']}",
                 "repeat": c["repeat"], "attempt": c["attempt"], "status": c["status"],
                 "started": c["started"], "ended": c["ended"],
-                "error": {"code": c["error"]} if c["error"] else None,
+                "error_code": c["error"],
                 "run_info": {"usage": usage} if usage is not None else None})
     combos = [{"combo_key": f"{e}|{combo_key(c)}", "litellm_id": c["litellm_id"]}
               for e in scn["engines"] for c in scn["combos"]]

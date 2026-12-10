@@ -7,7 +7,6 @@ from helpers.errors import assert_registry_error
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.compare.cache import CompareCache
-from onolys_eval_backend.eval_sessions import legacy_session_set_hash
 
 
 def selections(services, count, *, omit_last=False):
@@ -21,7 +20,7 @@ def selections(services, count, *, omit_last=False):
             last = scenario["sessions"][-1]["dataset_session_id"]
             for cell in scenario["cells"]:
                 if cell["session"] == last:
-                    cell.update(status="failed", error="provider_error")
+                    cell.update(status="failed", error="upstream_unavailable")
         run = seed(services, scenario, eval_run_id=f"compare-test-{i}", engine_version=i + 1)
         runs.append(run)
     return runs
@@ -239,28 +238,12 @@ def test_compare_excludes_unreadable_cell_when_a_report_tip_is_invalid(native_se
     assert record.fields == {"run_id": cell_id, "exc_class": "InvalidReportTip"}
 
 
-def _mark_legacy(run):
-    repository = run.services.repository
-    sessions = [repository.get_session(sid) for sid in run.sids]
-    repository.update_run(run.eval_run_id, {"session_set_hash": legacy_session_set_hash(sessions)})
-
-
-def test_compare_accepts_legacy_and_current_hashes_for_same_inputs(native_services):
-    first, second = selections(native_services, 2)
-    _mark_legacy(first)
-    response = client(services=native_services).get(
-        "/v1/compare/reports/overview",
-        params={"runs": f"{first.eval_run_id},{second.eval_run_id}"}, headers=AUTH)
-    assert response.status_code == 200, response.text
-
-
 @pytest.mark.parametrize("change", ["change_goal", "language", "coded_span"])
-def test_compare_rejects_legacy_runs_over_different_session_inputs(native_services, change):
+def test_compare_rejects_runs_over_different_session_inputs(native_services, change):
     scenario = load_scenario("lines")
     scenario["engines"] = ["miti"]
     scenario["combos"] = scenario["combos"][:1]
     if change == "coded_span":
-        # Use transcript-only runs, so the legacy comparison inputs stay identical.
         first = seed(native_services, scenario, eval_run_id="compare-original", with_gold=False)
         scenario["sessions"][0]["coded_span"] = {"start_turn": 2, "end_turn": 11}
     else:
@@ -268,11 +251,6 @@ def test_compare_rejects_legacy_runs_over_different_session_inputs(native_servic
         scenario[change] = "a different goal" if change == "change_goal" else "fr"
     other = seed(native_services, scenario, eval_run_id="compare-variant",
                  with_gold=change != "coded_span")
-    for run in (first, other):
-        _mark_legacy(run)
-    repository = native_services.repository
-    assert repository.get_run(first.eval_run_id)["session_set_hash"] == repository.get_run(
-        other.eval_run_id)["session_set_hash"]
     response = client(services=native_services).get(
         "/v1/compare/reports/overview",
         params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)

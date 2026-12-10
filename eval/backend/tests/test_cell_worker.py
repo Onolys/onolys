@@ -54,7 +54,7 @@ def test_fixture_failure_is_terminal_and_contains_only_safe_error_code(native_se
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
     saved = services.repository.get_cell(cell.cell_id)
     assert saved.status == "failed" and saved.report is None
-    assert set(saved.error) == {"code"}
+    assert ErrorCode.from_code(saved.error_code) is not None
     assert asyncio.run(executor.execute(cell.cell_id)) == "terminal"
 
 
@@ -68,7 +68,7 @@ def test_actual_engine_schema_failure_never_persists_invalid_output(native_servi
     executor = worker(services, engine_loader=lambda evaluation: altered)
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
     saved = services.repository.get_cell(cell.cell_id)
-    assert saved.error == {"code": "output_invalid"}
+    assert saved.error_code == ErrorCode.OUTPUT_INVALID.code
     assert saved.report is None and saved.report_pointer is None
 
 
@@ -148,7 +148,7 @@ def test_real_router_failure_is_terminal_without_scheduler_retry_state(native_se
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
     saved = services.repository.get_cell(cell.cell_id)
     assert saved.status == "failed" and saved.attempt == 1
-    assert saved.error == {"code": ErrorCode.UPSTREAM_UNAVAILABLE.code}
+    assert saved.error_code == ErrorCode.UPSTREAM_UNAVAILABLE.code
     assert saved.usage["calls"] >= 1
     assert saved.report is None and saved.report_pointer is None
     assert executor.llm_router is shared

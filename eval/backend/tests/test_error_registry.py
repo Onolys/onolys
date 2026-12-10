@@ -65,11 +65,6 @@ def _api_errors(caplog):
             id="eval_delete_task",
         ),
         pytest.param(
-            {"method": "GET", "url": "/v1/compare/reports", "params": {"runs": "a,a"}},
-            ErrorCode.INVALID_PARAMETERS, "2 run ids (1 distinct)",
-            id="compare",
-        ),
-        pytest.param(
             {"method": "GET", "url": "/v1/compare/reports", "params": {"runs": "a", "combos": "x"}},
             ErrorCode.INVALID_PARAMETERS, "combos query parameter",
             id="compare_combos",
@@ -87,6 +82,16 @@ def test_failure_body_is_registry_text_and_detail_is_logged_only(
     assert record.fields["error_code"] == code
     assert detail_part not in response.text and SECRET not in response.text
     assert SECRET not in record.fields["detail"]
+
+
+def test_compare_error_logs_its_context_and_class_with_the_registry_response(caplog):
+    with caplog.at_level(logging.WARNING):
+        response = client().get("/v1/compare/reports", params={"runs": "a,a"}, headers=AUTH)
+
+    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    (record,) = _api_errors(caplog)
+    assert record.fields["exc_class"] == "CompareError"
+    assert record.fields["detail"] == "2 run ids (1 distinct) include an empty, repeated or malformed id"
 
 
 def test_request_validation_logs_request_invalid_without_the_users_keys(caplog):
@@ -262,20 +267,27 @@ def test_launch_failure_logs_context_without_exception_text(caplog, monkeypatch,
     assert SECRET not in event.fields["detail"]
 
 
-@pytest.mark.parametrize("stored", ["provider_error", {"code": "provider_error", "message": SECRET}])
-def test_saved_run_keeps_historical_code_and_drops_stored_detail(stored):
+@pytest.mark.parametrize("code", [ErrorCode.ENQUEUE_FAILED.code, None, 123, "not_registered"])
+def test_saved_run_exposes_only_a_registered_error_code(code):
     from onolys_eval_backend.read_runs import run_summary
 
-    summary = run_summary("saved", {"error": stored}, "owner")
-    assert summary["error"] == {"code": "provider_error"}
+    summary = run_summary("saved", {"error_code": code}, "owner")
+    assert summary["error_code"] == (code if code == ErrorCode.ENQUEUE_FAILED.code else None)
 
 
-def test_upload_status_uses_the_registry_for_saved_errors():
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        (ErrorCode.TRANSCRIPTION_FAILED.code, ErrorCode.TRANSCRIPTION_FAILED),
+        (ErrorCode.DEADLINE_EXCEEDED.code, ErrorCode.DEADLINE_EXCEEDED),
+        ("not_registered", ErrorCode.INTERNAL_ERROR),
+        (None, ErrorCode.INTERNAL_ERROR),
+    ],
+)
+def test_upload_status_uses_the_registry_for_saved_errors(stored, expected):
     from onolys_eval_backend.uploads.common import response
 
-    saved = {"status": "failed", "has_gold": False, "error": {
-        "code": ErrorCode.TRANSCRIPTION_FAILED.code, "message": SECRET,
-    }}
+    saved = {"status": "failed", "has_gold": False, "error_code": stored}
     assert response("upload", saved)["error"] == {
-        "code": ErrorCode.TRANSCRIPTION_FAILED.code, "message": ErrorCode.TRANSCRIPTION_FAILED.message,
+        "code": expected.code, "message": expected.message,
     }

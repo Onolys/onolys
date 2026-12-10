@@ -143,8 +143,7 @@ def build_verdict(payload: Mapping[str, Any], labels: Mapping[str, str]
     for combo, cell in winners:
         n = cell["n"]
         prefix = "Lowest Count error" if len(winners) == 1 else "Tied lowest Count error"
-        clauses.append({"text": f"{prefix}: {labels[combo]} ({cell['off']}; {n} "
-                        f"{'session' if n == 1 else 'sessions'}).",
+        clauses.append({"text": f"{prefix}: {labels[combo]} ({cell['off']}; {n} {'session' if n == 1 else 'sessions'}).",
                         "claims": [{"metric": "count_error", "combo": combo,
                                     "value": cell["off"], "n": n}]})
     return clauses

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ClientErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { Button, NOTE, Select, Spinner, StatusChip, type ChipTone, DataTable, type Column } from '@ds';
 import type { EvalApi, RunDetail, RunUnit } from '../api';
 import { JsonDialog } from '../JsonViewer';
@@ -55,7 +56,7 @@ function UnitFilters({ units, modelOf, setFilter }: { units: readonly RunUnit[];
 export function UnitTable({ api, runId, run }: { api: EvalApi; runId: string; run: RunDetail }) {
   const modelOf = (unit: RunUnit) => unit.combo.model;
   const attempt = (unit: RunUnit) => `${unit.repeat + 1} / ${run.repeats}`;
-  const result = (unit: RunUnit) => unit.error?.code ?? (unit.status === 'done' ? 'Output' : null);
+  const result = (unit: RunUnit) => unit.status === 'failed' ? unit.error_code ?? ClientErrorCode.UNKNOWN : unit.status === 'done' ? 'Output' : null;
   const columns: Column<RunUnit>[] = [
     { key: 'session', width: '14%', header: 'Session', value: u => u.session_id },
     { key: 'engine', width: '9%', header: 'Engine', value: u => u.engine },
@@ -65,7 +66,7 @@ export function UnitTable({ api, runId, run }: { api: EvalApi; runId: string; ru
     { key: 'attempt', width: '10%', header: 'Attempt', value: attempt },
     { key: 'status', width: '13%', header: 'Status', value: u => u.status, render: u => <StatusChip tone={STATUS_TONE[u.status] ?? 'neutral'}>{u.status === 'running' && <Spinner />}{u.status}</StatusChip> },
     { key: 'stage', width: '8%', header: 'Stage', priority: 'low', value: u => u.stage || null, render: u => u.stage || '—' },
-    { key: 'result', width: '16%', header: 'Result', value: result, render: u => u.error ? <UnitErrorBadge unit={u} code={u.error.code} />
+    { key: 'result', width: '16%', header: 'Result', value: result, render: u => u.status === 'failed' ? <UnitErrorBadge unit={u} />
       : u.status === 'done' ? <UnitOutput api={api} runId={runId} unit={u} /> : '—' },
   ];
   return <section className="run-units" aria-label="Unit progress">

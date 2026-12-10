@@ -65,6 +65,5 @@ class HlqcConverter(Converter):
             if body:
                 turns.append(self.make_turn(len(turns) + 1, match[1], body))
         if appended:
-            self.note(f"{session.session_id}: {appended} unlabeled line(s) "
-                      "appended to the previous turn")
+            self.note(f"{session.session_id}: {appended} unlabeled line(s) appended to the previous turn")
         return turns

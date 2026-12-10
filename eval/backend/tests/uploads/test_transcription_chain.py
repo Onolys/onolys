@@ -65,9 +65,7 @@ def test_endlessly_pending_transcription_stops_at_deadline(services, clock):
     clock.advance(TRANSCRIBE_DEADLINE_S - 180)  # exactly the budget: still pending expires
     assert task().status_code == 200
     saved = services.repository.get_upload(uid)
-    assert saved["status"] == "failed" and saved["error"] == {
-        "code": "deadline_exceeded", "message": ErrorCode.DEADLINE_EXCEEDED.message,
-    }
+    assert saved["status"] == "failed" and saved["error_code"] == ErrorCode.DEADLINE_EXCEEDED.code
     assert len(services.enqueued) == enqueued  # the chain ended: nothing re-enqueued
     services.stt.complete = True
     assert task().status_code == 200 and services.repository.get_upload(uid)["status"] == "failed"

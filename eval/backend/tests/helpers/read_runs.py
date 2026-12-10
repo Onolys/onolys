@@ -75,13 +75,13 @@ def put_run(
             assert repo.finish_cell(run_id, "test-worker", 1, {
                 "status": status, "report": None if pointer else report,
                 "report_pointer": pointer.model_dump() if pointer else None,
-                "usage": usage or {}, "error": {"code": error} if error else None,
+                "usage": usage or {}, "error_code": error,
             })
     if record:
         doc["sessions"][sid]["runs"].append({
             "run_id": run_id, "combo_key": combo_key, "engine": engine, "repeat": repeat,
             "attempt": attempt, "status": ref_status or status,
-            **({"error": error} if error else {}),
+            **({"error_code": error} if error else {}),
         })
         repo.update_run(rid, {"sessions": doc["sessions"]})
     return run_id

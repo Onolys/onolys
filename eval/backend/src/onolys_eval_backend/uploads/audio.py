@@ -78,8 +78,7 @@ async def start_audio_upload(request: Request):
         unknown = len(set(body) - _AUDIO_FIELDS.keys()) if isinstance(body, dict) else 0
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"the body is {type(body).__name__} with {unknown} unknown fields; "
-            "expected an object with only the documented fields",
+            detail=f"the body is {type(body).__name__} with {unknown} unknown fields; expected an object with only the documented fields",  # noqa: E501
         )
     ext = Path(str(body.get("filename") or "")).suffix.lower()
     media = str(body.get("content_type") or "").split(";", 1)[0].strip().lower()
@@ -88,8 +87,7 @@ async def start_audio_upload(request: Request):
     if not types or (media and media not in types):
         error(
             ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-            detail=f"extension {allowed_value_label(format_key, ACCEPTED_FORMATS)} "
-            f"with media type {allowed_value_label(media, types)}; allowed types {sorted(types)}",
+            detail=f"extension {allowed_value_label(format_key, ACCEPTED_FORMATS)} with media type {allowed_value_label(media, types)}; allowed types {sorted(types)}",  # noqa: E501
         )
     size = body.get("size")
     if not isinstance(size, int) or isinstance(size, bool) or size < 1:
@@ -111,9 +109,7 @@ async def start_audio_upload(request: Request):
     ):
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"change_goal is {type(change_goal).__name__} "
-            f"(max {MAX_CHANGE_GOAL_CHARS} chars), language is {type(language).__name__} "
-            f"(1 to {MAX_UPLOAD_LANGUAGE_CHARS} chars)",
+            detail=f"change_goal is {type(change_goal).__name__} (max {MAX_CHANGE_GOAL_CHARS} chars), language is {type(language).__name__} (1 to {MAX_UPLOAD_LANGUAGE_CHARS} chars)",  # noqa: E501
         )
     try:
         span = UPLOAD_SPAN.validate_python(body.get("coded_span"))
@@ -192,16 +188,14 @@ async def complete_audio_upload(upload_id: str, request: Request):
             return response(upload_id, saved)
         error(
             ErrorCode.INVALID_STATE,
-            detail=f"upload {upload_id} is {saved['status']}; only awaiting_upload can be "
-            "completed",
+            detail=f"upload {upload_id} is {saved['status']}; only awaiting_upload can be completed",  # noqa: E501
         )
     services = bundle(request)
     size = await asyncio.to_thread(services.session_bucket.size, saved["input_path"])
     if size is None:
         error(
             ErrorCode.INVALID_STATE,
-            detail=f"upload {upload_id} has no recording in storage yet "
-            f"(expected {saved.get('expected_size')} bytes)",
+            detail=f"upload {upload_id} has no recording in storage yet (expected {saved.get('expected_size')} bytes)",  # noqa: E501
         )
     ext = Path(saved["input_path"]).suffix
     head = b""
@@ -210,7 +204,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
             services.session_bucket.read_range, saved["input_path"], 0, 16,
         )
     if not 0 < size <= MAX_UPLOAD_BYTES or sniff(head) != ext.removeprefix("."):
-        failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO, include_message=True)
+        failed = failed_update(ErrorCode.UNSUPPORTED_AUDIO)
         changed = await asyncio.to_thread(
             services.repository.transition_upload, upload_id, "awaiting_upload", failed
         )
@@ -218,8 +212,7 @@ async def complete_audio_upload(upload_id: str, request: Request):
             return response(upload_id, await read_upload(request, upload_id))
         error(
             ErrorCode.UNSUPPORTED_AUDIO,
-            detail=f"upload {upload_id}: {size} bytes (limit {MAX_UPLOAD_BYTES}) sniffed as "
-            f"{sniff(head)!r}, but the extension is {ext!r}",
+            detail=f"upload {upload_id}: {size} bytes (limit {MAX_UPLOAD_BYTES}) sniffed as {sniff(head)!r}, but the extension is {ext!r}",  # noqa: E501
         )
     updates = {"status": "transcribing", "transcribing_since": utc_now().isoformat()}
     transitioned = await asyncio.to_thread(

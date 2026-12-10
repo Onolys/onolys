@@ -71,16 +71,14 @@ def error(
     raise HTTPException(code.http_status, detail=body)
 
 
-def failed_update(code: ErrorCode, *, include_message: bool = False) -> dict:
-    """Store the registry code for failed work, with the public message for upload status."""
-    stored = error_detail(code) if include_message else {"code": code.code}
-    return {"status": "failed", "error": stored}
+def failed_update(code: ErrorCode) -> dict:
+    """Record the status and registry identifier for failed work."""
+    return {"status": "failed", "error_code": code.code}
 
 
-def stored_error_code(stored: object) -> str | None:
-    """Read only the code from a saved error, including historical scalar outcomes."""
-    code = stored.get("code") if isinstance(stored, dict) else stored
-    return code if isinstance(code, str) and code else None
+def stored_error_code(value: object) -> ErrorCode | None:
+    """Read a saved identifier only if it belongs to the error registry."""
+    return ErrorCode.from_code(value) if isinstance(value, str) else None
 
 
 def integer_label(value: object) -> str:

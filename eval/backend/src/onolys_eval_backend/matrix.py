@@ -16,8 +16,7 @@ class RunTooLarge(ValueError):
     def __init__(self, count: int):
         self.count = count
         super().__init__(
-            f"Run has {count} units; the maximum is {MAX_UNITS}. "
-            "Remove sessions, combos or repeats."
+            f"Run has {count} units; the maximum is {MAX_UNITS}. Remove sessions, combos or repeats."  # noqa: E501
         )
 
 

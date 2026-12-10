@@ -16,7 +16,6 @@ from onolys_eval_backend.constants import GOLD_PREFIX, MAX_COMPARE_ATTEMPTS, MAX
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
-    matches_saved_set,
     session_set_hash,
 )
 from onolys_eval_backend.runs.responses import InputRef, SavedInputUnavailable
@@ -69,7 +68,7 @@ class ServiceEvalRunSource:
                 f"run {eval_run_id} no longer matches its saved input sessions",
             ) from exc
         set_hash = session_set_hash(pinned)
-        if not matches_saved_set(pinned, set_hash, doc["session_set_hash"]):
+        if set_hash != doc["session_set_hash"]:
             raise CompareError(
                 ErrorCode.INVALID_PARAMETERS,
                 f"run {eval_run_id} session set hash differs from its saved sessions",
