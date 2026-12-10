@@ -174,9 +174,11 @@ describe("New session form", () => {
 
     server.use(respond.usage(usage()));
     await act(() => queryClient.invalidateQueries({ queryKey: ["usage"] }));
-    await userEvent.upload(screen.getByLabelText("Transcript file"), new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
+    const transcriptInput = screen.getByLabelText("Transcript file");
+    await waitFor(() => expect(transcriptInput).toBeEnabled());
+    await userEvent.upload(transcriptInput, new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
     await goal();
-    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
   });
 
   it("allows submission when the usage request is unavailable", async () => {
