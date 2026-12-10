@@ -196,6 +196,10 @@ def make_transcribe_handler(
             return
         if session.state != SESSION_TRANSCRIBING:
             return
+        if not session.has_final_change_goal:
+            raise PermanentError(
+                ErrorCode.INTERNAL_ERROR, detail="missing final change goal at transcription",
+            )
         rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
         if rec.status == TASK_DONE:
             return

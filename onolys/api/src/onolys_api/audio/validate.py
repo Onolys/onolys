@@ -216,6 +216,13 @@ def make_validate_handler(
         session = sessions_docs.get_session(ctx.db, uid, sid)
         if session.state == SESSION_CANCELLED:  # cancelled before delivery: keep the data
             raise Cancelled()
+        if (
+            session.state in (SESSION_VALIDATING, SESSION_TRANSCRIBING)
+            and not session.has_final_change_goal
+        ):
+            raise PermanentError(
+                ErrorCode.INTERNAL_ERROR, detail="missing final change goal at validation",
+            )
         source = find_source(ctx, session.upload.upload_id if session.upload else None)
         if source is None:
             reject_upload(ctx, ErrorCode.AUDIO_UNREADABLE)

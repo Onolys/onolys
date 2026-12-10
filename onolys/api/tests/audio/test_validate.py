@@ -4,7 +4,7 @@ ffmpeg are stubbed; fixtures are tiny generated files."""
 
 import pytest
 from helpers.audio import MAGIC, OK, DeletingTools, StubTools, alice_headers, run_validate, tiny_wav
-from helpers.upload_requests import submit_goal
+from helpers.upload_requests import _staged_session, submit_goal
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.external.firestore.store import NotFoundError
@@ -27,6 +27,32 @@ def assert_failed(repo, blobs, sid, code):
     assert st.state == "upload_failed" and st.error_code == code
     assert blobs.list_keys(f"uploads/alice/{sid}/") == []  # object removed
     assert blobs.list_keys(f"alice/{sid}/") == []
+
+
+async def test_old_validation_without_final_goal_keeps_audio_and_refunds(
+    settings, repo, blobs, monkeypatch,
+):
+    app, client, sid, upload_id = await _staged_session(settings, repo, blobs, tiny_wav())
+    try:
+        r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
+    finally:
+        await client.aclose()
+    assert r.status_code == 202
+    sessions_docs.update_session(repo, "alice", sid, {"change_goal": " "})
+
+    def unexpected_download(*args):
+        pytest.fail("Validation tried to download audio without a final goal")
+
+    monkeypatch.setattr(blobs, "download_to", unexpected_download)
+    app.state.queue.drain()
+
+    session = sessions_docs.get_session(repo, "alice", sid)
+    assert (session.state, session.error.step, session.error.code) == (
+        "failed", "validate", "internal_error",
+    )
+    assert session.charge.state == "refunded"
+    assert blobs.exists(f"uploads/alice/{sid}/{upload_id}")
+    assert f"{sid}-transcribe" not in app.state.queue.seen
 
 
 async def test_success_layout_recording_and_next_step(settings, repo, blobs, caplog):

@@ -199,11 +199,37 @@ def test_transient_failure_retries_then_fails_upstream_unavailable(make_env):
     assert env.llm.calls == 2
 
 
+@pytest.mark.parametrize("polling", [False, True])
+def test_old_transcription_without_final_goal_refunds_before_provider_call(
+    make_env, monkeypatch, polling,
+):
+    env = make_env()
+    _charge(env)
+    if polling:
+        assert env.start().outcome == "done"
+    sessions_docs.update_session(env.db, UID, SID, {"rating_submitted": False, "change_goal": None})
+
+    async def unexpected_poll(*args):
+        pytest.fail("Transcription polled the provider without a final goal")
+
+    monkeypatch.setattr(env.stt, "poll", unexpected_poll)
+    result = env.poll(1) if polling else env.start()
+    assert result.outcome == "failed"
+    assert env.stt.submits == int(polling)
+    session = env.session
+    assert (session.state, session.error.step, session.error.code) == (
+        "failed", "transcribe", "internal_error",
+    )
+    assert session.charge.state == "refunded"
+    assert not env.detection_tasks
+
+
 def test_missing_goal_fails_and_refunds_before_calling_model(make_env):
     env = make_env()
     _charge(env)
+    task = _transcribe(env)
     sessions_docs.update_session(env.db, UID, SID, {"rating_submitted": False, "change_goal": None})
-    assert env.runner.handle(_transcribe(env)).outcome == "failed"
+    assert env.runner.handle(task).outcome == "failed"
     assert env.session.state == "failed" and env.session.error.code == "internal_error"
     assert env.session.charge.state == "refunded"
     assert env.llm.calls == 0 and not list_runs(env.db, UID, SID)
