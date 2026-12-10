@@ -22,6 +22,7 @@ CONTRACT_CODES = (
     "speakers_not_separated", "transcription_failed", "rating_invalid", "monthly_cap_reached",
     "interview_cap_reached", "email_unverified", "conflict", "interview_too_long",
     "email_unavailable", "feature_disabled", "no_access", "provider_credits_exhausted",
+    "clinician_detection_failed",
     "email_unconfigured", "email_send_failed", "auth_links_failed", "enqueue_failed",
     "configuration_error", "attempts_exhausted", "scheduler_error",
 )
