@@ -8,13 +8,10 @@ from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import TypeAdapter
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from onolys_eval_backend.constants import (
-    MAX_BODY_BYTES,
-)
+from onolys_eval_backend.constants import MAX_BODY_BYTES, SAMPLES_PER_SPEAKER
 from onolys_eval_backend.errors import error
 
 UPLOAD_SPAN = TypeAdapter(CodedSpan | None)
-SAMPLES_PER_SPEAKER = 3
 
 
 def _speaker_samples(transcript):

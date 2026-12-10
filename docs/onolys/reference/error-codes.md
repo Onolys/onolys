@@ -62,7 +62,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `audio_too_large` | 422 | `user_file` | The audio file is larger than 300 MB. | Yes | The declared size at upload request (`422`) or the stored object is over the upload size limit (upload discarded). |
 | `audio_unreadable` | 422 | `user_file` | The audio file could not be read. | Yes | No uploaded file, no audio stream, under 1 second, or decoding failed (upload discarded). |
 | `no_speech` | 422 | `user_file` | No usable speech was found in the recording. | No | Transcription returned no turns or fewer than 50 words. The unit stays used. |
-| `speakers_not_separated` | 422 | `user_file` | The speakers could not be told apart in the recording. | Yes | Fewer than two speakers, or the second speaker has under 10% of the words. |
+| `speakers_not_separated` | 422 | `user_file` | The speakers could not be told apart. | Yes | Fewer than two speakers, or the second speaker has under 10% of the words. |
 | `transcription_failed` | 500 | `permanent_internal` | The recording could not be transcribed. Upload a different file. | Yes | The speech-to-text provider failed or rejected the recording for good. |
 | `rating_invalid` | 422 | `user_file` | The rating card is not valid. | n.a. | The change goal and rating card break shape or length limits (`422`). |
 | `monthly_cap_reached` | 429 | `permanent_internal` | Monthly run limit reached. | n.a. | Submit over the monthly coding allowance (`429`). Nothing is written or charged. |

@@ -127,7 +127,8 @@ class Usage:
         month = usage_docs.get_usage_month(db, uid, utc_month())
         outcome = decide_charge(
             user.model_dump() if user is not None else None,
-            {"runs": month.runs}, "eval", LimitDefaults.from_settings(settings), units,
+            {c.KIND_FIELD["eval"]: month.runs}, "eval",
+            LimitDefaults.from_settings(settings), units,
         )
         if outcome is not ChargeOutcome.OK:
             raise ApiError(ErrorCode.MONTHLY_CAP_REACHED, period="month")

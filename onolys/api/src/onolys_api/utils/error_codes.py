@@ -109,7 +109,7 @@ class ErrorCode(Enum):
     AUDIO_UNREADABLE = ("audio_unreadable", 422, _U, "The audio file could not be read.")
     NO_SPEECH = ("no_speech", 422, _U, "No usable speech was found in the recording.", False)
     SPEAKERS_NOT_SEPARATED = (
-        "speakers_not_separated", 422, _U, "The speakers could not be told apart in the recording.",
+        "speakers_not_separated", 422, _U, "The speakers could not be told apart.",
     )
     TRANSCRIPTION_FAILED = (
         "transcription_failed",

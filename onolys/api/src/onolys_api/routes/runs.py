@@ -1,6 +1,6 @@
 """Runs and reports (read-only).
 
-The first run starts automatically once the rating and confirmed speaker are in
+The first run starts automatically once the rating is in
 (`pipeline/start.py`); there is no route to start one by hand.
 """
 

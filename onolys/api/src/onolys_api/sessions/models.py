@@ -100,6 +100,7 @@ class SessionDoc(Doc):
     n_runs: int = 1
     preset: str | None = None
     clinician_speaker: str | None = None
+    clinician_detection: dict[str, Any] | None = None  # speaker, model, metrics: spot-check, cost
     transcript_ready: bool = False
     rating_submitted: bool = False
     has_rating: bool = False

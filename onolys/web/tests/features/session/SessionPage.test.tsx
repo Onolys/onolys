@@ -805,7 +805,7 @@ describe("session page: processing screen", () => {
     const cases: [SessionStatusDoc["state"], RegExp][] = [
       ["created", /Keep this tab open until upload finishes/],
       ["uploading", /Keep this tab open until upload finishes/],
-      ["awaiting_input", /We'll wait here for your choice/],
+      ["awaiting_input", /We'll wait here for your change goal/],
     ];
     for (const [state, re] of cases) {
       emit(sid, { state });

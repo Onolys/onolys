@@ -5,13 +5,13 @@ from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
-from onolys_engine import MetricsCollector, Transcript
+from onolys_engine import Transcript
 
 from onolys_api.external.cloud_tasks.queue import TaskQueue
 from onolys_api.external.firestore.store import Db
 from onolys_api.external.gcs import blobs as large
 from onolys_api.external.gcs.blobs import BlobStore
-from onolys_api.pipeline.engine import detect_clinician, detection_llm, validate_coded_input
+from onolys_api.pipeline.engine import detect_clinician_record, detection_llm, validate_coded_input
 from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
@@ -21,7 +21,7 @@ from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.tasks.errors import PermanentError, classify
 from onolys_api.usage.allowance import Usage
 from onolys_api.usage.limits import LimitDefaults
-from onolys_api.utils import paths
+from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     DETECTION_DEADLINE_S,
@@ -88,30 +88,34 @@ def _speakers_separated(transcript: Transcript) -> bool:
 
 
 def _detect_before_charge(
-    settings: Settings, session: SessionDoc, transcript: Transcript
+    settings: Settings, session: SessionDoc, transcript: Transcript, request_id: str | None
 ) -> tuple[str, dict[str, Any]]:
     """Detect the clinician with a 30 s deadline; nothing is written or charged yet."""
     # lazy: transcription imports the session modules
     from onolys_api.transcription.transcribe import run_sync
 
-    metrics = MetricsCollector()
     try:
-        detection = run_sync(detect_clinician(
+        return run_sync(detect_clinician_record(
             transcript.turns, llm=detection_llm(settings, session.preset, session.title),
-            metrics=metrics, deadline=time.monotonic() + DETECTION_DEADLINE_S,
+            deadline=time.monotonic() + DETECTION_DEADLINE_S,
         ))  # fmt: skip
-    except PermanentError:
-        raise ApiError(ErrorCode.CLINICIAN_DETECTION_FAILED) from None
     except Exception as exc:  # noqa: BLE001 - mapped to a stable public code
         code = classify(exc).code
-        if code in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.DEADLINE_EXCEEDED):
-            raise ApiError(ErrorCode.UPSTREAM_UNAVAILABLE) from None
-        if code is ErrorCode.PROVIDER_CREDITS_EXHAUSTED:  # passes through unchanged
-            raise ApiError(code) from None
-        raise ApiError(ErrorCode.CLINICIAN_DETECTION_FAILED) from None
-    return detection.speaker, {
-        "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
-    }
+        if isinstance(exc, PermanentError):
+            code = ErrorCode.CLINICIAN_DETECTION_FAILED
+        elif code in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.DEADLINE_EXCEEDED):
+            code = ErrorCode.UPSTREAM_UNAVAILABLE
+        elif code is not ErrorCode.PROVIDER_CREDITS_EXHAUSTED:  # that one passes through
+            code = ErrorCode.CLINICIAN_DETECTION_FAILED
+        cause = exc.exc if isinstance(exc, PermanentError) and exc.exc else exc
+        if code is ErrorCode.CLINICIAN_DETECTION_FAILED:  # the immediate alert matches this line
+            log.failed(
+                "clinician_detection_failed", session_id=session.id, step=None, error_code=code,
+                exc=cause, request_id=request_id,
+            )  # fmt: skip
+        raise ApiError(
+            code, detail=f"clinician detection failed for session {session.id}", exc=cause
+        ) from exc
 
 
 def persist_transcript(
@@ -126,7 +130,7 @@ def persist_transcript(
     detection = None
     if clinician is None:  # a transcript with every role set needs no model call
         Usage.precheck_cap(db, settings, uid, session.n_runs)  # 429 before any paid call
-        clinician, detection = _detect_before_charge(settings, session, transcript)
+        clinician, detection = _detect_before_charge(settings, session, transcript, request_id)
     store_transcript(
         db, blobs, uid, sid, session, transcript, clinician,
         transition_plan=transition_plan, transition_session=sessions_lifecycle.transition_session,

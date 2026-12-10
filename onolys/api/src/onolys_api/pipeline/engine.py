@@ -125,6 +125,18 @@ async def detect_clinician(
         raise PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED, exc=exc) from exc
 
 
+async def detect_clinician_record(
+    turns: list[TranscriptTurn], *, llm: Any, deadline: float
+) -> tuple[str, dict[str, Any]]:
+    """Detect the clinician; returns the speaker and the `clinician_detection` session-doc record
+    (`speaker`, `model`, `metrics`) both transcript paths store."""
+    metrics = MetricsCollector()
+    detection = await detect_clinician(turns, llm=llm, metrics=metrics, deadline=deadline)
+    return detection.speaker, {
+        "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
+    }
+
+
 def _llm_from_preset(preset: str | None) -> Any:
     """Build the engine's model client using the selected routing configuration."""
     return make_client(LLMConfig(preset=preset))

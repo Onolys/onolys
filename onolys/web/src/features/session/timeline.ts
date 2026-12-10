@@ -50,7 +50,7 @@ function failedAt(code: string | null, transcriptReady: boolean): StepKey {
 }
 
 const HINT_UPLOAD = "Keep this tab open until upload finishes";
-const HINT_WAITING = "We'll wait here for your choice";
+const HINT_WAITING = "We'll wait here for your change goal";
 
 /** The one-line leave/stay hint per phase; null for terminal states. */
 function hintFor(state: TimelineInput["state"]): string | null {

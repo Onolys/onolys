@@ -99,7 +99,7 @@ class TranscriptView(Transcript):
     "/transcript",
     operation_id="getTranscript",
     response_model=TranscriptView,
-    summary="The transcript, with roles once the clinician is confirmed",
+    summary="The transcript, with roles once the clinician is detected",
     description=(
         "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes."  # noqa: E501
     ),
@@ -107,7 +107,7 @@ class TranscriptView(Transcript):
 def get_transcript(
     id: ResourceId, request: Request, response: Response, user: User
 ) -> TranscriptView:
-    """Read the session's turns, including the clinician assignment if already confirmed."""
+    """Read the session's turns, including the clinician assignment once detected."""
     transcript, clinician = inputs.read_transcript(request.app.state.db, user.uid, id)
     response.headers["Cache-Control"] = "private, no-store"
     return TranscriptView(**transcript.model_dump(), clinician_speaker=clinician)

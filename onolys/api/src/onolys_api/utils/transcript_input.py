@@ -114,7 +114,7 @@ def decode_transcript(raw: bytes, media: str) -> tuple[Transcript, str | None]:
 
 
 def inferred_clinician_speaker(transcript: Transcript) -> str | None:
-    """Reject incompatible explicit roles and leave partial roles for confirmation."""
+    """Reject incompatible explicit roles and leave partial roles for detection."""
     clinicians = {turn.speaker for turn in transcript.turns if turn.role == "clinician"}
     if len(clinicians) > 1:
         raise _invalid(

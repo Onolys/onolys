@@ -4259,7 +4259,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "The transcript, with roles once the clinician is confirmed",
+        "summary": "The transcript, with roles once the clinician is detected",
         "tags": [
           "transcript"
         ]

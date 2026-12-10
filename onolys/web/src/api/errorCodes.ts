@@ -167,7 +167,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
   [ClientErrorCode.UPLOAD_REJECTED]: { message: "The upload service rejected this recording. Try uploading again." },
   [ApiErrorCode.NO_SPEECH]: { message: "We couldn't hear enough speech in this recording", transcribeFailure: true },
   [ApiErrorCode.SPEAKERS_NOT_SEPARATED]: {
-    message: "We couldn't tell the two speakers apart in this recording",
+    message: "We couldn't tell the two speakers apart",
     transcribeFailure: true,
   },
   [ApiErrorCode.TRANSCRIPTION_FAILED]: { message: "Transcription didn't finish", transcribeFailure: true },

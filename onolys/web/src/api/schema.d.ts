@@ -386,7 +386,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The transcript, with roles once the clinician is confirmed
+         * The transcript, with roles once the clinician is detected
          * @description Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes.
          */
         get: operations["getTranscript"];
