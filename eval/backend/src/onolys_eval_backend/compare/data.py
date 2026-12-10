@@ -75,7 +75,7 @@ class CompareData:
 
 
 def read_selected(run_ids: Sequence[str], read):
-    """Call `read` for the selected runs; a missing, changed or oversized input is a `CompareError`."""
+    """Call `read` for the selected runs; unavailable or changed input is a `CompareError`."""
     try:
         return read()
     except SourceNotFound as exc:

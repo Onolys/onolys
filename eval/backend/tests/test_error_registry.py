@@ -224,7 +224,7 @@ def test_no_detail_and_no_exception_logs_nothing(caplog):
     ],
 )
 def test_compare_rejections_keep_filter_context_without_input(caplog, path, params, code, context):
-    from onolys_eval_backend.reports_routes import load_view
+    from onolys_eval_backend.reports_routes import load_report_view, load_view
 
     c = client()
     view = SimpleNamespace(
@@ -232,6 +232,7 @@ def test_compare_rejections_keep_filter_context_without_input(caplog, path, para
         projection=SimpleNamespace(group={"combos": [{"engine": "miti"}]}, sessions={}),
     )
     c.app.dependency_overrides[load_view] = lambda: view
+    c.app.dependency_overrides[load_report_view] = lambda: view  # report routes load either kind
 
     assert_registry_error(c.get(f"/v1/compare{path}", params=params, headers=AUTH), code)
     (event,) = _api_errors(caplog)
@@ -271,7 +272,7 @@ def test_launch_failure_logs_context_without_exception_text(caplog, monkeypatch,
 def test_saved_run_exposes_only_a_registered_error_code(code):
     from onolys_eval_backend.read_runs import run_summary
 
-    summary = run_summary("saved", {"error_code": code}, "owner")
+    summary = run_summary("saved", {"engine": "miti", "error_code": code}, "owner")
     assert summary["error_code"] == (code if code == ErrorCode.ENQUEUE_FAILED.code else None)
 
 

@@ -7,6 +7,7 @@ from helpers.native import manifest
 from helpers.runs import SEL1, SEL2, start
 from helpers.scheduler import tick
 from helpers.uploads import transcript
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import fixture_client
 
 from onolys_eval_backend.cell_worker import CellWorker
@@ -84,7 +85,7 @@ def test_detection_and_coding_runs_cannot_be_compared(services):
     for ids in ([detect, coding], [coding, detect]):
         response = get(http, ids)
         assert response.status_code == 422, response.text
-        assert response.json()["error"]["code"] == "runs_not_comparable"
+        assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
         assert get(http, ids, "").status_code == 422
 
 
@@ -96,7 +97,7 @@ def test_detection_runs_on_different_session_sets_cannot_be_compared(services):
                      input={"dataset_id": "synthetic", "session_ids": ["one", "two"]})
     response = get(http, [one, both])
     assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "runs_not_comparable"
+    assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
 
 
 def test_up_to_four_detection_runs_compare_on_the_same_sessions(services):
@@ -107,7 +108,7 @@ def test_up_to_four_detection_runs_compare_on_the_same_sessions(services):
     response = get(http, ids)
     assert response.status_code == 200, response.text
     assert len({c["label"] for c in response.json()["meta"]["combos"]}) == 4
-    assert get(http, [*ids, "fifth"]).json()["error"]["code"] == "too_many_runs"
+    assert get(http, [*ids, "fifth"]).json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
 
 
 def test_coding_drill_downs_reject_detection_runs(services):
@@ -117,4 +118,4 @@ def test_coding_drill_downs_reject_detection_runs(services):
                  "/v1/compare/globals"):
         response = http.get(path, headers=AUTH, params={"runs": ",".join(ids)})
         assert response.status_code == 422, (path, response.text)
-        assert response.json()["error"]["code"] == "unsupported_evaluation"
+        assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code

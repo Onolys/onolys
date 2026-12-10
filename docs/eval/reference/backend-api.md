@@ -97,7 +97,7 @@ The cell worker gives the model only the first turns of the two main speakers as
 | `probabilities` | The model's answer probabilities. |
 | `model` | The model that answered. |
 
-A session with fewer than two speakers fails its units. The Compare report endpoints serve a detection report for detection runs. Selecting detection and coding runs together returns `422 runs_not_comparable`. The line, globals, reasoning and turn views reject detection runs with `422 unsupported_evaluation`.
+A session with fewer than two speakers fails its units. The Compare report endpoints serve a detection report for detection runs. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn views reject detection runs with `422 invalid_parameters`.
 
 ## Evaluation and model kinds
 
