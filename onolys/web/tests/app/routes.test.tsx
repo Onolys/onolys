@@ -35,7 +35,7 @@ describe("route table", () => {
   it.each(table)("%s renders its placeholder h1 for a verified user", async (path, heading) => {
     if (path === "/new" || path === "/settings") server.use(respond.usage(usage()));
     if (path === "/sessions") server.use(http.get(`${apiBaseUrl()}/sessions`, () => HttpResponse.json(EMPTY_SESSIONS)));
-    if (path === "/sessions/new") server.use(respond.uploadLimits(uploadLimits()));
+    if (path === "/sessions/new") server.use(respond.usage(usage()), respond.uploadLimits(uploadLimits()));
     if (path === "/sessions/abc123") {
       statusSource.remove("abc123");
       server.use(http.get(`${apiBaseUrl()}/sessions/abc123`, () => HttpResponse.json(NOT_FOUND, { status: 404 })));

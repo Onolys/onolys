@@ -57,7 +57,7 @@ export function PrivacyPolicy() {
       <h2>Analytics and cookies</h2>
       <p>
         We use Google Analytics to understand how people use Onolys. It records which named pages you visit, which steps you
-        take and which tracked buttons or links you click. It also receives device and browser information, approximate location,
+        take, which steps succeed or fail, and which tracked buttons or links you click. It also receives device and browser information, approximate location,
         campaign and referral tags when present, and a one-way hashed account ID when you are signed in.
       </p>
       <p>

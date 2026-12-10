@@ -58,7 +58,7 @@ describe("privacy accuracy", () => {
     await h1("Privacy Policy");
     const main = within(screen.getByRole("main"));
     expect(main.getByRole("heading", { level: 2, name: "Analytics and cookies" })).toBeInTheDocument();
-    expect(main.getByText(/Google Analytics/)).toHaveTextContent(/named pages.*steps.*click.*device.*browser.*approximate location.*one-way hashed account ID/i);
+    expect(main.getByText(/Google Analytics/)).toHaveTextContent(/named pages.*steps succeed or fail.*click.*device.*browser.*approximate location.*one-way hashed account ID/i);
     expect(main.getByText(/does not receive/i)).toHaveTextContent(/email addresses, names, session titles or IDs, change goals, file names, transcripts or raw account IDs/i);
     expect(main.getByText("_ga")).toBeInTheDocument();
     expect(main.getByText("_ga_*")).toBeInTheDocument();

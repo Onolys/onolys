@@ -13,6 +13,7 @@ export interface UploadTarget {
 }
 
 export type UploadPhase = "idle" | "uploading" | "completing" | "done" | "failed" | "cancelled";
+type UploadStage = "upload_transfer" | "upload_complete";
 
 export interface UploadState {
   phase: UploadPhase;
@@ -31,6 +32,8 @@ export interface UploadJobOptions {
   requestTarget: () => Promise<UploadTarget>;
   /** `POST …/audio/complete`. */
   complete: () => Promise<unknown>;
+  /** Observe the settled stages of the first start, including any automatic transfer attempts. */
+  onInitialOutcome?: (stage: UploadStage, errorCode?: string) => void;
   createXhr?: () => XMLHttpRequest;
   /** Wait between automatic retries (injectable for tests). */
   delay?: (ms: number) => Promise<void>;
@@ -130,6 +133,13 @@ export class UploadJob {
     this.onChange?.();
   }
 
+  /** Report stages of the first user start, leaving later retries to their own action. */
+  private reportInitial(id: number, stage: UploadStage, errorCode?: string) {
+    if (id !== 1) return;
+    if (errorCode) this.opts.onInitialOutcome?.(stage, errorCode);
+    else this.opts.onInitialOutcome?.(stage);
+  }
+
   /** Start (or restart after failure/cancel) the upload. */
   start(): Promise<void> {
     if (this.active) return Promise.resolve();
@@ -180,6 +190,7 @@ export class UploadJob {
           : err instanceof ApiError && transientStatus(err.status);
         if (!retry || attempt === UPLOAD_MAX_AUTO_RETRIES) {
           const error = err instanceof TransferError ? { code: err.code, message: err.message } : describeError(err);
+          this.reportInitial(id, "upload_transfer", error.code);
           this.set({ phase: "failed", error });
           return;
         }
@@ -188,6 +199,7 @@ export class UploadJob {
       }
     }
     if (id !== this.run) return;
+    this.reportInitial(id, "upload_transfer");
     return this.finish(id);
   }
 
@@ -196,11 +208,18 @@ export class UploadJob {
     this.set({ phase: "completing", loaded: this.state.total, error: undefined });
     try {
       await this.opts.complete();
-      if (id === this.run) this.set({ phase: "done" });
+      if (id !== this.run) return;
+      this.reportInitial(id, "upload_complete");
+      this.set({ phase: "done" });
     } catch (e) {
       if (id !== this.run) return;
-      if (isAbort(e)) this.set({ phase: "cancelled" });
-      else this.set({ phase: "failed", error: describeError(e) });
+      if (isAbort(e)) {
+        this.set({ phase: "cancelled" });
+        return;
+      }
+      const error = describeError(e);
+      this.reportInitial(id, "upload_complete", error.code);
+      this.set({ phase: "failed", error });
     }
   }
 

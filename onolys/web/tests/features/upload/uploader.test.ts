@@ -9,6 +9,7 @@ import {
   transferTimeoutMs,
   UploadJob,
   type UploadTarget,
+  type UploadJobOptions,
 } from "@/features/upload/uploader";
 
 class FakeXhr {
@@ -66,7 +67,7 @@ const last = () => FakeXhr.all[FakeXhr.all.length - 1]!;
 
 const noDelay = async () => undefined;
 
-function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number) => Promise<void>; file?: Blob } = {}) {
+function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number) => Promise<void>; file?: Blob; onInitialOutcome?: UploadJobOptions["onInitialOutcome"] } = {}) {
   let n = opts.fresh ?? 1;
   const requestTarget = vi.fn(async () => target(++n));
   const complete = vi.fn(async () => undefined);
@@ -76,6 +77,7 @@ function make(opts: { first?: UploadTarget; fresh?: number; delay?: (ms: number)
     delay: opts.delay ?? noDelay,
     requestTarget,
     complete,
+    onInitialOutcome: opts.onInitialOutcome,
     createXhr: () => new FakeXhr() as unknown as XMLHttpRequest,
   });
   return { job, requestTarget, complete };
@@ -229,6 +231,25 @@ describe("UploadJob", () => {
     expect(requestTarget).toHaveBeenCalledTimes(3);
     expect(FakeXhr.all).toHaveLength(4);
     expect(job.getState().phase).toBe("uploading");
+  });
+
+  it("reports the initial transfer and completion once across automatic and manual retries", async () => {
+    const onInitialOutcome = vi.fn();
+    const { job, complete } = make({ onInitialOutcome });
+    complete.mockRejectedValueOnce(new ApiError(429, "monthly_cap_reached", []));
+    const first = job.start();
+    last().fail();
+    await tick();
+    expect(onInitialOutcome).not.toHaveBeenCalled();
+    last().finish(200);
+    await first;
+
+    expect(onInitialOutcome.mock.calls).toEqual([
+      ["upload_transfer"],
+      ["upload_complete", "monthly_cap_reached"],
+    ]);
+    await job.retry();
+    expect(onInitialOutcome).toHaveBeenCalledTimes(2);
   });
 
   it("a failed audio/complete is retried without re-uploading", async () => {

@@ -32,6 +32,7 @@ The catalogue defines the allowed names and parameter values. It includes these 
 | `password_reset_requested`, `password_reset_completed`, `verification_email_sent`, `email_verified`, `email_change_applied`, `logout` | No event-specific parameters |
 | `ui_click` | `target` from `CLICK_TARGETS`, covering the new-session and interview actions, upload replacement, coded transcript, footer links and theme toggle |
 | `session_create` | `kind` (`recording`, `transcript`), `outcome`, and `reason` on error |
+| `transcript_submit`, `upload_transfer`, `upload_complete` | `outcome` and `reason` on error |
 | `session_cancel`, `session_delete`, `upload_retry`, `goal_save`, `interview_create`, `speaker_confirm` | `outcome` and `reason` on error |
 | `upload_cancel` | `outcome` |
 | `report_section_view` | `section` (`glance`, `feedback`, `counts`, `transcript`) |
@@ -40,6 +41,8 @@ The catalogue defines the allowed names and parameter values. It includes these 
 | `app_error` | `kind` (`render`, `route`) |
 
 `outcome` is `success` or `error`. `reasonForError()` maps known error codes to the fixed categories in `REASONS` and uses `other` for unknown errors. The tracker ignores unknown events and drops fields or values outside the catalogue. [Error categories](../../../onolys/web/src/app/analytics/reasonForError.ts) · [Tracking pipeline](../../../onolys/web/src/app/analytics/track.ts)
+
+A new file session records `session_create` when the create request returns. `transcript_submit` reports a browser validation failure or the transcript API result. For a recording, `upload_transfer` covers the signed upload through its final transfer result, including automatic retries. `upload_complete` reports whether the confirmation request queues validation. It reports `cap_reached` when another run uses the last unit before confirmation. Manual retries on the session page report `upload_retry`. Interview uploads keep their interview flow events. [New session](../../../onolys/web/src/features/upload/NewSessionPage.tsx) · [Uploader](../../../onolys/web/src/features/upload/uploader.ts)
 
 ## Add an event
 

@@ -33,14 +33,15 @@ export function greetingName(
   return user?.email?.split("@")[0]?.trim() ?? "";
 }
 
-/** Show quota notices for file uploads and AI practice, and disable interview starts at the cap. Each card is hidden when its flag is off; with both off, one contact note replaces them. */
+/** Show quota notices and disable new recordings or interviews when their allowance runs out. */
 export function NewSessionChooser() {
   const { user } = useAuth();
   const name = greetingName(user);
   const { flags, isPending } = useFlags();
   const usage = useUsage();
-  const blocking = blockingPeriod(usage.data, "eval");
-  const interviewBlocking = blockingPeriod(usage.data, "interview");
+  const currentUsage = usage.isError ? undefined : usage.data;
+  const blocking = blockingPeriod(currentUsage, "eval");
+  const interviewBlocking = blockingPeriod(currentUsage, "interview");
   return (
     <div className={PAGE}>
       <h1 className={H1}>{name ? `Welcome ${name}` : "Welcome"}</h1>
@@ -97,11 +98,17 @@ export function NewSessionChooser() {
                 ) : null}
               </CardContent>
               <CardFooter className="justify-between">
-                <Button asChild>
-                  <Link to={ROUTES.sessionNew} data-track="new_session">
+                {blocking ? (
+                  <Button type="button" disabled>
                     New session
-                  </Link>
-                </Button>
+                  </Button>
+                ) : (
+                  <Button asChild>
+                    <Link to={ROUTES.sessionNew} data-track="new_session">
+                      New session
+                    </Link>
+                  </Button>
+                )}
                 <UsageCount kind="eval" />
               </CardFooter>
             </Card>

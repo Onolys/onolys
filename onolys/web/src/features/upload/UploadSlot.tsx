@@ -1,9 +1,9 @@
 /** Upload progress, cancel, "Retry upload" and "Resume upload" on the session page. */
 import { Button, Input, NOTE, Field, ErrorNote, Notice } from "@ds";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { describeError } from "../../api/errors";
-import { isUploadLimitError, messageFor } from "../../api/errorCodes";
+import { ApiErrorCode, isUploadLimitError, messageFor } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
 import { useApiClient } from "../../api/useApiClient";
 import { useUploadLimits } from "../../api/useUploadLimits";
@@ -11,6 +11,8 @@ import { audioAccept } from "../../api/uploadLimits";
 import type { UploadLimits } from "../../api/types";
 import { ErrorCard } from "../../api/ErrorCard";
 import { reasonForError, track } from "../../app/analytics";
+import { USAGE_KEY, useUsage } from "../usage/useUsage";
+import { formatResetDate } from "../usage/usage";
 import { FileNotices } from "./FileNotices";
 import { prepareUpload } from "./startUpload";
 import { getJob, subscribeRegistry, type UploadJob } from "./uploader";
@@ -25,9 +27,10 @@ function useJob(sessionId: string): UploadJob | undefined {
 }
 
 /** Record a user-started upload retry once its run ends; a cancelled or replaced run has no outcome. */
-async function trackRetry(run: Promise<void> | undefined, job: UploadJob | undefined): Promise<void> {
-  await run;
-  const state = job?.getState();
+async function retryUpload(job: UploadJob | undefined): Promise<void> {
+  if (!job || job.active) return;
+  await job.retry();
+  const state = job.getState();
   if (state?.phase === "done") track("upload_retry", { outcome: "success" });
   else if (state?.phase === "failed") track("upload_retry", { outcome: "error", reason: reasonForError(state.error?.code) });
 }
@@ -35,13 +38,15 @@ async function trackRetry(run: Promise<void> | undefined, job: UploadJob | undef
 /** Never-uploaded session: pick the file again, get a fresh URL, upload, complete. */
 function ResumeUpload({ sessionId, limits }: { sessionId: string; limits?: UploadLimits }) {
   const client = useApiClient();
+  const queryClient = useQueryClient();
   const filePick = useFilePick("audio", limits);
   const busy = useRef(false); // sync guard: a double-click must not request two URLs
   const resume = useMutation({
     mutationFn: async (f: File) => {
-      await prepareUpload(client, sessionId, f);
-      const job = getJob(sessionId);
-      void trackRetry(job?.start(), job);
+      await prepareUpload(client, sessionId, f, {
+        onCompleteSettled: () => void queryClient.invalidateQueries({ queryKey: USAGE_KEY }),
+      });
+      void retryUpload(getJob(sessionId));
     },
     onError: (error) => {
       track("upload_retry", { outcome: "error", reason: reasonForError(error) });
@@ -98,7 +103,10 @@ export function UploadSlot({
   const state = useSyncExternalStore(subscribe, () => (job ? job.getState() : NO_STATE));
   const running = job !== undefined && (state.phase === "uploading" || state.phase === "completing");
   const needsResume = !running && (doc.state === "upload_incomplete" || !job);
-  const limits = useUploadLimits(needsResume || (state.phase === "failed" && isUploadLimitError(state.error?.code)));
+  const error = state.phase === "failed" ? state.error : undefined;
+  const limits = useUploadLimits(needsResume || isUploadLimitError(error?.code));
+  const capError = error?.code === ApiErrorCode.MONTHLY_CAP_REACHED;
+  const { data: usage } = useUsage(capError);
 
   const fraction = job && state.total > 0 ? Math.min(1, state.loaded / state.total) : null;
   useEffect(() => {
@@ -121,9 +129,8 @@ export function UploadSlot({
   if (!job) return null;
 
   const pct = state.total > 0 ? Math.min(100, Math.round((state.loaded / state.total) * 100)) : 0;
-  const error = state.phase === "failed" ? state.error : undefined;
-  const failureMessage = limits && isUploadLimitError(error?.code)
-    ? messageFor(error?.code, { limits })
+  const failureMessage = capError || (limits && isUploadLimitError(error?.code))
+    ? messageFor(error?.code, { limits, resetsAt: formatResetDate(usage?.eval.month.resets_at) })
     : (error?.message ?? "The upload didn't finish.");
   return (
     <div data-slot="upload" data-session={sessionId} className="grid gap-3">
@@ -153,7 +160,7 @@ export function UploadSlot({
       {state.phase === "failed" || state.phase === "cancelled" ? (
         <>
           <ErrorNote role="alert">{state.phase === "cancelled" ? "Upload cancelled." : failureMessage}</ErrorNote>
-          <Button type="button" className="justify-self-start" onClick={() => void trackRetry(job.retry(), job)}>
+          <Button type="button" className="justify-self-start" onClick={() => void retryUpload(job)}>
             Retry upload
           </Button>
         </>

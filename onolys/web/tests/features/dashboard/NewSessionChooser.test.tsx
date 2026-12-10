@@ -62,13 +62,18 @@ describe("new session chooser", () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
-  it("over the eval cap: says so with the reset time", async () => {
+  it("at the eval cap, disables New session until usage refreshes", async () => {
     server.use(respond.usage(usage({ eval: { month: { used: 0, cap: 0, resets_at: "2026-01-01T00:00:00.000Z" } } })));
     const { queryClient } = await render();
     const count = await main().findByRole("group", { name: "0 of 0 left this month" });
     expect(count).toHaveTextContent("0/0");
     expect(count.querySelector(".text-destructive")).not.toBeNull();
+    expect(main().getByRole("button", { name: "New session" })).toBeDisabled();
+    expect(main().queryByRole("link", { name: "New session" })).not.toBeInTheDocument();
     expect(main().getByText(/reached this month's limit/i)).toHaveTextContent(/resets on .+2026/);
+    server.use(respond.usage(usage()));
+    void queryClient.invalidateQueries({ queryKey: ["usage"] });
+    expect(await main().findByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions/new");
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 

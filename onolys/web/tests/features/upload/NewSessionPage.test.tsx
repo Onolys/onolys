@@ -96,7 +96,7 @@ let seconds = 15 * 60;
 beforeEach(() => {
   clearJobs();
   activeRender = undefined;
-  server.use(respond.uploadLimits(UPLOAD_LIMITS));
+  server.use(respond.uploadLimits(UPLOAD_LIMITS), respond.usage(usage()));
   seconds = 15 * 60;
   // jsdom never loads media metadata; a stand-in that reports `seconds`.
   vi.stubGlobal(
@@ -161,6 +161,32 @@ describe("New session form", () => {
     expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
   });
 
+  it("blocks audio and transcript on direct entry until coding units become available", async () => {
+    server.use(respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2027-01-01T00:00:00Z" } } })));
+    const { queryClient } = await open();
+    expect(await screen.findByText(/reached this month's limit/i)).toHaveTextContent(/resets on .+2027/);
+    expect(screen.getByLabelText("Audio recording")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));
+    expect(screen.getByLabelText("Transcript file")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    expect(track).not.toHaveBeenCalled();
+
+    server.use(respond.usage(usage()));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["usage"] }));
+    await userEvent.upload(screen.getByLabelText("Transcript file"), new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
+    await goal();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+  });
+
+  it("allows submission when the usage request is unavailable", async () => {
+    server.use(http.get(`${BASE}/usage`, () => new HttpResponse(null, { status: 403 })));
+    await open();
+    await choose(mp3());
+    await goal();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+  });
+
   it("blocks an oversized file using the served byte cap", async () => {
     await open();
     const big = new File([new Uint8Array(1)], "big.wav", { type: "audio/wav" });
@@ -216,7 +242,42 @@ describe("New session form", () => {
     ]);
     expect(transport.received).toHaveBeenCalledExactlyOnceWith({ bytes: Array(100).fill(0), type: "audio/mpeg", signature: "signed-value" });
     expect(transport.complete).toHaveBeenCalledOnce();
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "recording", outcome: "success" }],
+      ["upload_transfer", { outcome: "success" }],
+      ["upload_complete", { outcome: "success" }],
+    ]);
     server.events.removeAllListeners();
+  });
+
+  it("shows the refreshed reset date when audio completion loses the last unit", async () => {
+    const transport = audioSuccess();
+    server.use(http.post(`${BASE}/sessions/${SID}/audio/complete`, () => {
+      server.use(respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2027-01-01T00:00:00Z" } } })));
+      return errorResponse(429, "monthly_cap_reached");
+    }, { once: true }));
+    const { router } = await open();
+    await choose(mp3());
+    await goal();
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+
+    expect(await screen.findByText(/resets on .+2027/i)).toBeInTheDocument();
+    expect(here(router)).toBe(`/sessions/${SID}`);
+    const job = getJob(SID);
+    expect(job?.getState().phase).toBe("failed");
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "recording", outcome: "success" }],
+      ["upload_transfer", { outcome: "success" }],
+      ["upload_complete", { outcome: "error", reason: "cap_reached" }],
+    ]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry upload" }));
+    await waitFor(() => expect(job?.getState().phase).toBe("done"));
+    expect(transport.received).toHaveBeenCalledOnce();
+    expect(transport.complete).toHaveBeenCalledOnce();
+    await waitFor(() => expect(vi.mocked(track).mock.calls.slice(3)).toEqual([
+      ["upload_retry", { outcome: "success" }],
+    ]));
   });
 
   it("W17: the latest pick wins when an earlier file's check finishes last; Start waits with 'Checking file…'", async () => {
@@ -376,6 +437,9 @@ describe("New session form: change goal + one submit (flag off)", () => {
     await userEvent.click(start());
     expect(await screen.findByRole("alert")).toHaveTextContent(/check the coded span/i);
     expect(screen.getByLabelText("Span start (mm:ss)")).toHaveAttribute("aria-invalid", "true");
+    expect(track).toHaveBeenCalledExactlyOnceWith("session_create", {
+      kind: "recording", outcome: "error", reason: "invalid_input",
+    });
   });
 
   it("keeps the goal field without an unsupported character cap", async () => {
@@ -461,6 +525,12 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(transport.complete).toHaveBeenCalledOnce();
     expect(rating()).toHaveLength(1);
     expect(mine().filter((c) => c.m === "POST" && c.path === "/v1/sessions")).toHaveLength(1);
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "recording", outcome: "success" }],
+      ["upload_transfer", { outcome: "error", reason: "upstream" }],
+      ["upload_transfer", { outcome: "success" }],
+      ["upload_complete", { outcome: "success" }],
+    ]);
   });
 });
 
@@ -602,6 +672,7 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     await userEvent.click(startBtn());
     expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't read this transcript/i);
     expect(creates()).toHaveLength(0);
+    expect(track).toHaveBeenCalledExactlyOnceWith("transcript_submit", { outcome: "error", reason: "invalid_file" });
   });
 
   it("M-8: an empty transcript is rejected before any session is created", async () => {
@@ -634,8 +705,42 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     expect(creates()).toHaveLength(2);
     expect(here(router)).not.toContain(orphan!);
     expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "transcript", outcome: "error", reason: "invalid_file" }],
       ["session_create", { kind: "transcript", outcome: "success" }],
+      ["transcript_submit", { outcome: "error", reason: "invalid_file" }],
+      ["session_create", { kind: "transcript", outcome: "success" }],
+      ["transcript_submit", { outcome: "success" }],
+    ]);
+  });
+
+  it("keeps the session when transcript submit hits the cap and shows the refreshed reset date", async () => {
+    acceptSession();
+    server.use(http.put(`${BASE}/sessions/${SID}/transcript`, () => {
+      server.use(respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2027-01-01T00:00:00Z" } } })));
+      return errorResponse(429, "monthly_cap_reached");
+    }, { once: true }));
+    const { router, queryClient } = await open();
+    await pickTranscript(new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
+    await userEvent.click(startBtn());
+
+    expect(await screen.findByText(/resets on .+2027/i)).toBeInTheDocument();
+    expect(here(router)).toBe("/sessions/new");
+    expect(startBtn()).toBeDisabled();
+    expect(deletes()).toHaveLength(0);
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "transcript", outcome: "success" }],
+      ["transcript_submit", { outcome: "error", reason: "cap_reached" }],
+    ]);
+
+    server.use(respond.usage(usage()));
+    transcriptSuccess();
+    await act(() => queryClient.invalidateQueries({ queryKey: ["usage"] }));
+    expect(startBtn()).toBeEnabled();
+    await userEvent.click(startBtn());
+    await arrived(router);
+    expect(creates()).toHaveLength(1);
+    expect(calls.filter((c) => c.m === "PUT" && c.path.endsWith("/rating"))).toHaveLength(1);
+    expect(vi.mocked(track).mock.calls.slice(2)).toEqual([
+      ["transcript_submit", { outcome: "success" }],
     ]);
   });
 
