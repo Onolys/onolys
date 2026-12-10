@@ -194,8 +194,7 @@ def create_run(services, config, body, created_by, owner_uid):
     n_requested = len(ref.session_ids or [ref.upload_id])
     plan_units([{"session_id": str(i)} for i in range(n_requested)], engines, combos, body.repeats)
 
-    # Detection reads its prompt from the default evaluation's protocol and accepts every
-    # model kind (chat models and classifiers decide through the same call).
+    # Detection shares the default protocol and supports both kinds of model.
     loaded_engines = {name: Engine.load(DEFAULT_EVALUATION if detection else name)
                       for name in engines}
     model_kinds = {model_id: models[model_id].kind for model_id in body.selection.models}

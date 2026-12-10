@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v31 — 2026-12-10
+- [Engine] Clinician detection accepts native classifier Decisions when explicitly selected. Chat models still return structured JSON, and both paths use the same role-blind opening turns and speaker mapping.
+- [Protocol] The classifier receives the shared detection instructions without the chat output schema.
+
 ## engine-v30 — 2026-12-10
 - [Engine] `Engine.detect_clinician` uses structured JSON on the cheap route to identify speaker A's role from the first 10 turns of the two speakers with the most words. It skips unknown speakers and maps A and B back to the original labels. It returns the clinician's label, speaker A's role and the model used. It raises `InputError` for fewer than two speakers. The stub client answers it too.
 - [Protocol] New `instructions/detect_clinician.md` prompt for clinician detection.

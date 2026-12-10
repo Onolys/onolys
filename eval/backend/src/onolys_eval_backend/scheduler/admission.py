@@ -83,6 +83,7 @@ def _create(services, doc, eval_run_id, sid, cell, run_id) -> bool:
         cell_id=run_id, eval_run_id=eval_run_id, sid=sid,
         task=task_of_engine(cell["engine"]), engine=cell["engine"],
         combo_key=cell["combo_key"], repeat=cell["repeat"],
+        model_kind=doc.get("model_kind"),
         route_snapshot=RouteSnapshot.model_validate(doc["route_snapshot"]),
         git_sha=doc["engine_git_sha"],
     )

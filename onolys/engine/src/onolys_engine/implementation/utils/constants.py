@@ -70,6 +70,7 @@ UNKNOWN_SPEAKER = "unknown"  # a transcript turn whose speaker is not known
 
 # Clinician detection: one structured model request on the opening turns of the two main speakers.
 DETECT_CLINICIAN_PROMPT = "detect_clinician"  # instruction file name in the protocol
+DETECT_CLINICIAN_QUESTION = "first_speaker"
 DETECT_CLINICIAN_UNIT = "detect_clinician"
 DETECT_CLINICIAN_TURNS = 10
 DETECT_CLINICIAN_TURN_CHARS = 300

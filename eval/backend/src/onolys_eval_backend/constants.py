@@ -11,6 +11,7 @@ RunTask = Literal["coding", "clinician_detection"]
 DETECT_ENGINE = "clinician-detect"
 CODING_TASK: RunTask = "coding"
 DETECTION_TASK: RunTask = "clinician_detection"
+DETECTION_SCHEMA = "detection.v1"
 
 
 def task_of_engine(engine: str) -> RunTask:

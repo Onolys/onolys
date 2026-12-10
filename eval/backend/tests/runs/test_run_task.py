@@ -81,8 +81,13 @@ def test_detection_accepts_chat_and_jev_kind_combos(services):
     assert start_detect(c, selection=SEL1).status_code == 200
     jev = start_detect(c, selection=SELECTION_JEV)
     assert jev.status_code == 200, jev.text
-    doc = services.repository.get_run(jev.json()["runs"][0]["run_id"])
+    rid = jev.json()["runs"][0]["run_id"]
+    doc = services.repository.get_run(rid)
     assert doc["model_kind"] == "classifier"
+    tick(services, rid)
+    (cell,) = services.repository.list_cells(rid)
+    assert cell.model_kind == "classifier"
+    assert cell.route_snapshot.route.litellm_id == "typesafe/jev-1.14.0"
 
 
 def test_chat_jev_kind_mismatch_is_still_422_for_coding(services):

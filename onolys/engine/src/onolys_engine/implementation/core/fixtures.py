@@ -10,6 +10,7 @@ from functools import cache
 from typing import Any
 
 from ..llm import DecisionRequest, FixtureClient, FixtureMiss, LLMBadOutput, LLMRequest
+from ..utils.constants import DETECT_CLINICIAN_QUESTION, DETECT_CLINICIAN_UNIT
 from .engine import ClinicianDetectionResponse, Engine
 from .transcript_v1 import Transcript
 
@@ -35,10 +36,16 @@ def fixture_reply(req: LLMRequest | DecisionRequest, evaluation: str, hint: str 
     `hint` `code` or `tips` makes that stage fail with bad output, to exercise failure paths.
     The detection fixture assigns the first speaker the role of clinician, or the
     client when `hint` is `client`."""
+    first = "client" if hint == "client" else "clinician"
     if isinstance(req, DecisionRequest):
+        if req.unit == DETECT_CLINICIAN_UNIT:
+            other = "clinician" if first == "client" else "client"
+            return {DETECT_CLINICIAN_QUESTION: {
+                "choice": first, "probabilities": {first: 0.9, other: 0.1},
+            }}
         raise FixtureMiss("no recorded fixture for classifier decisions")
     if req.response_model is ClinicianDetectionResponse:
-        return {"first_speaker_is": "client" if hint == "client" else "clinician"}
+        return {"first_speaker_is": first}
     name = req.response_model.__name__ if req.response_model else ""
     if (hint == "code" and name in {"CodeResponse", "GlobalsResponse"}) or (
         hint == "tips" and name == "TipsResponse"

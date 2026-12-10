@@ -23,6 +23,8 @@ from onolys_engine import (
     ConfigError,
     Engine,
     EngineError,
+    InputError,
+    LLMBadOutput,
     LLMConfig,
     LLMCreditsExhausted,
     MetricsCollector,
@@ -39,6 +41,7 @@ from onolys_eval_backend.constants import (
     CELL_LEASE_S,
     CELL_TIMEOUT_S,
     DETECT_ENGINE,
+    DETECTION_SCHEMA,
     DOC_ID_PATTERN,
     REPORT_PREFIX,
     ROUTER_ALLOWED_FAILS,
@@ -51,7 +54,6 @@ from onolys_eval_backend.logs import emit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/tasks")
-DETECTION_SCHEMA = "detection.v1"
 TRANSIENT_STORAGE = (Aborted, DeadlineExceeded, ServiceUnavailable, TooManyRequests)
 
 
@@ -68,10 +70,12 @@ def _usage(metrics):
     }
 
 
-def _error_code(error: Exception) -> ErrorCode:
+def _error_code(error: Exception, *, engine: str) -> ErrorCode:
     """Classify a cell failure and preserve specific codes from the engine."""
-    if isinstance(error, (OutputInvalid, jsonschema.ValidationError)):
+    if isinstance(error, (OutputInvalid, LLMBadOutput, jsonschema.ValidationError)):
         return ErrorCode.OUTPUT_INVALID
+    if engine == DETECT_ENGINE and isinstance(error, InputError):
+        return ErrorCode.SPEAKERS_NOT_SEPARATED
     if isinstance(error, ConfigError):
         return ErrorCode.CONFIGURATION_ERROR
     if isinstance(error, TimeoutError):
@@ -148,11 +152,13 @@ class CellWorker:
                 result.run_info.model_dump(mode="json"))
 
     async def _detect(self, cell, session, transcript, llm, metrics):
-        """Detect the clinician from the role-blind turns and score it against the session's
-        clinician speaker. Fewer than two speakers raises `InputError`: the cell fails (n/a)."""
+        """Score detection from the role-blind turns against the session's clinician speaker."""
+        if cell.model_kind is None:
+            raise ConfigError("The detection cell needs a pinned model kind")
         engine = self.engine_loader(DEFAULT_EVALUATION)  # holds the detection prompt
         detection = await engine.detect_clinician(
-            transcript.turns, llm=llm, model=cell.route_snapshot.alias, metrics=metrics,
+            transcript.turns, llm=llm, model=cell.route_snapshot.alias,
+            model_kind=cell.model_kind, metrics=metrics,
             deadline=monotonic() + CELL_TIMEOUT_S,
         )
         output = {
@@ -160,8 +166,10 @@ class CellWorker:
             "expected": session.clinician_speaker,
             "correct": detection.speaker == session.clinician_speaker,
             "first_speaker_is": detection.first_speaker_is,
-            "probabilities": detection.probabilities, "model": detection.model,
+            "model": detection.model,
         }
+        if detection.probabilities is not None:
+            output["probabilities"] = detection.probabilities
         return output, _usage(metrics), {}
 
     async def _drop_unreferenced(self, cell_id, pointer):
@@ -217,7 +225,7 @@ class CellWorker:
             except TRANSIENT_STORAGE:
                 raise
             except Exception as error:
-                code = _error_code(error)
+                code = _error_code(error, engine=cell.engine)
                 emit(logger, "cell_failed", logging.ERROR, **fields, error_code=code, exc=error)
                 updates = {
                     **failed_update(code), "usage": _usage(metrics),

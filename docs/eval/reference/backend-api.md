@@ -86,7 +86,7 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 
 `POST /v1/runs` takes `task`: `coding` (the default) or `clinician_detection`. Coding requires `engines`. Detection requires `engines` to be empty. The backend stores the reserved engine value `clinician-detect`, which is not an evaluation. A detection launch creates one run per model combo, with a unit for each session and repeat, within the same 499-unit limit. It accepts chat and classifier models. `GET /v1/options` lists the tasks with their model kinds, and run summaries carry `task`.
 
-The cell worker gives the model only the first turns of the two main speakers as A and B, then compares the mapped answer with the session's clinician speaker. It saves a `detection.v1` output:
+The cell worker gives the model up to ten opening turns from the two main speakers, labeled A and B, then compares the mapped answer with the session's clinician speaker. Chat models answer with structured JSON. Classifier models such as Jev answer through native Decisions. The worker saves a `detection.v1` output:
 
 | Field | Meaning |
 |---|---|
@@ -94,10 +94,10 @@ The cell worker gives the model only the first turns of the two main speakers as
 | `predicted`, `expected` | The detected speaker and the session's confirmed clinician speaker. |
 | `correct` | Whether they match. |
 | `first_speaker_is` | Whether the model judged the first speaker to be the clinician. |
-| `probabilities` | The model's answer probabilities. |
+| `probabilities` | Answer probabilities when the model uses native Decisions. |
 | `model` | The model that answered. |
 
-A session with fewer than two speakers fails its units. The Compare report endpoints serve a detection report for detection runs. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn views reject detection runs with `422 invalid_parameters`.
+A session with fewer than two known speakers fails its units with `speakers_not_separated`. The Compare report endpoints serve a detection report for detection runs. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn views reject detection runs with `422 invalid_parameters`.
 
 ## Evaluation and model kinds
 

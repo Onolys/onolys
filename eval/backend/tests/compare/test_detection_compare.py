@@ -1,16 +1,19 @@
 """Clinician-detection report and kind-aware compare: loading, pairing and kind separation."""
 
 import asyncio
+from types import SimpleNamespace
 
+import pytest
 from helpers.app import AUTH, client
 from helpers.native import manifest
-from helpers.runs import SEL1, SEL2, start
+from helpers.runs import SEL1, SEL2, SELECTION_JEV, start
 from helpers.scheduler import tick
 from helpers.uploads import transcript
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import fixture_client
 
 from onolys_eval_backend.cell_worker import CellWorker
+from onolys_eval_backend.compare.detection import _verdict
 from onolys_eval_backend.constants import DETECT_ENGINE
 from onolys_eval_backend.uploads.common import write_json
 
@@ -19,7 +22,7 @@ BASE = "/v1/compare/reports"
 
 
 def launch(http, services, *, selection=SEL2, repeats=3, **overrides):
-    """Start detection runs, admit their cells and finish them with the fixture classifier."""
+    """Start detection runs, admit their cells and finish them with offline model replies."""
     response = start(http, **{**DETECT, "selection": selection, "repeats": repeats, **overrides})
     assert response.status_code == 200, response.text
     ids = [row["run_id"] for row in response.json()["runs"]]
@@ -49,9 +52,21 @@ def get(http, ids, path="/clinician-detection"):
     return http.get(BASE + path, headers=AUTH, params={"runs": ",".join(ids)})
 
 
+@pytest.mark.parametrize(("report", "expected"), [
+    ({"schema": "detection.v1", "correct": False}, False),
+    ({"schema": "report.v1", "correct": False}, None),
+    ({"schema": "detection.v1", "correct": 0}, None),
+])
+def test_detection_verdicts_require_the_detection_schema_and_a_boolean(report, expected):
+    source = SimpleNamespace(report=lambda sid, cell_id: {"report": report})
+    loader = SimpleNamespace(source=source)
+    assert _verdict(loader, {"source_sid": "sid", "run_id": "cell"}) is expected
+
+
 def test_detection_runs_compare_as_a_detection_report(services):
     http = client(services=services)
-    ids = launch(http, services)
+    selection = {field: SEL1[field] + SELECTION_JEV[field] for field in SEL1}
+    ids = launch(http, services, selection=selection)
     listed = get(http, ids, "")
     assert listed.status_code == 200, listed.text
     assert listed.json()["evaluation"] == "detection"
@@ -74,6 +89,7 @@ def test_detection_runs_compare_as_a_detection_report(services):
     meta = out["meta"]
     assert meta["run_ids"] == sorted(ids) or set(meta["run_ids"]) == set(ids)
     assert all(c["engine"] == DETECT_ENGINE for c in meta["combos"])
+    assert {c["model"] for c in meta["combos"]} == {"claude", "typesafe"}
     assert meta["coverage"]["runs_done"] == meta["coverage"]["runs_total"] == 6
     assert get(http, ids, "/nope").status_code == 404
 

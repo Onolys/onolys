@@ -21,6 +21,7 @@ from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
     CELL_MAX_ATTEMPTS,
     CELLS_COLLECTION,
+    CODING_TASK,
     DETECT_ENGINE,
     REPORT_PREFIX,
     RUNS_COLLECTION,
@@ -28,6 +29,7 @@ from onolys_eval_backend.constants import (
     TERMINAL_CELL_STATES,
     TERMINAL_RUN_STATES,
     ZERO_USAGE,
+    ModelKind,
     RunTask,
     StoredCellStatus,
 )
@@ -54,8 +56,9 @@ class EvalCell(Doc):
     cell_id: str
     eval_run_id: str
     sid: str
-    task: RunTask
+    task: RunTask = CODING_TASK
     engine: Literal[*Engine.evaluations(), DETECT_ENGINE]
+    model_kind: ModelKind | None = None
     combo_key: str
     repeat: int = Field(ge=0)
     route_snapshot: RouteSnapshot
@@ -96,6 +99,8 @@ def create_cell(db: Db, cell: EvalCell, *, owner: str) -> bool:
                 "eval_run_id", "sid", "task", "engine", "combo_key", "repeat", "route_snapshot",
                 "git_sha",
             )
+            if cell.engine == DETECT_ENGINE:
+                pivots += ("model_kind",)
             if any(getattr(saved, name) != getattr(cell, name) for name in pivots):
                 raise ValueError("Cell identity does not match the existing plan")
             return True

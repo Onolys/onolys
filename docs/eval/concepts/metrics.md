@@ -56,7 +56,7 @@ Line and slot scores average repeats within sessions and weight sessions equally
 
 ## Clinician detection
 
-A **clinician detection** run asks one question per session and repeat: which speaker is the clinician? The model sees only the first turns of the two speakers with the most words, labeled A and B in order of first appearance. Real speaker labels and roles stay hidden. Code maps the answer back to a speaker and compares it with the session's confirmed clinician. A session with fewer than two speakers fails and shows n/a. Detection compares only against other detection runs.
+A **clinician detection** run asks which speaker is the clinician once per session and repeat. The model sees up to ten opening turns from the two known speakers with the most words, labeled A and B in order of first appearance. Real speaker labels and roles stay hidden. Code maps the answer back to a speaker and compares it with the session's confirmed clinician. A session with fewer than two known speakers fails and shows n/a. Detection compares only against other detection runs.
 
 | Metric | Computation |
 |---|---|

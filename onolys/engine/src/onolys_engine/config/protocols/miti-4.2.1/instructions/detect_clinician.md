@@ -5,7 +5,7 @@ The clinician usually asks questions, reflects what the client said, summarizes,
 Decide from how each person speaks, not from who speaks first.
 
 Is speaker A the clinician or the client?
-
+{% if output_format %}
 Return only a JSON object matching this schema:
 
-{{output_format}}
+{{output_format}}{% endif %}

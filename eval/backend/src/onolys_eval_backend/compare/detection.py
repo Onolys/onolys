@@ -13,8 +13,7 @@ from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend.compare.data import read_selected, require_ready
 from onolys_eval_backend.compare.loader import CompareLoader, CompareProjection
-
-DETECTION_SCHEMA = "detection.v1"
+from onolys_eval_backend.constants import DETECTION_SCHEMA
 
 
 @dataclass
@@ -49,7 +48,9 @@ def _verdict(loader: CompareLoader, cell: dict) -> bool | None:
         report = loader.source.report(cell["source_sid"], cell["run_id"])["report"]
     except SourceNotFound:
         return None
-    correct = report.get("schema") == DETECTION_SCHEMA and report.get("correct")
+    if report.get("schema") != DETECTION_SCHEMA:
+        return None
+    correct = report.get("correct")
     return correct if isinstance(correct, bool) else None
 
 
