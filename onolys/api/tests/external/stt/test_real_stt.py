@@ -111,4 +111,4 @@ def test_start_called_once_across_retry_and_redelivery(blobs, db_factory):
     env.start(retry=1)  # retry
     assert core.submits == 1
     env.run_polls()
-    assert env.session.state == "awaiting_input" and core.submits == 1
+    assert env.session.state == "detecting" and core.submits == 1

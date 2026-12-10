@@ -92,8 +92,7 @@ def auth_emulator():
     host = os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", "")
     if host not in {"127.0.0.1:9099", "localhost:9099"}:
         pytest.fail(
-            "Needs emulator: set FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 "
-            "and start the local Auth emulator"
+            "Needs emulator: set FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 and start the local Auth emulator"
         )
     project = "demo-onolys"
     # REST sign-in uses the CLI project; each fixture owns only its unique accounts.

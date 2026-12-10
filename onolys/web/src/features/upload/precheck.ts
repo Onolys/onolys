@@ -1,9 +1,7 @@
 /** Advisory client pre-checks. The server stays authoritative. */
-import { ApiError } from "../../api/errors";
 import { ApiErrorCode, messageFor } from "../../api/errorCodes";
 import type { UploadLimits } from "../../api/types";
-import { formatMinutes, formatUploadTypes } from "../../api/uploadLimits";
-import { TRANSCRIPT_FILE_EXTENSIONS } from "../../constants";
+import { formatMinutes } from "../../api/uploadLimits";
 
 const /** Explain that short recordings can make global scores unreliable while still allowing upload. */ shortWarning = (l: UploadLimits) =>
   `This recording is under ${formatMinutes(l.short_warning_s)} minutes. Global scores can be unreliable on short sessions.`;
@@ -66,32 +64,4 @@ export function readDuration(file: Blob, timeoutMs = 5000): Promise<number | nul
     audio.onerror = () => finish(null);
     audio.src = url;
   });
-}
-
-/**
- * The cheap server rules, run before a session is created: not empty, and json must parse. Throws the
- * ApiError the server would answer with (same codes, so the same card). The server stays authoritative.
- */
-export async function validateTranscriptFile(file: Blob & { name?: string }): Promise<void> {
-  const reject = (code: typeof ApiErrorCode.EMPTY_TRANSCRIPT | typeof ApiErrorCode.TRANSCRIPT_INVALID) => new ApiError(422, code, [{ code, message: code }]);
-  const text = await file.text();
-  if (!text.trim()) throw reject(ApiErrorCode.EMPTY_TRANSCRIPT);
-  if (fileExtension(file.name ?? "") === "json") {
-    try {
-      JSON.parse(text);
-    } catch {
-      throw reject(ApiErrorCode.TRANSCRIPT_INVALID);
-    }
-  }
-}
-
-/** Reject unsupported transcript suffixes and check the file size when the server limits are available. */
-export function checkTranscript(file: FileInfo, limits?: UploadLimits): PrecheckResult {
-  if (limits && file.size > limits.transcript_max_bytes) {
-    return { blocked: messageFor(ApiErrorCode.TRANSCRIPT_TOO_LARGE, { limits }), warning: null };
-  }
-  if (!TRANSCRIPT_FILE_EXTENSIONS.includes(fileExtension(file.name))) {
-    return { blocked: `Upload a ${formatUploadTypes(TRANSCRIPT_FILE_EXTENSIONS)} transcript file.`, warning: null };
-  }
-  return { blocked: null, warning: null };
 }

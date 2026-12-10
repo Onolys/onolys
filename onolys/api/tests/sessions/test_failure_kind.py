@@ -3,18 +3,15 @@
 Runs against the isolated local Firestore emulator.
 """
 
-import uuid
 from datetime import timedelta
 
 import pytest
 from helpers import document_builders
 from helpers.document_builders import T_OLD, seed_state
-from pipeline.test_first_run import RecordingQueue, mk_settings, new_session, set_flags
-from pipeline.test_start_run import READY
+from pipeline.test_first_run import mk_settings
 from tasks.test_worker import SID, UID, payload, runner_with
 from tasks.test_worker import repo as worker_repo  # noqa: F401  (fixture)
 
-from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import state as m
 from onolys_api.sessions import sweep as sessions_sweep
@@ -93,16 +90,6 @@ def test_fail_stale_session_mirrors_kind_to_status(repo):  # noqa: F811
     assert sessions_sweep.fail_stale_session(repo, uid, sid, "transcribing", T_OLD + timedelta(minutes=30), err)
     s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
     assert s.error.kind == st.error_kind == "transient"
-
-
-def test_compensate_write_site_persists_transient(repo):  # noqa: F811
-    uid = f"u{uuid.uuid4().hex[:10]}"
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
-    set_flags(repo, uid, sid, rating_submitted=True)
-    maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings())
-    s, st = sessions_docs.get_session(repo, uid, sid), sessions_docs.get_status(repo, uid, sid)
-    assert (s.state, s.error.code, s.error.kind) == ("failed", "upstream_unavailable", "transient")
-    assert st.error_kind == "transient"
 
 
 def test_non_failed_status_has_no_error_kind(repo):  # noqa: F811

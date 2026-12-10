@@ -14,8 +14,8 @@ step as `stt_limit_s`. The next poll is queued BEFORE the provider is asked, so 
 Cloud Tasks retries it; terminal `transcription_failed` on the last attempt). A chain that still
 stops is failed lazily on read (`sessions/sweep.py`).
 
-A finished transcript is checked (`no_speech`, `speakers_not_separated`), stored (pointer when
-over 500 KB, by the db), and the session moves to `awaiting_input` with `transcript_ready`.
+A finished transcript is checked and published with the transition to `detecting`.
+The worker queues clinician detection immediately after that commit.
 Logs carry codes and ids only, never transcript text.
 """
 
@@ -29,16 +29,19 @@ from typing import Any
 
 from onolys_engine import CodedSpan, Transcript
 
-from onolys_api.external.cloud_tasks.queue import TaskPayload, TaskQueue
+from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.doc import utcnow
-from onolys_api.external.firestore.store import Db, in_transaction, owned
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
+from onolys_api.external.gcs import blobs as large
 from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
 from onolys_api.sessions import docs as sessions_docs
+from onolys_api.sessions.lifecycle import ensure_active, transition_session
 from onolys_api.sessions.models import RecordingDoc, StepRecord
-from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
+from onolys_api.sessions.state import transition_plan
+from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError, Superseded
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import log, paths
@@ -46,21 +49,21 @@ from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     CANONICAL_MIME,
     MAX_ATTEMPTS,
-    SESSION_AWAITING_INPUT,
     SESSION_CANCELLED,
+    SESSION_DETECTING,
     SESSION_TRANSCRIBING,
     STT_MIN_SECOND_SPEAKER_SHARE,
     STT_POLL_INTERVAL_S,
     STUB_HINT_KEY,
+    TASK_DETECT_CLINICIAN,
     TASK_DONE,
     TASK_TRANSCRIBE,
     TRANSCRIPT_ID,
     TRANSCRIPT_MIN_WORDS,
+    TRANSCRIPTS_COLLECTION,
 )
 from onolys_api.utils.error_codes import RETRYABLE_CODES, ErrorCode
 from onolys_api.utils.errors import AdapterError
-
-FirstRunHook = Callable[[Db, TaskQueue, str, str], None]
 
 
 def canonical_audio_ref(blobs: BlobStore, uid: str, sid: str, recording: RecordingDoc) -> AudioRef:
@@ -105,11 +108,10 @@ def _provider_error(e: AdapterError, ctx: TaskContext) -> Exception:
 
 
 def check_transcript(transcript: Transcript) -> ErrorCode | None:
-    """The failure code for a finished transcript, or None when it can reach the gate.
+    """Check that transcription found enough speech and separated the main speakers.
 
-    `no_speech`: no turns or under 50 words. `speakers_not_separated`: fewer than 2 speakers,
-    or the second-largest speaker has under 10% of the words (with 3+ speakers a small extra
-    speaker is fine; the gate lists them all).
+    `no_speech`: no turns or under 50 words. `speakers_not_separated`: fewer than 2 known
+    speakers, or the second-largest speaker has under 10% of the words.
     """
     per_speaker: Counter[str] = Counter()
     total = 0
@@ -171,40 +173,34 @@ def _update_if_unchanged(
 def make_transcribe_handler(
     blobs: BlobStore,
     stt: SttAdapter,
-    first_run_hook: FirstRunHook,
     *,
     settings: Settings,
     coded_input_error: Callable[[Transcript, CodedSpan | None], ErrorCode | None],
-    ensure_active: Callable,
-    advance: Callable,
 ) -> Handler:
-    """The chain's submission lease guards the job, and the step record is finished here.
-    The caller supplies lifecycle
-    hooks and the first-run gate bound to its settings (cap, code version)."""
+    """Bind the STT adapter and publish completed transcripts into the detection stage."""
 
-    def finish(ctx: TaskContext) -> None:
-        sessions_docs.update_session(ctx.db,
-            ctx.uid, ctx.sid,
-            {
-                f"steps.{TASK_TRANSCRIBE}.status": TASK_DONE,
-                f"steps.{TASK_TRANSCRIBE}.ended": ctx.clock(),
-                f"steps.{TASK_TRANSCRIBE}.error": None,
-            },
-        )  # fmt: skip
+    def queue_detection(ctx: TaskContext) -> None:
+        try:
+            ctx.enqueue(TaskPayload(kind=TASK_DETECT_CLINICIAN, uid=ctx.uid, sid=ctx.sid))
+        except Exception as exc:
+            raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE, exc=exc) from exc
 
     def transcribe(ctx: TaskContext) -> None:
         uid, sid = ctx.uid, ctx.sid
         session = sessions_docs.get_session(ctx.db, uid, sid)
         if session.state == SESSION_CANCELLED:
             raise Cancelled()
-        rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
-        if rec.status in ("done", "failed"):
-            return
-        if session.state == SESSION_AWAITING_INPUT:  # advanced earlier, crashed before the rest
-            finish(ctx)
-            first_run_hook(ctx.db, ctx.queue, uid, sid)
+        if session.state == SESSION_DETECTING:
+            queue_detection(ctx)  # recover a commit whose worker did not enqueue
             return
         if session.state != SESSION_TRANSCRIBING:
+            return
+        if not session.has_final_change_goal:
+            raise PermanentError(
+                ErrorCode.INTERNAL_ERROR, detail="missing final change goal at transcription",
+            )
+        rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
+        if rec.status == TASK_DONE:
             return
         recs = sessions_docs.list_recordings(ctx.db, uid, sid)
         if not recs or session.stt is None:
@@ -281,17 +277,37 @@ def make_transcribe_handler(
             return
 
         transcript = completion.transcript
-        sessions_docs.update_session(ctx.db, uid, sid, {"stt.run": completion.run.model_dump()})
-        code = check_transcript(transcript)
+        code = check_transcript(transcript) or coded_input_error(transcript, session.coded_span)
         if code is not None:
             raise PermanentError(code)
-        ensure_active(ctx.db, blobs, uid, sid)  # cancelled meanwhile: discard the result
-        if code := coded_input_error(transcript, session.coded_span):
-            raise PermanentError(code)
-        sessions_docs.put_transcript(ctx.db, uid, sid, TRANSCRIPT_ID, transcript)
-        advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
-                flags={"transcript_ready": True})  # fmt: skip
-        finish(ctx)
-        first_run_hook(ctx.db, ctx.queue, uid, sid)
+        ensure_active(ctx.db, blobs, uid, sid)
+        tdoc = sessions_docs.prepare_transcript(ctx.db, uid, sid, transcript, session.language)
+
+        def require_transcribing(current) -> None:
+            if current.state == SESSION_CANCELLED:
+                raise Cancelled()
+            if current.state != SESSION_TRANSCRIBING:
+                raise Superseded()
+
+        try:
+            transition_session(
+                ctx.db, uid, sid,
+                transition_plan(
+                    to=SESSION_DETECTING, step=TASK_DETECT_CLINICIAN,
+                    flags={"transcript_ready": True}, guard=require_transcribing,
+                    extra_fields={
+                        "stt.run": completion.run.model_dump(),
+                        f"steps.{TASK_TRANSCRIBE}.status": TASK_DONE,
+                        f"steps.{TASK_TRANSCRIBE}.ended": ctx.clock(),
+                        f"steps.{TASK_TRANSCRIBE}.error": None,
+                    },
+                ),
+                children=((paths.relative_child(TRANSCRIPTS_COLLECTION, TRANSCRIPT_ID),
+                           tdoc.to_store(), False),),
+            )  # fmt: skip
+        except (Cancelled, NotFoundError, Superseded):
+            large.drop(blobs, tdoc.pointer)
+            raise
+        queue_detection(ctx)
 
     return transcribe

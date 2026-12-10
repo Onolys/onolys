@@ -76,12 +76,6 @@ function audioSuccess(id = SID, { rating = true, uploadGate }: { rating?: boolea
   return transport;
 }
 
-function transcriptSuccess(id = SID) {
-  const accepted: Schemas["CreateSessionResponse"] = { session: { id, status: "awaiting_input" } };
-  server.use(http.put(`${BASE}/sessions/${id}/transcript`, () => HttpResponse.json(accepted, { status: 202 }), { once: true }));
-  destination(id, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, speaker_confirmed: true, rating_submitted: true }));
-}
-
 function deleteSession(id = SID) {
   server.use(http.delete(`${BASE}/sessions/${id}`, () => new HttpResponse(null, { status: 204 }), { once: true }));
 }
@@ -161,22 +155,19 @@ describe("New session form", () => {
     expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
   });
 
-  it("blocks audio and transcript on direct entry until coding units become available", async () => {
+  it("blocks the recording on direct entry until coding units become available", async () => {
     server.use(respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2027-01-01T00:00:00Z" } } })));
     const { queryClient } = await open();
     expect(await screen.findByText(/reached this month's limit/i)).toHaveTextContent("It resets on Jan 1, 2027 (UTC).");
     expect(screen.getByLabelText("Audio recording")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));
-    expect(screen.getByLabelText("Transcript file")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     expect(track).not.toHaveBeenCalled();
 
     server.use(respond.usage(usage()));
     await act(() => queryClient.invalidateQueries({ queryKey: ["usage"] }));
-    const transcriptInput = screen.getByLabelText("Transcript file");
-    await waitFor(() => expect(transcriptInput).toBeEnabled());
-    await userEvent.upload(transcriptInput, new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
+    const audioInput = screen.getByLabelText("Audio recording");
+    await waitFor(() => expect(audioInput).toBeEnabled());
+    await choose(mp3());
     await goal();
     await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
   });
@@ -230,7 +221,7 @@ describe("New session form", () => {
     await userEvent.click(screen.getByRole("button", { name: /start/i }));
     await waitFor(() => expect(here(router)).toBe(`/sessions/${SID}`));
     expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "recording", outcome: "success" }],
+      ["session_create", { outcome: "success" }],
       ["goal_save", { outcome: "success" }],
     ]);
     const id = here(router).split("/")[2]!;
@@ -248,7 +239,7 @@ describe("New session form", () => {
     expect(transport.received).toHaveBeenCalledExactlyOnceWith({ bytes: Array(100).fill(0), type: "audio/mpeg", signature: "signed-value" });
     expect(transport.complete).toHaveBeenCalledOnce();
     expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "recording", outcome: "success" }],
+      ["session_create", { outcome: "success" }],
       ["goal_save", { outcome: "success" }],
       ["upload_transfer", { outcome: "success" }],
       ["upload_complete", { outcome: "success" }],
@@ -272,7 +263,7 @@ describe("New session form", () => {
     const job = getJob(SID);
     expect(job?.getState().phase).toBe("failed");
     expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "recording", outcome: "success" }],
+      ["session_create", { outcome: "success" }],
       ["goal_save", { outcome: "success" }],
       ["upload_transfer", { outcome: "success" }],
       ["upload_complete", { outcome: "error", reason: "cap_reached" }],
@@ -445,7 +436,7 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/check the coded span/i);
     expect(screen.getByLabelText("Span start (mm:ss)")).toHaveAttribute("aria-invalid", "true");
     expect(track).toHaveBeenCalledExactlyOnceWith("session_create", {
-      kind: "recording", outcome: "error", reason: "invalid_input",
+      outcome: "error", reason: "invalid_input",
     });
   });
 
@@ -502,7 +493,7 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(audio()).toHaveLength(0);
     expect(here(router)).toBe("/sessions/new");
     expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "recording", outcome: "success" }],
+      ["session_create", { outcome: "success" }],
       ["goal_save", { outcome: "error", reason: "invalid_input" }],
     ]);
   });
@@ -537,115 +528,12 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(rating()).toHaveLength(1);
     expect(mine().filter((c) => c.m === "POST" && c.path === "/v1/sessions")).toHaveLength(1);
     expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "recording", outcome: "success" }],
+      ["session_create", { outcome: "success" }],
       ["goal_save", { outcome: "success" }],
       ["upload_transfer", { outcome: "error", reason: "upstream" }],
       ["upload_transfer", { outcome: "success" }],
       ["upload_complete", { outcome: "success" }],
     ]);
-  });
-});
-
-describe("Transcript upload", () => {
-  async function transcript(file = new File(["Alex: Hello\nSam: Hi"], "visit.txt")) {
-    await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));
-    await userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Transcript file"), file);
-  }
-  it("uses the served transcript limits in guidance and error copy", async () => {
-    server.use(respond.uploadLimits(uploadLimits({ transcript_max_bytes: 2 * 1024 * 1024, transcript_min_words: 75 })));
-    await open();
-    await transcript(new File(["  "], "visit.txt"));
-    expect(screen.getByText(/up to 2 MB/)).toBeInTheDocument();
-    await goal();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("at least 75 words");
-  });
-
-  it("offers audio or transcript and clears picks when changing source", async () => {
-    await open();
-    expect(screen.getByRole("radio", { name: "Audio" })).toBeChecked();
-    await transcript();
-    expect(screen.getByLabelText("Transcript file")).toHaveAttribute("accept", ".json,.txt");
-    await goal();
-    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
-    await userEvent.click(screen.getByRole("radio", { name: "Audio" }));
-    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
-  });
-  it.each([['visit.pdf', 10, /json or txt/i], ['visit.txt', 1024 * 1024 + 1, /over 1 MB/i]])("blocks %s before submission", async (name, size, message) => {
-    await open();
-    const f = new File(["x"], name);
-    Object.defineProperty(f, "size", { value: size });
-    await transcript(f);
-    await goal();
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
-  });
-  it.each([['visit.txt', 'text/plain', 'Alex: Hello\nSam: Hi'], ['visit.json', 'application/json', '{"turns":[]}']])("PUTs raw %s with auth and no audio steps", async (name, contentType, content) => {
-    acceptSession();
-    destination(SID, statusDoc({ uid: uidForEmail(USER.email), state: "running", step: "coding", transcript_ready: true, speaker_confirmed: true, rating_submitted: true }));
-    const received: unknown[] = [];
-    const audio = vi.fn();
-    const accepted: Schemas["CreateSessionResponse"] = { session: { id: SID, status: "awaiting_input" } };
-    server.events.on("request:start", ({ request }) => { if (request.url.endsWith("/audio") || request.url.endsWith("/audio/complete")) audio(); });
-    server.use(http.put(`${BASE}/sessions/${SID}/transcript`, async ({ request }) => {
-      received.push({ content: await request.text(), type: request.headers.get("content-type"), authorization: request.headers.get("authorization") });
-      return HttpResponse.json(accepted, { status: 202 });
-    }, { once: true }));
-    const { router, service } = await open();
-    const token = await service.getToken();
-    await transcript(new File([content], name, { type: "application/octet-stream" }));
-    await goal();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
-    await arrived(router);
-    expect(token).toBeTruthy();
-    expect(received).toEqual([{ content, type: contentType, authorization: `Bearer ${token}` }]);
-    expect(audio).not.toHaveBeenCalled();
-    server.events.removeAllListeners();
-  });
-  it.each([
-    ['transcript_invalid', /couldn't read this transcript/i], ['transcript_too_large', /over 1 MB/i],
-    ['empty_transcript', /at least 50 words/i], ['session_too_long', /25 minutes\..*narrower coded span/i],
-  ] as const)("shows the shared error card for %s", async (code, message) => {
-    acceptSession();
-    const removed = vi.fn();
-    server.use(
-      http.put(`${BASE}/sessions/${SID}/transcript`, () => errorResponse(422, code, {}, "transcript_ref"), { once: true }),
-      http.delete(`${BASE}/sessions/${SID}`, () => { removed(); return new HttpResponse(null, { status: 204 }); }, { once: true }),
-    );
-    await open();
-    await transcript();
-    await goal();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByRole("alert")).toHaveTextContent("transcript_ref");
-    expect(screen.getByRole("alert")).not.toHaveTextContent("private text");
-    expect(removed).toHaveBeenCalledOnce();
-  });
-});
-
-describe("Transcript upload with the mock API", () => {
-  it.each([['Alex', 'Sam', true], ['T', 'C', false]])("%s/%s labels use the speaker gate appropriately", async (a, b, gate) => {
-    acceptSession();
-    transcriptSuccess();
-    const doc = statusDoc({ uid: uidForEmail(USER.email), state: gate ? "awaiting_input" : "running", step: gate ? null : "coding", transcript_ready: true, speaker_confirmed: !gate, rating_submitted: true });
-    destination(SID, doc);
-    if (gate) {
-      const speakers: Schemas["SpeakersView"] = { clinician_speaker: null, speakers: [a, b].map((speaker) => ({ speaker, turn_count: 1, samples: ["A synthetic example about walking outside."] })) };
-      server.use(http.get(`${BASE}/sessions/${SID}/speakers`, () => HttpResponse.json(speakers)));
-    }
-    const content = `${a}: ${'A synthetic example about walking outside. '.repeat(5)}\n${b}: ${'Another synthetic example about walking outside. '.repeat(5)}`;
-    await open();
-    await userEvent.click(screen.getByRole('radio', { name: 'Transcript' }));
-    await userEvent.upload(screen.getByLabelText('Transcript file'), new File([content], 'walk.txt', { type: 'text/plain' }));
-    await goal();
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-    await arrived(activeRender!.router);
-    await screen.findByRole('list', { name: 'Progress' });
-    if (gate) expect(await screen.findByRole('heading', { name: 'Speaker Alex' })).toBeInTheDocument();
-    else {
-      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Coding the session'));
-      expect(screen.queryByRole('heading', { name: 'Who is the clinician?' })).toBeNull();
-    }
   });
 });
 
@@ -671,112 +559,27 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
   const creates = () => calls.filter((c) => c.m === "POST" && c.path === V1);
   const deletes = () => calls.filter((c) => c.m === "DELETE");
   const err422 = (code: Schemas["ErrorDetailModel"]["code"]) => errorResponse(422, code);
-  const pickTranscript = async (file: File) => {
-    await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));
-    await userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Transcript file"), file);
-    await goal();
-  };
   const startBtn = () => screen.getByRole("button", { name: "Start" });
-
-  it("M-8: a transcript that is not valid JSON is rejected before any session is created", async () => {
-    await open();
-    await pickTranscript(new File(["{not json"], "visit.json"));
-    await userEvent.click(startBtn());
-    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't read this transcript/i);
-    expect(creates()).toHaveLength(0);
-    expect(track).toHaveBeenCalledExactlyOnceWith("transcript_submit", { outcome: "error", reason: "invalid_file" });
-  });
-
-  it("M-8: an empty transcript is rejected before any session is created", async () => {
-    await open();
-    await pickTranscript(new File(["   \n"], "visit.txt"));
-    await userEvent.click(startBtn());
-    expect(await screen.findByRole("alert")).toHaveTextContent(/at least 50 words/i);
-    expect(creates()).toHaveLength(0);
-  });
-
-  it("M-8: a terminal transcript error deletes the just-created session, and a resubmit starts clean", async () => {
-    acceptSession();
-    deleteSession();
-    server.use(http.put(`${BASE}/sessions/${SID}/transcript`, () => err422("transcript_invalid"), { once: true }));
-    const { router } = await open();
-    await pickTranscript(new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
-    await userEvent.click(startBtn());
-    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't read this transcript/i);
-    await waitFor(() => expect(deletes()).toHaveLength(1));
-    const orphan = creates().length === 1 ? deletes()[0]!.path.split("/")[3] : "";
-    expect(orphan).toBeTruthy();
-    expect(startBtn()).toBeEnabled();
-    expect(screen.getByLabelText(/change goal/i)).toBeEnabled(); // nothing is locked to the deleted session
-    const next = "fresh-upload-session";
-    acceptSession(next);
-    transcriptSuccess(next);
-    await userEvent.type(screen.getByLabelText(/title/i), "Fixed");
-    await userEvent.click(startBtn());
-    await arrived(router, next);
-    expect(creates()).toHaveLength(2);
-    expect(here(router)).not.toContain(orphan!);
-    expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "transcript", outcome: "success" }],
-      ["goal_save", { outcome: "success" }],
-      ["transcript_submit", { outcome: "error", reason: "invalid_file" }],
-      ["session_create", { kind: "transcript", outcome: "success" }],
-      ["goal_save", { outcome: "success" }],
-      ["transcript_submit", { outcome: "success" }],
-    ]);
-  });
-
-  it("keeps the session when transcript submit hits the cap and shows the refreshed reset date", async () => {
-    acceptSession();
-    server.use(http.put(`${BASE}/sessions/${SID}/transcript`, () => {
-      server.use(respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2027-01-01T00:00:00Z" } } })));
-      return errorResponse(429, "monthly_cap_reached");
-    }, { once: true }));
-    const { router, queryClient } = await open();
-    await pickTranscript(new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
-    await userEvent.click(startBtn());
-
-    expect(await screen.findByText(/resets on Jan 1, 2027 \(UTC\)/i)).toBeInTheDocument();
-    expect(here(router)).toBe("/sessions/new");
-    expect(startBtn()).toBeDisabled();
-    expect(deletes()).toHaveLength(0);
-    expect(vi.mocked(track).mock.calls).toEqual([
-      ["session_create", { kind: "transcript", outcome: "success" }],
-      ["goal_save", { outcome: "success" }],
-      ["transcript_submit", { outcome: "error", reason: "cap_reached" }],
-    ]);
-
-    server.use(respond.usage(usage()));
-    transcriptSuccess();
-    await act(() => queryClient.invalidateQueries({ queryKey: ["usage"] }));
-    await waitFor(() => expect(startBtn()).toBeEnabled());
-    await userEvent.click(startBtn());
-    await arrived(router);
-    expect(creates()).toHaveLength(1);
-    expect(calls.filter((c) => c.m === "PUT" && c.path.endsWith("/rating"))).toHaveLength(1);
-    expect(vi.mocked(track).mock.calls.slice(3)).toEqual([
-      ["transcript_submit", { outcome: "success" }],
-    ]);
-  });
 
   it("M-8: resubmitting the same body after cleanup creates a fresh session (new idempotency key)", async () => {
     acceptSession();
     deleteSession();
-    server.use(http.put(`${BASE}/sessions/${SID}/transcript`, () => err422("transcript_invalid"), { once: true }));
+    server.use(http.post(`${BASE}/sessions/${SID}/audio`, () => err422("unsupported_audio"), { once: true }));
     const keys: string[] = [];
     server.events.on("request:start", ({ request }) => {
       const k = request.headers.get("idempotency-key");
       if (k && request.method === "POST") keys.push(k);
     });
     await open();
-    await pickTranscript(new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
+    await choose(mp3());
+    await goal();
     await userEvent.click(startBtn());
     await waitFor(() => expect(deletes()).toHaveLength(1));
     await waitFor(() => expect(startBtn()).toBeEnabled());
     const next = "second-invalid-session";
     acceptSession(next);
     deleteSession(next);
-    server.use(http.put(`${BASE}/sessions/${next}/transcript`, () => err422("transcript_invalid"), { once: true }));
+    server.use(http.post(`${BASE}/sessions/${next}/audio`, () => err422("unsupported_audio"), { once: true }));
     await userEvent.click(startBtn());
     await waitFor(() => expect(deletes()).toHaveLength(2));
     expect(keys).toHaveLength(2);
@@ -796,12 +599,12 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     await waitFor(() => expect(deletes()).toHaveLength(1));
   });
 
-  it("C10: the chosen language is sent with the session create on the transcript path", async () => {
-    acceptSession();
-    transcriptSuccess();
+  it("C10: the chosen language is sent with the session create", async () => {
+    audioSuccess();
     const { router } = await open();
     await userEvent.selectOptions(screen.getByLabelText("Language"), "en-GB");
-    await pickTranscript(new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
+    await choose(mp3());
+    await goal();
     await userEvent.click(startBtn());
     await arrived(router);
     expect(creates()[0]!.body).toMatchObject({ language: "en-GB" });

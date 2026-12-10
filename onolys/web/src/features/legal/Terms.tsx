@@ -9,8 +9,7 @@ export function Terms() {
 
       <h2>A practice tool</h2>
       <p>
-        Onolys helps you practice and prepare for MITI coding. It is not official MITI coding and cannot be submitted as one. It
-        gives no clinical or medical advice.
+        Onolys helps you practice and prepare for MITI coding. It is not official MITI coding and cannot be submitted as one. It gives no clinical or medical advice.
       </p>
 
       <p>
@@ -22,7 +21,7 @@ export function Terms() {
       </p>
 
       <h2>Role-play or de-identified content only</h2>
-      <p>Upload only role-play or de-identified recordings and transcripts. Do not upload real patient health information.</p>
+      <p>Upload only role-play or de-identified recordings. Do not upload real patient health information.</p>
 
       <h2>Your account</h2>
       <p>You are responsible for your account and for keeping your sign-in details private.</p>
@@ -35,8 +34,7 @@ export function Terms() {
 
       <h2>No warranty, limited liability</h2>
       <p>
-        The service is provided &quot;as is&quot;, without warranties of any kind. To the extent the law allows, Onolys is not
-        liable for any indirect or consequential loss arising from its use.
+        The service is provided &quot;as is&quot;, without warranties of any kind. To the extent the law allows, Onolys is not liable for any indirect or consequential loss arising from its use.
       </p>
 
       <h2>Changes</h2>

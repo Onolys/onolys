@@ -82,9 +82,7 @@ class TipsArtifact(BaseModel):
 
 
 LIMITS_MESSAGE = (
-    f"Over a length limit (characters): title {TITLE_MAX}, observation {OBSERVATION_MAX}, "
-    f"alternative {ALTERNATIVE_MAX}, why_it_matters {SENTENCE_MAX}, quote text {QUOTE_MAX}. "
-    "Shorten the fields to fit."
+    f'Over a length limit (characters): title {TITLE_MAX}, observation {OBSERVATION_MAX}, alternative {ALTERNATIVE_MAX}, why_it_matters {SENTENCE_MAX}, quote text {QUOTE_MAX}. Shorten the fields to fit.'  # noqa: E501
 )
 
 

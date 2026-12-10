@@ -25,8 +25,7 @@ def test_engine_span_errors_keep_public_code(exc, code):
 def test_only_duration_limits_the_coded_portion_before_a_run(span, words, duration, allowed):
     from onolys_engine import CodedSpan, Transcript
 
-    from onolys_api.pipeline.engine import validate_coded_input
-    from onolys_api.utils.errors import ApiError
+    from onolys_api.pipeline.engine import coded_input_error
 
     tx = Transcript.model_validate({"turns": [
         {"id": "a", "speaker": "A", "text": "word " * (words - 1),
@@ -35,11 +34,8 @@ def test_only_duration_limits_the_coded_portion_before_a_run(span, words, durati
          "start_ms": duration - 1, "end_ms": duration},
     ]})
     original = tx.model_dump()
-    if allowed:
-        validate_coded_input(tx, CodedSpan(**span) if span else None)
-    else:
-        with pytest.raises(ApiError):
-            validate_coded_input(tx, CodedSpan(**span) if span else None)
+    error = coded_input_error(tx, CodedSpan(**span) if span else None)
+    assert (error is None) == allowed
     assert tx.model_dump() == original
 
 

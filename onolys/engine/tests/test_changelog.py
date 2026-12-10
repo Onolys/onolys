@@ -75,13 +75,11 @@ def test_changelog_parses_entries():
         [
             (
                 "Engine",
-                "Report no longer carries method.citation or not_official_miti_coding; "
-                "checks.client_speaks_first and the reflection_before_client_speech warning removed.",
+                "Report no longer carries method.citation or not_official_miti_coding; checks.client_speaks_first and the reflection_before_client_speech warning removed.",
             ),
             (
                 "Engine",
-                "Method limits no longer end with the not-official-coding line; "
-                "limits are exactly the report.yaml list.",
+                "Method limits no longer end with the not-official-coding line; limits are exactly the report.yaml list.",
             ),
         ],
     )

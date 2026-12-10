@@ -76,6 +76,7 @@ def test_task_names():
         (payload("transcribe"), "s1-transcribe"),
         (payload("transcribe", n=3, key="poll-3"), "s1-poll-3"),
         (payload("transcribe", n=0, key="recover-x"), "s1-recover-x"),
+        (payload("detect-clinician"), "s1-detect-clinician"),
         (payload("run", run_id="r1"), "r1-run"),
         (payload("delete"), "s1-delete"),
         (payload("delete", n=123), "s1-delete-123"),
@@ -417,7 +418,7 @@ def test_handler_table_preserves_claim_and_completion_policy():
     functions = {kind: lambda ctx: None for kind in KINDS}
     handlers = task_handlers(
         validate=functions["validate"], transcribe=functions["transcribe"],
-        run=functions["run"], delete=functions["delete"],
+        detect_clinician=functions["detect-clinician"], run=functions["run"], delete=functions["delete"],
         interview_sweep=functions["interview-sweep"], reset_email=functions["reset-email"],
     )
     assert tuple(handlers) == KINDS
@@ -429,6 +430,7 @@ def test_handler_table_preserves_claim_and_completion_policy():
     ] == [
         ("validate", "step", True, True, "run"),
         ("transcribe", "step", False, True, "stt"),
+        ("detect-clinician", "step", True, True, "run"),
         (None, "run", True, False, "run"),
         (None, "step", False, True, "run"),
         (None, "step", False, True, "run"),

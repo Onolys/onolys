@@ -1,5 +1,9 @@
 # Engine changelog
 
+## engine-v30 — 2026-12-10
+- [Engine] `Engine.detect_clinician` uses structured JSON on the cheap route to identify speaker A's role from the first 10 turns of the two speakers with the most words. It skips unknown speakers and maps A and B back to the original labels. It returns the clinician's label, speaker A's role and the model used. It raises `InputError` for fewer than two speakers. The stub client answers it too.
+- [Protocol] New `instructions/detect_clinician.md` prompt for clinician detection.
+
 ## engine-v29 — 2026-12-09
 - [Engine] New public `check_coded_span(span, audio_ms=None)` checks a coded span, and the recording it selects from, against the 25-minute limit without a transcript: `SessionTooLong` for an over-long time span or recording, `InvalidCodedSpan` for a time span that starts at or after the end of the recording. `Engine.check_input` measures the limit with the same function.
 

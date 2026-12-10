@@ -1,45 +1,71 @@
 """OpenAPI description and explicit error responses per operation."""
 
+# ruff: noqa: E501
+
+from http import HTTPStatus
 from typing import Any
 
-DESCRIPTION = (
-    "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`)."  # noqa: E501
-)
+from onolys_api.utils.error_codes import ErrorCode
 
-# statuses every operation can return, plus per-operation ones (kept in step with the routes)
-COMMON = (401, 403, 429, 500)
+# Route-specific statuses beyond authentication, request validation, and server errors.
 EXTRA: dict[str, tuple[int, ...]] = {
-    "createSession": (409, 422),
-    "listSessions": (422,),
-    "deleteSession": (503,),
-    "requestAudioUpload": (409, 422),
-    "completeAudioUpload": (409, 503),
-    "confirmSpeakers": (409, 422),
-    "putRating": (422,),
+    "createSession": (404, 409),
+    "requestAudioUpload": (409,),
+    "completeAudioUpload": (409, 429),
+    "cancelSession": (409,),
+    "putRating": (409,),
     "getTranscript": (409,),
-    "getSpeakers": (409,),
-    "createInterview": (422,),
+    "createInterview": (409, 429),
 }
 _REF = {"$ref": "#/components/schemas/ErrorResponse"}
 
 
-def add_error_responses(schema: dict[str, Any]) -> dict[str, Any]:
-    """Point every error status of every operation at `ErrorResponse`; drop the catch-all."""
-    from onolys_api.utils.errors import STATUS_TEXT
+def _error_catalog(job_only: bool) -> str:
+    """List registry messages for product request or background errors."""
+    return "\n".join(
+        f"- `{member.code}`{'' if job_only else f' ({member.http_status})'}: {member.message}"
+        for member in ErrorCode
+        if member.job_only == job_only and not member.eval_error and not member.log_only
+    )
 
+
+DESCRIPTION = f"""Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available in local and test environments.
+
+## HTTP errors
+
+HTTP failures use `ErrorResponse` with `status`, `message`, and `details[]`. Each detail has a stable `code`. A rating validation error may carry an `issue`, and a monthly cap error may carry a `period`. The catalogue below spans the API. Each operation documents its own responses.
+
+{_error_catalog(job_only=False)}
+
+## Background errors
+
+Reading a failed session returns `200`. In session detail, read `error.code`. In the session list, read `items[].error_code` on the failed row. Run reads carry their own `error` field. `run_failed` is recorded on the run when the session failure cut it short. A rejected upload leaves an `upload_failed` Firestore status record with `error_code` and discards the session.
+
+These codes are reserved for background work. The field that carries a code depends on where the work failed. Input errors (422) and server and provider errors (500/503) from the HTTP catalogue can also fail a job.
+
+{_error_catalog(job_only=True)}"""
+
+
+def add_error_responses(schema: dict[str, Any]) -> dict[str, Any]:
+    """Point each documented error status at the shared HTTP response model."""
     for path, item in schema["paths"].items():
         for op in item.values():
             responses = op["responses"]
             responses.pop("default", None)
-            if op["operationId"] == "getHealthz":
-                statuses: tuple[int, ...] = (500,)
-            else:
-                statuses = COMMON + EXTRA.get(op["operationId"], ())
-                if "{" in path:  # ids are pattern-checked: a malformed one is a 422
-                    statuses += (404, 422)
-            for status in sorted(set(statuses)):
+            statuses = {500, *EXTRA.get(op["operationId"], ())}
+            if op.get("security"):
+                statuses.update((401, 503))
+                if op["operationId"] not in ("getMe", "sendVerificationEmail"):
+                    statuses.add(403)
+            if "{" in path:
+                statuses.add(404)
+            if "requestBody" in op:
+                statuses.add(413)
+            if op.get("parameters") or "requestBody" in op:
+                statuses.add(422)
+            for status in sorted(statuses):
                 responses[str(status)] = {
-                    "description": STATUS_TEXT[status],
+                    "description": HTTPStatus(status).phrase,
                     "content": {"application/json": {"schema": _REF}},
                 }
             op["responses"] = dict(sorted(responses.items()))

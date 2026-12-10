@@ -2,21 +2,26 @@
 
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.request_body import BodyTooLarge, bounded_stream
-from onolys_api.utils.transcript_input import (
-    inferred_clinician_speaker,
-    speaker_samples,
-)
+from onolys_api.utils.transcript_input import inferred_clinician_speaker
 from onolys_engine import CodedSpan, Engine
 from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import TypeAdapter
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from onolys_eval_backend.constants import (
-    MAX_BODY_BYTES,
-)
+from onolys_eval_backend.constants import MAX_BODY_BYTES, SAMPLES_PER_SPEAKER
 from onolys_eval_backend.errors import error
 
 UPLOAD_SPAN = TypeAdapter(CodedSpan | None)
+
+
+def _speaker_samples(transcript):
+    """Group turns by speaker in first-seen order: label and the first full-text samples."""
+    out: dict[str, dict] = {}
+    for turn in transcript.turns:
+        info = out.setdefault(turn.speaker, {"speaker": turn.speaker, "samples": []})
+        if len(info["samples"]) < SAMPLES_PER_SPEAKER:
+            info["samples"].append(turn.text)
+    return list(out.values())
 
 
 def transcript_metadata(transcript):
@@ -25,10 +30,7 @@ def transcript_metadata(transcript):
     return {
         "status": "ready" if clinician else "awaiting_speakers",
         "clinician_speaker": clinician,
-        "speakers": [
-            {"speaker": s["speaker"], "samples": s["samples"]}
-            for s in speaker_samples(transcript, skip_unknown=False, max_chars=None)
-        ],
+        "speakers": _speaker_samples(transcript),
     }
 
 

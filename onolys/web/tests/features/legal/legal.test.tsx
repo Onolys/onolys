@@ -50,7 +50,7 @@ describe("privacy accuracy", () => {
     expect(main.getByText(/streamed to a third-party AI provider/i)).toBeInTheDocument();
     expect(main.getByText(/are kept\. To remove/i)).toBeInTheDocument();
     expect(main.getByText(/our cloud hosting provider: sign-in, database, file storage and speech-to-text/i)).toBeInTheDocument();
-    expect(main.getByText(/third-party frontier AI model providers.*prohibit using your data to train/i)).toBeInTheDocument();
+    expect(main.getByText(/third-party frontier AI model providers.*identify the clinician.*prohibit using your data to train/i)).toBeInTheDocument();
   });
 
   it("discloses analytics data, cookies and consent controls", async () => {
@@ -92,7 +92,7 @@ describe("footer", () => {
     expect(within(footer).getByRole("button", { name: /Theme:/ }).closest("[data-track]")).toHaveAttribute("data-track", "theme_toggle");
     expect(within(footer).getByText("Not official MITI coding")).toBeInTheDocument();
     expect(within(footer).getByText("Use it to practice and prepare")).toBeInTheDocument();
-    expect(within(footer).getByText("Role-play or de-identified transcripts only")).toBeInTheDocument();
+    expect(within(footer).getByText("Role-play or de-identified recordings only")).toBeInTheDocument();
     expect(footer).not.toHaveTextContent("Questions?");
     expect(footer).not.toHaveTextContent("All rights reserved");
     expect(footer.querySelectorAll("[style]")).toHaveLength(0);

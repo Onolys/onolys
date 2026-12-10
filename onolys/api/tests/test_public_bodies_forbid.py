@@ -4,7 +4,7 @@ import json
 
 import gen_contracts
 import pytest
-from helpers.transcript_upload import auth_headers
+from helpers.api_session import auth_headers
 
 pytestmark = pytest.mark.unit
 

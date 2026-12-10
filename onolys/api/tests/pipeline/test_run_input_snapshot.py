@@ -26,7 +26,7 @@ def raw(repo, path, value):
 
 
 def start(repo, uid, sid, rid="r1"):
-    return pipeline_reservations.start_run(repo, uid, sid, rid, "test-version", 45)
+    return pipeline_reservations.start_run(repo, uid, sid, rid, "test-version", 45, clinician="S1")
 
 
 def ready(repo):
@@ -34,10 +34,8 @@ def ready(repo):
     sid = new_session(
         repo,
         uid,
-        state="awaiting_input",
+        state="detecting",
         ready=True,
-        speaker_confirmed=True,
-        clinician_speaker="S1",
         rating_submitted=True,
         change_goal="Walk daily",
         language="auto",
@@ -95,7 +93,7 @@ def test_start_copies_metadata_without_loading_transcript(repo, monkeypatch, poi
 @pytest.mark.parametrize(
     "missing",
     [
-        "clinician_speaker",
+        "goal_empty",
         "speaker_type",
         "transcript",
         "hash",
@@ -106,8 +104,8 @@ def test_start_copies_metadata_without_loading_transcript(repo, monkeypatch, poi
 )
 def test_start_refuses_missing_inputs_without_charging(repo, missing):
     uid, sid = ready(repo)
-    if missing == "clinician_speaker":
-        sessions_docs.update_session(repo, uid, sid, {"clinician_speaker": None})
+    if missing == "goal_empty":
+        sessions_docs.update_session(repo, uid, sid, {"change_goal": " "})
     elif missing == "speaker_type":
         path = f"sessions/{sid}"
         value = repo.client.document(path).get().to_dict()

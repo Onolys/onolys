@@ -2,7 +2,7 @@
 
 Audience: contributors and coding agents.
 
-A recording session typically moves from `created` through upload, validation and transcription to `awaiting_input`. A prepared transcript can take the session directly from `created` to `awaiting_input`. The first coding run starts automatically once the inputs are ready and moves the session to `running`. A successful run ends in `report_ready`.
+Completing a recording upload requires a final change goal. The session then moves through `validating`, `transcribing`, `detecting` and `running`. Transcription saves the transcript before the worker hands it to a separate clinician detection task. That task records the clinician assignment as it reserves the coding run in the same transaction, then queues scoring. A successful run ends in `report_ready`.
 
 ```mermaid
 flowchart TD
@@ -11,7 +11,7 @@ flowchart TD
     upload_incomplete["upload_incomplete"]
     validating["validating"]
     transcribing["transcribing"]
-    awaiting_input["awaiting_input"]
+    detecting["detecting"]
     running["running"]
     report_ready["report_ready"]
     failed["failed"]
@@ -20,11 +20,10 @@ flowchart TD
     created -->|"upload URL issued"| uploading
     uploading -->|"upload complete"| validating
     validating -->|"audio checked and converted"| transcribing
-    transcribing -->|"transcript saved"| awaiting_input
-    awaiting_input -->|"coding run starts"| running
+    transcribing -->|"transcript saved"| detecting
+    detecting -->|"clinician assigned and run reserved"| running
     running -->|"report published"| report_ready
 
-    created -->|"transcript supplied"| awaiting_input
     created -->|"no upload before deadline"| upload_incomplete
     uploading -->|"new upload URL"| uploading
     uploading -->|"no upload before deadline"| upload_incomplete
@@ -33,6 +32,7 @@ flowchart TD
 
     validating -->|"step failed"| failed
     transcribing -->|"step failed"| failed
+    detecting -->|"step failed"| failed
     running -->|"step failed"| failed
 
     created -->|"user cancels"| cancelled
@@ -40,10 +40,10 @@ flowchart TD
     upload_incomplete --> cancelled
     validating --> cancelled
     transcribing --> cancelled
-    awaiting_input --> cancelled
+    detecting --> cancelled
     running --> cancelled
 ```
-Source: [`STATES` and `TRANSITIONS`](../../../onolys/api/src/onolys_api/utils/constants.py), [upload](../../../onolys/api/src/onolys_api/audio/uploads.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [run](../../../onolys/api/src/onolys_api/pipeline/run.py) and [stale-upload sweep](../../../onolys/api/src/onolys_api/sessions/sweep.py).
+Source: [`STATES` and `TRANSITIONS`](../../../onolys/api/src/onolys_api/utils/constants.py), [upload](../../../onolys/api/src/onolys_api/audio/uploads.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py), [run](../../../onolys/api/src/onolys_api/pipeline/run.py) and [stale-upload sweep](../../../onolys/api/src/onolys_api/sessions/sweep.py).
 
 Every state shown can move to `deleting`. That state is terminal and has no outgoing transitions. `upload_failed` belongs only to the status document, which briefly keeps the error after a rejected upload is discarded. [Upload cleanup](../../../onolys/api/src/onolys_api/sessions/deletion.py).
 
@@ -53,7 +53,7 @@ A fresh signed URL can resume an incomplete upload. Cancelling stops processing 
 
 ## Monthly charge
 
-A session takes one monthly unit when its input is submitted and gives it back only for a failure that is not the user's fault. [Usage](usage.md) explains the rule, the caps and every call site.
+Completing a regular recording upload charges its configured number of coding units. A subsequent failure is refunded according to its error code. [Usage](usage.md) explains the rule, the caps and every call site.
 
 ## Sweep
 

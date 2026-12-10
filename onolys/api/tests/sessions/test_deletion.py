@@ -9,6 +9,7 @@ import json
 import logging
 
 import pytest
+from helpers.document_builders import store_transcript
 from helpers.logging import render
 from helpers.providers import RecordingEvaluation
 from onolys_engine import Transcript, TranscriptTurn
@@ -16,7 +17,6 @@ from pipeline import test_run
 from pipeline.test_run import BigEval, Env, swap_eval
 
 from onolys_api.external.firestore.store import NotFoundError
-from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
@@ -70,7 +70,7 @@ async def rich_session(env: Env, title: str = "SENTINEL-TITLE") -> str:
     sessions_docs.update_session(env.db, env.uid, sid, {"title": title})
     # a second, >500 KB transcript so the transcript object path is populated too
     big = Transcript(turns=[TranscriptTurn(id=f"t{i}", speaker="A", text="x" * 10_000) for i in range(60)])
-    sessions_docs.put_transcript(env.db, env.uid, sid, "big", big)
+    store_transcript(env.db, env.uid, sid, "big", big)
     await env.c.put(
         f"/v1/sessions/{sid}/rating",
         json={"final": False, "card": {"change_goal": "draft"}},
@@ -276,19 +276,21 @@ async def test_delete_mid_run_leaves_no_blobs_or_docs_behind(env):
     assert remaining_docs(env, sid) == []
 
 
-async def test_delete_after_alive_check_leaves_no_report_doc_or_blob(monkeypatch, env):
-    """DELETE lands after the run's last alive check, right before `put_report` (big report)."""
+async def test_delete_during_report_upload_leaves_no_doc_or_blob(monkeypatch, env):
+    """DELETE lands before the report blob write and its publication transaction."""
     swap_eval(env, BigEval())
-    holder: dict = {}
-    real = report_docs.list_reports
+    sid = await env.start()
+    put_bytes = env.blobs.put_bytes
+    late_report_keys = []
 
-    def list_then_delete(db, uid, sid):
-        out = real(db, uid, sid)  # the run reads versions just before writing the report
-        delete_session_data(env.db, env.blobs, uid, sid)
-        return out
+    def delete_then_put(key, data, content_type):
+        if key.startswith(f"{env.uid}/{sid}/reports/"):
+            assert delete_session_data(env.db, env.blobs, env.uid, sid)
+            late_report_keys.append(key)
+        return put_bytes(key, data, content_type)
 
-    monkeypatch.setattr(report_docs, "list_reports", list_then_delete)
-    sid = holder["sid"] = await env.start()
+    monkeypatch.setattr(env.blobs, "put_bytes", delete_then_put)
     env.drain()
+    assert len(late_report_keys) == 1
     assert session_blob_keys(env, sid) == []
     assert remaining_docs(env, sid) == []

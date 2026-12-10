@@ -76,7 +76,7 @@ export const ERROR_CATALOG = {
     "title": "Session too long"
   },
   "speakers_not_separated": {
-    "explanation": "The speakers could not be told apart in the recording.",
+    "explanation": "The speakers could not be told apart.",
     "fix": "Use a recording with clearer separate speakers, or upload a transcript.",
     "title": "Speakers not separated"
   },

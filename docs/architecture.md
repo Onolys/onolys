@@ -6,26 +6,28 @@ In the shipped walking-session fixture, speaker A is the clinician and the chang
 
 ## Product
 
-A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. A transcript can go directly to the speaker-confirmation step. When the transcript, clinician selection and change goal are ready, the API queues the first run. The monthly allowance is charged earlier, when the recording upload is completed or the transcript is submitted; at the cap that request fails with `429 monthly_cap_reached`. See [Usage](onolys/concepts/usage.md). The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
+A product session starts with an uploaded recording or a saved AI practice interview. The API requires a final change goal before completing the upload. The worker validates the recording, transcribes it and queues a separate clinician detection task. When the transcript has no complete role assignment, that task uses a structured model response to identify the clinician from the opening turns. The task then reserves and queues the coding run. Completing a regular recording upload charges the coding allowance. At the cap it returns `429 monthly_cap_reached`. The worker runs the engine and saves the report, and the browser opens it when it is ready. [Usage](onolys/concepts/usage.md)
+
+During a practice interview, the browser uses the product API to create and end the interview and upload its recording. The browser exchanges live audio with the voice relay, which uses Firestore directly for interview state.
 
 ```mermaid
 flowchart TD
     Recording["Upload recording"] -->|"audio file"| Audio["Validate and transcribe recording"]
-    Audio -->|"transcript"| Inputs["Confirm clinician and change goal"]
-    Transcript["Upload prepared transcript"] -->|"transcript with speaker labels"| Inputs
-    Inputs -->|"Inputs ready"| Queue["Queue coding run"]
+    Goal["Save change goal"] -->|"required at upload completion"| Audio
+    Audio -->|"transcript saved"| Clinician["Identify the clinician"]
+    Clinician -->|"clinician assigned"| Queue["Queue coding run"]
     Queue -->|"worker starts the engine"| Prepare["Prepare and segment transcript"]
     Prepare -->|"volleys"| Code["Code, rate and score"]
     Code -->|"codes, ratings, scores"| Assemble["Generate tips and build report"]
     Assemble -->|"report saved"| Ready["Report ready"]
 ```
-Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcript and speaker confirmation](../onolys/api/src/onolys_api/routes/transcript.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [first-run queueing](../onolys/api/src/onolys_api/pipeline/start.py), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
+Source: [Audio upload and completion](../onolys/api/src/onolys_api/routes/audio.py), [transcription](../onolys/api/src/onolys_api/transcription/transcribe.py), [change goal submission](../onolys/api/src/onolys_api/routes/rating.py), [clinician detection and run queueing](../onolys/api/src/onolys_api/pipeline/clinician.py), [worker dispatch](../onolys/api/src/onolys_api/routes/tasks.py), [MITI pipeline](../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) and [report publication](../onolys/api/src/onolys_api/pipeline/run.py).
 
 The engine marks roles (`prepare.mark_roles`), selects the coded span (`prepare.select_span`), runs input checks and groups turns (`segment.volleys`). It proposes behavior codes and global ratings in parallel (`llm.code_batches` and `llm.rate_globals`), then reviews reflection labels (`llm.judge_reflections`). A client response ends a clinician volley when the preceding clinician turn's final coded utterance is a reflection (`segment.split_on_reflection`). The engine then applies caps and coding rules (`globals.cap` and `rules.apply`) before `score.count` and `score.formulas`. After `aggregate.runs`, `llm.tips` proposes transcript-based tips and `report.build` assembles the report. [Volley splitting](../onolys/engine/src/onolys_engine/implementation/steps/segment/segment.py)
 
 | Component | Responsibility |
 | --- | --- |
-| [Web](../onolys/web/README.md) | The React app handles uploads and speaker selection. It reads a Firestore status record and fetches session and report details through the API. |
+| [Web](../onolys/web/README.md) | The React app handles uploads and the change goal. It reads a Firestore status record and fetches session and report details through the API. |
 | [API and worker](../onolys/api/README.md) | The `/v1` API checks ownership and manages session data, uploads and runs. The worker validates and transcribes recordings and publishes reports. The voice service relays practice interviews. |
 | [MITI engine](../onolys/engine/README.md) | The Python package applies the MITI 4.2.1 protocol. Models propose codes, global ratings and tips. The engine checks evidence against the transcript, applies coding rules, computes counts and summary scores, and assembles the report. |
 | [Infrastructure](../onolys/infra/README.md) | Firebase Hosting serves the app and routes `/v1` to Cloud Run. Firestore stores records, Cloud Storage holds recordings and larger artifacts, and Cloud Tasks queues work. Terraform defines staging and production resources. |
@@ -36,7 +38,7 @@ The sessions feature owns Firestore records for sessions, recordings, transcript
 
 ## Eval
 
-The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown.
+The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. The Jev evaluation uses native Decisions for its behavior coding and global ratings. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown. [Jev steps](../onolys/engine/src/onolys_engine/implementation/steps/code/jev.py)
 
 ```mermaid
 flowchart TD

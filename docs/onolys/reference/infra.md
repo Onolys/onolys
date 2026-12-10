@@ -25,7 +25,7 @@ Sources: [prod values](../../../onolys/infra/prod/terraform.tfvars), [prod state
 
 ## Request path
 
-A browser never talks to the worker. The API answers fast and hands slow work to a queue; the worker does it later and writes the result where the browser can see progress.
+The browser talks to the API. Cloud Tasks runs validation, transcription, clinician detection and scoring as separate worker tasks. The 15-second polling interval applies to speech-to-text provider checks. When transcription finishes, the worker queues clinician detection without that polling delay. [Worker task kinds](../../../onolys/api/src/onolys_api/tasks/handlers.py) · [Transcription polling](../../../onolys/api/src/onolys_api/transcription/transcribe.py)
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
     Tasks -->|"HTTP call with service-account token"| Worker["worker service"]
     Api -->|"sessions, signed upload URLs"| Data["Firestore + session bucket"]
     Worker -->|"results, progress, files"| Data
-    Worker -->|"transcribe, code"| Providers["Speech-to-Text and LLM providers"]
+    Worker -->|"transcribe, identify clinician, score"| Providers["Speech-to-Text and LLM providers"]
     Browser -.->|"listens to session_status"| Data
     Browser -->|"wss practice interview"| Voice["voice service"]
     Voice -->|"live audio"| Gemini["Gemini Live on Vertex AI"]
@@ -183,7 +183,7 @@ Each project has its own Identity Platform user list, so a prod account does not
 | Alert | Fires when |
 | --- | --- |
 | Failed step or run | An api or worker log line has `status="failed"`. |
-| Immediate action | A failed log line carries an `error_code` in `immediate_alert_codes` (today `provider_credits_exhausted`: LLM provider out of credits). Emails the owner at once; add a code with one line in `alerts.tf`. Sits beside the Failed step or run alert, so both email. |
+| Immediate action | A failed log line carries an `error_code` in `immediate_alert_codes` (today `provider_credits_exhausted`: LLM provider out of credits; `clinician_detection_failed`: clinician detection failed). Emails the owner at once; add a code with one line in `alerts.tf`. Sits beside the Failed step or run alert, so both email. |
 | API errors | More than 5 api responses with status 500 or above in 5 minutes. |
 
 The variable `alerts_enabled` switches the alerts on (prod true, staging false). Alerts email the channel defined in [`monitoring.tf`](../../../onolys/infra/monitoring.tf), which Terraform creates for prod only. The channel needs a one-time verification click in the mailbox.

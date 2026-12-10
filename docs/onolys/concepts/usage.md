@@ -6,17 +6,17 @@ Each user has a monthly allowance of coding sessions and practice interviews. Ex
 
 ## The pipeline model
 
-1. **Take at submit.** A session takes its `n_runs` units (1 to 5, default 1) when its input is submitted: audio upload completed (`POST /v1/sessions/{id}/audio/complete`) or transcript saved (`PUT /v1/sessions/{id}/transcript`). The cap is checked here and nowhere else. The session then holds `charge = {month, units, state: "held"}`.
+1. **Take at submit.** A session takes its `n_runs` units (1 to 5, default 1) when its recording is submitted: audio upload completed (`POST /v1/sessions/{id}/audio/complete`). The cap is checked here and nowhere else. The session then holds `charge = {month, units, state: "held"}`.
 2. **Held.** Validation, transcription, the run and the report never read usage or check the cap.
 3. **Refund or kept.** A refund gives the units back to the month they were taken from and sets `charge.state = "refunded"`. Otherwise the unit stays used: the report was delivered, the user cancelled or deleted, or the failure's code keeps the unit (`no_speech`, or a code not in the registry).
 
-The first run starts by itself once the transcript, clinician and change goal are ready. There is no manual start, no retry and no limit on runs in flight: a user can have any number of sessions processing at once.
+A final change goal is required at upload completion. Once clinician detection succeeds, the worker starts the first coding run automatically. A user can have multiple sessions processing at once.
 
 A session charges once. A second submit finds a `held` charge and does nothing, so there is no top-up. A session linked to a practice interview (`interview_id`) is never charged: the interview's own unit covers it.
 
 ```mermaid
 flowchart TD
-    Submit["Submit: audio complete or transcript saved"]
+    Submit["Complete recording upload"]
     Cap["429 monthly_cap_reached, nothing written"]
     Held["charge = held"]
     Kept["Unit stays used"]
@@ -46,7 +46,7 @@ The rule is per error code. Whoever fails the session passes the stored failure 
 | --- | --- |
 | `no_speech` | Kept |
 | A code not in the registry | Kept |
-| Every other code a session can fail with, for example `upstream_unavailable`, `deadline_exceeded`, `internal_error`, `output_invalid`, `transcription_failed`, `speakers_not_separated`, `session_too_long`, `invalid_coded_span`, `invalid_parameters`, `provider_credits_exhausted` | Refunded |
+| Every other code a session can fail with, for example `upstream_unavailable`, `deadline_exceeded`, `internal_error`, `output_invalid`, `transcription_failed`, `clinician_detection_failed`, `speakers_not_separated`, `session_too_long`, `invalid_coded_span`, `invalid_parameters`, `provider_credits_exhausted` | Refunded |
 
 Two cases do not go through the code rule:
 

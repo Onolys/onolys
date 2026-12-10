@@ -2,7 +2,7 @@
 
 **Audience:** clinicians, API clients, and contributors.
 
-The product accepts a prepared transcript with `PUT /v1/sessions/{id}/transcript`. Send `application/json` for a structured transcript or `text/plain` for labeled text. The example below is a format excerpt from the shipped walking fixture. A complete upload must meet the input limits. [Fixture transcript](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/transcript.json)
+Onolys makes the transcript from the recording. `GET /v1/sessions/{id}/transcript` returns it once transcription finishes. `clinician_speaker` is available after clinician detection finishes. The example below is a format excerpt from the shipped walking fixture. [Fixture transcript](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/transcript.json)
 
 ```json
 {
@@ -14,10 +14,8 @@ The product accepts a prepared transcript with `PUT /v1/sessions/{id}/transcript
 }
 ```
 
-The JSON document contains a `turns` array in conversation order and can supply `language` and `duration_ms`. Each turn must have a unique ID, a nonblank speaker and text, and may specify `role` as `clinician` or `client`. Timestamps are optional and use milliseconds. If both timestamps are supplied, the end must be at or after the start. [Schema](../../../onolys/engine/src/onolys_engine/config/shared/schemas/transcript.v1.schema.json) · [Model](../../../onolys/engine/src/onolys_engine/implementation/core/transcript_v1.py)
+The JSON document contains a `turns` array in conversation order and can carry `language` and `duration_ms`. Each turn has a unique ID, a nonblank speaker and text, and may specify `role` as `clinician` or `client`. Timestamps are optional and use milliseconds. If both timestamps are supplied, the end is at or after the start. [Schema](../../../onolys/engine/src/onolys_engine/config/shared/schemas/transcript.v1.schema.json) · [Model](../../../onolys/engine/src/onolys_engine/implementation/core/transcript_v1.py)
 
-For text input, begin each new turn with a speaker label and a colon. The parser keeps unlabeled continuation lines with the current turn. When consistent roles identify a single clinician across the complete structured transcript, that selection can be inferred. Otherwise confirm the clinician in the browser. A speaker explicitly assigned both roles is a validation error. Speech recognition can supply `unknown` as a speaker and its timings are approximate. [Input parsing and limits](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
-
-An upload can contain up to 1 MiB of data, 5,000 turns and eight distinct speaker labels. It must contain at least 50 words, and each turn is limited to 20,000 characters. [Upload constants](../../../onolys/api/src/onolys_api/utils/constants.py)
+A separate task identifies the clinician from the first ten turns of the two speakers with the most words if the saved transcript lacks a complete role assignment. It records the clinician on the session before queueing scoring. Transcription fails with `speakers_not_separated` if it finds fewer than two known speakers or the second-largest speaker accounts for less than 10% of all words. Speech recognition can label turns `unknown`, and its timings are approximate. [Transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py) · [Clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py)
 
 The coded portion may be smaller than the stored transcript. Evidence uses `turn_id` and offsets into that turn. [Span and evidence conventions](../../contracts/README.md#spans-and-transcript-evidence)

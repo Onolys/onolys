@@ -8,8 +8,11 @@ from typing import Any, Protocol
 from onolys_engine import (
     CodedSpan,
     Engine,
+    InputError,
     InvalidCodedSpan,
     LLMConfig,
+    LLMCreditsExhausted,
+    LLMError,
     MetricsCollector,
     ProgressCb,
     RunOptions,
@@ -17,12 +20,16 @@ from onolys_engine import (
     SessionTooLong,
     SttRun,
     Transcript,
+    TranscriptTurn,
     check_coded_span,
     fixture_client,
+    is_transient,
     make_client,
 )
 from pydantic import BaseModel, Field
 
+from onolys_api.external.stt.providers import stub_hint
+from onolys_api.tasks.errors import PermanentError
 from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     MITI_EVALUATION,
@@ -30,7 +37,6 @@ from onolys_api.utils.constants import (
     TASK_DEADLINE_S,
 )
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_api.utils.errors import ApiError
 
 
 class EvaluationOutput(BaseModel):
@@ -88,15 +94,38 @@ def coded_span_error(span: CodedSpan | None, audio_ms: int | None = None) -> Err
     return None
 
 
-def validate_coded_input(transcript: Transcript, span: CodedSpan | None) -> None:
-    """Raise a public 422 when the requested transcript selection cannot be scored."""
-    if code := coded_input_error(transcript, span):
-        raise ApiError(code)
+async def detect_clinician(
+    turns: list[TranscriptTurn], *, llm: Any, deadline: float | None = None
+) -> tuple[str, dict[str, Any]]:
+    """Detect the clinician (no retry here); returns the speaker and the `clinician_detection`
+    session-doc record (`speaker`, `model`, `metrics`). Transient provider errors and exhausted
+    credits propagate for `classify`; every other failure becomes
+    `PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED)`."""
+    metrics = MetricsCollector()
+    try:
+        detection = await miti_engine().detect_clinician(
+            turns, llm=llm, metrics=metrics, deadline=deadline
+        )
+    except (LLMError, InputError) as exc:
+        if isinstance(exc, LLMCreditsExhausted) or is_transient(exc):
+            raise
+        raise PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED, exc=exc) from exc
+    return detection.speaker, {
+        "speaker": detection.speaker, "model": detection.model, "metrics": metrics.snapshot(),
+    }
 
 
 def _llm_from_preset(preset: str | None) -> Any:
     """Build the engine's model client using the selected routing configuration."""
     return make_client(LLMConfig(preset=preset))
+
+
+def detection_llm(settings: Settings, preset: str | None, title: str | None) -> Any:
+    """The model client for clinician detection: the offline fixture in stub mode (steered by the
+    session title, like STT), else the session preset's routing."""
+    if settings.adapters == "stub":
+        return fixture_client(MITI_EVALUATION, stub_hint(title))
+    return _llm_from_preset(preset)
 
 
 class RealEvaluation:

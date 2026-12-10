@@ -12,7 +12,9 @@ import httpx
 import pytest
 from helpers.audio import StubTools
 from helpers.auth import emulator_token
-from helpers.engine_fixtures import TRANSCRIPT, patch_engine
+from helpers.document_builders import store_transcript
+from helpers.engine_fixtures import ROLED_TRANSCRIPT, patch_engine
+from helpers.upload_requests import drain_until_task
 
 from onolys_api.app import create_app
 from onolys_api.external.stt.providers import FixtureStt
@@ -56,17 +58,14 @@ class Env:
             content=MAGIC["wav"],
             headers=up["required_headers"],
         )
-        await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
-        self.app.state.queue.drain()
-        # Install the fixture before acceptance freezes transcript and speaker inputs.
-        sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
-        await self.c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
-        )
         r = await self.c.put(
             f"/v1/sessions/{sid}/rating", json={"final": True, "card": rating}, headers=self.h
         )
-        assert r.status_code in (200, 202), r.text
+        assert r.status_code == 202, r.text
+        r = await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
+        assert r.status_code == 202, r.text
+        drain_until_task(self.app.state.queue, "detect-clinician")
+        store_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
         self.app.state.queue.drain()
         return sid
 

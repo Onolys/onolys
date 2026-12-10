@@ -8,6 +8,7 @@ import subprocess
 import httpx
 import pytest
 from helpers.audio import alice_headers
+from helpers.upload_requests import submit_goal
 
 from onolys_api.app import create_app
 from onolys_api.external.stt.providers import FixtureStt
@@ -54,6 +55,7 @@ async def test_real_ffmpeg_transcode_to_16k_mono_flac_and_stt_gets_audioref(
             headers=up["required_headers"],
         )
         assert put.status_code == 200
+        await submit_goal(c, sid, alice_headers())
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner.handlers.pop("transcribe")  # this test stops at the hand-off to transcribe
     app.state.queue.drain()

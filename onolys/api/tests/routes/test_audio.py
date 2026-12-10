@@ -2,6 +2,7 @@
 
 import pytest
 from helpers.audio import MAGIC, StubTools, alice_headers, bob_headers
+from helpers.upload_requests import submit_goal
 
 from onolys_api.app import create_app
 from onolys_api.sessions import docs as sessions_docs
@@ -141,6 +142,7 @@ async def test_upload_not_allowed_once_validating(client):
     ).json()["upload_id"]
     app_blobs = client._transport.app.state.db.blobs
     app_blobs.put_bytes(f"uploads/alice/{sid}/{key}", MAGIC["wav"])
+    await submit_goal(client, sid, alice_headers())
     assert (await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     r = await request_upload(client, sid, content_type="audio/wav")
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
@@ -176,6 +178,7 @@ async def test_complete_returns_202_enqueues_validate_and_sets_validating(client
         content=MAGIC["wav"], headers=j["required_headers"],
     )  # fmt: skip
     assert put.status_code == 200
+    await submit_goal(client, sid, alice_headers())
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 202
     assert r.json() == {"session": {"id": sid, "status": "validating"}}
@@ -187,6 +190,7 @@ async def test_complete_twice_is_idempotent(client, app):
     sid = await new_session(client)
     j = (await request_upload(client, sid, content_type="audio/wav")).json()
     app.state.db.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
+    await submit_goal(client, sid, alice_headers())
     for _ in range(2):
         assert (
             await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
@@ -198,6 +202,7 @@ async def test_complete_enqueue_failure_is_503_and_retryable(client, app):
     sid = await new_session(client)
     j = (await request_upload(client, sid, content_type="audio/wav")).json()
     app.state.db.blobs.put_bytes(f"uploads/alice/{sid}/{j['upload_id']}", MAGIC["wav"])
+    await submit_goal(client, sid, alice_headers())
     real = app.state.queue.enqueue
 
     def boom(*a, **k):
@@ -209,6 +214,44 @@ async def test_complete_enqueue_failure_is_503_and_retryable(client, app):
     app.state.queue.enqueue = real
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     assert r.status_code == 202
+
+
+async def test_complete_requires_final_goal_before_charging_or_queueing(client, app, repo, blobs):
+    sid = await new_session(client)
+    upload_id = (await request_upload(client, sid, content_type="audio/wav")).json()["upload_id"]
+    blobs.put_bytes(staging_key("alice", sid, upload_id), MAGIC["wav"])
+    saved = await client.put(
+        f"/v1/sessions/{sid}/rating",
+        json={"final": False, "card": {"change_goal": "Walk more"}},
+        headers=alice_headers(),
+    )
+    assert saved.status_code == 202
+
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
+    assert r.status_code == 409 and r.json()["details"][0]["code"] == "change_goal_required"
+    assert r.json()["message"] == "Save a final change goal before completing the upload."
+    session = sessions_docs.get_session(repo, "alice", sid)
+    assert session.state == "uploading" and session.charge is None
+    assert app.state.queue.pending == []
+
+    await submit_goal(client, sid, alice_headers())
+    r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
+    assert r.status_code == 202
+
+
+async def test_repeat_complete_requires_a_final_goal_while_validating(client, app, repo, blobs):
+    sid = await new_session(client)
+    upload_id = (await request_upload(client, sid, content_type="audio/wav")).json()["upload_id"]
+    blobs.put_bytes(staging_key("alice", sid, upload_id), MAGIC["wav"])
+    sessions_docs.update_session(repo, "alice", sid, {"state": "validating"})
+
+    response = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
+
+    assert response.status_code == 409
+    assert response.json()["details"][0]["code"] == "change_goal_required"
+    assert app.state.queue.pending == []
+    session = sessions_docs.get_session(repo, "alice", sid)
+    assert session.state == "validating" and session.charge is None
 
 
 async def test_complete_without_upload_request_is_409(client):

@@ -13,6 +13,7 @@ from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from helpers.cards import valid_card
 from helpers.providers import RecordingEvaluation
+from helpers.upload_requests import drain_until_task
 
 from onolys_api.app import create_app
 from onolys_api.external.stt.providers import FixtureStt
@@ -90,8 +91,8 @@ class Env:
     def drain(self):
         self.q.drain()
 
-    async def new_session(self, title=None, **body):
-        uid_h = self.h
+    async def submit(self, title=None, *, no_rating=False, card=None, request_id=None, **body):
+        uid_h = {**self.h, "X-Request-ID": request_id} if request_id else self.h
         r = await self.c.post("/v1/sessions", json={"title": title, **body}, headers=uid_h)
         sid = r.json()["session"]["id"]
         up = (
@@ -107,22 +108,19 @@ class Env:
             headers=up["required_headers"],
         )
         assert put.status_code == 200
-        await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=uid_h)
-        self.drain()
+        r = await self.c.put(
+            f"/v1/sessions/{sid}/rating",
+            json={"final": True, "no_rating": no_rating, "card": card or CARD},
+            headers=self.h,
+        )
+        assert r.status_code == 202, r.text
+        r = await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=uid_h)
+        assert r.status_code == 202, r.text
         return sid
 
-    async def start(self, title=None, rate=True, **body):
-        """Session through to a running first run (not yet drained)."""
-        sid = await self.new_session(title, **body)
-        if not rate:
-            sessions_docs.update_session(self.db, self.uid, sid, {"change_goal": CARD["change_goal"]})
-        await self.c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=self.h
-        )
-        if rate:
-            await self.c.put(
-                f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=self.h
-            )
+    async def start(self, title=None, **kwargs):
+        sid = await self.submit(title, **kwargs)
+        drain_until_task(self.q, "run")
         return sid
 
     async def finished(self, title=None, **kw):
@@ -424,13 +422,7 @@ async def test_evaluation_gets_language_deadline_and_whole_session_span_without_
 
 
 async def test_a_final_no_rating_revision_still_runs(env):
-    sid = await env.start(rate=False)
-    r = await env.c.put(
-        f"/v1/sessions/{sid}/rating",
-        json={"final": True, "no_rating": True, "card": {"change_goal": "g"}},
-        headers=env.h,
-    )
-    assert r.status_code in (200, 202)
+    sid = await env.start(no_rating=True)
     env.drain()
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     assert run.rating_id and run.status == "done"
@@ -509,10 +501,10 @@ async def test_no_report_text_in_session_status(env):
     st = sessions_docs.get_status(env.db, env.uid, sid).model_dump(mode="json")
     assert set(st) <= {
         "id", "uid", "state", "step", "progress", "error_code", "error_kind",
-        "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
-        "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
+        "counted", "latest_report_version", "updated_at", "expire_at", "transcript_ready", "rating_submitted", "has_rating",
+        "started_at", "stage_started_at", "audio_s", "progress_next", "stage_expected_s",
     }  # fmt: skip
-    for k in ("started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s"):  # numbers and timestamps only: no text
+    for k in ("started_at", "stage_started_at", "audio_s", "progress_next", "stage_expected_s"):  # numbers and timestamps only: no text
         assert st[k] is None or isinstance(st[k], (int, float)) or st[k][:2] == "20", k
 
 
@@ -772,15 +764,7 @@ async def test_run_views_keep_populated_input_snapshot_private(env):
 
     # Use the real start transaction, then inspect the persisted populated inputs
     # so an empty placeholder cannot make the privacy assertions pass vacuously.
-    sid = await env.new_session()
-    rating = await env.c.put(
-        f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=env.h,
-    )
-    assert rating.status_code == 202
-    confirmed = await env.c.post(
-        f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=env.h,
-    )
-    assert confirmed.status_code == 202
+    sid = await env.start()
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     private = {"change_goal", "clinician_speaker", "language", "transcript_sha256"}
     assert private <= run.model_dump().keys()

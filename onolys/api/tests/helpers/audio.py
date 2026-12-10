@@ -79,6 +79,8 @@ async def run_validate(
     return (app, sid)."""
     import httpx
 
+    from helpers.upload_requests import submit_goal
+
     app = create_app(settings, db=repo, blobs=blobs, audio_tools=tools)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
@@ -92,6 +94,7 @@ async def run_validate(
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
+        await submit_goal(c, sid, alice_headers())
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner.handlers.pop("transcribe")  # these tests stop at the hand-off to transcribe
     app.state.queue.drain()

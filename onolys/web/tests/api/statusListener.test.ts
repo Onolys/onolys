@@ -17,13 +17,11 @@ const doc = (over: Partial<SessionStatusDoc> = {}): SessionStatusDoc => ({
   counted: null,
   started_at: null,
   stage_started_at: null,
-  waited_ms: 0,
   audio_s: null,
   progress_next: null,
   stage_expected_s: null,
   updated_at: "2026-01-01T00:00:00.000Z",
   transcript_ready: false,
-  speaker_confirmed: false,
   rating_submitted: false,
   ...over,
 });

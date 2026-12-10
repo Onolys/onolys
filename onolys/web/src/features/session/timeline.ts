@@ -1,11 +1,12 @@
 /**
- * Session timeline derived from `state` + flags. There is no per-gate
- * state: the speaker and the change goal are flags, and `awaiting_input` is the one wait state.
+ * Session timeline derived from the session state and input flags.
  */
-import { failsTranscription } from "../../api/errorCodes";
+import { ApiErrorCode, failsTranscription } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
+import { DETECT_CLINICIAN_STEP } from "../../constants";
+import { isUploadState } from "./progress";
 
-export type StepKey = "upload" | "transcribe" | "speaker" | "run" | "report";
+export type StepKey = "upload" | "transcribe" | "detect" | "run" | "report";
 export type StepStatus = "done" | "current" | "pending" | "failed";
 
 export interface TimelineStep {
@@ -25,13 +26,13 @@ export interface Timeline {
 
 export type TimelineInput = Pick<
   SessionStatusDoc,
-  "state" | "step" | "error_code" | "transcript_ready" | "speaker_confirmed" | "rating_submitted"
+  "state" | "step" | "error_code" | "transcript_ready"
 >;
 
 const LABELS: Record<StepKey, string> = {
   upload: "Upload",
   transcribe: "Transcribe",
-  speaker: "Confirm speaker",
+  detect: "Identify clinician",
   run: "Onolys scoring",
   report: "Report",
 };
@@ -45,67 +46,51 @@ const RUN_SUBLABELS: Record<string, string> = {
 const DEFAULT_SUBLABEL = RUN_SUBLABELS.code;
 
 /** Which step a `failed` session stopped at, from the error code and what had finished. */
-function failedAt(code: string | null, transcriptReady: boolean): StepKey {
-  if (failsTranscription(code)) return "transcribe";
-  return transcriptReady ? "run" : "transcribe";
+function failedAt(doc: TimelineInput): StepKey {
+  if (doc.step === DETECT_CLINICIAN_STEP || doc.error_code === ApiErrorCode.CLINICIAN_DETECTION_FAILED) return "detect";
+  if (failsTranscription(doc.error_code)) return "transcribe";
+  return doc.transcript_ready ? "run" : "transcribe";
 }
 
 const HINT_UPLOAD = "Keep this tab open until upload finishes";
-const HINT_WAITING = "We'll wait here for your choice";
-
-/** The one-line leave/stay hint per phase; null for terminal states. */
-function hintFor(state: TimelineInput["state"]): string | null {
-  switch (state) {
-    case "created":
-    case "uploading":
-    case "upload_incomplete":
-      return HINT_UPLOAD;
-    case "awaiting_input":
-      return HINT_WAITING;
-    default:
-      return null;
-  }
-}
 
 /** Translate session state and completed inputs into step statuses, including where a run failed. */
 export function deriveTimeline(doc: TimelineInput): Timeline {
-  const { state, transcript_ready: tr, speaker_confirmed: sp, rating_submitted: rt } = doc;
-  const inputs = state === "awaiting_input";
-  const afterTranscribe = inputs || state === "running" || state === "report_ready";
-  const failedStep = state === "failed" ? failedAt(doc.error_code, tr) : null;
+  const { state } = doc;
+  const failedStep = state === "failed" ? failedAt(doc) : null;
+  const uploadPhase = isUploadState(state);
   const allPending = state === "deleting" || state === "cancelled" || state === "upload_failed";
 
   const status: Record<StepKey, StepStatus> = {
     upload: "pending",
     transcribe: "pending",
-    speaker: "pending",
+    detect: "pending",
     run: "pending",
     report: "pending",
   };
 
   if (!allPending) {
     // Upload / Transcribe (validating folds into it) follow the pipeline state.
-    const uploadPhase = state === "created" || state === "uploading" || state === "upload_incomplete";
     status.upload = uploadPhase ? "current" : "done";
-    status.transcribe =
-      state === "transcribing" || state === "validating"
-        ? "current"
-        : uploadPhase
-          ? "pending"
-          : tr || afterTranscribe || state === "failed"
-            ? "done"
-            : "pending";
+    if (!uploadPhase) {
+      status.transcribe = state === "transcribing" || state === "validating" ? "current" : "done";
+    }
     if (state === "failed") {
-      // Upload finished; Transcribe or Run failed; the rest stays pending.
-      status.upload = "done";
-      status.transcribe = failedStep === "transcribe" ? "failed" : "done";
-      if (failedStep === "run") status.run = "failed";
+      if (failedStep === "transcribe") status.transcribe = "failed";
+      if (failedStep === "detect") status.detect = "failed";
+      if (failedStep === "run") {
+        status.detect = "done";
+        status.run = "failed";
+      }
     }
 
-    // Gates come from the flags alone.
-    status.speaker = sp || state === "report_ready" ? "done" : inputs ? "current" : "pending";
-    if (state === "running") status.run = "current";
+    if (state === "detecting") status.detect = "current";
+    if (state === "running") {
+      status.detect = "done";
+      status.run = "current";
+    }
     if (state === "report_ready") {
+      status.detect = "done";
       status.run = "done";
       status.report = "done";
     }
@@ -138,13 +123,9 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
     case "transcribing":
       lines = ["Transcribing the recording."];
       break;
-    case "awaiting_input": {
-      lines = [];
-      if (!sp) lines.push("Confirm who the clinician is");
-      if (!rt) lines.push("Waiting for your change goal");
-      if (lines.length === 0) lines.push("Starting the rating.");
+    case "detecting":
+      lines = ["Identifying the clinician."];
       break;
-    }
     case "running":
       lines = [runLabel!];
       break;
@@ -168,5 +149,5 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
     }
   }
 
-  return { steps, lines, hint: hintFor(state) };
+  return { steps, lines, hint: uploadPhase ? HINT_UPLOAD : null };
 }

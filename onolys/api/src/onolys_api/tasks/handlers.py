@@ -7,13 +7,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from onolys_api.utils.constants import (
+    SESSION_DETECTING,
+    SESSION_RUNNING,
+    SESSION_TRANSCRIBING,
     TASK_DELETE,
+    TASK_DETECT_CLINICIAN,
     TASK_FAILURE_STT,
     TASK_INTERVIEW_SWEEP,
     TASK_RESET_EMAIL,
     TASK_RUN,
     TASK_TRANSCRIBE,
     TASK_VALIDATE,
+    SessionState,
     TaskFailureStage,
     TaskKind,
 )
@@ -66,6 +71,8 @@ class HandlerSpec:
     complete_claim: bool = True  # The run handler completes atomically with its report.
     failure_stage: TaskFailureStage = TASK_RUN
     name: Callable[[TaskPayload], str] = _step_name
+    failure_state: SessionState | None = None  # only this session state can fail this step
+    resume_state: SessionState | None = None  # retry dispatch after a committed transition
 
     def bind(self, fn: Handler) -> TaskHandler:
         """Pair a feature callback with the policy the delivery runner will apply to it."""
@@ -83,7 +90,10 @@ HANDLER_SPECS: dict[TaskKind, HandlerSpec] = {
     TASK_VALIDATE: HandlerSpec(step=TASK_VALIDATE),
     TASK_TRANSCRIBE: HandlerSpec(
         step=TASK_TRANSCRIBE, claim=False, failure_stage=TASK_FAILURE_STT,
-        name=_transcription_name,
+        name=_transcription_name, failure_state=SESSION_TRANSCRIBING,
+    ),
+    TASK_DETECT_CLINICIAN: HandlerSpec(
+        step=TASK_DETECT_CLINICIAN, failure_state=SESSION_DETECTING, resume_state=SESSION_RUNNING,
     ),
     TASK_RUN: HandlerSpec(scope="run", complete_claim=False, name=_run_name),
     TASK_DELETE: HandlerSpec(claim=False, name=_numbered_name),
@@ -97,10 +107,9 @@ def task_name(payload: TaskPayload) -> str:
 
     Task names make enqueue idempotent inside Cloud Tasks' dedup window: `{sid}-validate`,
     `{sid}-transcribe`, `{sid}-poll-{n}`, `{sid}-recover-{owner}` (the last two are
-    `transcribe` tasks named by their `key`), `{run_id}-run`, `{sid}-delete[-{epoch_s}]`,
-    `{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there), `reset-{key}`
-    (password-reset email: `key` is an opaque request key; retries retain the same name,
-    which never carries the address).
+    `transcribe` tasks named by their `key`), `{sid}-detect-clinician`, `{run_id}-run`,
+    `{sid}-delete[-{epoch_s}]`, `{sid}-interview-sweep[-{n}]` (`sid` holds the interview id there),
+    `reset-{key}` (password reset: the opaque request key never carries the address).
     """
     return HANDLER_SPECS[payload.kind].name(payload)
 
@@ -109,6 +118,7 @@ def task_handlers(
     *,
     validate: Handler,
     transcribe: Handler,
+    detect_clinician: Handler,
     run: Handler,
     delete: Handler,
     interview_sweep: Handler,
@@ -118,6 +128,7 @@ def task_handlers(
     functions = {
         TASK_VALIDATE: validate,
         TASK_TRANSCRIBE: transcribe,
+        TASK_DETECT_CLINICIAN: detect_clinician,
         TASK_RUN: run,
         TASK_DELETE: delete,
         TASK_INTERVIEW_SWEEP: interview_sweep,

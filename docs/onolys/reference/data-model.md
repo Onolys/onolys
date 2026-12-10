@@ -20,9 +20,9 @@ session_status/s1                    small progress record the browser listens t
 | --- | --- |
 | `users/{uid}` | Per-user settings: usage limit overrides (`limits`). |
 | `usage/{uid}_{YYYY-MM}` | Counters for one user in one UTC month: `runs` (upload units charged) and `interviews`. A session's `charge` (`state` `held` or `refunded`, `month`, `units`) records which month doc it was charged to and whether it was given back. An interview records `reservation_month`. Per-user cap overrides live in `users/{uid}.limits.<kind>.month`. Old day-keyed docs are never read. See [Usage](../concepts/usage.md). |
-| `sessions/{sid}` | The session: owner, state, step, change goal, upload details, flags. |
+| `sessions/{sid}` | The session: owner, state, step, change goal, `clinician_speaker` and, when the clinician was detected, `clinician_detection` (`speaker`, `model`, `metrics`), upload details, flags. |
 | `sessions/{sid}/recordings/{id}` | Audio metadata: storage address, size, duration, format, hash. The file is in the bucket. |
-| `sessions/{sid}/transcripts/current` | The session's one current transcript, from speech-to-text or from an upload. |
+| `sessions/{sid}/transcripts/current` | The session's one current transcript, from speech-to-text. |
 | `sessions/{sid}/ratings/{id}` | A saved change goal and optional clinician rating card. |
 | `sessions/{sid}/ratings/draft` | The autosaved card. Each save replaces it. |
 | `sessions/{sid}/runs/{run_id}` | One coding attempt: inputs, status, stage, attempts, usage. |
@@ -32,7 +32,7 @@ session_status/s1                    small progress record the browser listens t
 | `feature_flags/{name}` | One feature flag, edited by hand in the Firebase console. See [Feature flags](#feature-flags). |
 | `idempotency/{hash}` | The first response to a session-creation request, so a retry with the same `Idempotency-Key` returns the same session. The id is a SHA-256 of the user and the key. Code ignores entries older than 24 hours. |
 
-`transcripts/current` has a fixed id because a session has only one transcript. A new upload replaces it. It is its own document, not a field on the session, because transcripts are large and the session document is updated often. The `session_status` document gets a Firestore time-to-live (`expire_at`) only for the short record left by a discarded upload, which Firestore deletes after 7 days. Other status documents have no expiry.
+`transcripts/current` has a fixed id because a session has only one transcript. It is its own document, not a field on the session, because transcripts are large and the session document is updated often. The `session_status` document gets a Firestore time-to-live (`expire_at`) only for the short record left by a discarded upload, which Firestore deletes after 7 days. Other status documents have no expiry.
 
 Sources: [names and ids](../../../onolys/api/src/onolys_api/utils/constants.py), [paths](../../../onolys/api/src/onolys_api/utils/paths.py), [session and status models](../../../onolys/api/src/onolys_api/sessions/models.py), [user and usage models](../../../onolys/api/src/onolys_api/usage/docs.py), [run model](../../../onolys/api/src/onolys_api/runs/docs.py), [rating drafts](../../../onolys/api/src/onolys_api/rating/docs.py), [report publication](../../../onolys/api/src/onolys_api/sessions/publication.py), [interviews](../../../onolys/api/src/onolys_api/voice/docs.py), [sweep](../../../onolys/api/src/onolys_api/sessions/sweep.py) and [status expiry](../../../onolys/infra/modules/runtime-core/main.tf).
 
@@ -98,9 +98,11 @@ The session bucket (`SESSION_BUCKET`, one per environment) holds files only.
 | `uploads/{uid}/{sid}/{upload_id}` | An upload that has not been checked yet | Deleted after 1 day by a bucket rule |
 | `{uid}/{sid}/audio/original.<ext>` | The user's file, unchanged | With the session |
 | `{uid}/{sid}/audio/canonical.flac` | One standard format (16 kHz mono FLAC) for speech-to-text | With the session |
-| `{uid}/{sid}/transcript.json`, `{uid}/{sid}/transcripts/{id}.json` | The transcript, only when over 500 KB (speech-to-text and uploaded transcripts respectively) | With the session |
+| `{uid}/{sid}/transcripts/{candidate}.json` | A transcript over 500 KB. Each delivery writes to a unique key. | With the session |
 | `{uid}/{sid}/reports/{run_id}-{candidate}.json` | The report, only when over 500 KB | With the session |
 | `{uid}/{sid}/runs/{run_id}/attempts/{attempt}-{candidate}/code.json`, `tips.json` | Coding and tips artifacts of one attempt | With the session |
+
+The transcript document stores the winning object’s pointer. Reads follow that pointer. [Transcription worker](../../../onolys/api/src/onolys_api/transcription/transcribe.py) · [Transcript reader](../../../onolys/api/src/onolys_api/sessions/docs.py)
 
 Sources: [blob keys](../../../onolys/api/src/onolys_api/utils/constants.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py) and [bucket rule](../../../onolys/infra/modules/runtime-core/main.tf).
 
@@ -119,10 +121,11 @@ flowchart TD
     Validate -->|"writes original and canonical.flac, deletes the temp file"| Rec["recordings document"]
     Rec -->|"queues transcribe"| Trans["Worker transcribes"]
     Trans -->|"saves the transcript"| Cur["transcripts/current"]
-    Cur -->|"coding run starts"| Run["runs/run_id"]
+    Cur -->|"queues detection"| Detect["Worker identifies the clinician"]
+    Detect -->|"reserves and queues the run"| Run["runs/run_id"]
     Run -->|"publishes the report"| Rep["reports/run_id"]
     Rep -->|"GET report, API resolves any pointer"| Read["Browser shows the report"]
 ```
-Source: [upload URL and completion](../../../onolys/api/src/onolys_api/routes/audio.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [report publication](../../../onolys/api/src/onolys_api/sessions/publication.py) and [report route](../../../onolys/api/src/onolys_api/routes/runs.py).
+Source: [upload URL and completion](../../../onolys/api/src/onolys_api/routes/audio.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py), [report publication](../../../onolys/api/src/onolys_api/sessions/publication.py) and [report route](../../../onolys/api/src/onolys_api/routes/runs.py).
 
 See also the [session lifecycle](../concepts/session-lifecycle.md) for the states a session moves through, and the [eval data shape](../../eval/implementation/eval-infrastructure.md#why-eval-has-its-own-data-shape).

@@ -1,8 +1,8 @@
 /**
- * New session: choose audio or a transcript, save the change goal, then upload.
- * Audio runs through the app-level uploader; transcript files go directly to the API.
+ * New session: choose a recording, save the change goal, then upload.
+ * The recording runs through the app-level uploader.
  */
-import { Button, Input, Label, Notice, Select, H1, NOTE, PAGE, Field } from "@ds";
+import { Button, Input, Notice, Select, H1, NOTE, PAGE, Field } from "@ds";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -20,20 +20,19 @@ import { codedSpanBody, codedSpanIssue, codedSpanIssueFromApi } from "./codedSpa
 import { ErrorCard } from "../../api/ErrorCard";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "./config";
 import { FileNotices } from "./FileNotices";
-import { audioAccept, fileAccept, formatMinutes, formatUploadSize, formatUploadTypes, limitsNote } from "../../api/uploadLimits";
-import { fileExtension, validateTranscriptFile } from "./precheck";
+import { audioAccept, formatMinutes, formatUploadTypes, limitsNote } from "../../api/uploadLimits";
 import { prepareUpload } from "./startUpload";
 import { getJob } from "./uploader";
 import { useFilePick } from "./useFilePick";
 import { useUploadLimits } from "../../api/useUploadLimits";
-import { sessionPath, TRANSCRIPT_FILE_EXTENSIONS } from "../../constants";
+import { sessionPath } from "../../constants";
 
 /** A 4xx the user must fix in the input (not auth, rate limit or a timeout, which a retry can clear). */
 function isTerminalPrepareError(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 403, 408, 409, 425, 429].includes(e.status);
 }
 
-/** Collect the recording or transcript, change goal, and optional excerpt before starting the session. */
+/** Collect the recording, change goal, and optional excerpt before starting the session. */
 export function NewSessionPage() {
   const client = useApiClient();
   const limits = useUploadLimits();
@@ -45,8 +44,7 @@ export function NewSessionPage() {
   const [params] = useSearchParams();
   const from = params.get("from");
 
-  const [source, setSource] = useState<"audio" | "transcript">("audio");
-  const filePick = useFilePick(source, limits);
+  const filePick = useFilePick(limits);
   const { file, pick } = filePick;
   const [language, setLanguage] = useState<string>(DEFAULT_LANGUAGE);
   const [typedTitle, setTypedTitle] = useState<string | null>(null);
@@ -81,19 +79,11 @@ export function NewSessionPage() {
   }, []);
 
   const submit = useMutation({
-    mutationFn: async ({ file: f, kind }: { file: File; kind: "recording" | "transcript" }) => {
+    mutationFn: async (f: File) => {
       const trimmed = title.trim();
       const codedSpan = codedSpanBody(spanStart, spanEnd);
       const body = { language, ...(trimmed ? { title: trimmed } : {}), ...(codedSpan ? { coded_span: codedSpan } : {}) };
       const bodyKey = JSON.stringify(body);
-      if (kind === "transcript") {
-        try {
-          await validateTranscriptFile(f); // before a session exists
-        } catch (error) {
-          track("transcript_submit", { outcome: "error", reason: reasonForError(error) });
-          throw error;
-        }
-      }
       if (!created.current || created.current.body !== bodyKey) {
         const key = created.current ? globalThis.crypto.randomUUID() : formKey.current;
         try {
@@ -102,10 +92,10 @@ export function NewSessionPage() {
           );
           created.current = { key, body: bodyKey, id: res.session.id };
         } catch (error) {
-          track("session_create", { kind, outcome: "error", reason: reasonForError(error) });
+          track("session_create", { outcome: "error", reason: reasonForError(error) });
           throw error;
         }
-        track("session_create", { kind, outcome: "success" });
+        track("session_create", { outcome: "success" });
       }
       const id = created.current.id;
       if (!goalSaved.current.has(id)) {
@@ -120,30 +110,13 @@ export function NewSessionPage() {
         track("goal_save", { outcome: "success" });
       }
       try {
-        if (kind === "transcript") {
-          try {
-            unwrap(await client.PUT("/sessions/{id}/transcript", {
-              params: { path: { id } },
-              headers: { "Content-Type": fileExtension(f.name) === "json" ? "application/json" : "text/plain" },
-              body: "",
-              bodySerializer: () => f,
-            }));
-            track("transcript_submit", { outcome: "success" });
-          } catch (e) {
-            track("transcript_submit", { outcome: "error", reason: reasonForError(e) });
-            throw e;
-          } finally {
-            refreshUsage();
-          }
-        } else {
-          await prepareUpload(client, id, f, {
-            onInitialOutcome: (stage, errorCode) => {
-              if (errorCode) track(stage, { outcome: "error", reason: reasonForError(errorCode) });
-              else track(stage, { outcome: "success" });
-            },
-            onCompleteSettled: refreshUsage,
-          });
-        }
+        await prepareUpload(client, id, f, {
+          onInitialOutcome: (stage, errorCode) => {
+            if (errorCode) track(stage, { outcome: "error", reason: reasonForError(errorCode) });
+            else track(stage, { outcome: "success" });
+          },
+          onCompleteSettled: refreshUsage,
+        });
       } catch (e) {
         if (isTerminalPrepareError(e)) {
           // The input must change: drop the half-made session (best effort) so no orphan is left, and start clean.
@@ -161,8 +134,8 @@ export function NewSessionPage() {
       }
       return id;
     },
-    onSuccess: (id, { kind }) => {
-      if (kind === "recording") void getJob(id)?.start(); // the upload runs app-level even if the form is gone
+    onSuccess: (id) => {
+      void getJob(id)?.start(); // the upload runs app-level even if the form is gone
       if (mounted.current) void navigate(sessionPath(id));
     },
     onError: (e) => {
@@ -198,32 +171,13 @@ export function NewSessionPage() {
           e.preventDefault();
           if (file && canSubmit && !submitting.current) {
             submitting.current = true;
-            submit.mutate({ file, kind: source === "audio" ? "recording" : "transcript" });
+            submit.mutate(file);
           }
         }}
       >
         {blocking && !capError ? (
           <Notice>{messageFor(ApiErrorCode.MONTHLY_CAP_REACHED, { resetsAt: formatBlockingReset(blocking) })}</Notice>
         ) : null}
-        <fieldset disabled={submit.isPending || savedId !== null} className="m-0 grid min-w-0 gap-1 border-0 p-0">
-          <legend className="p-0 text-base font-semibold">Session file</legend>
-          {(["audio", "transcript"] as const).map((kind) => (
-            <Label key={kind}>
-              <input
-                type="radio"
-                name="source"
-                className="size-4 accent-primary"
-                checked={source === kind}
-                onChange={() => {
-                  setSource(kind);
-                  void pick(undefined);
-                  submit.reset();
-                }}
-              />
-              {kind === "audio" ? "Audio" : "Transcript"}
-            </Label>
-          ))}
-        </fieldset>
         <div
           data-dragging={dragging || undefined}
           className="grid gap-2 rounded-md border-2 border-dashed border-border p-4 data-[dragging]:border-primary"
@@ -234,22 +188,19 @@ export function NewSessionPage() {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          <Field label={source === "audio" ? "Audio recording" : "Transcript file"}>
+          <Field label="Audio recording">
             {(id) => (
               <Input
                 id={id}
-                key={source}
                 type="file"
                 disabled={blocking !== null}
-                accept={source === "audio" ? audioAccept(limits) : fileAccept(TRANSCRIPT_FILE_EXTENSIONS)}
+                accept={audioAccept(limits)}
                 onChange={(e) => void pick(e.target.files?.[0])}
               />
             )}
           </Field>
           <p className={NOTE}>
-            {source === "audio"
-              ? `Choose an audio recording${limits ? ` in ${formatUploadTypes(limits.extensions)} format, ${limitsNote(limits)}` : ""}.`
-              : `Choose a ${formatUploadTypes(TRANSCRIPT_FILE_EXTENSIONS)} transcript${limits ? `, up to ${formatUploadSize(limits.transcript_max_bytes)}` : ""}.`}
+            {`Choose an audio recording${limits ? ` in ${formatUploadTypes(limits.extensions)} format, ${limitsNote(limits)}` : ""}.`}
           </p>
           {file ? <p className={NOTE}>{file.name}</p> : null}
         </div>

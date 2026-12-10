@@ -36,6 +36,7 @@ TICK_LEASE_S = 120
 TICK_DELAY_S = 10
 STALE_TICK_S = 60
 HANDLER_ERROR_LIMIT = 3
+SAMPLES_PER_SPEAKER = 3  # transcript excerpts shown per speaker in the clinician picker
 SWEEP_PAGE_SIZE = 50
 DELETE_RETRY_DELAY_S = 30
 DELETE_MAX_ATTEMPTS = 10

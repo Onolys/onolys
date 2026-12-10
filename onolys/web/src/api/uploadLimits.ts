@@ -19,14 +19,10 @@ export function formatUploadTypes(types: readonly string[]): string {
   return types.length < 2 ? types.join("") : `${types.slice(0, -1).join(", ")} or ${types.at(-1)}`;
 }
 
-/** Build a file-picker filter from dot-prefixed extensions and MIME types. */
-export function fileAccept(extensions: readonly string[], mimeTypes: readonly string[] = []): string {
-  return [...extensions.map((extension) => `.${extension}`), ...mimeTypes].join(",");
-}
-
-/** Leave the file picker unrestricted until the server supplies audio extensions and MIME types. */
+/** Build the audio picker filter once the server supplies extensions and MIME types. */
 export function audioAccept(limits?: UploadLimits): string | undefined {
-  return limits ? fileAccept(limits.extensions, limits.mime_types) : undefined;
+  if (!limits) return undefined;
+  return [...limits.extensions.map((extension) => `.${extension}`), ...limits.mime_types].join(",");
 }
 
 /** Summarize the maximum file size and the recommended recording length range. */

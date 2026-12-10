@@ -8,9 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 from pipeline.test_first_run import (
-    RecordingQueue,
     charge_session,
-    mk_settings,
     new_session,
     repo,  # noqa: F401  (fixture)
     set_flags,
@@ -19,7 +17,6 @@ from pipeline.test_first_run import (
 
 from onolys_api.external.firestore.store import NotFoundError
 from onolys_api.pipeline import reservations as pipeline_reservations
-from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
@@ -28,9 +25,9 @@ from onolys_api.usage.limits import LimitDefaults
 
 pytestmark = pytest.mark.unit
 D = LimitDefaults(eval_month=10, interview_month=5)
-READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+READY = {"transcript_ready": True, "clinician_speaker": "S1"}
 SEVEN = ("created", "uploading", "upload_incomplete", "validating", "transcribing",
-         "awaiting_input", "running")  # fmt: skip
+         "detecting", "running")  # fmt: skip
 
 
 def _uid() -> str:
@@ -42,11 +39,11 @@ def _cancel(repo, uid, sid, date=None):  # noqa: F811
 
 
 def _running(repo, uid, charged=False, **fields):  # noqa: F811
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY, **fields)
+    sid = new_session(repo, uid, state="detecting", ready=True, **READY, **fields)
     if charged:
         charge_session(repo, uid, sid)
-    set_flags(repo, uid, sid, rating_submitted=True)
-    maybe_start_first_run(repo, RecordingQueue(), uid, sid, mk_settings())
+    set_flags(repo, uid, sid, rating_submitted=True, change_goal="g")
+    pipeline_reservations.start_run(repo, uid, sid, "first", "sha", 45, clinician="S1")
     (run,) = run_docs.list_runs(repo, uid, sid)
     return sid, run
 
@@ -54,12 +51,12 @@ def _running(repo, uid, charged=False, **fields):  # noqa: F811
 @pytest.mark.parametrize("held", [False, True])
 @pytest.mark.parametrize(
     "state",
-    ["created", "uploading", "upload_incomplete", "validating", "transcribing", "awaiting_input"],
+    ["created", "uploading", "upload_incomplete", "validating", "transcribing", "detecting"],
 )
 def test_each_state_outcome_and_charge(repo, state, held):  # noqa: F811
     """A cancel never charges nor refunds: `counted` just reports whether a charge is held."""
     uid = _uid()
-    sid = new_session(repo, uid, state=state, ready=state == "awaiting_input")
+    sid = new_session(repo, uid, state=state, ready=state == "detecting")
     if held:
         charge_session(repo, uid, sid)
     assert _cancel(repo, uid, sid) == ("cancelled", held)
@@ -76,14 +73,14 @@ def test_each_state_outcome_and_charge(repo, state, held):  # noqa: F811
 
 def test_interview_session_is_never_charged(repo):  # noqa: F811
     uid = _uid()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, interview_id="i" * 32)
+    sid = new_session(repo, uid, state="detecting", ready=True, interview_id="i" * 32)
     assert _cancel(repo, uid, sid) == ("cancelled", False)
     assert units_used(repo, uid) == 0
 
 
 def test_second_cancel_is_idempotent_and_returns_stored_counted(repo):  # noqa: F811
     uid = _uid()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
+    sid = new_session(repo, uid, state="detecting", ready=True)
     charge_session(repo, uid, sid)
     assert _cancel(repo, uid, sid) == ("cancelled", True)
     at = sessions_docs.get_session(repo, uid, sid).cancel.at
@@ -151,8 +148,8 @@ def test_cancel_leaves_the_users_other_running_session_alone(repo):  # noqa: F81
 
 def test_cancelled_session_cannot_start_a_run(repo):  # noqa: F811
     uid = _uid()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
-    set_flags(repo, uid, sid, rating_submitted=True)
+    sid = new_session(repo, uid, state="detecting", ready=True, **READY)
+    set_flags(repo, uid, sid, rating_submitted=True, change_goal="g")
     _cancel(repo, uid, sid)
-    assert pipeline_reservations.start_run(repo, uid, sid, "r1", "v", 10) == "not_ready"
+    assert pipeline_reservations.start_run(repo, uid, sid, "r1", "v", 10, clinician="S1") == "not_ready"
     assert run_docs.list_runs(repo, uid, sid) == []

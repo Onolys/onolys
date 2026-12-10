@@ -38,14 +38,13 @@ describe("analytics error reasons", () => {
     ["interview_cap_reached", "cap_reached"],
     ["unsupported_audio", "invalid_file"],
     ["audio_too_large", "invalid_file"],
-    ["empty_transcript", "invalid_file"],
-    ["transcript_invalid", "invalid_file"],
     ["session_too_long", "invalid_file"],
     ["interview_too_long", "invalid_file"],
     ["no_speech", "invalid_file"],
     ["speakers_not_separated", "invalid_file"],
     ["invalid_coded_span", "invalid_input"],
     ["rating_invalid", "invalid_input"],
+    ["change_goal_required", "invalid_input"],
     ["upload_target_expired", "network"],
     ["upload_rejected", "upstream"],
     ["transcription_failed", "upstream"],
@@ -65,6 +64,10 @@ describe("analytics error reasons", () => {
     ["rating_final", "invalid_state"],
   ])("maps ApiError %s to %s", (code, reason) => {
     expect(reasonForError(new ApiError(422, code, []))).toBe(reason);
+  });
+
+  it("maps clinician detection failures from the session status document", () => {
+    expect(reasonForError({ error_code: "clinician_detection_failed" })).toBe("upstream");
   });
 
   it.each([undefined, null, "private@clinic.org", new Error("private message"), { code: "private-user-id" }, { code: "constructor" }])(

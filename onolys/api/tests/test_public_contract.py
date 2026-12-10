@@ -3,6 +3,7 @@ rating issue details, committed contract files."""
 
 import json
 import re
+from http import HTTPStatus
 from pathlib import Path
 
 import gen_contracts
@@ -10,6 +11,7 @@ import jsonschema
 import pytest
 from helpers.audio import alice_headers
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, ErrorResponse
 
 pytestmark = pytest.mark.unit
@@ -72,29 +74,51 @@ def _err_ref(op, status):
     assert ref == "#/components/schemas/ErrorResponse"
 
 
-EXTRA = {
-    "createSession": ["409", "422"],
-    "listSessions": ["422"],
-    "deleteSession": ["503"],
-    "requestAudioUpload": ["409", "422"],
-    "completeAudioUpload": ["409", "503"],
-    "confirmSpeakers": ["409", "422"],
-    "putRating": ["422"],
-}
-
-
-def test_every_error_status_has_an_error_model(doc):
-    for path, _m, op in _ops(doc):
-        if op["operationId"] == "getHealthz":
-            continue
-        for status in ("401", "429", "500"):
-            _err_ref(op, status)
-        if "{" in path:
-            _err_ref(op, "404")
-        for status in EXTRA.get(op["operationId"], []):
-            _err_ref(op, status)
-    for op in (o for _, _, o in _ops(doc)):
+def test_documented_errors_use_the_response_model(doc):
+    for _, _, op in _ops(doc):
         assert "default" not in op["responses"], op["operationId"]
+        for status, response in op["responses"].items():
+            if int(status) >= 400:
+                _err_ref(op, status)
+                assert response["description"] == HTTPStatus(int(status)).phrase
+
+
+def test_route_specific_error_statuses_match_the_requests(doc):
+    paths = doc["paths"]
+    _err_ref(paths["/v1/sessions"]["post"], "404")
+    _err_ref(paths["/v1/sessions"]["get"], "422")
+    _err_ref(paths["/v1/sessions/{id}"]["get"], "503")
+    _err_ref(paths["/v1/sessions"]["post"], "413")
+    _err_ref(paths["/v1/sessions/{id}/rating"]["put"], "409")
+    complete_audio = paths["/v1/sessions/{id}/audio/complete"]["post"]
+    _err_ref(complete_audio, "429")
+    _err_ref(complete_audio, "409")
+    assert "`change_goal_required`" in complete_audio["description"]
+    _err_ref(paths["/v1/interviews"]["post"], "429")
+    _err_ref(paths["/v1/auth/email/verification"]["post"], "503")
+    _err_ref(paths["/v1/auth/email/password-reset"]["post"], "422")
+    assert "429" not in paths["/v1/sessions/{id}/cancel"]["post"]["responses"]
+    assert "401" not in paths["/v1/auth/email/password-reset"]["post"]["responses"]
+
+
+def test_error_catalogues_are_global_and_come_from_the_registry(doc):
+    description = doc["info"]["description"]
+    request_catalogue, background_catalogue = description.split("## Background errors")
+    for member in ErrorCode:
+        if member.eval_error or member.log_only:
+            assert f"`{member.code}`" not in description
+        elif member.job_only:
+            assert f"- `{member.code}`: {member.message}" in background_catalogue
+            assert f"- `{member.code}`:" not in request_catalogue
+        else:
+            entry = f"- `{member.code}` ({member.http_status}): {member.message}"
+            assert entry in request_catalogue
+    assert "`items[].error_code`" in background_catalogue
+    assert "`error.code`" in background_catalogue
+    assert "`upload_failed`" in background_catalogue
+    assert "`run_failed` is recorded on the run" in background_catalogue
+    for _, _, op in _ops(doc):
+        assert "## Background errors" not in op.get("description", "")
 
 
 def test_idempotency_key_documented(doc):

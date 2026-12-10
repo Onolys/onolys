@@ -1,6 +1,6 @@
 const { test, expect, devices } = require("@playwright/test");
 const { signUp, spa, openUpload, hasHScroll, accountMenu } = require("./helpers.cjs");
-const { verifyEmail, observeApi, uploadSession, confirmSpeaker, expectReport, expectReportTableLayout } = require("./helpers.cjs");
+const { verifyEmail, observeApi, uploadSession, expectReport, expectReportTableLayout } = require("./helpers.cjs");
 
 async function shot(page, name) {
   if (process.env.E2E_SHOTS !== "1") return;
@@ -53,10 +53,7 @@ test.describe("mobile (iPhone 13 viewport)", () => {
       // The fixture STT ends at 4:06.
       codedSpan: { start: "00:00", end: "04:06" },
     });
-    await expect(page.getByRole("button", { name: "This is the clinician" }).first()).toBeVisible({ timeout: 30_000 });
-    await shot(page, "m-session-speakers");
-    expect(await hasHScroll(page), "session/speaker gate").toBe(false);
-    await confirmSpeaker(page);
+    expect(await hasHScroll(page), "session").toBe(false);
     // The real local Engine can complete between frames. Coding copy is covered by
     // SessionPage's run-sub-label test and the visual processing browser proof.
     await expectReport(page, sid);

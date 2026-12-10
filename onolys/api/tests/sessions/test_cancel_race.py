@@ -26,18 +26,18 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 
 pytestmark = pytest.mark.unit
-READY = {"transcript_ready": True, "speaker_confirmed": True, "clinician_speaker": "S1"}
+READY = {"transcript_ready": True, "clinician_speaker": "S1"}
 
 
 def _ready(repo, uid):  # noqa: F811
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
+    sid = new_session(repo, uid, state="detecting", ready=True, **READY)
     charge_session(repo, uid, sid)
-    set_flags(repo, uid, sid, rating_submitted=True)
+    set_flags(repo, uid, sid, rating_submitted=True, change_goal="g")
     return sid
 
 
 def _start(repo, uid, sid):  # noqa: F811
-    return pipeline_reservations.start_run(repo, uid, sid, "r1", "v", 10)
+    return pipeline_reservations.start_run(repo, uid, sid, "r1", "v", 10, clinician="S1")
 
 
 def test_run_wins_then_cancel_reports_counted(repo):  # noqa: F811

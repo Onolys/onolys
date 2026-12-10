@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.document_builders import store_transcript
 
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
@@ -54,14 +55,14 @@ def test_transcription_expected_is_clamped(audio_s, want):
 def test_expected_for_other_states_comes_from_the_one_table():
     assert p.stage_expected_s("running", "tips", 99) == p.STAGE_EXPECTED_S["tips"]
     assert p.stage_expected_s("running", None, None) == p.STAGE_EXPECTED_S["code"]
-    assert p.stage_expected_s("awaiting_input", None, None) is None
+    assert p.stage_expected_s("detecting", None, None) == 15
     assert p.stage_expected_s("report_ready", None, None) is None
 
 
 def test_the_weights_and_progress_table_are_unchanged():
     assert p.STATE_PROGRESS == {
         "created": 0, "uploading": 5, "validating": 10, "transcribing": 20,
-        "awaiting_input": 40, "running": 45, "report_ready": 100,
+        "detecting": 40, "running": 45, "report_ready": 100,
     }  # fmt: skip
     assert p.STAGE_WEIGHTS == {"code": 40, "tips": 8, "assemble": 3}
 
@@ -73,7 +74,7 @@ def test_the_weights_and_progress_table_are_unchanged():
     "state,step,want",
     [
         ("created", None, 5), ("uploading", None, 10), ("validating", "validate", 20),
-        ("transcribing", "transcribe", 40), ("awaiting_input", None, 45),
+        ("transcribing", "transcribe", 40), ("detecting", None, 45),
         ("running", None, 85), ("running", "code", 85), ("running", "tips", 93),
         ("running", "assemble", 99),  # the last stage caps at 99, not 96
         ("report_ready", None, None), ("failed", None, None), ("cancelled", None, None),
@@ -89,7 +90,7 @@ def test_advance_writes_progress_next_and_expected(repo):
     assert (s.progress_next, s.stage_expected_s) == (10, p.STAGE_EXPECTED_S["uploading"])
     walk(repo, "validating", "transcribing")
     assert st(repo).progress_next == 40
-    walk(repo, "awaiting_input", "running")
+    walk(repo, "detecting", "running")
     assert st(repo).progress_next == 85
     m.advance(repo, UID, SID, step="assemble")
     assert st(repo).progress_next == 99
@@ -99,7 +100,7 @@ def test_advance_writes_progress_next_and_expected(repo):
 
 
 def test_stage_done_moves_progress_next_to_the_next_stage(repo):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
+    walk(repo, "uploading", "validating", "transcribing", "detecting", "running")
     m.advance(repo, UID, SID, step="code", stage_done="code")
     assert st(repo).progress_next == 93
     m.advance(repo, UID, SID, step="tips", stage_done="tips")
@@ -113,7 +114,7 @@ def test_transcribing_expected_uses_audio_s(repo):
     assert st(repo).stage_expected_s == 100  # 20 + 0.2 x 400
 
 
-# ---- started_at / stage_started_at / waited_ms ------------------------------------------------
+# ---- started_at / stage_started_at ------------------------------------------------
 
 
 def test_started_at_is_the_first_upload_only(repo, clock):
@@ -127,36 +128,23 @@ def test_started_at_is_the_first_upload_only(repo, clock):
     assert sessions_docs.get_session(repo, UID, SID).stage_started_at == s.stage_started_at  # one value, mirrored
 
 
-def test_waited_ms_accumulates_only_while_awaiting_input(repo, clock):
-    walk(repo, "uploading", "validating", "transcribing")
-    clock[0] = T0 + timedelta(seconds=60)  # time in transcribing is not waiting
-    walk(repo, "awaiting_input")
-    assert st(repo).waited_ms == 0
-    clock[0] = T0 + timedelta(seconds=60 + 90)
-    walk(repo, "running")
-    assert st(repo).waited_ms == 90_000
-    clock[0] = T0 + timedelta(seconds=1000)
-    walk(repo, "report_ready")
-    assert st(repo).waited_ms == 90_000
-
-
 def test_repo_transaction_start_updates_the_same_fields(repo, clock):
-    """the first-run reservation bypasses `advance`: it must leave `awaiting_input` the same way."""
+    """the first-run reservation bypasses `advance`: it must leave `detecting` the same way."""
 
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
+    walk(repo, "uploading", "validating", "transcribing", "detecting")
     sessions_docs.update_session(repo,
         UID, SID,
-        {"transcript_ready": True, "speaker_confirmed": True, "rating_submitted": True},
+        {"transcript_ready": True, "rating_submitted": True, "change_goal": "g"},
     )  # fmt: skip
     from pipeline.test_first_run import transcript
 
     sessions_docs.update_session(repo, UID, SID, {"clinician_speaker": "S1"})
-    sessions_docs.put_transcript(repo, UID, SID, "current", transcript())
+    store_transcript(repo, UID, SID, "current", transcript())
     wait_start = sessions_docs.get_session(repo, UID, SID).stage_started_at
-    out = pipeline_reservations.start_run(repo, UID, SID, "r1", "v", p.RUN_START_PROGRESS)
+    out = pipeline_reservations.start_run(repo, UID, SID, "r1", "v", p.RUN_START_PROGRESS, clinician="S1")
     assert out == "started"
     s = st(repo)
-    assert s.waited_ms >= 0 and s.stage_started_at > wait_start - timedelta(seconds=1)
+    assert s.stage_started_at > wait_start - timedelta(seconds=1)
     assert (s.progress_next, s.stage_expected_s) == (85, p.STAGE_EXPECTED_S["code"])
     assert s.started_at == T0
 

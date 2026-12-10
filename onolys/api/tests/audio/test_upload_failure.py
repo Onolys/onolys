@@ -9,6 +9,7 @@ import httpx
 import pytest
 from helpers.audio import MAGIC, OK, StubTools, alice_headers, run_validate, tiny_wav
 from helpers.firestore import session_paths
+from helpers.upload_requests import submit_goal
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.external.cloud_tasks.queue import TaskPayload
@@ -130,6 +131,7 @@ async def test_validated_upload_that_fails_transcription_keeps_everything(settin
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", tiny_wav())
+        await submit_goal(c, sid, alice_headers())
         await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
     app.state.queue.drain()
     s = sessions_docs.get_session(repo, "alice", sid)

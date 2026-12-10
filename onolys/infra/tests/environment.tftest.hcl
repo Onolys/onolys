@@ -301,8 +301,8 @@ run "production_project_and_deployer_isolation" {
     error_message = "Production preserves its existing Firebase, domain, notification and identity gates."
   }
   assert {
-    condition     = length(module.environment.immediate_alert_policies) == 1 && strcontains(module.environment.immediate_alert_policies[0].filter, "provider_credits_exhausted") && strcontains(module.environment.immediate_alert_policies[0].filter, "jsonPayload.status=\"failed\"") && length(module.environment.immediate_alert_policies[0].notification_channels) == 1
-    error_message = "Prod must have the immediate alert on provider_credits_exhausted, emailing the owner channel."
+    condition     = length(module.environment.immediate_alert_policies) == 1 && strcontains(module.environment.immediate_alert_policies[0].filter, "provider_credits_exhausted") && strcontains(module.environment.immediate_alert_policies[0].filter, "clinician_detection_failed") && strcontains(module.environment.immediate_alert_policies[0].filter, "jsonPayload.status=\"failed\"") && length(module.environment.immediate_alert_policies[0].notification_channels) == 1
+    error_message = "Prod must have the immediate alert on provider_credits_exhausted and clinician_detection_failed, emailing the owner channel."
   }
   # Real 403 regression: Firebase project-get and rules deployment must be unconditional project grants.
   # Root role.name / SA email references are unknown in a fresh Terraform 1.9 plan.

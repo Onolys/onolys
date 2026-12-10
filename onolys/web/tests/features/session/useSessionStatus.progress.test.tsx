@@ -34,12 +34,10 @@ const docOf = (state: SessionStatusDoc["state"], over: Partial<SessionStatusDoc>
   updated_at: iso(NOW - 120_000),
   started_at: iso(NOW - 180_000),
   stage_started_at: iso(NOW - 120_000),
-  waited_ms: 0,
   audio_s: 600,
   progress_next: 40,
   stage_expected_s: 140,
   transcript_ready: false,
-  speaker_confirmed: false,
   rating_submitted: false,
   ...over,
 });
@@ -52,11 +50,10 @@ const detailOf = (d: SessionStatusDoc) => ({
   updated_at: d.updated_at,
   started_at: d.started_at,
   stage_started_at: d.stage_started_at,
-  waited_ms: d.waited_ms,
   audio_s: d.audio_s,
   progress_next: d.progress_next,
   stage_expected_s: d.stage_expected_s,
-  flags: { transcript_ready: false, speaker_confirmed: false, rating_submitted: false, has_rating: false },
+  flags: { transcript_ready: false, rating_submitted: false, has_rating: false },
 });
 const docFrom = (v: StatusView) => {
   if (v.phase !== "live" && v.phase !== "fallback") throw new Error(`phase ${v.phase}`);
@@ -148,7 +145,10 @@ describe("useProgress", () => {
     const before = timed.result.current!.pct;
     act(() => void vi.advanceTimersByTime(60_000));
     expect(timed.result.current!.pct).toBeGreaterThan(before);
-    timed.rerender({ d: docOf("awaiting_input", { progress: 40 }) });
+    timed.rerender({ d: docOf("detecting", { progress: 40, progress_next: 45, stage_started_at: iso(Date.now()) }) });
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(timed.result.current!.pct).toBeGreaterThan(40);
+    timed.rerender({ d: docOf("report_ready", { progress: 100 }) });
     expect(vi.getTimerCount()).toBe(0);
     const frozen = timed.result.current!;
     act(() => void vi.advanceTimersByTime(10 * 60_000));

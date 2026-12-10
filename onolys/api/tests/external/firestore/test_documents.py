@@ -65,7 +65,7 @@ def test_child_writes_require_live_parent_and_update_does_not_resurrect(db):
     parent.set({"uid": "owner", "state": "deleting"})
     with pytest.raises(NotFoundError):
         set_doc(db, "sessions/session/ratings/draft", {}, "owner")
-    parent.update({"state": "awaiting_input"})
+    parent.update({"state": "detecting"})
     set_doc(db, "sessions/session/ratings/draft", {"value": 1}, "owner")
     parent.delete()
     with pytest.raises(NotFoundError):

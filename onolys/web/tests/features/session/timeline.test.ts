@@ -10,7 +10,7 @@ const STATES: SessionState[] = [
   "upload_failed",
   "validating",
   "transcribing",
-  "awaiting_input",
+  "detecting",
   "running",
   "report_ready",
   "failed",
@@ -20,15 +20,11 @@ const STATES: SessionState[] = [
 
 interface Flags {
   transcript_ready: boolean;
-  speaker_confirmed: boolean;
-  rating_submitted: boolean;
 }
-const none: Flags = { transcript_ready: false, speaker_confirmed: false, rating_submitted: false };
+const none: Flags = { transcript_ready: false };
 const T = { transcript_ready: true };
-const S = { speaker_confirmed: true };
-const R = { rating_submitted: true };
 
-// Steps: upload, transcribe, speaker, run, report.
+// Steps: upload, transcribe, detect, run, report.
 // d = done, c = current, p = pending, f = failed.
 type Row = [
   name: string,
@@ -41,35 +37,30 @@ type Row = [
 
 const ROWS: Row[] = [
   ["created", "created", {}, {}, "cpppp", ["Getting ready to upload your recording."]],
-  ["created, goal already filled", "created", R, {}, "cpppp", ["Getting ready to upload your recording."]],
   ["uploading", "uploading", {}, {}, "cpppp", ["Uploading your recording."]],
   ["validating", "validating", {}, {}, "dcppp", ["Checking your audio."]],
-  ["validating, goal filled early", "validating", R, {}, "dcppp", ["Checking your audio."]],
   ["transcribing", "transcribing", {}, {}, "dcppp", ["Transcribing the recording."]],
-  ["transcribing, goal filled early", "transcribing", R, {}, "dcppp", ["Transcribing the recording."]],
+  ["detecting the clinician", "detecting", T, {}, "ddcpp", ["Identifying the clinician."]],
+  ["running, code", "running", T, { step: "code" }, "dddcp", ["Coding the session"]],
+  ["running, tips", "running", T, { step: "tips" }, "dddcp", ["Writing tips"]],
+  ["running, assemble", "running", T, { step: "assemble" }, "dddcp", ["Building the report"]],
+  ["running, no step yet", "running", T, { step: null }, "dddcp", ["Coding the session"]],
+  ["running, unknown step", "running", T, { step: "zzz" }, "dddcp", ["Coding the session"]],
+  ["report_ready", "report_ready", T, {}, "ddddd", ["Your report is ready."]],
   [
-    "awaiting_input: speaker and goal missing",
-    "awaiting_input",
-    T,
-    {},
-    "ddcpp",
-    ["Confirm who the clinician is", "Waiting for your change goal"],
-  ],
-  ["awaiting_input: speaker missing", "awaiting_input", { ...T, ...R }, {}, "ddcpp", ["Confirm who the clinician is"]],
-  ["awaiting_input: goal missing", "awaiting_input", { ...T, ...S }, {}, "dddpp", ["Waiting for your change goal"]],
-  ["awaiting_input: all in, starting", "awaiting_input", { ...T, ...S, ...R }, {}, "dddpp", ["Starting the rating."]],
-  ["running, code", "running", { ...T, ...S, ...R }, { step: "code" }, "dddcp", ["Coding the session"]],
-  ["running, tips", "running", { ...T, ...S, ...R }, { step: "tips" }, "dddcp", ["Writing tips"]],
-  ["running, assemble", "running", { ...T, ...S, ...R }, { step: "assemble" }, "dddcp", ["Building the report"]],
-  ["running, no step yet", "running", { ...T, ...S, ...R }, { step: null }, "dddcp", ["Coding the session"]],
-  ["running, unknown step", "running", { ...T, ...S, ...R }, { step: "zzz" }, "dddcp", ["Coding the session"]],
-  ["report_ready", "report_ready", { ...T, ...S, ...R }, {}, "ddddd", ["Your report is ready."]],
-  [
-    "failed, file-check code, pre-transcript",
+    "failed at clinician detection",
     "failed",
     {},
-    { error_code: "audio_unreadable" },
-    "dfppp",
+    { error_code: "clinician_detection_failed" },
+    "ddfpp",
+    ["This session couldn't be completed."],
+  ],
+  [
+    "provider failure during clinician detection",
+    "failed",
+    T,
+    { error_code: "upstream_unavailable", step: "detect-clinician" },
+    "ddfpp",
     ["This session couldn't be completed."],
   ],
   [
@@ -91,27 +82,19 @@ const ROWS: Row[] = [
   [
     "failed during run",
     "failed",
-    { ...T, ...S, ...R },
+    T,
     { error_code: "internal_error", step: null },
     "dddfp",
     ["This session couldn't be completed."],
   ],
-  [
-    "failed during run, goal missing",
-    "failed",
-    { ...T, ...S },
-    { error_code: "upstream_unavailable" },
-    "dddfp",
-    ["This session couldn't be completed."],
-  ],
-  ["deleting", "deleting", { ...T, ...S, ...R }, {}, "ppppp", ["Deleting this session."]],
+  ["deleting", "deleting", T, {}, "ppppp", ["Deleting this session."]],
   ["upload_incomplete", "upload_incomplete", {}, {}, "cpppp", ["Your upload didn't finish. Pick the file again to resume, or delete this session."]],
-  ["cancelled", "cancelled", { ...T, ...S, ...R }, {}, "ppppp", ["This session was cancelled."]],
+  ["cancelled", "cancelled", T, {}, "ppppp", ["This session was cancelled."]],
   ["upload_failed", "upload_failed", {}, {}, "ppppp", ["This session couldn't be completed."]],
 ];
 
-const KEYS = ["upload", "transcribe", "speaker", "run", "report"];
-const LABELS = ["Upload", "Transcribe", "Confirm speaker", "Onolys scoring", "Report"];
+const KEYS = ["upload", "transcribe", "detect", "run", "report"];
+const LABELS = ["Upload", "Transcribe", "Identify clinician", "Onolys scoring", "Report"];
 const doc = (state: SessionState, flags: Partial<Flags>, extra: { step?: string | null; error_code?: string | null }) => ({
   state,
   step: extra.step ?? null,
@@ -128,11 +111,6 @@ describe("deriveTimeline: table", () => {
     expect(t.steps.map((s) => s.status[0]).join("")).toBe(statuses);
     expect(t.lines).toEqual(lines);
   });
-
-  it("awaiting input with the goal missing reads 'Waiting for your change goal'", () => {
-    const t = deriveTimeline(doc("awaiting_input", { ...T, ...S }, {}));
-    expect(t.lines).toEqual(["Waiting for your change goal"]);
-  });
 });
 
 describe("deriveTimeline: sub-labels", () => {
@@ -140,7 +118,7 @@ describe("deriveTimeline: sub-labels", () => {
     ["validating", "transcribe", "Checking audio"],
     ["transcribing", "transcribe", undefined],
     ["running", "run", "Coding the session"],
-    ["awaiting_input", "transcribe", undefined],
+    ["detecting", "transcribe", undefined],
     ["failed", "transcribe", undefined],
   ] as const)("%s puts %j sub-label on %s only", (state, key, sub) => {
     const t = deriveTimeline(doc(state, { ...T }, {}));
@@ -151,7 +129,6 @@ describe("deriveTimeline: sub-labels", () => {
 
 describe("deriveTimeline: hint", () => {
   const UPLOAD = "Keep this tab open until upload finishes";
-  const WAITING = "We'll wait here for your choice";
   const HINTS: [SessionState, string | null][] = [
     ["created", UPLOAD],
     ["uploading", UPLOAD],
@@ -159,7 +136,7 @@ describe("deriveTimeline: hint", () => {
     ["validating", null],
     ["transcribing", null],
     ["running", null],
-    ["awaiting_input", WAITING],
+    ["detecting", null],
     ["report_ready", null],
     ["failed", null],
     ["cancelled", null],
@@ -167,51 +144,33 @@ describe("deriveTimeline: hint", () => {
     ["deleting", null],
   ];
   it.each(HINTS)("%s -> %j", (state, hint) => {
-    expect(deriveTimeline(doc(state, { ...T, ...S, ...R }, {})).hint).toBe(hint);
+    expect(deriveTimeline(doc(state, T, {})).hint).toBe(hint);
   });
   it("covers every state", () => {
     expect(HINTS.map(([s]) => s).sort()).toEqual([...STATES].sort());
   });
 });
 
-describe("deriveTimeline: every state x flag combination", () => {
-  const bools = [false, true];
+describe("deriveTimeline: every state and transcript readiness combination", () => {
   const combos = STATES.flatMap((state) =>
-    bools.flatMap((t) =>
-      bools.flatMap((s) =>
-        bools.map((r) => ({ state, transcript_ready: t, speaker_confirmed: s, rating_submitted: r })),
-      ),
-    ),
+    [false, true].map((transcript_ready) => ({ state, transcript_ready })),
   );
 
-  it.each(combos)("%o has coherent steps and copy", (c) => {
-    {
-      const t = deriveTimeline({ ...c, step: null, error_code: null });
-      expect(t.steps).toHaveLength(5);
-      expect(t.lines.length).toBeGreaterThan(0);
-      expect(t.lines.every((l) => l.trim().length > 0)).toBe(true);
-      const byKey = Object.fromEntries(t.steps.map((s) => [s.key, s.status]));
-      const terminalPending = ["deleting", "cancelled", "upload_failed"].includes(c.state);
-      if (!terminalPending) {
-        if (c.speaker_confirmed) expect(byKey.speaker).toBe("done");
-      } else {
-        expect(t.steps.every((s) => s.status === "pending")).toBe(true);
-      }
-      if (c.state === "report_ready") expect(byKey.report).toBe("done");
-      if (c.state !== "report_ready") expect(byKey.report).toBe("pending");
-      expect(t.steps.filter((s) => s.status === "failed")).toHaveLength(c.state === "failed" ? 1 : 0);
-      const copy = t.lines.join(" ");
-      if (c.state === "awaiting_input") {
-        expect(copy.includes("Confirm who the clinician is")).toBe(!c.speaker_confirmed);
-        expect(copy.includes("Waiting for your change goal")).toBe(!c.rating_submitted);
-      }
-      expect(copy).not.toMatch(/Check audio|Session setup|under 5 minutes/);
-    }
+  it.each(combos)("%o has coherent steps and copy", (doc) => {
+    const t = deriveTimeline({ ...doc, step: null, error_code: null });
+    expect(t.steps).toHaveLength(5);
+    expect(t.lines.length).toBeGreaterThan(0);
+    expect(t.lines.every((line) => line.trim().length > 0)).toBe(true);
+    const byKey = Object.fromEntries(t.steps.map((step) => [step.key, step.status]));
+    const terminalPending = ["deleting", "cancelled", "upload_failed"].includes(doc.state);
+    if (terminalPending) expect(t.steps.every((step) => step.status === "pending")).toBe(true);
+    expect(byKey.report).toBe(doc.state === "report_ready" ? "done" : "pending");
+    expect(t.steps.filter((step) => step.status === "failed")).toHaveLength(doc.state === "failed" ? 1 : 0);
   });
 });
 
 describe("deriveTimeline: extras", () => {
-  const base = { state: "running" as const, step: "tips", error_code: null, ...none, ...T, ...S, ...R };
+  const base = { state: "running" as const, step: "tips", error_code: null, ...none, ...T };
 
   it("puts the sub-label from step on the running step only", () => {
     const t = deriveTimeline(base);

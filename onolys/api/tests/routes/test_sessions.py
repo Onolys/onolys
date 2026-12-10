@@ -28,8 +28,8 @@ def bob_headers():
 
 STATUS_KEYS = {
     "uid", "state", "step", "progress", "error_code", "error_kind", "counted",
-    "latest_report_version", "updated_at", "expire_at", "transcript_ready", "speaker_confirmed", "rating_submitted", "has_rating",
-    "started_at", "stage_started_at", "waited_ms", "audio_s", "progress_next", "stage_expected_s",
+    "latest_report_version", "updated_at", "expire_at", "transcript_ready", "rating_submitted", "has_rating",
+    "started_at", "stage_started_at", "audio_s", "progress_next", "stage_expected_s",
 }  # fmt: skip
 
 
@@ -262,14 +262,14 @@ async def test_list_hides_deleting_sessions(client, repo):
 
 async def test_get_session_snapshot(client, repo):
     sid = (await create(client, title="T", n_runs=3)).json()["session"]["id"]
-    for to in ("uploading", "validating", "transcribing", "awaiting_input"):
+    for to in ("uploading", "validating", "transcribing", "detecting"):
         m.advance(repo, "alice", sid, to=to)
     m.advance(repo, "alice", sid, flags={"transcript_ready": True})
     r = await client.get(f"/v1/sessions/{sid}", headers=alice_headers())
     d = r.json()
     assert r.status_code == 200
-    assert (d["status"], d["progress"], d["n_runs"], d["title"]) == ("awaiting_input", 40, 3, "T")
-    assert d["flags"] == {"transcript_ready": True, "speaker_confirmed": False,
+    assert (d["status"], d["progress"], d["n_runs"], d["title"]) == ("detecting", 40, 3, "T")
+    assert d["flags"] == {"transcript_ready": True,
                           "rating_submitted": False, "has_rating": False}  # fmt: skip
     assert d["error"] is None and d["warnings"] == [] and d["latest_report_version"] is None
     assert d["links"]["self"] == f"/v1/sessions/{sid}" and "transcript" in d["links"]
@@ -371,12 +371,12 @@ async def test_get_session_returns_the_progress_fields(client, repo):
     for to in ("validating", "transcribing"):
         m.advance(repo, "alice", sid, to=to)
     sessions_docs.update_session(repo, "alice", sid, {}, status={"audio_s": 400.0})
-    m.advance(repo, "alice", sid, to="awaiting_input")
+    m.advance(repo, "alice", sid, to="detecting")
     d = (await client.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
     st = sessions_docs.get_status(repo, "alice", sid)
     assert d["started_at"] and d["stage_started_at"]
-    assert (d["waited_ms"], d["audio_s"], d["progress_next"]) == (0, 400.0, 45)
-    assert d["stage_expected_s"] is None  # awaiting_input has no timed stage
+    assert (d["audio_s"], d["progress_next"]) == (400.0, 45)
+    assert d["stage_expected_s"] == 15
     assert d["started_at"].startswith(st.started_at.strftime("%Y-%m-%dT%H:%M:%S"))
 
 

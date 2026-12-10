@@ -93,8 +93,7 @@ def main() -> None:
             f"input_wav_mib={size / 2**20:.1f} canonical_flac_mib={flac.stat().st_size / 2**20:.1f}"
         )
         print(f"peak_rss_python_mib={mib(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss):.1f}")
-        print(f"peak_rss_largest_child_mib="
-              f"{mib(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss):.1f}")  # fmt: skip
+        print(f'peak_rss_largest_child_mib={mib(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss):.1f}')  # fmt: skip  # noqa: E501
     finally:
         if not args.workdir:
             shutil.rmtree(work, ignore_errors=True)

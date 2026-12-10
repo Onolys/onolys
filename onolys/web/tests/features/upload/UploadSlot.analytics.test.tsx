@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/errors";
-import type { SessionStatusDoc } from "@/api/statusListener";
+import { statusDoc } from "tests/helpers/statusSource";
 import { track } from "@/app/analytics";
 import { prepareUpload } from "@/features/upload/startUpload";
 import { UploadSlot } from "@/features/upload/UploadSlot";
@@ -18,7 +18,7 @@ vi.mock("@/features/upload/useFilePick", () => ({
   useFilePick: () => ({ file: new File(["x"], "private-name.mp3"), check: null, checking: false, pick: vi.fn(), ready: true }),
 }));
 
-const doc = { state: "uploading" } as SessionStatusDoc;
+const doc = statusDoc({ state: "uploading", rating_submitted: true });
 
 /** A job whose state becomes `after` once start or retry settles. */
 function fakeJob(before: UploadState["phase"], after: Partial<UploadState>) {

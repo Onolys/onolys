@@ -55,7 +55,7 @@ describe("messageFor", () => {
   it("uses the exact copy the spec names for the transcription codes", () => {
     expect(messageFor("no_speech")).toBe("We couldn't hear enough speech in this recording");
     expect(messageFor("speakers_not_separated")).toBe(
-      "We couldn't tell the two speakers apart in this recording",
+      "We couldn't tell the two speakers apart",
     );
     expect(messageFor("transcription_failed")).toBe("Transcription didn't finish");
   });
@@ -72,11 +72,9 @@ describe("messageFor", () => {
   });
 
   it("uses served limits when known and actionable generic copy when unavailable", () => {
-    const limits = uploadLimits({ transcript_max_bytes: 2 * 1024 * 1024, transcript_min_words: 75 });
-    expect(messageFor("transcript_too_large", { limits })).toContain("over 2 MB");
-    expect(messageFor("empty_transcript", { limits })).toContain("at least 75 words");
-    expect(messageFor("transcript_too_large")).toContain("Upload a smaller file.");
-    expect(messageFor("empty_transcript")).toContain("Upload a longer transcript.");
+    const limits = uploadLimits();
+    expect(messageFor("transcript_too_large")).toBe(GENERIC_MESSAGE);
+    expect(messageFor("empty_transcript")).toBe(GENERIC_MESSAGE);
     expect(messageFor("audio_too_long", { limits })).toBe(
       "This recording is too long to upload. Upload a shorter recording.",
     );
@@ -103,6 +101,10 @@ describe("messageFor", () => {
     );
   });
 
+  it("explains how to complete an upload that has no final goal", () => {
+    expect(messageFor("change_goal_required")).toBe("Save a final change goal before completing the upload.");
+  });
+
   it("falls back to the generic message for unknown codes", () => {
     expect(messageFor("something_new")).toBe(GENERIC_MESSAGE);
     expect(messageFor(undefined)).toBe(GENERIC_MESSAGE);
@@ -117,7 +119,7 @@ describe("known-code guards", () => {
   });
 
   it("new internal codes read as the generic message", () => {
-    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted"]) {
+    for (const c of ["output_invalid", "deadline_exceeded", "run_failed", "provider_credits_exhausted", "clinician_detection_failed"]) {
       expect(messageFor(c)).toBe(GENERIC_MESSAGE);
     }
   });
@@ -178,8 +180,6 @@ describe("code flags", () => {
     const flagged = Object.values(ApiErrorCode).filter(isUploadLimitError);
     expect(flagged.sort()).toEqual(
       [
-        ApiErrorCode.TRANSCRIPT_TOO_LARGE,
-        ApiErrorCode.EMPTY_TRANSCRIPT,
         ApiErrorCode.UNSUPPORTED_AUDIO,
         ApiErrorCode.AUDIO_TOO_LARGE,
         ApiErrorCode.SESSION_TOO_LONG,

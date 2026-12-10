@@ -30,7 +30,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class CreateSessionRequest(BaseModel):
-    """Settings for a new session built from a recording, transcript or practice interview."""
+    """Settings for a new session built from a recording or practice interview."""
     model_config = ConfigDict(extra="forbid")
 
     coded_span: CodedSpan | None = Field(
@@ -85,7 +85,6 @@ class SessionList(BaseModel):
 class Flags(BaseModel):
     """Milestones showing which inputs are available for the coding pipeline."""
     transcript_ready: bool
-    speaker_confirmed: bool
     rating_submitted: bool
     has_rating: bool
 
@@ -126,7 +125,6 @@ class SessionDetail(BaseModel):
         None, description="First entry to uploading. Null before uploading begins."
     )
     stage_started_at: datetime | None = Field(None, description="Entered the current state")
-    waited_ms: int = Field(0, description="Total milliseconds spent waiting for the user input")
     audio_s: float | None = Field(None, description="Recording duration in seconds")
     progress_next: int | None = Field(
         None, description="Base percent of the next stage (99 on the last); null when none"
@@ -257,7 +255,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         progress=st.progress,
         flags=Flags(
             transcript_ready=s.transcript_ready,
-            speaker_confirmed=s.speaker_confirmed,
             rating_submitted=s.rating_submitted,
             has_rating=s.has_rating,
         ),
@@ -274,7 +271,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         counted=st.counted if st.counted is not None else _counted(s),
         started_at=st.started_at,
         stage_started_at=st.stage_started_at,
-        waited_ms=st.waited_ms,
         audio_s=st.audio_s,
         progress_next=st.progress_next,
         stage_expected_s=st.stage_expected_s,

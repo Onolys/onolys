@@ -26,6 +26,12 @@ def load(name: str) -> Any:
 
 
 TRANSCRIPT = Transcript.model_validate(load("transcript.json"))
+ROLED_TRANSCRIPT = TRANSCRIPT.model_copy(update={
+    "turns": [
+        turn.model_copy(update={"role": "clinician" if turn.speaker == "A" else "client"})
+        for turn in TRANSCRIPT.turns
+    ],
+})
 RESULT = load("miti_result.json")
 REPORT = load("report_no_rating.json")
 SUBJECT = "A"  # the clinician speaker id in the packaged transcript
@@ -46,7 +52,7 @@ def patch_engine(monkeypatch, failures=(), tips_failure=None):
         if name == "CodeResponse":
             calls["code"] += 1
             return pending.pop(0) if pending else fixture_reply(req, MITI_EVALUATION)
-        if name == "GlobalsResponse":
+        if name in {"GlobalsResponse", "ClinicianDetectionResponse"}:
             return fixture_reply(req, MITI_EVALUATION)
         calls["tips"] += 1
         return tips_failure if tips_failure is not None else fixture_reply(req, MITI_EVALUATION)

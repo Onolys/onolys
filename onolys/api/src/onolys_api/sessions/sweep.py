@@ -230,8 +230,11 @@ def fail_stale_session(
             txn.update(run.reference, {
                 "status": c.TASK_FAILED, "ended": now, "error": ErrorCode.RUN_FAILED.code,
             })
-        fields: dict[str, Any] = {"state": to, "error": stored.model_dump() if stored else None,
-                                  "updated_at": now}  # fmt: skip
+        fields: dict[str, Any] = {
+            "state": to, "error": stored.model_dump() if stored else None, "updated_at": now,
+        }
+        if stored is not None:
+            fields["step"] = stored.step
         if error and error.step and error.step in (sess.get("steps") or {}):
             fields[f"steps.{error.step}.status"] = c.TASK_FAILED
             fields[f"steps.{error.step}.ended"] = now
@@ -241,6 +244,7 @@ def fail_stale_session(
             stref,
             {
                 "state": to,
+                "step": stored.step if stored else None,
                 **error_status_fields(stored),
                 "uid": uid,
                 "updated_at": now,

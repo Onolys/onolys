@@ -15,8 +15,10 @@ from google.api_core import exceptions as gexc
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from helpers.cards import valid_card
-from helpers.engine_fixtures import TRANSCRIPT, patch_engine
+from helpers.document_builders import store_transcript
+from helpers.engine_fixtures import ROLED_TRANSCRIPT, patch_engine
 from helpers.transcription import words
+from helpers.upload_requests import drain_until_task
 from onolys_engine import AllRunsFailed, InputError, LLMUnavailable
 
 from onolys_api.app import create_app
@@ -77,7 +79,7 @@ class Env:
         r = await self.c.get(f"/v1/sessions/{sid}", headers=self.h)
         return r.json()
 
-    async def to_awaiting_input(self) -> str:
+    async def to_detecting(self) -> str:
         r = await self.c.post("/v1/sessions", json={"title": None}, headers=self.h)
         sid = r.json()["session"]["id"]
         up = (
@@ -92,20 +94,17 @@ class Env:
             content=MAGIC["wav"],
             headers=up["required_headers"],
         )
-        await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
-        self.app.state.queue.drain()
+        r = await self.c.put(
+            f"/v1/sessions/{sid}/rating", json={"final": True, "card": valid_card()}, headers=self.h
+        )
+        assert r.status_code == 202, r.text
+        r = await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
+        assert r.status_code == 202, r.text
+        drain_until_task(self.app.state.queue, "detect-clinician")
         return sid
 
-    async def run(self, sid: str, card: dict) -> None:
-        # Install the fixture before acceptance freezes transcript and speaker inputs.
-        sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
-        await self.c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "A"}, headers=self.h
-        )
-        r = await self.c.put(
-            f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=self.h
-        )
-        assert r.status_code in (200, 202), r.text
+    async def run(self, sid: str) -> None:
+        store_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
         self.app.state.queue.drain()
 
 
@@ -141,9 +140,9 @@ def test_build_adapters_real_returns_real_adapters(settings):
 
 async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, monkeypatch):
     env = await make_env()
-    sid = await env.to_awaiting_input()
-    assert (await env.status(sid))["status"] == "awaiting_input"
-    await env.run(sid, valid_card())
+    sid = await env.to_detecting()
+    assert (await env.status(sid))["status"] == "detecting"
+    await env.run(sid)
     s = await env.status(sid)
     assert (s["status"], s["progress"], s["latest_report_version"]) == ("report_ready", 100, 1)
     assert env.engine.code_calls == 1
@@ -156,16 +155,16 @@ async def test_real_flow_reaches_report_ready_with_a_no_rating_report(make_env, 
 
 async def test_stt_start_called_once_across_forced_retry(make_env):
     env = await make_env(stt_failure=gexc.ServiceUnavailable("provider blip"))
-    sid = await env.to_awaiting_input()
+    sid = await env.to_detecting()
     # the first poll failed transiently, the queue retried it (attempt 2) and it succeeded
-    assert (await env.status(sid))["status"] == "awaiting_input"
+    assert (await env.status(sid))["status"] == "detecting"
     assert env.stt.submits == 1 and env.stt.fetches >= 2
 
 
 async def test_transient_llm_failure_succeeds_on_attempt_2(make_env):
     env = await make_env(code_failures=[LLMUnavailable("overloaded")])
-    sid = await env.to_awaiting_input()
-    await env.run(sid, valid_card())
+    sid = await env.to_detecting()
+    await env.run(sid)
     s = await env.status(sid)
     assert s["status"] == "report_ready"
     assert env.engine.code_calls == 2
@@ -180,8 +179,8 @@ async def test_transient_llm_failure_succeeds_on_attempt_2(make_env):
 )
 async def test_permanent_failure_ends_failed_with_mapped_code(make_env, failure, code):
     env = await make_env(code_failures=[failure, failure])
-    sid = await env.to_awaiting_input()
-    await env.run(sid, valid_card())
+    sid = await env.to_detecting()
+    await env.run(sid)
     s = await env.status(sid)
     assert s["status"] == "failed" and s["error"]["code"] == code
     assert env.engine.code_calls == 1  # not retried
@@ -205,8 +204,8 @@ async def test_engine_wrapped_llm_failure_is_retried_then_upstream_unavailable(m
             _all_runs_failed_from(LLMUnavailable("NotFound")),
         ]
     )
-    sid = await env.to_awaiting_input()
-    await env.run(sid, valid_card())
+    sid = await env.to_detecting()
+    await env.run(sid)
     s = await env.status(sid)
     assert s["status"] == "failed" and s["error"]["code"] == "upstream_unavailable"
     assert env.engine.code_calls == 2
@@ -214,8 +213,8 @@ async def test_engine_wrapped_llm_failure_is_retried_then_upstream_unavailable(m
 
 async def test_transient_failure_twice_ends_failed_upstream_unavailable(make_env):
     env = await make_env(code_failures=[LLMUnavailable("x"), LLMUnavailable("x")])
-    sid = await env.to_awaiting_input()
-    await env.run(sid, valid_card())
+    sid = await env.to_detecting()
+    await env.run(sid)
     s = await env.status(sid)
     assert s["status"] == "failed" and s["error"]["code"] == "upstream_unavailable"
     assert env.engine.code_calls == 2
@@ -242,8 +241,8 @@ async def test_real_invalid_lean_result_fails_once_with_safe_detail(make_env, mo
 
     monkeypatch.setattr(Engine, "output_schema", incompatible_schema)
     monkeypatch.setattr(Engine, "run", record_run)
-    sid = await env.to_awaiting_input()
-    await env.run(sid, valid_card())
+    sid = await env.to_detecting()
+    await env.run(sid)
     (run,) = run_docs.list_runs(env.db, env.uid, sid)
     detail = (await env.c.get(f"/v1/runs/{run.run_id}", headers=env.h)).json()
     assert run.status == "failed" and run.error == "output_invalid"

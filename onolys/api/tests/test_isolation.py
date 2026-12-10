@@ -43,10 +43,7 @@ ID_ROUTES: dict[tuple[str, str], dict | None] = {
     ("get", "/v1/sessions/{id}/reports"): None,
     ("get", "/v1/sessions/{id}/reports/{version}"): None,
     ("get", "/v1/sessions/{id}/runs"): None,
-    ("get", "/v1/sessions/{id}/speakers"): None,
-    ("post", "/v1/sessions/{id}/speakers/confirm"): {"clinician_speaker": "S1"},
     ("get", "/v1/sessions/{id}/transcript"): None,
-    ("put", "/v1/sessions/{id}/transcript"): None,
 }
 
 
@@ -90,12 +87,8 @@ async def world(settings, blobs, *, db_factory):
             content=MAGIC["wav"],
             headers=up["required_headers"],
         )
-        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
-        app.state.queue.drain()
-        await c.post(
-            f"/v1/sessions/{sid}/speakers/confirm", json={"clinician_speaker": "S1"}, headers=alice_headers()
-        )
         await c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=alice_headers())
+        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
         app.state.queue.drain()
         sess = (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
         assert sess["status"] == "report_ready", sess

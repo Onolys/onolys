@@ -145,16 +145,16 @@ function endResponse(state: "ended" | "abandoned" = "ended", gate?: Promise<void
 }
 
 /** Page-level End contract, signed XHR transport and independent destination snapshot. */
-function evaluation() {
+function evaluation(goal: string | null = GOAL, goalSubmitted = true) {
   endResponse();
   const created: Schemas["CreateSessionResponse"] = { session: { id: SID, status: "created" } };
-  const draft: Schemas["RatingView"] = { draft: { card: { change_goal: GOAL }, updated_at: AT }, final: null };
+  const draft: Schemas["RatingView"] = { draft: goal == null ? null : { card: { change_goal: goal }, updated_at: AT }, final: null };
   const saved: Schemas["RatingSaved"] = { final: true, no_rating: true, has_rating: false, updated_at: AT };
   const target: Schemas["AudioUploadResponse"] = { upload_id: "recording", upload_url: "https://uploads.example.test/practice", required_headers: { "Content-Type": "audio/webm" } };
   const completed: operations["completeAudioUpload"]["responses"][202]["content"]["application/json"] = { session: { id: SID, status: "validating" } };
   const cors = { "Access-Control-Allow-Origin": window.location.origin };
   const capture = async (request: Request, path: string) => { apiCalls.push({ method: request.method, path, body: await request.json() }); };
-  statusSource.emit(SID, statusDoc({ uid: UID, state: "uploading", rating_submitted: true }));
+  statusSource.emit(SID, statusDoc({ uid: UID, state: "uploading", rating_submitted: goalSubmitted }));
   server.use(
     respond.uploadLimits(uploadLimits()),
     http.post(`${BASE}/sessions`, async ({ request }) => { await capture(request, "/sessions"); return HttpResponse.json(created, { status: 201 }); }, { once: true }),
@@ -422,18 +422,25 @@ describe("live interview", () => {
     expect(puts).toBe(1);
   });
 
-  it("422 rating_invalid on the goal PUT does not block the upload (session-page fallback handles it)", async () => {
-    evaluation();
-    server.use(
-      http.put(`${BASE}/sessions/${SID}/rating`, () =>
-        errorResponse(422, "rating_invalid", { issue: "too_long" }),
-      ),
-    );
+  it.each([null, GOAL])("stops before registering an upload if the scenario goal is missing or invalid (%s)", async (goal) => {
+    evaluation(goal, false);
+    if (goal != null) {
+      server.use(http.put(`${BASE}/sessions/${SID}/rating`, () =>
+        errorResponse(422, "rating_invalid", { issue: "too_long" }), { once: true }));
+    }
     const u = userEvent.setup();
     const { router } = await open();
-    await startLive(u, router);
+    const iid = await startLive(u, router);
     await u.click(main().getByRole("button", { name: "End interview" }));
-    await arrived(router);
+    expect(await main().findByText("This interview needs a valid change goal before its recording can be uploaded.")).toBeInTheDocument();
+    expect(here(router)).toBe(`/interviews/${iid}`);
+    expect(main().getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(getJob(SID)).toBeUndefined();
+    expect(completedUploads).toBe(0);
+    expect(apiCalls.some(({ path }) => path === `/sessions/${SID}/audio`)).toBe(false);
+    expect(vi.mocked(track).mock.calls.filter(([name]) => name === "interview_finish")).toEqual([
+      ["interview_finish", { action: "evaluate", outcome: "error", reason: "invalid_input" }],
+    ]);
   });
 
   it("resume after a failed upload tolerates 409 rating_final on the PUT", async () => {

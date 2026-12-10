@@ -182,11 +182,6 @@ async function expectReportTableLayout(page, stacked) {
   }
 }
 
-async function confirmSpeaker(page) {
-  await page.getByRole("button", { name: "This is the clinician" }).first().click({ timeout: 30_000 });
-  await expect(page.getByRole("list", { name: "Speakers" })).toHaveCount(0);
-}
-
 async function expectReport(page, sid) {
   await expect(page).toHaveURL(new RegExp(`/sessions/${sid}/reports/1$`), { timeout: 60_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Report", exact: true })).toBeVisible();
@@ -206,4 +201,4 @@ async function firestore(page, path, fields) {
   return response.json();
 }
 
-module.exports = { SHOTS, FIX, PW, shot, collect, field, emailFor, verifyEmail, confirmVerified, signUp, signUpVerified, spa, openUpload, accountMenu, signOutViaSettings, navLinks, hasHScroll, path_, observeApi, api, uploadSession, expectReportTableLayout, confirmSpeaker, expectReport, firestore };
+module.exports = { SHOTS, FIX, PW, shot, collect, field, emailFor, verifyEmail, confirmVerified, signUp, signUpVerified, spa, openUpload, accountMenu, signOutViaSettings, navLinks, hasHScroll, path_, observeApi, api, uploadSession, expectReportTableLayout, expectReport, firestore };

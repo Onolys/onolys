@@ -20,8 +20,6 @@ export interface SessionStatusDoc {
   started_at: string | null;
   /** When the current state was entered. */
   stage_started_at: string | null;
-  /** Total ms spent in `awaiting_input`. */
-  waited_ms: number;
   /** Recording duration in seconds, set once validated. */
   audio_s: number | null;
   /** Base % of the next stage (99 on the last stage); null when there is none. */
@@ -29,7 +27,6 @@ export interface SessionStatusDoc {
   /** Typical seconds the current stage takes; null when untimed. */
   stage_expected_s: number | null;
   transcript_ready: boolean;
-  speaker_confirmed: boolean;
   rating_submitted: boolean;
 }
 
@@ -49,6 +46,7 @@ const /** Accept finite status values so missing or invalid values can use downs
  * add a field to `SessionStatusDoc` here and both paths carry it.
  */
 export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc {
+  // Old Firestore snapshots can remain until the server settles the session.
   const { state } = d;
   const progress = numOrNull(d.progress);
   const updatedAt = isoOrNull(d.updated_at);
@@ -68,12 +66,10 @@ export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc
     updated_at: updatedAt,
     started_at: isoOrNull(d.started_at),
     stage_started_at: isoOrNull(d.stage_started_at),
-    waited_ms: numOrNull(d.waited_ms) ?? 0,
     audio_s: numOrNull(d.audio_s),
     progress_next: numOrNull(d.progress_next),
     stage_expected_s: numOrNull(d.stage_expected_s),
     transcript_ready: d.transcript_ready === true,
-    speaker_confirmed: d.speaker_confirmed === true,
     rating_submitted: d.rating_submitted === true,
   };
 }

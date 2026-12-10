@@ -10,6 +10,7 @@ import pytest
 from helpers.audio import OK, DeletingTools, StubTools, alice_headers, tiny_wav
 from helpers.providers import RecordingEvaluation
 from helpers.transcription import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
+from helpers.upload_requests import drain_until_task, submit_goal
 from pipeline.test_run import env  # noqa: F401  (fixture)
 
 from onolys_api.app import create_app
@@ -213,6 +214,7 @@ async def _staged(settings, repo, blobs, tools):
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
+        await submit_goal(c, sid, alice_headers())
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner.handlers.pop("transcribe")
     return app, sid
@@ -342,7 +344,7 @@ def test_late_poll_noops_with_cancelled(make_env):  # noqa: F811
     r = tenv.poll(1)
     assert (r.status_code, r.outcome) == (200, "cancelled")
     assert tenv.queue.pending == [] or all(p.n == 1 for p in tenv.queue.pending)
-    assert tenv.session.state == "cancelled" and tenv.hook_calls == []
+    assert tenv.session.state == "cancelled" and tenv.detection_tasks == []
 
 
 def test_cancel_mid_poll_discards_the_result_and_keeps_state(make_env):  # noqa: F811
@@ -365,24 +367,30 @@ def test_cancel_mid_poll_discards_the_result_and_keeps_state(make_env):  # noqa:
     assert s.steps["transcribe"].status != "failed" and s.steps["transcribe"].stt_operation
     with pytest.raises(NotFoundError):
         sessions_docs.get_transcript(tenv.db, UID, SID, "current")
-    assert tenv.hook_calls == []
+    assert tenv.detection_tasks == []
 
 
-def test_backstop_when_advance_loses_the_race(make_env):  # noqa: F811
-    """Cancel lands between the last check and `advance`: invalid_state -> 200 cancelled."""
-    from onolys_api.sessions.state import advance
+def test_cancel_before_transcript_commit_keeps_cancelled_state(make_env, monkeypatch):  # noqa: F811
+    """Cancel lands after the last active check but before the transcript transaction."""
+    from onolys_api.transcription import transcribe
 
-    def racing(repo, uid, sid, **kw):
+    commit = transcribe.transition_session
+
+    def cancel_then_commit(repo, uid, sid, *args, **kwargs):
         cancel(repo, uid, sid)
-        return advance(repo, uid, sid, **kw)
+        return commit(repo, uid, sid, *args, **kwargs)
 
-    tenv = make_env(advance_hook=racing)
+    monkeypatch.setattr(transcribe, "transition_session", cancel_then_commit)
+    tenv = make_env()
     tenv.start()
     tenv.queue.pending.clear()
     tenv.clock.advance(60)
     r = tenv.poll(1)
     assert (r.status_code, r.outcome) == (200, "cancelled")
     assert tenv.session.state == "cancelled" and tenv.session.error is None
+    assert not tenv.detection_tasks
+    with pytest.raises(NotFoundError):
+        sessions_docs.get_transcript(tenv.db, UID, SID, "current")
 
 
 # ---- run ----
@@ -424,7 +432,8 @@ async def test_cancel_mid_run_aborts_at_the_next_stage_and_never_reports(env):  
 
 
 async def test_cancelled_session_keeps_transcripts_and_blobs(env):  # noqa: F811
-    sid = await env.start(rate=False)
+    sid = await env.submit()
+    drain_until_task(env.q, "detect-clinician")
     cancel(env.db, env.uid, sid)
     env.drain()
     assert sessions_docs.get_transcript(env.db, env.uid, sid, "current")

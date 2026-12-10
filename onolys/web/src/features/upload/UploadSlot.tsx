@@ -39,7 +39,7 @@ async function retryUpload(job: UploadJob | undefined): Promise<void> {
 function ResumeUpload({ sessionId, limits }: { sessionId: string; limits?: UploadLimits }) {
   const client = useApiClient();
   const queryClient = useQueryClient();
-  const filePick = useFilePick("audio", limits);
+  const filePick = useFilePick(limits);
   const busy = useRef(false); // sync guard: a double-click must not request two URLs
   const resume = useMutation({
     mutationFn: async (f: File) => {
@@ -103,8 +103,9 @@ export function UploadSlot({
   const state = useSyncExternalStore(subscribe, () => (job ? job.getState() : NO_STATE));
   const running = job !== undefined && (state.phase === "uploading" || state.phase === "completing");
   const needsResume = !running && (doc.state === "upload_incomplete" || !job);
+  const missingGoal = !doc.rating_submitted && !running;
   const error = state.phase === "failed" ? state.error : undefined;
-  const limits = useUploadLimits(needsResume || isUploadLimitError(error?.code));
+  const limits = useUploadLimits((needsResume && !missingGoal) || isUploadLimitError(error?.code));
   const capError = error?.code === ApiErrorCode.MONTHLY_CAP_REACHED;
   const { data: usage } = useUsage(capError);
 
@@ -112,6 +113,15 @@ export function UploadSlot({
   useEffect(() => {
     onFraction?.(fraction);
   }, [fraction, onFraction]);
+
+  if (missingGoal) {
+    return (
+      <ErrorCard
+        code={ApiErrorCode.CHANGE_GOAL_REQUIRED}
+        message="This session has no saved change goal. Start a new session to upload the recording."
+      />
+    );
+  }
 
   // No upload running in this tab (stale server state, a reload, a second tab): pick the file again.
   if (needsResume) {

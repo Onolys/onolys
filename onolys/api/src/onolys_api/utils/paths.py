@@ -61,14 +61,9 @@ def canonical_key(uid: str, sid: str) -> str:
     return c.CANONICAL_BLOB_KEY.format(uid=uid, sid=sid)
 
 
-def transcript_key(uid: str, sid: str) -> str:
-    """Locate the session's main transcript JSON object."""
-    return c.TRANSCRIPT_BLOB_KEY.format(uid=uid, sid=sid)
-
-
-def transcript_upload_key(uid: str, sid: str, transcript_id: str) -> str:
-    """Address a caller-supplied transcript JSON object by its transcript ID."""
-    return c.TRANSCRIPT_UPLOAD_BLOB_KEY.format(uid=uid, sid=sid, transcript_id=transcript_id)
+def transcript_key(uid: str, sid: str, candidate: str) -> str:
+    """Locate one transcript candidate in the owning session's storage."""
+    return c.TRANSCRIPT_CANDIDATE_BLOB_KEY.format(uid=uid, sid=sid, candidate=candidate)
 
 
 def report_key(uid: str, sid: str, report_id: str) -> str:

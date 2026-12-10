@@ -63,6 +63,7 @@
               "unauthenticated",
               "forbidden",
               "invalid_state",
+              "change_goal_required",
               "rating_final",
               "unsupported_audio",
               "audio_too_long",
@@ -81,6 +82,7 @@
               "feature_disabled",
               "no_access",
               "provider_credits_exhausted",
+              "clinician_detection_failed",
               "email_unconfigured",
               "email_send_failed",
               "auth_links_failed",
@@ -106,7 +108,7 @@
               "order",
               "too_large"
             ],
-            "description": "What is wrong with the rating card or transcript. Set on `rating_invalid` and transcript upload errors."
+            "description": "What is wrong with the rating card. Set on `rating_invalid`."
           },
           "period": {
             "enum": [

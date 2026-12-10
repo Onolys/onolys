@@ -17,8 +17,7 @@ from onolys_api.utils import paths
     (lambda: paths.staging_key("u", "s", "upload"), "uploads/u/s/upload"),
     (lambda: paths.original_key("u", "s", "wav"), "u/s/audio/original.wav"),
     (lambda: paths.canonical_key("u", "s"), "u/s/audio/canonical.flac"),
-    (lambda: paths.transcript_key("u", "s"), "u/s/transcript.json"),
-    (lambda: paths.transcript_upload_key("u", "s", "unique"), "u/s/transcripts/unique.json"),
+    (lambda: paths.transcript_key("u", "s", "c"), "u/s/transcripts/c.json"),
     (lambda: paths.report_key("u", "s", "run-v1"), "u/s/reports/run-v1.json"),
     (lambda: paths.session_prefix("u", "s"), "u/s/"),
     (lambda: paths.upload_prefix("u", "s"), "uploads/u/s/"),
@@ -43,7 +42,7 @@ def test_blob_boundary_and_unicode_roundtrip(tmp_path):
     store = LocalBlobStore(tmp_path)
     overhead = len(json.dumps({"text": ""}, separators=(",", ":")).encode())
     payload = {"text": "a" * (MAX_INLINE_BYTES - overhead)}
-    key = paths.transcript_key("u", "s")
+    key = paths.transcript_key("u", "s", "c")
     assert blobs.pack(store, key, payload) is None
     assert not store.exists(key)
     payload["text"] += "é"

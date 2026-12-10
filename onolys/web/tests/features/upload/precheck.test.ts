@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFile, checkTranscript } from "@/features/upload/precheck";
+import { checkFile } from "@/features/upload/precheck";
 import { uploadLimits } from "tests/helpers/api";
 
 const LIMITS = uploadLimits({
@@ -9,7 +9,6 @@ const LIMITS = uploadLimits({
   short_warning_s: 5 * 60,
   extensions: ["mp3", "wav", "webm"],
   mime_types: ["audio/mpeg", "audio/wav", "audio/webm"],
-  transcript_max_bytes: 2 * 1024 * 1024,
 });
 const f = (name: string, size = 1000, type = "audio/mpeg") => ({ name, size, type });
 const OK = { blocked: null, warning: null };
@@ -66,14 +65,5 @@ describe("checkFile (pre-checks from served limits)", () => {
 
   it("size block wins over a duration block", () => {
     expect(checkFile(f("a.mp3", LIMITS.max_bytes + 1), 3600 * 5, LIMITS).blocked).toMatch(/over 50 MB/);
-  });
-});
-
-describe("checkTranscript", () => {
-  it("applies the served byte cap and still checks file format when limits are unavailable", () => {
-    const file = f("visit.txt", LIMITS.transcript_max_bytes + 1, "text/plain");
-    expect(checkTranscript(file, LIMITS).blocked).toMatch(/over 2 MB/);
-    expect(checkTranscript(file)).toEqual(OK);
-    expect(checkTranscript(f("visit.pdf")).blocked).toMatch(/json or txt/i);
   });
 });

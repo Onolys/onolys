@@ -30,13 +30,11 @@ const doc = (state: SessionStatusDoc["state"], updated_at = new Date().toISOStri
   counted: null,
   started_at: null,
   stage_started_at: null,
-  waited_ms: 0,
   audio_s: null,
   progress_next: null,
   stage_expected_s: null,
   updated_at,
   transcript_ready: false,
-  speaker_confirmed: false,
   rating_submitted: false,
 });
 const quiet = { current: false };
@@ -125,6 +123,7 @@ describe("useSessionStatus: stale transcribing nudge", () => {
     ["created", 16],
     ["uploading", 16],
     ["validating", 23],
+    ["detecting", 23],
     ["running", 23],
   ] as const)("M-3: %s nudges at its server threshold (%i min), then at most once per 60 s", (state, min) => {
     mount();
@@ -147,7 +146,7 @@ describe("useSessionStatus: stale transcribing nudge", () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["awaiting_input", "upload_incomplete", "report_ready", "failed"] as const)("never nudges for %s", (state) => {
+  it.each(["upload_incomplete", "report_ready", "failed"] as const)("never nudges for %s", (state) => {
     mount();
     act(() => emitter.emit("s1", doc(state)));
     advance(60 * MIN);
@@ -162,13 +161,13 @@ describe("useSessionStatus: updates held back while quiet (drop)", () => {
 
   it("replays the latest held doc once quiet clears (a failed DELETE)", () => {
     const { result } = mount();
-    act(() => emitter.emit("s1", doc("awaiting_input")));
-    expect(result.current).toMatchObject({ phase: "live", doc: { state: "awaiting_input" } });
+    act(() => emitter.emit("s1", doc("detecting")));
+    expect(result.current).toMatchObject({ phase: "live", doc: { state: "detecting" } });
     quiet.current = true; // DELETE in flight
     act(() => emitter.emit("s1", doc("running")));
     act(() => emitter.emit("s1", doc("report_ready")));
     advance(2_000);
-    expect(result.current).toMatchObject({ doc: { state: "awaiting_input" } }); // still held back
+    expect(result.current).toMatchObject({ doc: { state: "detecting" } }); // still held back
     quiet.current = false; // DELETE failed
     advance(1_000);
     expect(result.current).toMatchObject({ phase: "live", doc: { state: "report_ready" } });
@@ -177,7 +176,7 @@ describe("useSessionStatus: updates held back while quiet (drop)", () => {
   it("replays a held listener error as a drop (fallback) once quiet clears", async () => {
     get.mockResolvedValue({ data: detail, response: { ok: true } });
     const { result } = mount();
-    act(() => emitter.emit("s1", doc("awaiting_input")));
+    act(() => emitter.emit("s1", doc("detecting")));
     quiet.current = true;
     act(() => emitter.emitError("s1", new Error("blip")));
     advance(1_000);
@@ -189,8 +188,8 @@ describe("useSessionStatus: updates held back while quiet (drop)", () => {
   });
 });
 
-const detail = sessionDetail({ status: "awaiting_input", progress: 50,
-  flags: { transcript_ready: true, speaker_confirmed: false, rating_submitted: false, has_rating: false } });
+const detail = sessionDetail({ status: "detecting", progress: 50,
+  flags: { transcript_ready: true, rating_submitted: true, has_rating: false } });
 const flush = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 
 describe("useSessionStatus: listener drop", () => {
@@ -206,7 +205,7 @@ describe("useSessionStatus: listener drop", () => {
     get.mockResolvedValue({ data: detail, response: { ok: true } });
     const subscribe = vi.spyOn(emitter, "subscribe");
     const { result } = mount();
-    act(() => emitter.emit("s1", doc("awaiting_input")));
+    act(() => emitter.emit("s1", doc("detecting")));
     act(() => emitter.emitError("s1", new Error("blip")));
     await flush();
     expect(result.current.phase).toBe("fallback");

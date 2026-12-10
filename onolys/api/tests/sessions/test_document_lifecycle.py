@@ -16,11 +16,11 @@ from helpers.document_builders import (
     new_ids,
     publish_fixture_report,
     seed,
+    store_transcript,
     transcript,
 )
 from helpers.firestore import session_paths
 
-from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.firestore.store import ConflictError, NotFoundError
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating import docs as rating_docs
@@ -39,9 +39,7 @@ from onolys_api.sessions.models import (
     transcript_sha256,
 )
 from onolys_api.tasks import runner as tasks_runner
-from onolys_api.tasks.handlers import task_name
 from onolys_api.utils import paths
-from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_INLINE_BYTES
 
 blobs = document_builders.blobs
@@ -104,12 +102,10 @@ def test_status_doc_holds_no_phi_fields(repo):
         "updated_at",
         "expire_at",
         "transcript_ready",
-        "speaker_confirmed",
         "rating_submitted",
         "has_rating",
         "started_at",
         "stage_started_at",
-        "waited_ms",
         "audio_s",
         "progress_next",
         "stage_expected_s",
@@ -176,7 +172,7 @@ def test_recordings_roundtrip(repo):
 
 def test_transcript_small_stays_inline(repo, blobs):
     uid, sid = seed(repo)
-    sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript())
+    store_transcript(repo, uid, sid, "tr1", transcript())
     raw = sessions_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
     assert raw.pointer is None and raw.transcript is not None
     assert sessions_docs.get_transcript(repo, uid, sid, "tr1").transcript == transcript()
@@ -187,11 +183,11 @@ def test_transcript_over_500kb_goes_to_blob_with_pointer_roundtrip(repo, blobs):
     uid, sid = seed(repo)
     big = transcript(n=60, text="x" * 10_000)
     assert len(big.model_dump_json()) > MAX_INLINE_BYTES
-    sessions_docs.put_transcript(repo, uid, sid, "tr1", big)
+    store_transcript(repo, uid, sid, "tr1", big)
     raw = sessions_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
     assert raw.transcript is None and raw.pointer is not None
-    assert raw.pointer.key == f"{uid}/{sid}/transcript.json"
-    assert raw.pointer.uri == f"gs://test-bucket/{uid}/{sid}/transcript.json"
+    assert raw.pointer.key.startswith(f"{uid}/{sid}/transcripts/")
+    assert raw.pointer.uri == blobs.uri(raw.pointer.key)
     assert raw.pointer.size_bytes > MAX_INLINE_BYTES
     assert blobs.exists(raw.pointer.key)
     assert sessions_docs.get_transcript(repo, uid, sid, "tr1").transcript == big
@@ -209,7 +205,7 @@ def test_transcript_stored_inputs(
     sessions_docs.update_session(repo, uid, sid, {"language": session_language})
     original = transcript(n=60, text="é" * 10_000) if large_body else transcript(text="échange")
     original.language = transcript_language
-    sessions_docs.put_transcript(repo, uid, sid, "tr1", original)
+    store_transcript(repo, uid, sid, "tr1", original)
     raw = sessions_docs.get_transcript(repo, uid, sid, "tr1", resolve=False)
     assert (raw.pointer is not None) == large_body
     canonical = json.dumps(
@@ -219,7 +215,7 @@ def test_transcript_stored_inputs(
     assert raw.language == effective
     resolved = sessions_docs.get_transcript(repo, uid, sid, "tr1")
     assert transcript_sha256(resolved.transcript) == raw.sha256
-    sessions_docs.put_transcript(repo, uid, sid, "tr2", original.model_copy(deep=True))
+    store_transcript(repo, uid, sid, "tr2", original.model_copy(deep=True))
     assert sessions_docs.get_transcript(repo, uid, sid, "tr2", resolve=False).sha256 == raw.sha256
 
 
@@ -236,17 +232,16 @@ def test_transcript_factory_hashes_content_and_resolves_language():
 
 def test_read_rating_returns_final_and_latest_draft(repo):
     uid, sid = seed(repo)
-    settings = Settings(env="test")
     assert read_rating(repo, uid, sid) == (None, None)
 
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "early"}, final=False)
-    saved = save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, uid, sid, {"notes": "early"}, final=False)
+    saved = save_rating(repo, uid, sid, {"change_goal": "g"}, final=True)
     final, draft = read_rating(repo, uid, sid)
     assert final.id == saved["rating_id"] and final.card == {"change_goal": "g"}
     assert draft is None
 
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "later"}, final=False)
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "latest"}, final=False)
+    save_rating(repo, uid, sid, {"notes": "later"}, final=False)
+    save_rating(repo, uid, sid, {"notes": "latest"}, final=False)
     final, draft = read_rating(repo, uid, sid)
     assert final.id == saved["rating_id"] and draft.card == {"notes": "latest"}
 
@@ -320,10 +315,9 @@ def test_reports_small_inline_big_pointer_and_by_version(repo, blobs):
 def test_delete_session_removes_doc_status_and_every_subcollection(repo):
     uid, sid = seed(repo)
     sessions_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
-    sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript())
-    settings = Settings(env="test")
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"change_goal": "g"}, final=True)
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "draft"}, final=False)
+    store_transcript(repo, uid, sid, "tr1", transcript())
+    save_rating(repo, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, uid, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, uid, sid, "run1")
     assert publish_fixture_report(repo, uid, sid, "run1", {}) is not None
     assert sessions_docs.delete_session(repo, uid, sid) is True
@@ -368,7 +362,7 @@ def test_delete_racing_a_big_write_leaves_no_doc_and_no_blob(db_factory, tmp_pat
         if kind == "report":
             publish_fixture_report(repo, uid, sid, "r", {"x": "y" * (MAX_INLINE_BYTES + 10)})
         else:
-            sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript(text="z" * (MAX_INLINE_BYTES + 10)))
+            store_transcript(repo, uid, sid, "tr1", transcript(text="z" * (MAX_INLINE_BYTES + 10)))
     assert session_paths(repo, sid) == []
     assert [k for k in blobs.list_keys("") if f"{sid}/" in k] == []
 
@@ -412,10 +406,9 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     b, _ = new_ids()
     now = datetime.now(UTC)
     sessions_docs.add_recording(repo, a, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
-    sessions_docs.put_transcript(repo, a, sid, "tr1", transcript())
-    settings = Settings(env="test")
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, a, sid, {"change_goal": "g"}, final=True)
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, a, sid, {"notes": "draft"}, final=False)
+    store_transcript(repo, a, sid, "tr1", transcript())
+    save_rating(repo, a, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, a, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, a, sid, "run1")
     assert publish_fixture_report(repo, a, sid, "run1", {}) is not None
 
@@ -426,7 +419,7 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
         "list_recordings": lambda: sessions_docs.list_recordings(repo, b, sid),
         "add_recording": lambda: sessions_docs.add_recording(repo, b, sid, "r9", RecordingDoc(gcs_uri="g")),
         "get_transcript": lambda: sessions_docs.get_transcript(repo, b, sid, "tr1"),
-        "put_transcript": lambda: sessions_docs.put_transcript(repo, b, sid, "tr9", transcript()),
+        "store_transcript": lambda: store_transcript(repo, b, sid, "tr9", transcript()),
         "read_rating": lambda: read_rating(repo, b, sid),
         "latest_rating": lambda: rating_docs.latest_rating(repo, b, sid),
         "get_rating_draft": lambda: rating_docs.get_rating_draft(repo, b, sid),
@@ -434,7 +427,7 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
             b, sid, RatingDraftDoc(card={}, updated_at=now)
         ),
         "save_rating": lambda: save_rating(
-            repo, InProcessQueue(task_name_fn=task_name), settings, b, sid, {"change_goal": "g"}, final=True
+            repo, b, sid, {"change_goal": "g"}, final=True
         ),
         "get_run": lambda: run_docs.get_run(repo, b, sid, "run1"),
         "update_run": lambda: run_docs.update_run(repo, b, sid, "run1", {"status": "failed"}),

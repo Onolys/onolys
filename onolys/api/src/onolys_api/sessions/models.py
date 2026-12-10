@@ -100,8 +100,8 @@ class SessionDoc(Doc):
     n_runs: int = 1
     preset: str | None = None
     clinician_speaker: str | None = None
+    clinician_detection: dict[str, Any] | None = None  # speaker, model, metrics: spot-check, cost
     transcript_ready: bool = False
-    speaker_confirmed: bool = False
     rating_submitted: bool = False
     has_rating: bool = False
     first_run_id: str | None = None
@@ -118,6 +118,11 @@ class SessionDoc(Doc):
     stage_started_at: datetime | None = None  # entered this state; other writes never bump it
     latest_report_version: int | None = None
     discard_code: str | None = None  # tombstone of `discard_failed_upload` (state is `deleting`)
+
+    @property
+    def has_final_change_goal(self) -> bool:
+        """Check that the session has a goal from a final rating submission."""
+        return self.rating_submitted and bool(self.change_goal and self.change_goal.strip())
 
 
 class SessionStatusDoc(Doc):
@@ -136,12 +141,10 @@ class SessionStatusDoc(Doc):
     # numbers and timestamps the processing screen interpolates
     started_at: datetime | None = None  # first `uploading`
     stage_started_at: datetime | None = None  # entered the current state
-    waited_ms: int = 0  # total time spent in `awaiting_input`
     audio_s: float | None = None  # recording duration
     progress_next: int | None = None  # base % of the next stage (99 on the last)
     stage_expected_s: int | None = None  # typical duration of the current stage
     transcript_ready: bool = False
-    speaker_confirmed: bool = False
     rating_submitted: bool = False
     has_rating: bool = False
 

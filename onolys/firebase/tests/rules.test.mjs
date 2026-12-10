@@ -37,7 +37,6 @@ async function createStatusDoc(sid = SID, uid = "alice") {
       latest_report_version: null,
       updated_at: new Date(),
       transcript_ready: false,
-      speaker_confirmed: false,
       rating_submitted: false,
     });
   });

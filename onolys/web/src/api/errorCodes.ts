@@ -42,6 +42,7 @@ export const ApiErrorCode = {
   UNAUTHENTICATED: "unauthenticated",
   FORBIDDEN: "forbidden",
   INVALID_STATE: "invalid_state",
+  CHANGE_GOAL_REQUIRED: "change_goal_required",
   RATING_FINAL: "rating_final",
   UNSUPPORTED_AUDIO: "unsupported_audio",
   AUDIO_TOO_LONG: "audio_too_long",
@@ -60,6 +61,7 @@ export const ApiErrorCode = {
   FEATURE_DISABLED: "feature_disabled",
   NO_ACCESS: "no_access",
   PROVIDER_CREDITS_EXHAUSTED: "provider_credits_exhausted",
+  CLINICIAN_DETECTION_FAILED: "clinician_detection_failed",
   EMAIL_UNCONFIGURED: "email_unconfigured",
   EMAIL_SEND_FAILED: "email_send_failed",
   AUTH_LINKS_FAILED: "auth_links_failed",
@@ -124,22 +126,14 @@ interface Presentation {
 const GENERIC: Presentation = { message: GENERIC_MESSAGE };
 
 const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
-  [ApiErrorCode.TRANSCRIPT_INVALID]: { message: "We couldn't read this transcript. Check its format and upload it again." },
-  [ApiErrorCode.TRANSCRIPT_TOO_LARGE]: {
-    message: "This transcript is larger than the upload limit. Upload a smaller file.",
-    withLimits: (limits) =>
-      `This transcript is over ${formatUploadSize(limits.transcript_max_bytes)}. Upload a smaller file.`,
-  },
-  [ApiErrorCode.EMPTY_TRANSCRIPT]: {
-    message: "The transcript needs more dialogue. Upload a longer transcript.",
-    withLimits: (limits) =>
-      `The transcript needs at least ${limits.transcript_min_words.toLocaleString("en-US")} words. Upload a longer transcript.`,
-  },
+  [ApiErrorCode.TRANSCRIPT_INVALID]: GENERIC,
+  [ApiErrorCode.TRANSCRIPT_TOO_LARGE]: GENERIC,
+  [ApiErrorCode.EMPTY_TRANSCRIPT]: GENERIC,
   [ApiErrorCode.SESSION_TOO_LONG]: {
     message:
-      "This session is too long to code. Upload a shorter recording or transcript, or set a narrower coded span on New session.",
+      "This session is too long to code. Upload a shorter recording, or set a narrower coded span on New session.",
     withLimits: (limits) =>
-      `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes. Upload a shorter recording or transcript, or set a narrower coded span on New session.`,
+      `The coded part is over ${formatMinutes(limits.coded_max_duration_s)} minutes. Upload a shorter recording, or set a narrower coded span on New session.`,
   },
   [ApiErrorCode.INVALID_CODED_SPAN]: { message: "The coded range is invalid. Check the range and try again." },
   [ApiErrorCode.UNSUPPORTED_AUDIO]: {
@@ -166,7 +160,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
   [ClientErrorCode.UPLOAD_REJECTED]: { message: "The upload service rejected this recording. Try uploading again." },
   [ApiErrorCode.NO_SPEECH]: { message: "We couldn't hear enough speech in this recording", transcribeFailure: true },
   [ApiErrorCode.SPEAKERS_NOT_SEPARATED]: {
-    message: "We couldn't tell the two speakers apart in this recording",
+    message: "We couldn't tell the two speakers apart",
     transcribeFailure: true,
   },
   [ApiErrorCode.TRANSCRIPTION_FAILED]: { message: "Transcription didn't finish", transcribeFailure: true },
@@ -199,6 +193,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
     withLimits: (limits) =>
       `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
   },
+  [ApiErrorCode.CHANGE_GOAL_REQUIRED]: { message: "Save a final change goal before completing the upload." },
   [ApiErrorCode.RATING_FINAL]: { message: "You can't change your rating after you submit it." },
   [ApiErrorCode.CONFLICT]: { message: "That request clashes with an earlier one. Refresh and try again." },
   // Server-side and transport-level failures: no detail for the user.
@@ -207,6 +202,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
   [ApiErrorCode.DEADLINE_EXCEEDED]: GENERIC,
   [ApiErrorCode.RUN_FAILED]: GENERIC,
   [ApiErrorCode.PROVIDER_CREDITS_EXHAUSTED]: GENERIC,
+  [ApiErrorCode.CLINICIAN_DETECTION_FAILED]: GENERIC,
   [ApiErrorCode.UNSUPPORTED_MEDIA_TYPE]: GENERIC,
   [ApiErrorCode.INVALID_PARAMETERS]: GENERIC,
   [ApiErrorCode.BODY_TOO_LARGE]: GENERIC,

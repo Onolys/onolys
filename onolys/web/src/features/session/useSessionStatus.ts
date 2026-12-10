@@ -45,7 +45,6 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
     updated_at: d.updated_at,
     started_at: d.started_at,
     stage_started_at: d.stage_started_at,
-    waited_ms: d.waited_ms,
     audio_s: d.audio_s,
     progress_next: d.progress_next,
     stage_expected_s: d.stage_expected_s,
@@ -58,7 +57,6 @@ export function detailToDoc(d: Detail): SessionStatusDoc {
  */
 export function useProgress(doc: SessionStatusDoc | null, uploadFraction?: number | null): DerivedProgress | null {
   const [now, setNow] = useState(() => Date.now());
-  // Elapsed ticks in every state but awaiting_input and the finished/hidden ones; the % only moves in timed states (deriveProgress).
   const timed = doc !== null && (isTimedState(doc.state) || (isUploadState(doc.state) && doc.started_at != null));
   useEffect(() => {
     if (!timed) return;

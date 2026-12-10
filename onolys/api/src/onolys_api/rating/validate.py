@@ -140,10 +140,7 @@ def build_rating_schema(protocol: dict[str, Any]) -> dict[str, Any]:
         "$id": f"https://onolys.invalid/schemas/{protocol['id']}-{protocol['version']}/"
                "rating.schema.json",
         "title": f"{protocol['id'].upper()} {protocol['version']} rating card",
-        "$comment": (
-            "Partial ratings use protocol item IDs for globals and counts. "
-            "The API requires a nonblank change_goal on final submission."
-        ),
+        "$comment": "Partial ratings use protocol item IDs for globals and counts. The API requires a nonblank change_goal on final submission.",  # noqa: E501
         "type": "object",
         "additionalProperties": False,
         "properties": {

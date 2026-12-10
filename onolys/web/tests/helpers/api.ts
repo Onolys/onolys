@@ -9,7 +9,7 @@ export function sessionDetail(overrides: Partial<Schemas["SessionDetail"]> = {})
   return {
     id: "s1", status: "created", created_at: AT, updated_at: AT,
     language: "auto", n_runs: 1, progress: 0, links: {}, warnings: [],
-    flags: { transcript_ready: false, speaker_confirmed: false, rating_submitted: false, has_rating: false },
+    flags: { transcript_ready: false, rating_submitted: false, has_rating: false },
     ...overrides,
   };
 }
@@ -22,7 +22,7 @@ export function reportView(overrides: Partial<Schemas["ReportView"]> = {}): Sche
 export function uploadLimits(overrides: Partial<Schemas["UploadLimits"]> = {}): Schemas["UploadLimits"] {
   return {
     max_bytes: 1024 * 1024, max_duration_s: 60, interview_max_duration_s: 60,
-    short_warning_s: 10, transcript_max_bytes: 1024 * 1024, transcript_min_words: 50,
+    short_warning_s: 10,
     session_title_max_chars: 200, coded_max_duration_s: 25 * 60, extensions: ["mp3"], mime_types: ["audio/mpeg"],
     ...overrides,
   };

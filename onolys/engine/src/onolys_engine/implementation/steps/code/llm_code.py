@@ -349,8 +349,7 @@ class _Pass:
                     or a.total == 0 or a.dropped / a.total <= rate):
                 return a
         raise StepFailed(
-            f"batch {batch[0].id}-{batch[-1].id}: {a.dropped} of {a.total} utterances dropped "
-            "after one retry"
+            f'batch {batch[0].id}-{batch[-1].id}: {a.dropped} of {a.total} utterances dropped after one retry'  # noqa: E501
         )
 
     async def batch(self, batch: _Batch) -> list[_BatchAttempt]:

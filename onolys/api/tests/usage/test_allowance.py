@@ -573,16 +573,16 @@ def test_charge_log_only_for_committed_charge_or_cap_rejection(
         month = caps.utc_month()
         held = {**HELD, "month": month}
         fields = {"already_held": {"charge": held}, "exempt": {"interview_id": "i1"}}
-        resource_id = _session(repo, uid, state="created", **fields.get(outcome, {}))
+        resource_id = _session(repo, uid, state="uploading", **fields.get(outcome, {}))
         path = paths.session(resource_id)
         status = repo.client.document(paths.document(SESSION_STATUS_COLLECTION, resource_id))
-        status.set({"uid": uid, "state": "created"})
+        status.set({"uid": uid, "state": "uploading"})
         before = DEFAULTS.eval_month if outcome == "cap" else int(outcome == "already_held")
         _usage(repo, uid, month, runs=before)
 
         def submit():
             return transition_session(
-                repo, uid, resource_id, transition_plan(to="awaiting_input"), charge=DEFAULTS
+                repo, uid, resource_id, transition_plan(to="validating"), charge=DEFAULTS
             )
 
         expected = ErrorCode.MONTHLY_CAP_REACHED
@@ -633,7 +633,7 @@ def test_charge_log_only_for_committed_charge_or_cap_rejection(
     stored = repo.client.document(path).get()
     if kind == "session":
         assert usage.runs == after
-        state = "created" if outcome in {"cap", "rollback"} else "awaiting_input"
+        state = "uploading" if outcome in {"cap", "rollback"} else "validating"
         assert stored.to_dict()["state"] == state
         charge = held if outcome in {"success", "already_held"} else None
         assert stored.to_dict().get("charge") == charge

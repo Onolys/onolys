@@ -17,11 +17,12 @@ CONTRACT_CODES = (
     "transcript_invalid", "transcript_too_large", "invalid_parameters", "output_invalid",
     "body_too_large", "rate_limited", "not_found", "method_not_allowed", "cors_rejected",
     "request_rejected", "upstream_unavailable", "deadline_exceeded", "internal_error",
-    "run_failed", "unauthenticated", "forbidden", "invalid_state", "rating_final",
+    "run_failed", "unauthenticated", "forbidden", "invalid_state", "change_goal_required", "rating_final",
     "unsupported_audio", "audio_too_long", "audio_too_large", "audio_unreadable", "no_speech",
     "speakers_not_separated", "transcription_failed", "rating_invalid", "monthly_cap_reached",
     "interview_cap_reached", "email_unverified", "conflict", "interview_too_long",
     "email_unavailable", "feature_disabled", "no_access", "provider_credits_exhausted",
+    "clinician_detection_failed",
     "email_unconfigured", "email_send_failed", "auth_links_failed", "enqueue_failed",
     "configuration_error", "attempts_exhausted", "scheduler_error",
 )
@@ -40,6 +41,9 @@ def test_member_shape(member):
     assert 400 <= member.http_status <= 599
     assert member.category in {FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE}
     assert isinstance(member.refund, bool)
+    assert isinstance(member.job_only, bool) and isinstance(member.eval_error, bool)
+    assert isinstance(member.log_only, bool)
+    assert not (member.eval_error and member.job_only)
     assert ErrorCode.from_code(member.code) is member
     assert ErrorCode(member.code) is member
 
@@ -106,3 +110,16 @@ def test_error_codes_doc_table_matches_the_registry():
         # read, so it must stay the default, `refund=True`; only `no_speech` is `No`
         expected = {"Yes": True, "No": False, "n.a.": True}[refund]
         assert member.refund is expected, member.code
+
+
+def test_eval_error_codes_are_the_eval_only_ones():
+    assert {m.code for m in ErrorCode if m.eval_error} == {
+        "empty_transcript", "transcript_invalid", "transcript_too_large",
+        "enqueue_failed", "configuration_error", "attempts_exhausted", "scheduler_error",
+    }
+
+
+def test_log_only_codes_are_the_email_log_codes():
+    assert {m.code for m in ErrorCode if m.log_only} == {
+        "email_unconfigured", "email_send_failed", "auth_links_failed",
+    }
