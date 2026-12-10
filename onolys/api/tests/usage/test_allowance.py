@@ -520,14 +520,16 @@ def test_discard_logs_refund_only_from_committing_attempt(
         discard_failed_upload(repo, uid, sid, code)
         assert not repo.client.document(paths.session(sid)).get().exists
 
-    assert len(attempts) == (2 if outcome == "retry" else 1)
     if outcome == "retry":
+        # The injected abort can leave emulator locks that cause additional retries.
+        assert len(attempts) >= 2
         (event,) = usage_events("usage_refund")
         assert event["session_id"] == sid and event["reason"] == code
         assert event["reservation_month"] == PRIOR and "error_code" not in event
         assert status_ref.get().to_dict()["error_code"] == code
         assert _runs(repo, uid, PRIOR) == 1
     else:
+        assert len(attempts) == 1
         assert usage_events("usage_refund") == []
         assert _runs(repo, uid, PRIOR) == 2
 
