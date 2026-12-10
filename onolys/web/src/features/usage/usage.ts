@@ -27,10 +27,10 @@ export function usageLeftText(period: Period): string {
   return `${remaining(period)} of ${period.cap} left this month`;
 }
 
-/** When the monthly cap resets, for display (a date such as "Dec 1, 2026"). */
+/** Display the calendar date of the monthly reset in UTC. */
 export function formatResetDate(resetsAt: string | undefined): string | undefined {
   if (!resetsAt || Number.isNaN(new Date(resetsAt).getTime())) return undefined;
-  return formatDate(resetsAt);
+  return `${formatDate(resetsAt, { timeZone: "UTC" })} (UTC)`;
 }
 
 /** The reset date of an exhausted period, for display. */

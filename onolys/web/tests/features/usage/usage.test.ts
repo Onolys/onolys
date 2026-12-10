@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockingPeriod, formatBlockingReset, remaining, usageLeftText, type Period, type Usage } from "@/features/usage/usage";
+import { blockingPeriod, formatBlockingReset, formatResetDate, remaining, usageLeftText, type Period, type Usage } from "@/features/usage/usage";
 
 const p = (used: number, cap: number): Period => ({ used, cap, resets_at: "2026-12-01T00:00:00.000Z" });
 const usage = (e: Period, i: Period = p(0, 5)): Usage => ({ eval: { month: e }, interview: { month: i } });
@@ -31,7 +31,11 @@ describe("usageLeftText", () => {
 
 describe("formatBlockingReset", () => {
   it("is undefined with no blocking period", () => expect(formatBlockingReset(null)).toBeUndefined());
-  it("is the reset date for the monthly cap", () => {
-    expect(formatBlockingReset({ period: p(1, 1) })).toMatch(/2026/);
+  it("uses the UTC date for a reset at midnight UTC", () => {
+    expect(formatBlockingReset({ period: p(1, 1) })).toBe("Dec 1, 2026 (UTC)");
+  });
+  it("omits an unavailable reset date", () => {
+    expect(formatResetDate(undefined)).toBeUndefined();
+    expect(formatResetDate("invalid")).toBeUndefined();
   });
 });

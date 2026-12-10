@@ -109,9 +109,15 @@ export function NewSessionPage() {
       }
       const id = created.current.id;
       if (!goalSaved.current.has(id)) {
-        await saveGoal(client, id, goal);
+        try {
+          await saveGoal(client, id, goal);
+        } catch (error) {
+          track("goal_save", { outcome: "error", reason: reasonForError(error) });
+          throw error;
+        }
         goalSaved.current.add(id);
         setSavedId(id);
+        track("goal_save", { outcome: "success" });
       }
       try {
         if (kind === "transcript") {

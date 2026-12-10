@@ -164,7 +164,7 @@ describe("New session form", () => {
   it("blocks audio and transcript on direct entry until coding units become available", async () => {
     server.use(respond.usage(usage({ eval: { month: { used: 20, cap: 20, resets_at: "2027-01-01T00:00:00Z" } } })));
     const { queryClient } = await open();
-    expect(await screen.findByText(/reached this month's limit/i)).toHaveTextContent(/resets on .+2027/);
+    expect(await screen.findByText(/reached this month's limit/i)).toHaveTextContent("It resets on Jan 1, 2027 (UTC).");
     expect(screen.getByLabelText("Audio recording")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     await userEvent.click(screen.getByRole("radio", { name: "Transcript" }));
@@ -227,7 +227,10 @@ describe("New session form", () => {
     await goal();
     await userEvent.click(screen.getByRole("button", { name: /start/i }));
     await waitFor(() => expect(here(router)).toBe(`/sessions/${SID}`));
-    expect(track).toHaveBeenCalledExactlyOnceWith("session_create", { kind: "recording", outcome: "success" });
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "recording", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
+    ]);
     const id = here(router).split("/")[2]!;
     const job = getJob(id);
     expect(job).toBeDefined();
@@ -244,6 +247,7 @@ describe("New session form", () => {
     expect(transport.complete).toHaveBeenCalledOnce();
     expect(vi.mocked(track).mock.calls).toEqual([
       ["session_create", { kind: "recording", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
       ["upload_transfer", { outcome: "success" }],
       ["upload_complete", { outcome: "success" }],
     ]);
@@ -261,12 +265,13 @@ describe("New session form", () => {
     await goal();
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
 
-    expect(await screen.findByText(/resets on .+2027/i)).toBeInTheDocument();
+    expect(await screen.findByText(/resets on Jan 1, 2027 \(UTC\)/i)).toBeInTheDocument();
     expect(here(router)).toBe(`/sessions/${SID}`);
     const job = getJob(SID);
     expect(job?.getState().phase).toBe("failed");
     expect(vi.mocked(track).mock.calls).toEqual([
       ["session_create", { kind: "recording", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
       ["upload_transfer", { outcome: "success" }],
       ["upload_complete", { outcome: "error", reason: "cap_reached" }],
     ]);
@@ -275,7 +280,7 @@ describe("New session form", () => {
     await waitFor(() => expect(job?.getState().phase).toBe("done"));
     expect(transport.received).toHaveBeenCalledOnce();
     expect(transport.complete).toHaveBeenCalledOnce();
-    await waitFor(() => expect(vi.mocked(track).mock.calls.slice(3)).toEqual([
+    await waitFor(() => expect(vi.mocked(track).mock.calls.slice(4)).toEqual([
       ["upload_retry", { outcome: "success" }],
     ]));
   });
@@ -494,6 +499,10 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(await screen.findByText("Shorten the change goal and try again.")).toBeInTheDocument();
     expect(audio()).toHaveLength(0);
     expect(here(router)).toBe("/sessions/new");
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ["session_create", { kind: "recording", outcome: "success" }],
+      ["goal_save", { outcome: "error", reason: "invalid_input" }],
+    ]);
   });
 
   it("409 rating_final on the PUT counts as success and audio goes on", async () => {
@@ -527,6 +536,7 @@ describe("New session form: change goal + one submit (flag off)", () => {
     expect(mine().filter((c) => c.m === "POST" && c.path === "/v1/sessions")).toHaveLength(1);
     expect(vi.mocked(track).mock.calls).toEqual([
       ["session_create", { kind: "recording", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
       ["upload_transfer", { outcome: "error", reason: "upstream" }],
       ["upload_transfer", { outcome: "success" }],
       ["upload_complete", { outcome: "success" }],
@@ -706,8 +716,10 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     expect(here(router)).not.toContain(orphan!);
     expect(vi.mocked(track).mock.calls).toEqual([
       ["session_create", { kind: "transcript", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
       ["transcript_submit", { outcome: "error", reason: "invalid_file" }],
       ["session_create", { kind: "transcript", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
       ["transcript_submit", { outcome: "success" }],
     ]);
   });
@@ -722,12 +734,13 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     await pickTranscript(new File(["Alex: Hello\nSam: Hi"], "visit.txt"));
     await userEvent.click(startBtn());
 
-    expect(await screen.findByText(/resets on .+2027/i)).toBeInTheDocument();
+    expect(await screen.findByText(/resets on Jan 1, 2027 \(UTC\)/i)).toBeInTheDocument();
     expect(here(router)).toBe("/sessions/new");
     expect(startBtn()).toBeDisabled();
     expect(deletes()).toHaveLength(0);
     expect(vi.mocked(track).mock.calls).toEqual([
       ["session_create", { kind: "transcript", outcome: "success" }],
+      ["goal_save", { outcome: "success" }],
       ["transcript_submit", { outcome: "error", reason: "cap_reached" }],
     ]);
 
@@ -739,7 +752,7 @@ describe("New session form: prepare failures (M-8, C10, C19)", () => {
     await arrived(router);
     expect(creates()).toHaveLength(1);
     expect(calls.filter((c) => c.m === "PUT" && c.path.endsWith("/rating"))).toHaveLength(1);
-    expect(vi.mocked(track).mock.calls.slice(2)).toEqual([
+    expect(vi.mocked(track).mock.calls.slice(3)).toEqual([
       ["transcript_submit", { outcome: "success" }],
     ]);
   });
