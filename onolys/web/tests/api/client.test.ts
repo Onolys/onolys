@@ -77,7 +77,7 @@ describe("401 handling", () => {
   it("replays a request body on the retry", async () => {
     const bodies: unknown[] = [];
     server.use(
-      http.post(`${BASE}/sessions/s1/speakers/confirm`, async ({ request }) => {
+      http.post(`${BASE}/sessions`, async ({ request }) => {
         bodies.push(await request.json());
         if (request.headers.get("authorization") === "Bearer stale")
           return HttpResponse.json(errBody(401, "unauthenticated"), { status: 401 });
@@ -85,12 +85,9 @@ describe("401 handling", () => {
       }),
     );
     const { client } = setup();
-    const res = await client.POST("/sessions/{id}/speakers/confirm", {
-      params: { path: { id: "s1" } },
-      body: { clinician_speaker: "spk_0" },
-    });
+    const res = await client.POST("/sessions", { body: { title: "Visit" } });
     expect(res.data?.session.id).toBe("s1");
-    expect(bodies).toEqual([{ clinician_speaker: "spk_0" }, { clinician_speaker: "spk_0" }]);
+    expect(bodies).toEqual([{ title: "Visit" }, { title: "Visit" }]);
   });
 
   it("signs out (once) after a second 401 and never retries a third time", async () => {

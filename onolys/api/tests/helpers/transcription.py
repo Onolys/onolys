@@ -22,8 +22,8 @@ from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.utils.config import Settings
-from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.constants import MITI_EVALUATION
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 from onolys_api.utils.paths import canonical_key
 

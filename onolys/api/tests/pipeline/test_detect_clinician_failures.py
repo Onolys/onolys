@@ -1,6 +1,5 @@
 """R6: how a failed clinician detection maps to a public code."""
 
-from types import SimpleNamespace
 
 import pytest
 from onolys_engine import (
