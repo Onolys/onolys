@@ -137,7 +137,7 @@ STATUS_TEXT = {
     ),
     404: "`not_found`: no such resource for this user (never 403, so ids cannot be probed)",
     409: (
-        "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"  # noqa: E501
+        "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"  # noqa: E501
     ),
     422: (
         "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span` or `session_too_long`"  # noqa: E501

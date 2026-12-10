@@ -101,7 +101,7 @@ class ErrorCode(Enum):
     )
     RATING_FINAL = (
         "rating_final", 409, _P,
-        "The rating is final once submitted and cannot be changed or re-run.",
+        "The rating cannot be changed after submission.",
     )
     UNSUPPORTED_AUDIO = ("unsupported_audio", 422, _U, "The audio type is not supported.")
     AUDIO_TOO_LONG = ("audio_too_long", 422, _U, "The recording is too long.")

@@ -1170,7 +1170,7 @@ export interface components {
             stage_started_at?: string | null;
             /**
              * Started At
-             * @description First entry to uploading (a re-run: its start); null before
+             * @description First entry to uploading. Null before uploading begins.
              */
             started_at?: string | null;
             /**
@@ -2094,7 +2094,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
+            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2418,7 +2418,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
+            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2505,7 +2505,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
+            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3060,7 +3060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
+            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3149,7 +3149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
+            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3234,7 +3234,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run */
+            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
             409: {
                 headers: {
                     [name: string]: unknown;

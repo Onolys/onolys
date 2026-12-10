@@ -16,7 +16,7 @@ export interface SessionStatusDoc {
   latest_report_version: number | null;
   updated_at: string;
   /** Progress fields: PHI-free numbers and ISO timestamps. */
-  /** First entry to `uploading` (a re-run: its start); null before. */
+  /** First entry to `uploading`. Null before uploading begins. */
   started_at: string | null;
   /** When the current state was entered. */
   stage_started_at: string | null;

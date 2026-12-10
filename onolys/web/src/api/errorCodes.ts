@@ -199,7 +199,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
     withLimits: (limits) =>
       `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
   },
-  [ApiErrorCode.RATING_FINAL]: { message: "Your rating is final. It can't be changed or run again." },
+  [ApiErrorCode.RATING_FINAL]: { message: "You can't change your rating after you submit it." },
   [ApiErrorCode.CONFLICT]: { message: "That request clashes with an earlier one. Refresh and try again." },
   // Server-side and transport-level failures: no detail for the user.
   [ApiErrorCode.INTERNAL_ERROR]: GENERIC,

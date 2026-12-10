@@ -123,7 +123,7 @@ class SessionDetail(BaseModel):
         None, description="Did the session end (cancelled or failed) still holding a unit; null n/a"
     )
     started_at: datetime | None = Field(
-        None, description="First entry to uploading (a re-run: its start); null before"
+        None, description="First entry to uploading. Null before uploading begins."
     )
     stage_started_at: datetime | None = Field(None, description="Entered the current state")
     waited_ms: int = Field(0, description="Total milliseconds spent waiting for the user input")

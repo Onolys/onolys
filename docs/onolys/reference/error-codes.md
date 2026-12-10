@@ -56,7 +56,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `unauthenticated` | 401 | `permanent_internal` | Authentication required. | n.a. | Missing, invalid or expired bearer token (`401`). |
 | `forbidden` | 403 | `permanent_internal` | Not allowed. | n.a. | A `403` with no more specific code. |
 | `invalid_state` | 409 | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio complete with no upload (`409`). The live-interview relay sends it when the interview is no longer live. |
-| `rating_final` | 409 | `permanent_internal` | The rating is final once submitted and cannot be changed or re-run. | n.a. | Rating change after the report is ready (`409`). |
+| `rating_final` | 409 | `permanent_internal` | The rating cannot be changed after submission. | n.a. | Attempt to submit a final rating after submission or once a report exists (`409`). |
 | `unsupported_audio` | 422 | `user_file` | The audio type is not supported. | Yes | The type is not supported when an upload is requested (`422`), or the file is not a supported audio format or has a video stream (upload discarded). |
 | `audio_too_long` | 422 | `user_file` | The recording is too long. | Yes | Recording longer than the speech-to-text provider's limit (upload discarded). |
 | `audio_too_large` | 422 | `user_file` | The audio file is larger than 300 MB. | Yes | The declared size at upload request (`422`) or the stored object is over the upload size limit (upload discarded). |
@@ -82,9 +82,7 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `attempts_exhausted` | 500 | `permanent_internal` | The worker could not finish this unit within its allowed processing attempts. | n.a. | An Eval cell has reached its worker attempt limit. |
 | `scheduler_error` | 503 | `transient` | The service could not safely start or check this unit after repeated attempts. | n.a. | An Eval cell exceeded its scheduler error budget. |
 
-The product worker gives a retryable failure one automatic retry through Cloud Tasks. If that
-attempt fails, the worker records the terminal failure. Permanent internal failures and input
-failures are terminal on the first attempt. [Worker retry policy](../../../onolys/api/src/onolys_api/tasks/runner.py)
+When the product worker handles a retryable failure, Cloud Tasks can retry it once. The worker records a terminal failure if it handles another failure on the final attempt. Permanent internal failures and input failures are terminal on the first attempt. If delivery attempts are exhausted without a worker recording the outcome, stale-session recovery settles the stuck work. [Worker retry policy](../../../onolys/api/src/onolys_api/tasks/runner.py) · [Stale-session recovery](../../../onolys/api/src/onolys_api/sessions/sweep.py)
 
 An upload rejected by the file checks leaves no session: the session and its audio are deleted, and a status document with the code stays for 7 days. [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py)
 

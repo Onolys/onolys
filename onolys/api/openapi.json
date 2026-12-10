@@ -1535,7 +1535,7 @@
                 "type": "null"
               }
             ],
-            "description": "First entry to uploading (a re-run: its start); null before",
+            "description": "First entry to uploading. Null before uploading begins.",
             "title": "Started At"
           },
           "status": {
@@ -3056,7 +3056,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -3471,7 +3471,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -3584,7 +3584,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -4316,7 +4316,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -4435,7 +4435,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {
@@ -4544,7 +4544,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the report is ready, so the rating can no longer be changed or re-run"
+            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
           },
           "422": {
             "content": {

@@ -265,7 +265,7 @@
         }
       ],
       "default": null,
-      "description": "First entry to uploading (a re-run: its start); null before",
+      "description": "First entry to uploading. Null before uploading begins.",
       "title": "Started At"
     },
     "status": {
