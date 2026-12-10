@@ -5,6 +5,7 @@ from helpers.app import AUTH, client
 from helpers.repository import list_runs
 from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, start
 from helpers.scheduler import group, tick
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.constants import DETECT_ENGINE, MAX_UNITS
 from onolys_eval_backend.matrix import RunTooLarge, plan_units
@@ -88,7 +89,7 @@ def test_chat_jev_kind_mismatch_is_still_422_for_coding(services):
     c = client(services=services)
     response = start(c, engines=["miti"], selection=SELECTION_JEV)
     assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "model_kind_mismatch"
+    assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
     assert list_runs(services.repository) == {}
 
 
