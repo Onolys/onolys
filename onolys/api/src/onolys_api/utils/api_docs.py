@@ -20,12 +20,6 @@ EXTRA: dict[str, tuple[int, ...]] = {
     "getTranscript": (409,),
     "createInterview": (422,),
 }
-# Registry rows that are log-only email delivery failures: they never reach a client (the verify
-# route answers `email_unavailable`, the reset task only logs), so no reply lists them.
-NOT_ON_PRODUCT_API = frozenset({
-    ErrorCode.EMAIL_UNCONFIGURED.code, ErrorCode.EMAIL_SEND_FAILED.code,
-    ErrorCode.AUTH_LINKS_FAILED.code,
-})
 # Operations whose reply shows a failed job's error code, and the field that carries it.
 STATUS_CHECKS = {"getSession": "error.code", "listSessions": "error_code"}
 _REF = {"$ref": "#/components/schemas/ErrorResponse"}
@@ -37,7 +31,7 @@ def _reply_text(status: int) -> str:
         f"- `{m.code}`: {m.message}"
         for m in ErrorCode
         if m.http_status == status and not m.job_only
-        and not m.eval_error and m.code not in NOT_ON_PRODUCT_API
+        and not m.eval_error and not m.log_only
     )
 
 
@@ -46,7 +40,7 @@ def _job_text(field: str) -> str:
     codes = "\n".join(
         f"- `{m.code}`: {m.message}"
         for m in ErrorCode
-        if m.job_only and not m.eval_error and m.code not in NOT_ON_PRODUCT_API
+        if m.job_only and not m.eval_error and not m.log_only
     )
     return (
         f"\n\nA job that fails in the background still answers `200`, with `status: failed` and "

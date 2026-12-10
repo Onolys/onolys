@@ -42,6 +42,7 @@ def test_member_shape(member):
     assert member.category in {FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE}
     assert isinstance(member.refund, bool)
     assert isinstance(member.job_only, bool) and isinstance(member.eval_error, bool)
+    assert isinstance(member.log_only, bool)
     assert not (member.eval_error and member.job_only)
     assert ErrorCode.from_code(member.code) is member
     assert ErrorCode(member.code) is member
@@ -115,4 +116,10 @@ def test_eval_error_codes_are_the_eval_only_ones():
     assert {m.code for m in ErrorCode if m.eval_error} == {
         "empty_transcript", "transcript_invalid", "transcript_too_large",
         "enqueue_failed", "configuration_error", "attempts_exhausted", "scheduler_error",
+    }
+
+
+def test_log_only_codes_are_the_email_log_codes():
+    assert {m.code for m in ErrorCode if m.log_only} == {
+        "email_unconfigured", "email_send_failed", "auth_links_failed",
     }

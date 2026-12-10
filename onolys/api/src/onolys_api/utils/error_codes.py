@@ -15,6 +15,7 @@ Each `ErrorCode` member carries, beside the wire value, everything the API knows
   replies with it. The per-endpoint reply docs list only the codes where this is False.
 - `eval_error`: True when only the eval site raises the code, never the product API. The product's
   endpoint docs skip these codes.
+- `log_only`: True when the code is logged server-side only and never returned to a client.
 
 The wire enum of the public error contract (`ErrorDetailModel.code`), the messages and kinds of
 task failures, and the retryable codes all derive from this table. Member order is the order of
@@ -45,6 +46,7 @@ class ErrorCode(Enum):
     refund: bool
     job_only: bool
     eval_error: bool
+    log_only: bool
 
     def __new__(
         cls,
@@ -55,6 +57,7 @@ class ErrorCode(Enum):
         refund: bool = True,
         job_only: bool = False,
         eval_error: bool = False,
+        log_only: bool = False,
     ):
         """Store the wire value as the member's value, so `ErrorCode("no_speech")` also works."""
         member = object.__new__(cls)
@@ -66,6 +69,7 @@ class ErrorCode(Enum):
         member.refund = refund
         member.job_only = job_only
         member.eval_error = eval_error
+        member.log_only = log_only
         return member
 
     @classmethod
@@ -188,9 +192,18 @@ class ErrorCode(Enum):
         "Something went wrong on our side. Run again.",
         True, True,  # refund, job_only
     )
-    EMAIL_UNCONFIGURED = ("email_unconfigured", 503, _P, "Email is not configured.")
-    EMAIL_SEND_FAILED = ("email_send_failed", 503, _P, "The email could not be sent.")
-    AUTH_LINKS_FAILED = ("auth_links_failed", 503, _P, "The sign-in link could not be created.")
+    EMAIL_UNCONFIGURED = (
+        "email_unconfigured", 503, _P, "Email is not configured.",
+        True, False, False, True,  # refund, job_only, eval_error, log_only
+    )
+    EMAIL_SEND_FAILED = (
+        "email_send_failed", 503, _P, "The email could not be sent.",
+        True, False, False, True,  # refund, job_only, eval_error, log_only
+    )
+    AUTH_LINKS_FAILED = (
+        "auth_links_failed", 503, _P, "The sign-in link could not be created.",
+        True, False, False, True,  # refund, job_only, eval_error, log_only
+    )
     ENQUEUE_FAILED = (
         "enqueue_failed", 503, _T, "Run failed to start: could not queue it for processing.",
         True, False, True,  # refund, job_only, eval_error

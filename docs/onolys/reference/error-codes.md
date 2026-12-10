@@ -6,7 +6,7 @@ Every public error code, what it means, and whether a failed session gets its mo
 
 ## The registry
 
-Each `ErrorCode` member holds seven things:
+Each `ErrorCode` member holds eight things:
 
 - `code`: the lowercase wire value in `details[].code` and in a failed session's `error_code`. It never changes.
 - `http_status`: the HTTP status of a response with this code. Raising is `raise ApiError(ErrorCode.X)`; the status comes from here. For a code that only fails a session, it is the status the code would have as a response.
@@ -14,7 +14,8 @@ Each `ErrorCode` member holds seven things:
 - `message`: the one user-facing wording: fixed, plain, no instance values. Every response and failed session shows exactly this text; no call site writes its own.
 - `refund`: whether a session that fails with this code gets its unit back.
 - `job_only`: `True` for a code that only happens inside background work and shows on a failed session's `error`; no endpoint replies with it. Reading such a session still answers `200` with `status: failed`. The API reference generates its per-status error docs from this table: a status lists the codes with `job_only` off, and the session status endpoints list the `job_only` codes as the possible `error.code`.
-- `eval_error`: `True` for a code only the eval site raises (transcript upload and run/cell failures), never the product API. The generated API reference skips these codes. The log-only email codes (`email_unconfigured`, `email_send_failed`, `auth_links_failed`) never reach a client either, and are still skipped via `NOT_ON_PRODUCT_API` in [`utils/api_docs.py`](../../../onolys/api/src/onolys_api/utils/api_docs.py).
+- `eval_error`: `True` for a code only the eval site raises (transcript upload and run/cell failures), never the product API. The generated API reference skips these codes.
+- `log_only`: `True` for a code that is logged server-side only and never returned to a client (`email_unconfigured`, `email_send_failed`, `auth_links_failed`). The generated API reference skips these codes.
 
 Facts about one failure go in the structured response fields (`issue`, `period`) or in the log. `ApiError` and `TaskError` take an optional internal `detail`: a message built with the real values of this failure (for example `f"recording size {size} exceeds limit {limit}"`), never transcript text, filenames, emails or raw user ids. They also take `exc`, the cause. `detail` and `exc` are logged together in one event, whenever either is present, and are never in the response body. The log handler reduces the exception to its class name, so its text and traceback never reach the logs.
 
