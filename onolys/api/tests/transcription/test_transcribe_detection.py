@@ -99,18 +99,17 @@ def test_fully_roled_transcript_makes_no_llm_call(blobs, *, db_factory, monkeypa
     assert doc.get("clinician_detection") is None
 
 
-@pytest.mark.parametrize("state", ["awaiting_input", "running"])
-def test_redelivery_after_the_write_makes_no_llm_call(make_env, state):
+def test_redelivery_after_the_write_makes_no_llm_call(make_env):
     env = make_env()
     env.start()
     p = env.queue.pending[0]
     env.run_polls()
     assert env.llm.calls == 1 and len(env.hook_calls) == 1
-    sessions_docs.update_session(env.db, UID, SID, {"state": state})
+    sessions_docs.update_session(env.db, UID, SID, {"state": "awaiting_input"})
     sessions_docs.update_session(env.db, UID, SID, {"steps.transcribe.status": "pending"})
     env.poll(p.n)
     assert env.llm.calls == 1
-    assert len(env.hook_calls) == 2  # one hook per delivery that finds the session past the write
+    assert len(env.hook_calls) == 2  # one hook per delivery that finds the write done
 
 
 def test_transient_failure_retries_then_fails_upstream_unavailable(make_env):

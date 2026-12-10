@@ -55,7 +55,7 @@ describe("messageFor", () => {
   it("uses the exact copy the spec names for the transcription codes", () => {
     expect(messageFor("no_speech")).toBe("We couldn't hear enough speech in this recording");
     expect(messageFor("speakers_not_separated")).toBe(
-      "We couldn't tell the two speakers apart in this recording",
+      "We couldn't tell the two speakers apart",
     );
     expect(messageFor("transcription_failed")).toBe("Transcription didn't finish");
   });

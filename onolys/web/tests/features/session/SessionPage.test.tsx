@@ -549,7 +549,7 @@ describe("session page: failure cards", () => {
     ["unsupported_audio", /can't use this file type/i],
     ["audio_unreadable", /couldn't read this audio file/i],
     ["no_speech", /couldn't hear enough speech in this recording/i],
-    ["speakers_not_separated", /couldn't tell the two speakers apart in this recording/i],
+    ["speakers_not_separated", /couldn't tell the two speakers apart/i],
     ["transcription_failed", /Transcription didn't finish/i],
   ] as const)("user_file %s: per-code text, Reference, Upload a different file", async (code, message) => {
     const { sid, card } = await show({ error_kind: "user_file", counted: false }, code);
