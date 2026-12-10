@@ -123,7 +123,7 @@ def test_discard_unlinks_the_interview_so_it_can_link_again(repo):
 
 def test_a_second_transcript_put_loses_the_created_check(repo):
     make(repo, state="created")
-    plan = m.transition_plan(to="awaiting_input", step=None, only_from=("created",))
+    plan = m.transition_plan(to="awaiting_input", step=None)
     sessions_lifecycle.transition_session(repo, UID, SID, plan, children=(("transcripts/current", {"n": 1}, False),))
     with pytest.raises(ApiError) as e:
         sessions_lifecycle.transition_session(repo,

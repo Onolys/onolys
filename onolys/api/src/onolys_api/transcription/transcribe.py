@@ -309,7 +309,7 @@ def make_transcribe_handler(
         # the one write: roles, detection and `awaiting_input` commit together
         advance(ctx.db, uid, sid, to=SESSION_AWAITING_INPUT, step=None,
                 flags={"transcript_ready": True},
-                only_from=(SESSION_TRANSCRIBING,), extra_fields=stored)  # fmt: skip
+                extra_fields=stored)  # fmt: skip
         finish(ctx)
         first_run_hook(ctx.db, ctx.queue, uid, sid)
 

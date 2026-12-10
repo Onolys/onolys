@@ -58,7 +58,6 @@ def test_unlabelled_transcript_is_detected_and_written_once(make_env):
     detection = (env.db.client.document(paths.session(SID)).get().to_dict())["clinician_detection"]
     assert detection["speaker"] == "S1" and detection["model"] and "metrics" in detection
     assert len(writes) == 1 and writes[0]["to"] == "awaiting_input"
-    assert writes[0]["only_from"] == ("transcribing",)
     assert set(writes[0]["extra_fields"]) == {"clinician_speaker", "clinician_detection"}
     assert env.hook_calls == [(UID, SID)]
 

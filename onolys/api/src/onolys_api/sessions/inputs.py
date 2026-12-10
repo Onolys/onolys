@@ -63,7 +63,7 @@ def store_transcript(
         transition_session(db,
             uid, sid,
             transition_plan(
-                to=SESSION_AWAITING_INPUT, step=None, only_from=(SESSION_CREATED,),
+                to=SESSION_AWAITING_INPUT, step=None,
                 flags={"transcript_ready": True},
                 extra_fields={
                     "clinician_speaker": clinician, "stt": None,

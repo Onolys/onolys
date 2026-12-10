@@ -88,7 +88,6 @@ def transition_plan(
     flags: dict[str, bool] | None = None,
     stage_done: str | None = None,
     latest_report_version: int | None | Any = _KEEP,
-    only_from: tuple[str, ...] | None = None,
     extra_fields: dict[str, Any] | None = None,
     guard: Callable[[SessionDoc], None] | None = None,
 ) -> Plan:
@@ -96,8 +95,8 @@ def transition_plan(
 
     It gets the freshly read session and status and returns the field updates (or None for
     "nothing to write"). It raises for a refused move (409 invalid_state), so the check and the
-    write see the same state. `only_from`: the session must be in one of these states.
-    `extra_fields`: more session-only fields. `guard`: an extra check on the session.
+    write see the same state. `extra_fields`: more session-only fields. `guard`: an extra check
+    on the session.
     A change without `to` on a `deleting` session is a 404, on a `cancelled` one a 409."""
     if to == c.SESSION_FAILED and (error is _KEEP or error is None):
         raise ValueError("a failed session needs an error")
@@ -114,8 +113,6 @@ def transition_plan(
             return None  # a second Delete (or the cleanup task) finds it already marked
         else:
             check_transition(session.state, to)
-        if only_from is not None and session.state not in only_from:
-            raise invalid_state()
         if guard is not None:
             guard(session)
         return _build_fields(
@@ -181,7 +178,6 @@ def advance(
     flags: dict[str, bool] | None = None,
     stage_done: str | None = None,
     latest_report_version: int | None | Any = _KEEP,
-    only_from: tuple[str, ...] | None = None,
     extra_fields: dict[str, Any] | None = None,
 ) -> None:
     """Apply one change to the session and mirror it to `session_status` in ONE db transaction
@@ -191,8 +187,7 @@ def advance(
     `to`: validated against TRANSITIONS (409 invalid_state). `step`: the stage label.
     `error`: the error (session.error + status.error_code); entering a non-failed state clears
     it unless given; `failed` requires one. `stage_done`: a stage finished or failed, adds its
-    weight. `only_from`: the session must be in one of these states (else 409 invalid_state).
-    `extra_fields`: more session-only fields, written in the same transaction.
+    weight. `extra_fields`: more session-only fields, written in the same transaction.
     Raises NotFoundError for another user's session.
     """
     from onolys_api.sessions import lifecycle
@@ -201,7 +196,7 @@ def advance(
         uid, sid,
         transition_plan(
             to=to, step=step, error=error, flags=flags, stage_done=stage_done,
-            latest_report_version=latest_report_version, only_from=only_from,
+            latest_report_version=latest_report_version,
             extra_fields=extra_fields,
         ),
     )  # fmt: skip
