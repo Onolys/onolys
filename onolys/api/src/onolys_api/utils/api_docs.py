@@ -44,8 +44,8 @@ def _job_text(field: str) -> str:
     )
     return (
         f"\n\nA job that fails in the background still answers `200`, with `status: failed` and "
-        f"`{field}` set to one of:\n{codes}\n\n"
-        "server and provider errors (500/503) can also fail a job."
+        f"`{field}` set to a code that only happens in a job:\n{codes}\n\n"
+        "Input errors (422) and server and provider errors (500/503) can also fail a job."
     )
 
 

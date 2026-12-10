@@ -103,4 +103,4 @@ An upload rejected by the file checks leaves no session: the session and its aud
 
 ## Changing a code
 
-Add or change a code in all three places in the same change: the `ErrorCode` member (code, HTTP status, category, message, refund, `job_only`), this table, and [`onolys/web/src/api/errorCodes.ts`](../../../onolys/web/src/api/errorCodes.ts). Regenerate the contracts after a change to the registry ([contract generation](../../contracts/README.md#generate-and-verify)). See [coding rule 23](../../rules/coding-rules.md).
+Add or change a code in all three places in the same change: the `ErrorCode` member (code, HTTP status, category, message, refund, `job_only`, `eval_error`, `log_only`), this table, and [`onolys/web/src/api/errorCodes.ts`](../../../onolys/web/src/api/errorCodes.ts). Regenerate the contracts after a change to the registry ([contract generation](../../contracts/README.md#generate-and-verify)). See [coding rule 23](../../rules/coding-rules.md).

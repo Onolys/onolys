@@ -192,7 +192,7 @@ export interface paths {
          * The caller's sessions, newest first (in-flight and failed included)
          * @description Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.
          *
-         *     A job that fails in the background still answers `200`, with `status: failed` and `error_code` set to one of:
+         *     A job that fails in the background still answers `200`, with `status: failed` and `error_code` set to a code that only happens in a job:
          *     - `output_invalid`: The engine returned an answer that did not match its schema.
          *     - `deadline_exceeded`: This took too long. Try again, or start a new session.
          *     - `run_failed`: The run failed. Start a new session.
@@ -205,7 +205,7 @@ export interface paths {
          *     - `provider_credits_exhausted`: Something went wrong on our side. Try again later.
          *     - `clinician_detection_failed`: Something went wrong on our side. Run again.
          *
-         *     server and provider errors (500/503) can also fail a job.
+         *     Input errors (422) and server and provider errors (500/503) can also fail a job.
          */
         get: operations["listSessions"];
         put?: never;
@@ -231,7 +231,7 @@ export interface paths {
          * Session status snapshot (the web app uses the session_status listener instead)
          * @description Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`).
          *
-         *     A job that fails in the background still answers `200`, with `status: failed` and `error.code` set to one of:
+         *     A job that fails in the background still answers `200`, with `status: failed` and `error.code` set to a code that only happens in a job:
          *     - `output_invalid`: The engine returned an answer that did not match its schema.
          *     - `deadline_exceeded`: This took too long. Try again, or start a new session.
          *     - `run_failed`: The run failed. Start a new session.
@@ -244,7 +244,7 @@ export interface paths {
          *     - `provider_credits_exhausted`: Something went wrong on our side. Try again later.
          *     - `clinician_detection_failed`: Something went wrong on our side. Run again.
          *
-         *     server and provider errors (500/503) can also fail a job.
+         *     Input errors (422) and server and provider errors (500/503) can also fail a job.
          */
         get: operations["getSession"];
         put?: never;
@@ -605,7 +605,7 @@ export interface components {
         };
         /**
          * CreateSessionRequest
-         * @description Settings for a new session built from a recording, transcript or practice interview.
+         * @description Settings for a new session built from a recording or practice interview.
          */
         CreateSessionRequest: {
             /** @description Optional: which web build, recorder and audio engine made the request */

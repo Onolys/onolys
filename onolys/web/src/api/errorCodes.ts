@@ -125,13 +125,9 @@ interface Presentation {
 const GENERIC: Presentation = { message: GENERIC_MESSAGE };
 
 const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
-  [ApiErrorCode.TRANSCRIPT_INVALID]: { message: "We couldn't read this transcript. Check its format and upload it again." },
-  [ApiErrorCode.TRANSCRIPT_TOO_LARGE]: {
-    message: "This transcript is larger than the upload limit. Upload a smaller file.",
-  },
-  [ApiErrorCode.EMPTY_TRANSCRIPT]: {
-    message: "The transcript needs more dialogue. Upload a longer transcript.",
-  },
+  [ApiErrorCode.TRANSCRIPT_INVALID]: GENERIC,
+  [ApiErrorCode.TRANSCRIPT_TOO_LARGE]: GENERIC,
+  [ApiErrorCode.EMPTY_TRANSCRIPT]: GENERIC,
   [ApiErrorCode.SESSION_TOO_LONG]: {
     message:
       "This session is too long to code. Upload a shorter recording, or set a narrower coded span on New session.",

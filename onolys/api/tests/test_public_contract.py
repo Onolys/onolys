@@ -126,7 +126,7 @@ def test_status_checks_list_every_job_only_code():
     for path, method in (("/v1/sessions/{id}", "get"), ("/v1/sessions", "get")):
         description = doc["paths"][path][method]["description"]
         assert set(_documented_codes(description)) == job, path
-        assert "server and provider errors (500/503) can also fail a job." in description
+        assert "Input errors (422) and server and provider errors (500/503) can also fail a job." in description
 
 
 def test_eval_error_and_log_only_codes_never_appear_in_product_docs():

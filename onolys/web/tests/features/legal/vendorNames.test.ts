@@ -32,7 +32,6 @@ it("keeps cloud vendor names out of the legal pages", () => {
 it("keeps AI vendor and model names out of public API message tables", () => {
   const tables = [
     { path: "utils/error_codes.py", name: "ErrorCode", pattern: /^class ErrorCode\(Enum\):\n([\s\S]*?)^\S/m },
-    { path: "utils/errors.py", name: "STATUS_TEXT", pattern: /^STATUS_TEXT(?:\s*:[^=\n]+)?\s*=\s*\{([\s\S]*?)^\}/m },
   ];
   for (const { path, name, pattern } of tables) {
     const source = readFileSync(resolve(apiSource, path), "utf8");

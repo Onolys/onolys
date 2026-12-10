@@ -30,7 +30,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class CreateSessionRequest(BaseModel):
-    """Settings for a new session built from a recording, transcript or practice interview."""
+    """Settings for a new session built from a recording or practice interview."""
     model_config = ConfigDict(extra="forbid")
 
     coded_span: CodedSpan | None = Field(

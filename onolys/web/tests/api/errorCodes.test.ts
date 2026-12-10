@@ -73,8 +73,8 @@ describe("messageFor", () => {
 
   it("uses served limits when known and actionable generic copy when unavailable", () => {
     const limits = uploadLimits();
-    expect(messageFor("transcript_too_large")).toContain("Upload a smaller file.");
-    expect(messageFor("empty_transcript")).toContain("Upload a longer transcript.");
+    expect(messageFor("transcript_too_large")).toBe(GENERIC_MESSAGE);
+    expect(messageFor("empty_transcript")).toBe(GENERIC_MESSAGE);
     expect(messageFor("audio_too_long", { limits })).toBe(
       "This recording is too long to upload. Upload a shorter recording.",
     );

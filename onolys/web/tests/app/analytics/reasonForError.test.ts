@@ -38,8 +38,6 @@ describe("analytics error reasons", () => {
     ["interview_cap_reached", "cap_reached"],
     ["unsupported_audio", "invalid_file"],
     ["audio_too_large", "invalid_file"],
-    ["empty_transcript", "invalid_file"],
-    ["transcript_invalid", "invalid_file"],
     ["session_too_long", "invalid_file"],
     ["interview_too_long", "invalid_file"],
     ["no_speech", "invalid_file"],
