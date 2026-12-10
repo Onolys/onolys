@@ -72,8 +72,7 @@ def globals_block(protocol_data: dict[str, Any]) -> str:
     for item in items_of(protocol_data, "global"):
         s = item["scale"]
         lines.append(
-            f"- {item['id']} ({item['label']}), scale {s['min']}-{s['max']}, default "
-            f"{s['default']}: {' '.join(item['definition'].split())}"
+            f'- {item['id']} ({item['label']}), scale {s['min']}-{s['max']}, default {s['default']}: {' '.join(item['definition'].split())}'  # noqa: E501
         )
     return "\n".join(lines)
 

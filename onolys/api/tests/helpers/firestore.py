@@ -17,8 +17,7 @@ def firestore_project():
     host = os.environ.get("FIRESTORE_EMULATOR_HOST", "")
     if host not in {"127.0.0.1:8080", "localhost:8080"}:
         pytest.fail(
-            "Needs emulator: set FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 "
-            "and start the local Firestore emulator"
+            "Needs emulator: set FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 and start the local Firestore emulator"
         )
     try:
         with socket.create_connection((host.split(":")[0], 8080), timeout=2):

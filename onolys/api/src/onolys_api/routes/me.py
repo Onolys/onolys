@@ -20,11 +20,7 @@ class Me(BaseModel):
 @router.get(
     "", operation_id="getMe", response_model=Me,
     summary="Which optional features are on for you",
-    description=(
-        "Every feature flag with the caller's resolved value. Also answers for a user whose "
-        "email is not verified yet (global and default values only), and never fails because "
-        "a flag could not be read: the default applies."
-    ),
+    description="Every feature flag with the caller's resolved value. Also answers for a user whose email is not verified yet (global and default values only), and never fails because a flag could not be read: the default applies.",  # noqa: E501
 )  # fmt: skip
 def get_me(flags: Annotated[MeFlags, Depends(current_flags)]) -> Me:
     """Check which optional features are available before showing them."""

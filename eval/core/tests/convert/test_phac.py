@@ -22,8 +22,7 @@ def test_en_roles_and_exclusions(tmp_path):
         ("t1", "DOCTOR", "clinician"), ("t2", "PATIENT", "client"), ("t3", "DOCTOR", "clinician")]
     assert turns[0]["text"] == "Synthetic question & more?"
     assert turns[1]["text"] == "Synthetic answer." and turns[2]["text"] == "Synthetic wrapped body."
-    assert report[0] == ("smoking: 3 turns; excluded 5 non-dialogue paragraphs "
-                         "(1 credit, 1 narrator (DR. SYNTH), 2 on-screen cue, 1 stage direction)")
+    assert report[0] == ("smoking: 3 turns; excluded 5 non-dialogue paragraphs (1 credit, 1 narrator (DR. SYNTH), 2 on-screen cue, 1 stage direction)")
     assert report[1].startswith("smoking: excluded narrator (DR. SYNTH): DR. SYNTH: Synthetic narrator")
     # narrator / cue text never leaks into turns
     assert not any("narrator" in t["text"] or "Reflect" in t["text"] for t in turns)

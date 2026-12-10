@@ -1,5 +1,7 @@
 """OpenAPI description and explicit error responses per operation."""
 
+# ruff: noqa: E501
+
 from http import HTTPStatus
 from typing import Any
 
@@ -27,26 +29,21 @@ def _error_catalog(job_only: bool) -> str:
     )
 
 
-DESCRIPTION = (
-    "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). "
-    "Documentation endpoints are available in local and test environments.\n\n"
-    "## HTTP errors\n\n"
-    "HTTP failures use `ErrorResponse` with `status`, `message`, and `details[]`. "
-    "Each detail has a stable `code`. A rating validation error may carry an `issue`, "
-    "and a monthly cap error may carry a `period`. The catalogue below spans the API. "
-    "Each operation documents its own responses.\n\n"
-    f"{_error_catalog(job_only=False)}\n\n"
-    "## Background errors\n\n"
-    "Reading a failed session returns `200`. In session detail, read `error.code`. "
-    "In the session list, read `items[].error_code` on the failed row. Run reads carry "
-    "their own `error` field. `run_failed` is recorded on the run when the session failure "
-    "cut it short. A rejected upload leaves an `upload_failed` Firestore status record "
-    "with `error_code` and discards the session.\n\n"
-    "These codes are reserved for background work. The field that carries a code depends "
-    "on where the work failed. Input errors (422) and server and provider errors (500/503) "
-    "from the HTTP catalogue can also fail a job.\n\n"
-    f"{_error_catalog(job_only=True)}"
-)
+DESCRIPTION = f"""Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available in local and test environments.
+
+## HTTP errors
+
+HTTP failures use `ErrorResponse` with `status`, `message`, and `details[]`. Each detail has a stable `code`. A rating validation error may carry an `issue`, and a monthly cap error may carry a `period`. The catalogue below spans the API. Each operation documents its own responses.
+
+{_error_catalog(job_only=False)}
+
+## Background errors
+
+Reading a failed session returns `200`. In session detail, read `error.code`. In the session list, read `items[].error_code` on the failed row. Run reads carry their own `error` field. `run_failed` is recorded on the run when the session failure cut it short. A rejected upload leaves an `upload_failed` Firestore status record with `error_code` and discards the session.
+
+These codes are reserved for background work. The field that carries a code depends on where the work failed. Input errors (422) and server and provider errors (500/503) from the HTTP catalogue can also fail a job.
+
+{_error_catalog(job_only=True)}"""
 
 
 def add_error_responses(schema: dict[str, Any]) -> dict[str, Any]:

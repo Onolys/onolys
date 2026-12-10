@@ -159,8 +159,7 @@ export function CodedTranscriptProvider({
             {turns.status === "ready" ? (
               <div className="grid gap-4">
                 <p className={NOTE}>
-                  Each practitioner utterance carries its code and the reason
-                  for it. Client utterances are not coded.
+                  Each practitioner utterance carries its code and the reason for it. Client utterances are not coded.
                 </p>
                 <details data-legend="">
                   <summary className="mb-2.5 cursor-pointer text-sm font-semibold">Code legend</summary>

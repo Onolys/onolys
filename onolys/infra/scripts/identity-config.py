@@ -128,9 +128,7 @@ def check(client, callback_uri=DEFAULT_CALLBACK_URI, project=PROJECT, smtp_domai
         return 0
     remedy = shlex.join(["python3", "infra/scripts/identity-config.py", "--project", project, "--callback-uri", callback_uri])
     print(
-        f"DRIFT: {CALLBACK_MASK} expected {callback_uri} but live is {actual!r}; verify/reset links will show "
-        f"'expired or already used'. Fix: {remedy} (if it warns the template is immutable "
-        "(EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED, sender method DEFAULT), switch the Firebase Auth email sender to custom SMTP first)",
+        f"DRIFT: {CALLBACK_MASK} expected {callback_uri} but live is {actual!r}; verify/reset links will show 'expired or already used'. Fix: {remedy} (if it warns the template is immutable (EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED, sender method DEFAULT), switch the Firebase Auth email sender to custom SMTP first)",
         file=sys.stderr,
     )
     return 1

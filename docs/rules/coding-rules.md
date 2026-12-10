@@ -126,3 +126,8 @@ Enforcement: the reviewer reads these rules against the diff. Detected duplicate
 24. **One function per operation; no stacked wrappers.** (Block)
     - Do: give each operation one function. When it needs more, extend that function with a parameter or a return field. Example: `detect_clinician` returns the record, so there is no `detect_clinician_record` on top of it.
     - Don't: add a function whose only job is to call another wrapper. This is stricter than rule 8: a thin wrapper must call the generic base function, never another wrapper. Reviewers apply this with rule 18.
+
+25. **Write each message, description, or prose string as one literal.** (Flag)
+    - Keep the literal on one source line, even when it exceeds the usual line length.
+    - Use a single multiline literal when the output requires line breaks. Preserve the intended line breaks and indentation.
+    - Keep independent fields, markup nodes, and other structured values separate.

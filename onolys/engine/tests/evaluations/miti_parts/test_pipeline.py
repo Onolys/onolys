@@ -67,9 +67,7 @@ def _reply(request):
 def part_session():
     transcript = Transcript(turns=[
         {"id": "a1", "speaker": "A", "text": (
-            "The park opens at six. The trail is flat. You want to walk. "
-            "Walking sounds like a way to unwind. You should start tonight. "
-            "With your permission, try a short loop."
+            "The park opens at six. The trail is flat. You want to walk. Walking sounds like a way to unwind. You should start tonight. With your permission, try a short loop."
         )},
         {"id": "a2", "speaker": "A", "text": "A walk would give you a break. Hmm."},
         {"id": "b1", "speaker": "B", "text": "Yeah."},

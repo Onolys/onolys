@@ -49,11 +49,7 @@ class Empty(BaseModel):
     status_code=202,
     response_model=Empty,
     summary="Email the signed-in user a verification link (unverified tokens allowed)",
-    description=(
-        "Sends to the account's own address, never one from the request. An already verified "
-        "account gets `202` and no email. "
-        "`503 email_unavailable` when the email could not be sent."
-    ),
+    description="Sends to the account's own address, never one from the request. An already verified account gets `202` and no email. `503 email_unavailable` when the email could not be sent.",  # noqa: E501
 )
 def send_verification(request: Request, body: VerificationRequest, user: UnverifiedOkUser) -> Empty:
     """Send a verification link to the signed-in account if it still needs verification."""
@@ -67,10 +63,7 @@ def send_verification(request: Request, body: VerificationRequest, user: Unverif
     status_code=202,
     response_model=Empty,
     summary="Email a password-reset link if the account exists (no auth)",
-    description=(
-        "Always `202 {}`: known, unknown, disabled and failed sends are "
-        "indistinguishable, so account existence cannot be probed."
-    ),
+    description="Always `202 {}`: known, unknown, disabled and failed sends are indistinguishable, so account existence cannot be probed.",  # noqa: E501
 )
 def send_password_reset(request: Request, body: ResetRequest, background: BackgroundTasks) -> Empty:
     """Accept an email address and keep the response identical regardless of lookup or delivery."""

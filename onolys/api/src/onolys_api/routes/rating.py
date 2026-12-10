@@ -72,17 +72,7 @@ class RatingView(BaseModel):
     status_code=202,
     response_model=RatingSaved,
     summary="Save the rating card (draft autosave or final revision)",
-    description=(
-        "`final=false`: overwrites the draft; the shape and size limits are checked (an unset "
-        "`change_goal` is fine) and nothing else changes. `final=true`: validates the card "
-        "(`change_goal` required), writes a new revision "
-        "and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, "
-        'counts or notes, is a "no rating" revision (`has_rating=false`). Over 1,000 chars per '
-        "reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state "
-        "but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused "
-        "with 409 `rating_final` once a rating was submitted (or a report exists): the "
-        "rating is final, only drafts stay open. Complete audio upload after saving the final goal."
-    ),
+    description="`final=false`: overwrites the draft; the shape and size limits are checked (an unset `change_goal` is fine) and nothing else changes. `final=true`: validates the card (`change_goal` required), writes a new revision and sets `rating_submitted`/`has_rating`; `no_rating=true`, or a card with no scores, counts or notes, is a \"no rating\" revision (`has_rating=false`). Over 1,000 chars per reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused with 409 `rating_final` once a rating was submitted (or a report exists): the rating is final, only drafts stay open. Complete audio upload after saving the final goal.",  # noqa: E501
 )
 def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User) -> RatingSaved:
     """Autosave a working card or submit its final change goal."""

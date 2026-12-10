@@ -53,8 +53,7 @@ def test_499_runs_payload_cache_and_cold_timing(native_services, monkeypatch):
     ]
     assert len(batches) == 1
     assert len(batches[0]) == len(set(batches[0])) == 499
-    print(f"499-run setup: {seed_started - setup_started:.3f}s; seed: {started - seed_started:.3f}s; "
-          f"cold: {elapsed:.3f}s; warm: {warm_elapsed:.3f}s; overview: {len(response.content):,} bytes")
+    print(f'499-run setup: {seed_started - setup_started:.3f}s; seed: {started - seed_started:.3f}s; cold: {elapsed:.3f}s; warm: {warm_elapsed:.3f}s; overview: {len(response.content):,} bytes')
     # Every document is read from the emulator here, so this budget is a sanity bound; real
     # cold loading after deployment remains an owner measurement.
     assert elapsed < 120, f"Cold compute over the emulator took {elapsed:.3f}s"
