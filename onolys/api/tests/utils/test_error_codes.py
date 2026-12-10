@@ -17,7 +17,7 @@ CONTRACT_CODES = (
     "transcript_invalid", "transcript_too_large", "invalid_parameters", "output_invalid",
     "body_too_large", "rate_limited", "not_found", "method_not_allowed", "cors_rejected",
     "request_rejected", "upstream_unavailable", "deadline_exceeded", "internal_error",
-    "run_failed", "unauthenticated", "forbidden", "invalid_state", "rating_final",
+    "run_failed", "unauthenticated", "forbidden", "invalid_state", "change_goal_required", "rating_final",
     "unsupported_audio", "audio_too_long", "audio_too_large", "audio_unreadable", "no_speech",
     "speakers_not_separated", "transcription_failed", "rating_invalid", "monthly_cap_reached",
     "interview_cap_reached", "email_unverified", "conflict", "interview_too_long",

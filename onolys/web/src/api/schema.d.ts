@@ -264,7 +264,7 @@ export interface paths {
         put?: never;
         /**
          * Tell the server the PUT finished
-         * @description Requires a saved final change goal. Returns 409 `invalid_state` without it. Returns 202 after enqueueing validation. Transcription starts after validation passes.
+         * @description Requires a saved final change goal. Returns 409 `change_goal_required` without it. Returns 202 after enqueueing validation. Transcription starts after validation passes.
          */
         post: operations["completeAudioUpload"];
         delete?: never;
@@ -656,7 +656,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "monthly_cap_reached" | "interview_cap_reached" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable" | "feature_disabled" | "no_access" | "provider_credits_exhausted" | "clinician_detection_failed" | "email_unconfigured" | "email_send_failed" | "auth_links_failed" | "enqueue_failed" | "configuration_error" | "attempts_exhausted" | "scheduler_error";
+            code: "unsupported_media_type" | "empty_transcript" | "invalid_coded_span" | "session_too_long" | "transcript_invalid" | "transcript_too_large" | "invalid_parameters" | "output_invalid" | "body_too_large" | "rate_limited" | "not_found" | "method_not_allowed" | "cors_rejected" | "request_rejected" | "upstream_unavailable" | "deadline_exceeded" | "internal_error" | "run_failed" | "unauthenticated" | "forbidden" | "invalid_state" | "change_goal_required" | "rating_final" | "unsupported_audio" | "audio_too_long" | "audio_too_large" | "audio_unreadable" | "no_speech" | "speakers_not_separated" | "transcription_failed" | "rating_invalid" | "monthly_cap_reached" | "interview_cap_reached" | "email_unverified" | "conflict" | "interview_too_long" | "email_unavailable" | "feature_disabled" | "no_access" | "provider_credits_exhausted" | "clinician_detection_failed" | "email_unconfigured" | "email_send_failed" | "auth_links_failed" | "enqueue_failed" | "configuration_error" | "attempts_exhausted" | "scheduler_error";
             /**
              * Issue
              * @description What is wrong with the rating card. Set on `rating_invalid`.

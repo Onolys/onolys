@@ -136,8 +136,6 @@ def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
         snap = owned(sref, uid, transaction=txn)
         sess = snap.to_dict() or {}
         state = sess.get("state")
-        if state == c.LEGACY_AWAITING_INPUT:
-            state = c.SESSION_DETECTING
         if state == SESSION_DELETING:
             raise NotFoundError()
         if state == SESSION_CANCELLED:

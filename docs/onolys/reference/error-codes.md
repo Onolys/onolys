@@ -60,7 +60,8 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `run_failed` | 500 | `permanent_internal` | The run failed. Start a new session. | n.a. | Stored on a run record that was cut short when its session failed. The session carries the specific code. |
 | `unauthenticated` | 401 | `permanent_internal` | Authentication required. | n.a. | Missing, invalid or expired bearer token (`401`). |
 | `forbidden` | 403 | `permanent_internal` | Not allowed. | n.a. | A `403` with no more specific code. |
-| `invalid_state` | 409 | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio completion without a final change goal or upload (`409`). The live-interview relay sends it when the interview is no longer live. |
+| `invalid_state` | 409 | `permanent_internal` | The session is not in a state that allows this. | n.a. | The call does not fit the session's state, for example audio completion without an upload (`409`). The live-interview relay sends it when the interview is no longer live. |
+| `change_goal_required` | 409 | `permanent_internal` | Save a final change goal before completing the upload. | n.a. | Audio completion requires a final rating with a change goal. Validation is queued and usage is charged only after that goal is saved. |
 | `rating_final` | 409 | `permanent_internal` | The rating cannot be changed after submission. | n.a. | Attempt to submit a final rating after submission or once a report exists (`409`). |
 | `unsupported_audio` | 422 | `user_file` | The audio type is not supported. | Yes | The type is not supported when an upload is requested (`422`), or the file is not a supported audio format or has a video stream (upload discarded). |
 | `audio_too_long` | 422 | `user_file` | The recording is too long. | Yes | Recording longer than the speech-to-text provider's limit (upload discarded). |

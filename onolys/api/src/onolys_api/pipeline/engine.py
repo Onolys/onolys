@@ -106,10 +106,8 @@ async def detect_clinician(
         detection = await miti_engine().detect_clinician(
             turns, llm=llm, metrics=metrics, deadline=deadline
         )
-    except LLMCreditsExhausted:
-        raise
     except (LLMError, InputError) as exc:
-        if is_transient(exc):
+        if isinstance(exc, LLMCreditsExhausted) or is_transient(exc):
             raise
         raise PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED, exc=exc) from exc
     return detection.speaker, {

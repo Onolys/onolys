@@ -15,6 +15,7 @@ from google.api_core import exceptions as gexc
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from helpers.cards import valid_card
+from helpers.document_builders import store_transcript
 from helpers.engine_fixtures import ROLED_TRANSCRIPT, patch_engine
 from helpers.transcription import words
 from helpers.upload_requests import drain_until_task
@@ -103,7 +104,7 @@ class Env:
         return sid
 
     async def run(self, sid: str) -> None:
-        sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
+        store_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
         self.app.state.queue.drain()
 
 

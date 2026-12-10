@@ -9,6 +9,7 @@ import json
 import logging
 
 import pytest
+from helpers.document_builders import store_transcript
 from helpers.logging import render
 from helpers.providers import RecordingEvaluation
 from onolys_engine import Transcript, TranscriptTurn
@@ -69,7 +70,7 @@ async def rich_session(env: Env, title: str = "SENTINEL-TITLE") -> str:
     sessions_docs.update_session(env.db, env.uid, sid, {"title": title})
     # a second, >500 KB transcript so the transcript object path is populated too
     big = Transcript(turns=[TranscriptTurn(id=f"t{i}", speaker="A", text="x" * 10_000) for i in range(60)])
-    sessions_docs.put_transcript(env.db, env.uid, sid, "big", big)
+    store_transcript(env.db, env.uid, sid, "big", big)
     await env.c.put(
         f"/v1/sessions/{sid}/rating",
         json={"final": False, "card": {"change_goal": "draft"}},

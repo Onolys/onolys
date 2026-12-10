@@ -103,7 +103,7 @@ def complete_upload(
                 raise invalid_state()  # a new upload replaced the one we checked
             if not current.has_final_change_goal:
                 raise ApiError(
-                    ErrorCode.INVALID_STATE, detail="audio completion requires a final change goal"
+                    ErrorCode.CHANGE_GOAL_REQUIRED, detail=f"no final change goal for session {id}"
                 )
 
         sessions_lifecycle.transition_session(db,

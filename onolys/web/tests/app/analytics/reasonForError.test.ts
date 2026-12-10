@@ -44,6 +44,7 @@ describe("analytics error reasons", () => {
     ["speakers_not_separated", "invalid_file"],
     ["invalid_coded_span", "invalid_input"],
     ["rating_invalid", "invalid_input"],
+    ["change_goal_required", "invalid_input"],
     ["upload_target_expired", "network"],
     ["upload_rejected", "upstream"],
     ["transcription_failed", "upstream"],

@@ -63,6 +63,7 @@
               "unauthenticated",
               "forbidden",
               "invalid_state",
+              "change_goal_required",
               "rating_final",
               "unsupported_audio",
               "audio_too_long",

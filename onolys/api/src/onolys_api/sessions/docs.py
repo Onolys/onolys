@@ -1,6 +1,7 @@
 """Session document operations for ownership, queries, and writes."""
 
 from typing import Any
+from uuid import uuid4
 
 from google.api_core.exceptions import Aborted, AlreadyExists
 from google.api_core.retry import Retry, if_exception_type
@@ -11,7 +12,6 @@ from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import (
     ConflictError,
     Db,
-    NotFoundError,
     Page,
     child_ref,
     create_doc,
@@ -151,19 +151,14 @@ def list_recordings(db: Db, uid: str, sid: str) -> list[RecordingDoc]:
     return query(db, paths.child_collection(sid, c.RECORDINGS_COLLECTION), RecordingDoc, uid).items
 
 
-def put_transcript(db: Db, uid: str, sid: str, tid: str, transcript: Transcript) -> None:
-    """Store transcript data and resolved metadata, removing the blob if the session vanished."""
-    ref = child_ref(db, session_ref(db, uid, sid), c.TRANSCRIPTS_COLLECTION, tid)
-    session_language = get_session(db, uid, sid).language
+def prepare_transcript(
+    db: Db, uid: str, sid: str, transcript: Transcript, language: str,
+) -> TranscriptDoc:
+    """Prepare the transcript document and any private blob for transactional publication."""
     pointer = blob_data.pack(
-        db.blobs, paths.transcript_key(uid, sid), transcript.model_dump(mode="json")
+        db.blobs, paths.transcript_key(uid, sid, uuid4().hex), transcript.model_dump(mode="json")
     )
-    doc = TranscriptDoc.build(transcript, pointer, session_language)
-    try:
-        create_child(db, uid, sid, ref, doc.to_store(), exclusive=False)
-    except NotFoundError:
-        blob_data.drop(db.blobs, pointer)  # the session went away while the blob was written
-        raise
+    return TranscriptDoc.build(transcript, pointer, language)
 
 
 def get_transcript(db: Db, uid: str, sid: str, tid: str, resolve: bool = True) -> TranscriptDoc:

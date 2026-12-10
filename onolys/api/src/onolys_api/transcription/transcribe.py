@@ -26,7 +26,6 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
-from uuid import uuid4
 
 from onolys_engine import CodedSpan, Transcript
 
@@ -40,7 +39,7 @@ from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.lifecycle import ensure_active, transition_session
-from onolys_api.sessions.models import RecordingDoc, StepRecord, TranscriptDoc
+from onolys_api.sessions.models import RecordingDoc, StepRecord
 from onolys_api.sessions.state import transition_plan
 from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError, Superseded
 from onolys_api.tasks.handlers import Handler
@@ -282,11 +281,7 @@ def make_transcribe_handler(
         if code is not None:
             raise PermanentError(code)
         ensure_active(ctx.db, blobs, uid, sid)
-        pointer = large.pack(
-            blobs, paths.transcript_key(uid, sid, uuid4().hex),
-            transcript.model_dump(mode="json"),
-        )
-        tdoc = TranscriptDoc.build(transcript, pointer, session.language)
+        tdoc = sessions_docs.prepare_transcript(ctx.db, uid, sid, transcript, session.language)
 
         def require_transcribing(current) -> None:
             if current.state == SESSION_CANCELLED:
@@ -311,7 +306,7 @@ def make_transcribe_handler(
                            tdoc.to_store(), False),),
             )  # fmt: skip
         except (Cancelled, NotFoundError, Superseded):
-            large.drop(blobs, pointer)
+            large.drop(blobs, tdoc.pointer)
             raise
         queue_detection(ctx)
 

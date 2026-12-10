@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from helpers.document_builders import store_transcript
 
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.pipeline import reservations as pipeline_reservations
@@ -138,7 +139,7 @@ def test_repo_transaction_start_updates_the_same_fields(repo, clock):
     from pipeline.test_first_run import transcript
 
     sessions_docs.update_session(repo, UID, SID, {"clinician_speaker": "S1"})
-    sessions_docs.put_transcript(repo, UID, SID, "current", transcript())
+    store_transcript(repo, UID, SID, "current", transcript())
     wait_start = sessions_docs.get_session(repo, UID, SID).stage_started_at
     out = pipeline_reservations.start_run(repo, UID, SID, "r1", "v", p.RUN_START_PROGRESS, clinician="S1")
     assert out == "started"

@@ -101,6 +101,10 @@ describe("messageFor", () => {
     );
   });
 
+  it("explains how to complete an upload that has no final goal", () => {
+    expect(messageFor("change_goal_required")).toBe("Save a final change goal before completing the upload.");
+  });
+
   it("falls back to the generic message for unknown codes", () => {
     expect(messageFor("something_new")).toBe(GENERIC_MESSAGE);
     expect(messageFor(undefined)).toBe(GENERIC_MESSAGE);

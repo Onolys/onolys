@@ -332,13 +332,12 @@ describe("session page: status listener", () => {
 
 describe("session page: slots", () => {
   it("renders the upload slot while uploading and none once the transcript is ready", async () => {
-    const sid = session();
+    const sid = session({ doc: snapshot({ state: "uploading", rating_submitted: true }) });
     await open(sid);
     await ready();
     expect(document.querySelector('[data-slot="upload"]')).not.toBeNull();
     emit(detecting());
     await waitFor(() => expect(document.querySelector('[data-slot="upload"]')).toBeNull());
-    expect(screen.queryByRole("button", { name: /clinician/i })).not.toBeInTheDocument();
   });
 });
 
@@ -353,6 +352,14 @@ describe("session page: upload incomplete", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("blocks upload when no final goal was saved", async () => {
+    const sid = session({ doc: { ...incompleteDoc(), rating_submitted: false } });
+    await open(sid);
+    expect(await screen.findByText("This session has no saved change goal. Start a new session to upload the recording.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Audio recording")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume upload" })).not.toBeInTheDocument();
+  });
 
   it("offers Resume upload (pick the file again) and Delete; resuming registers a new upload", async () => {
     vi.stubGlobal(

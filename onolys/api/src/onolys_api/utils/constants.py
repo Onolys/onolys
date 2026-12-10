@@ -58,7 +58,6 @@ AUDIO_BLOB_PREFIX = "{uid}/{sid}/audio/"
 STAGING_BLOB_KEY = "uploads/{uid}/{sid}/{upload_id}"
 ORIGINAL_BLOB_KEY = "{uid}/{sid}/audio/original.{fmt}"
 CANONICAL_BLOB_KEY = "{uid}/{sid}/audio/canonical.flac"
-TRANSCRIPT_BLOB_KEY = "{uid}/{sid}/transcript.json"
 TRANSCRIPT_CANDIDATE_BLOB_KEY = "{uid}/{sid}/transcripts/{candidate}.json"
 REPORT_BLOB_KEY = "{uid}/{sid}/reports/{report_id}.json"
 MAX_INLINE_BYTES = 500 * 1024
@@ -99,8 +98,6 @@ STATES: tuple[str, ...] = get_args(SessionState)
     SESSION_UPLOAD_INCOMPLETE,
     SESSION_CANCELLED,
 ) = STATES
-
-LEGACY_AWAITING_INPUT = "awaiting_input"  # unfinished snapshots from the previous pipeline
 
 # Runs and claimed worker steps have the same persisted status values.
 TaskStatus = Literal["pending", "running", "done", "failed"]
@@ -320,7 +317,7 @@ FAILURES = {
 UPLOAD_STATES = (SESSION_CREATED, SESSION_UPLOADING)
 BATCH = 25
 DELETING_GRACE_S = 600
-STALE_STATES = (*UPLOAD_STATES, *FAILURES, LEGACY_AWAITING_INPUT)
+STALE_STATES = (*UPLOAD_STATES, *FAILURES)
 
 # Session creation limits and request replay.
 SESSION_TITLE_MAX_CHARS = 200

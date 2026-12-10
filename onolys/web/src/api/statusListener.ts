@@ -1,7 +1,7 @@
 /** Status-subscription seam backed by Firestore in the app. */
 import type { FailureKind } from "./errors";
 import type { SessionState } from "./types";
-import { LEGACY_AWAITING_INPUT, SESSION_STATUS_STATES } from "../constants";
+import { SESSION_STATUS_STATES } from "../constants";
 
 export interface SessionStatusDoc {
   uid: string;
@@ -47,7 +47,7 @@ const /** Accept finite status values so missing or invalid values can use downs
  */
 export function normalizeStatusDoc(d: Record<string, unknown>): SessionStatusDoc {
   // Old Firestore snapshots can remain until the server settles the session.
-  const state = d.state === LEGACY_AWAITING_INPUT ? "detecting" : d.state;
+  const { state } = d;
   const progress = numOrNull(d.progress);
   const updatedAt = isoOrNull(d.updated_at);
   if (typeof state !== "string" || !Object.hasOwn(SESSION_STATUS_STATES, state)

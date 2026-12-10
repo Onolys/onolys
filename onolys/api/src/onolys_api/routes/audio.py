@@ -75,7 +75,7 @@ def request_upload(
     response_model=dict[str, SessionRef],
     summary="Tell the server the PUT finished",
     description=(
-        "Requires a saved final change goal. Returns 409 `invalid_state` without it. "
+        "Requires a saved final change goal. Returns 409 `change_goal_required` without it. "
         "Returns 202 after enqueueing validation. Transcription starts after validation passes."
     ),
 )

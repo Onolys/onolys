@@ -2,7 +2,7 @@
 
 **Audience:** API clients and web contributors.
 
-A recording session starts with `POST /v1/sessions`. Save a final change goal through the rating endpoint, which returns `422 rating_invalid` for a missing or invalid goal on a final card. Request an audio upload target, send the bytes to its signed URL with the returned headers and call the audio completion endpoint. Without a final change goal, audio completion returns `409 invalid_state` before charging or queueing validation. Onolys transcribes the recording, identifies the clinician in a separate task, then queues scoring. Read the session status until the report is ready. The transcript endpoint returns the saved transcript after transcription and includes the clinician assignment once detection finishes.
+A recording session starts with `POST /v1/sessions`. Save a final change goal through the rating endpoint, which returns `422 rating_invalid` for a missing or invalid goal on a final card. Request an audio upload target, send the bytes to its signed URL with the returned headers and call the audio completion endpoint. Without a final change goal, audio completion returns `409 change_goal_required` before charging or queueing validation. Onolys transcribes the recording, identifies the clinician in a separate task, then queues scoring. Read the session status until the report is ready. The transcript endpoint returns the saved transcript after transcription and includes the clinician assignment once detection finishes.
 
 ## Endpoints
 

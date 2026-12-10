@@ -15,7 +15,6 @@ from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionDoc, SessionStatusDoc, StepRecord
 from onolys_api.sessions.sweep import run_sweep, settle_if_stale
 from onolys_api.tasks.handlers import task_name
-from onolys_api.utils import paths
 
 pytestmark = pytest.mark.unit
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -103,22 +102,6 @@ def test_sweep_settles_stale_sessions_and_resumes_deletes(repo, settings, blobs)
 
     again = run_sweep(repo, blobs, settings, LATE)  # idempotent
     assert (again.settled, again.deleted) == (0, 0)
-
-
-def test_legacy_waiting_sessions_are_readable_and_swept_without_deletion(repo, settings, blobs):
-    sid = seed(repo, settings, state="detecting", run_status=None)
-    repo.client.document(paths.session(sid)).update({"state": "awaiting_input"})
-    status = repo.client.document(paths.document("session_status", sid))
-    status.update({"state": "awaiting_input", "waited_ms": 60_000})
-    assert sessions_docs.get_session(repo, UID, sid).state == "detecting"
-    assert sessions_docs.get_status(repo, UID, sid).state == "detecting"
-
-    assert run_sweep(repo, blobs, settings, LATE).settled == 1
-    session = sessions_docs.get_session(repo, UID, sid)
-    assert (session.state, session.error.code, session.error.step) == (
-        "failed", "deadline_exceeded", "detect-clinician",
-    )
-    assert status.get().to_dict()["state"] == "failed"
 
 
 def test_sweep_batch_is_bounded(repo, settings, blobs):

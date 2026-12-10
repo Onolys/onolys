@@ -209,10 +209,7 @@ def fail_stale_session(
         snap = owned(sref, uid, transaction=txn)
         sess = snap.to_dict() or {}
         started = sess.get("stage_started_at") or sess["updated_at"]
-        stored_state = sess.get("state")
-        if stored_state == c.LEGACY_AWAITING_INPUT:
-            stored_state = c.SESSION_DETECTING
-        if stored_state != state or started >= before:
+        if sess.get("state") != state or started >= before:
             return False, None
         owned(stref, uid, missing_ok=True, transaction=txn)
         now = utcnow()

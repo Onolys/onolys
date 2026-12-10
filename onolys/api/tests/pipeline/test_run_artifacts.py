@@ -12,6 +12,7 @@ import httpx
 import pytest
 from helpers.audio import StubTools
 from helpers.auth import emulator_token
+from helpers.document_builders import store_transcript
 from helpers.engine_fixtures import ROLED_TRANSCRIPT, patch_engine
 from helpers.upload_requests import drain_until_task
 
@@ -64,7 +65,7 @@ class Env:
         r = await self.c.post(f"/v1/sessions/{sid}/audio/complete", headers=self.h)
         assert r.status_code == 202, r.text
         drain_until_task(self.app.state.queue, "detect-clinician")
-        sessions_docs.put_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
+        store_transcript(self.db, self.uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
         self.app.state.queue.drain()
         return sid
 

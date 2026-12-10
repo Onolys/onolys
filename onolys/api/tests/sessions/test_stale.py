@@ -156,7 +156,7 @@ async def test_worker_crash_refunds_the_unit(client, repo, clock, monkeypatch):
 
 
 async def test_later_writes_do_not_delay_the_stale_cutoff(client, repo, clock):
-    """BH4: a rating/speaker write bumps `updated_at`, not the stage start."""
+    """A rating write only updates the record timestamp."""
     seed(repo, state="running")
     clock.now = T0 + timedelta(minutes=30)
     sessions_docs.update_session(repo, "alice", S1, {"rating_submitted": True})  # bumps updated_at only

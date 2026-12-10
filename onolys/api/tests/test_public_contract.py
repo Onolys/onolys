@@ -90,7 +90,10 @@ def test_route_specific_error_statuses_match_the_requests(doc):
     _err_ref(paths["/v1/sessions/{id}"]["get"], "503")
     _err_ref(paths["/v1/sessions"]["post"], "413")
     _err_ref(paths["/v1/sessions/{id}/rating"]["put"], "409")
-    _err_ref(paths["/v1/sessions/{id}/audio/complete"]["post"], "429")
+    complete_audio = paths["/v1/sessions/{id}/audio/complete"]["post"]
+    _err_ref(complete_audio, "429")
+    _err_ref(complete_audio, "409")
+    assert "`change_goal_required`" in complete_audio["description"]
     _err_ref(paths["/v1/interviews"]["post"], "429")
     _err_ref(paths["/v1/auth/email/verification"]["post"], "503")
     _err_ref(paths["/v1/auth/email/password-reset"]["post"], "422")

@@ -42,6 +42,7 @@ export const ApiErrorCode = {
   UNAUTHENTICATED: "unauthenticated",
   FORBIDDEN: "forbidden",
   INVALID_STATE: "invalid_state",
+  CHANGE_GOAL_REQUIRED: "change_goal_required",
   RATING_FINAL: "rating_final",
   UNSUPPORTED_AUDIO: "unsupported_audio",
   AUDIO_TOO_LONG: "audio_too_long",
@@ -192,6 +193,7 @@ const PRESENTATION: Record<ApiErrorCode | ClientErrorCode, Presentation> = {
     withLimits: (limits) =>
       `This interview recording is longer than ${formatMinutes(limits.interview_max_duration_s)} minutes. Start a new practice interview.`,
   },
+  [ApiErrorCode.CHANGE_GOAL_REQUIRED]: { message: "Save a final change goal before completing the upload." },
   [ApiErrorCode.RATING_FINAL]: { message: "You can't change your rating after you submit it." },
   [ApiErrorCode.CONFLICT]: { message: "That request clashes with an earlier one. Refresh and try again." },
   // Server-side and transport-level failures: no detail for the user.

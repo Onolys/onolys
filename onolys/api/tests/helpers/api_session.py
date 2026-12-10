@@ -1,6 +1,7 @@
 """Create sessions over HTTP and seed a transcribed one, for route tests."""
 
 from helpers.auth import emulator_token
+from helpers.document_builders import store_transcript
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.utils.constants import TRANSCRIPT_ID
 
@@ -46,13 +47,13 @@ def document():
 
 
 def seed_transcribed(app, sid, doc):
-    """Put the session where the transcribe task leaves it: transcript stored, clinician set."""
+    """Put the session where the transcribe task leaves it: the transcript is ready for detection."""
     from onolys_engine import Transcript
 
-    sessions_docs.put_transcript(
+    store_transcript(
         app.state.db, UID, sid, TRANSCRIPT_ID, Transcript.model_validate(doc)
     )
-    fields = {"state": "detecting", "transcript_ready": True}
+    fields = {"state": "detecting", "step": "detect-clinician", "transcript_ready": True}
     sessions_docs.update_session(
-        app.state.db, UID, sid, {**fields, "clinician_speaker": "Therapist"}, status=fields
+        app.state.db, UID, sid, fields, status=fields
     )

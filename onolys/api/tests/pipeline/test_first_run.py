@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from helpers.auth import emulator_token
+from helpers.document_builders import store_transcript
 from onolys_engine import Transcript, TranscriptTurn
 
 from onolys_api.app import create_app
@@ -79,7 +80,7 @@ def new_session(repo, uid, *, state="transcribing", ready=False, speakers=("S1",
                    created_at=now, updated_at=now),
         SessionStatusDoc(uid=uid, updated_at=now),
     )  # fmt: skip
-    sessions_docs.put_transcript(repo, uid, sid, TID, transcript(speakers))
+    store_transcript(repo, uid, sid, TID, transcript(speakers))
     flags = {"transcript_ready": True} if ready else {}
     sessions_docs.update_session(repo,
         uid, sid, {"state": state, **flags, **fields}, status={"state": state, **flags}

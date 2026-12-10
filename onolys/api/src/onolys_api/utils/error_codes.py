@@ -136,6 +136,9 @@ class ErrorCode(Enum):
     INVALID_STATE = (
         "invalid_state", 409, _P, "The session is not in a state that allows this.",
     )
+    CHANGE_GOAL_REQUIRED = (
+        "change_goal_required", 409, _P, "Save a final change goal before completing the upload.",
+    )
     RATING_FINAL = (
         "rating_final", 409, _P,
         "The rating cannot be changed after submission.",

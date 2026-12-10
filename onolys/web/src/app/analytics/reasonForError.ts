@@ -49,6 +49,7 @@ const reasonsByCode = new Map<string, Reason>([
   [ApiErrorCode.SPEAKERS_NOT_SEPARATED, "invalid_file"],
   [ApiErrorCode.INVALID_CODED_SPAN, "invalid_input"],
   [ApiErrorCode.RATING_INVALID, "invalid_input"],
+  [ApiErrorCode.CHANGE_GOAL_REQUIRED, "invalid_input"],
   [ApiErrorCode.NOT_FOUND, "invalid_state"],
   [ApiErrorCode.INVALID_STATE, "invalid_state"],
   [ApiErrorCode.CONFLICT, "invalid_state"],

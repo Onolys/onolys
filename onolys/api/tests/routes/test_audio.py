@@ -228,7 +228,8 @@ async def test_complete_requires_final_goal_before_charging_or_queueing(client, 
     assert saved.status_code == 202
 
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
-    assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
+    assert r.status_code == 409 and r.json()["details"][0]["code"] == "change_goal_required"
+    assert r.json()["message"] == "Save a final change goal before completing the upload."
     session = sessions_docs.get_session(repo, "alice", sid)
     assert session.state == "uploading" and session.charge is None
     assert app.state.queue.pending == []

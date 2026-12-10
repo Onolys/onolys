@@ -20,6 +20,7 @@ import httpx
 import pytest
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
+from helpers.document_builders import store_transcript
 from helpers.engine_data import REPORT_SCHEMA
 from helpers.engine_fixtures import ROLED_TRANSCRIPT
 from helpers.transcription import words
@@ -107,7 +108,7 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
         got = (await c.get(f"/v1/sessions/{sid}", headers=h)).json()
         assert got["status"] == "detecting"
         assert sessions_docs.get_session(repo, uid, sid).stt.provider == "fixture"
-        sessions_docs.put_transcript(repo, uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
+        store_transcript(repo, uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
         t0 = time.monotonic()
         app.state.queue.drain()
         duration = time.monotonic() - t0
