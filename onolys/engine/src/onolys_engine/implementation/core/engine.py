@@ -169,13 +169,7 @@ class Engine:
         model_kind: Literal[*MODEL_KINDS] = "chat",
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
-        """Identify the clinician of the two main speakers with one structured model request.
-
-        Turns of unknown speakers are dropped; the two speakers with the most words are the
-        candidates; the model sees only their first turns, labeled A and B in order of first
-        appearance, and code maps its answer back to a real label. Chat models answer with
-        structured JSON. Classifiers choose from two labels through native Decisions and
-        can provide probabilities. Fewer than two speakers raises `InputError`."""
+        """Identify the clinician from anonymized opening turns of the two main speakers."""
         words: dict[str, int] = {}
         for t in turns:
             if t.speaker != UNKNOWN_SPEAKER:

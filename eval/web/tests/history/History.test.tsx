@@ -488,23 +488,50 @@ it.each([
  expect(params.has('launch')).toBe(false);
 });
 
-it('shows a history failure and retries without loading run options', async () => {
+it('retries a history failure and shows runs even when the options catalog is unavailable', async () => {
   const runs = vi.fn().mockRejectedValueOnce(new Error('History unavailable')).mockResolvedValue({ runs: [summary()] });
-  const options = vi.fn();
+  const options = vi.fn().mockRejectedValue(new Error('Options unavailable'));
   render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} />);
   expect(await screen.findByText('History unavailable')).toBeTruthy();
   expect(options).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
   expect(await screen.findByRole('link', { name: 'saved' })).toBeTruthy();
   expect(runs).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText('History unavailable')).toBeNull();
+  expect(screen.getByText('coding')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('shows a kind badge: detection runs say so, coding runs say Coding', async () => {
-  const runs = [{ ...summary(), run_id: 'c1' }, { ...summary(), run_id: 'd1', task: 'clinician_detection' as const, engine: 'clinician-detection' }];
-  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs }) };
+it('uses catalog task labels in History badges and filters', async () => {
+  const runs = [
+    { ...summary(), run_id: 'c1' },
+    { ...summary(), run_id: 'd1', task: 'clinician_detection' as const, engine: 'clinician-detect' },
+  ];
+  const options = vi.fn().mockResolvedValue({ tasks: [
+    { id: 'coding', label: 'MITI coding' },
+    { id: 'clinician_detection', label: 'Speaker detection' },
+  ] });
+  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs }), options };
   render(<History api={api} />);
-  await screen.findByRole('table', { name: 'Run history' });
-  expect(screen.getAllByText('Clinician detection')).toHaveLength(1);
-  expect(screen.getAllByText('Coding')).toHaveLength(1);
+  expect(await screen.findByText('Speaker detection')).toBeTruthy();
+  expect(screen.getByText('MITI coding')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Filter Evaluation type'), { target: { value: 'Speaker detection' } });
+  expect(screen.queryByText('MITI coding')).toBeNull();
+  expect(screen.getByText('Speaker detection')).toBeTruthy();
+});
+
+it('opens and selects terminal detection failures while active detection stays in Run', async () => {
+  const detection = { ...summary(), task: 'clinician_detection' as const, engine: 'clinician-detect', done_units: 0, failed_units: 1 };
+  const failed = { ...detection, run_id: 'failed-detection', name: 'Failed detection', status: 'failed' as const };
+  const running = { ...detection, run_id: 'active-detection', name: 'Active detection', status: 'running' as const };
+  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [failed, running] }), options: vi.fn().mockResolvedValue({ tasks: [] }) };
+  render(<History api={api} />);
+  const failedSelect = await screen.findByRole('checkbox', { name: 'Select Failed detection' });
+  const activeSelect = screen.getByRole('checkbox', { name: 'Select Active detection' });
+  const target = (row: HTMLElement) => within(row.closest('tr')!).getByRole('link', { name: 'Open' }).getAttribute('href');
+  expect(target(failedSelect)).toContain('view=compare');
+  expect(target(activeSelect)).toContain('run=active-detection');
+  expect(activeSelect.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(failedSelect);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+  expect(currentLocation()).toContain('runs=failed-detection');
 });

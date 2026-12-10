@@ -56,13 +56,13 @@ Line and slot scores average repeats within sessions and weight sessions equally
 
 ## Clinician detection
 
-A **clinician detection** run asks which speaker is the clinician once per session and repeat. The model sees up to ten opening turns from the two known speakers with the most words, labeled A and B in order of first appearance. Real speaker labels and roles stay hidden. Code maps the answer back to a speaker and compares it with the session's confirmed clinician. A session with fewer than two known speakers fails and shows n/a. Detection compares only against other detection runs.
+A **clinician detection** run asks which speaker is the clinician once per session and repeat. The model sees up to ten opening turns from the two known speakers with the most words, labeled A and B in order of first appearance. Real speaker labels and roles stay hidden. Code maps the answer back to a speaker and compares it with the session's confirmed clinician. A session with fewer than two known speakers fails and shows n/a. Compare uses runs of the same task.
 
 | Metric | Computation |
 |---|---|
-| Clinician detection accuracy | Per session, the share of scored repeats that picked the right speaker. Then average over sessions with equal weight. A failed or unfinished repeat is n/a and never counts as wrong. |
+| Clinician detection accuracy | Per session, the share of scored repeats that picked the right speaker. Then average over sessions with equal weight. Only completed repeats with a saved verdict enter the calculation. Sessions without scored repeats show n/a and are excluded from the average. |
 | Per-session detection | Correct repeats out of scored repeats for each session and run. This fills the per-session grid. |
-| Detection cost | Estimated USD per session and in total, from saved usage of done and failed repeats. One unpriced repeat leaves that cell unavailable. |
+| Detection cost | Estimated USD per session and in total from saved attempt accounting, including recorded costs from failures and retries. The estimate shows n/a when no usage was recorded or any recorded usage is unpriced. |
 
 See [detection calculations](../../../eval/core/src/onolys_eval/metrics/detection.py) and the [detection report layout](../../../eval/backend/src/onolys_eval_backend/reports/detection.yaml).
 

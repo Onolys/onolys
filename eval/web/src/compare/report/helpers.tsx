@@ -16,7 +16,7 @@ export const /** Append the item name to the metric heading except for item-miss
 export const /** Include the server's reason beside the unavailable-value label when provided. */ naText = (na: NA | undefined) => `n/a${na ? ` - ${na.reason}` : ''}`;
 export const /** Round chart values to hundredths without padding them with trailing zeroes. */ round2 = (v: number) => Math.round(v * 100) / 100;
 export const /** Convert an agreement fraction to a whole percentage for display. */ pct = (v: number) => `${Math.round(v * 100)}%`;
-export const /** Show a run's dollar cost with three decimal places. */ usd = (v: number) => `$${v.toFixed(3)}`;
+export const /** Format dollar amounts, with extra precision for short model calls. */ usd = (v: number, precision = 3) => `$${v.toFixed(precision)}`;
 export const /** Show elapsed time in seconds with a single decimal place. */ seconds = (v: number) => `${v.toFixed(1)} s`;
 /** Signed bias as displayed ("+2", "-1"); null when it rounds to 0 so a zero bias is never shown as "+0". */
 export const /** Suppress a heatmap bias annotation when it rounds to zero hundredths. */ signed = (v: number) => { const r = round2(v); return r === 0 ? null : r > 0 ? `+${r}` : String(r); };
@@ -37,9 +37,16 @@ const PERCENT = new Set(['clinician_detection_accuracy', 'globals_exact', 'line_
 export function fmtRow(row: ReportRow): string {
   if (row.value === null) return 'n/a';
   if (PERCENT.has(row.metric)) return pct(row.value);
-  if (row.metric === 'ops_cost' || row.metric === 'detection_cost') return usd(row.value);
+  if (row.metric === 'detection_item') return `${row.value}/${row.n}`;
+  if (row.metric === 'detection_cost') return usd(row.value, 6);
+  if (row.metric === 'ops_cost') return usd(row.value);
   if (row.metric === 'ops_time') return seconds(row.value);
   return String(round2(row.value));
+}
+
+/** Skip best marks for per-session detection counts and costs, which depend on repeat coverage. */
+export function hasBestMark(row: ReportRow): boolean {
+  return row.best && row.metric !== 'detection_item' && (row.metric !== 'detection_cost' || !row.session);
 }
 
 /**
@@ -57,7 +64,7 @@ export function pivotRows(rows: ReportRow[], combos: ComboLegendEntry[], o: { it
     for (let k = 2; cells.has(at(key, r.combo)); k++) key = `${base.key}#${k}`;
     if (!items.some(i => i.key === key)) items.push({ key, label: base.label });
     const usable = !r.na && r.value !== null;
-    const note = [usable ? o.note?.(r) : null, usable ? (r.of > 0 ? `${r.n} of ${r.of} paired` : `n=${r.n}`) : r.na?.reason, r.best ? '★ best' : null].filter(Boolean).join(' · ');
+    const note = [usable ? o.note?.(r) : null, usable && r.metric !== 'detection_item' ? (r.of > 0 ? `${r.n} of ${r.of} paired` : `n=${r.n}`) : r.na?.reason, usable && hasBestMark(r) ? '★ best' : null].filter(Boolean).join(' · ');
     cells.set(at(key, r.combo), { value: usable ? r.value : null, text: usable ? fmtRow(r) : 'n/a', note: note || undefined, na: !usable });
   }
   const present = new Set(rows.map(r => r.combo));

@@ -29,6 +29,8 @@ function Cell({ row }: { row: ReportRow | undefined }) {
 /** Rank combos by the requested metric, keeping failed or unscored rows at the end. */
 function ByCombo({ rows, options, combos }: ChartProps<Options>) {
   const { failed, state, linked } = useReportContext();
+  const detection = rows.some(row => row.metric === 'clinician_detection_accuracy');
+  const hideScores = (combo: string) => !detection && failed.has(combo);
   const cols = uniq(rows.filter(r => r.combo).map(colKey));
   const head = new Map(rows.map(r => [colKey(r), r]));
   const keys = uniq(rows.map(r => r.combo).filter(Boolean));
@@ -47,8 +49,8 @@ function ByCombo({ rows, options, combos }: ChartProps<Options>) {
     } },
     ...cols.map((c): Column<ComboRow> => {
       const first = head.get(c)!;
-      return { key: c, header: metricLabel(first), value: r => { const x = r.cells.get(c); return !x || x.na ? null : x.metric === 'ops_failures' ? failureList(x).reduce((n, f) => n + f.count, 0) : x.value; },
-        render: r => failed.has(r.combo) ? <span className="chart-na-text" title="n/a: all runs failed">—</span> : <Cell row={r.cells.get(c)} /> };
+      return { key: c, header: metricLabel(first), value: r => { const x = r.cells.get(c); return hideScores(r.combo) || !x || x.na ? null : x.metric === 'ops_failures' ? failureList(x).reduce((n, f) => n + f.count, 0) : x.value; },
+        render: r => hideScores(r.combo) ? <span className="chart-na-text" title="n/a: all runs failed">—</span> : <Cell row={r.cells.get(c)} /> };
     }),
   ];
   return <DataTable rows={data} columns={columns} rowKey={r => r.combo} rowTone={r => (failed.has(r.combo) ? 'danger' : undefined)} searchLabel="Search combos" ariaLabel="Ranked combos" />;

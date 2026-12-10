@@ -4,7 +4,9 @@ Audience: eval users and contributors.
 
 The saved synthetic [`twelve_sessions`](../../../eval/fixtures/compare/twelve_sessions.json) replay pairs 11 of 12 interviews for the selected comparison. A run failed on the fifth interview. Read the paired count next to the scores, then open that interview's available outputs to see where evidence is missing.
 
-Select up to four finished runs with eligible completed units in **History**, then choose **Compare**. Partial or cancelled runs can qualify if they have completed outputs. Compare checks that the requested item identities and pinned transcript, gold, coded span, language, clinician speaker and change goal agree. Engine, model combo and repeat count can differ. This lets you change an experimental setting while holding the input constant.
+Select up to four finished runs of the same task in **History**, then choose **Compare**. Coding runs qualify with completed units, including partial or cancelled runs. Detection runs qualify with completed or failed units. Compare checks that the requested item identities and pinned transcript, gold, coded span, language, clinician speaker and change goal agree. Engine, model combo and repeat count can differ.
+
+## Coding results
 
 | View | What to read |
 |---|---|
@@ -17,3 +19,7 @@ Select up to four finished runs with eligible completed units in **History**, th
 If selected runs used different engine versions, **Show changes** brings up the installed Engine and Protocol release notes for the version range. The report combines verified saved inputs, scores and quotes. A missing line, a withheld rationale and an explicit empty code set carry different meanings.
 
 Changing the selected run chips can change the paired cohort. The **All** view lists unavailable sessions separately when their saved transcript changed or is missing, while continuing to show the sessions that can be read. See [metric definitions](metrics.md) and the [site walkthrough](../reference/eval-site.md).
+
+## Clinician detection results
+
+The **Clinician detection** tab shows accuracy, total estimated cost and failure counts by run. **Per session** shows correct repeats out of scored repeats, such as `2/3`. A session with no scored repeats shows n/a. **Cost by session** shows the recorded model charges for each run and session. Terminal runs with only failures still show their failure counts and available costs. Open a successful unit’s **View JSON** dialog in run details to see the saved predicted and confirmed speakers. [Clinician detection metrics](metrics.md#clinician-detection)

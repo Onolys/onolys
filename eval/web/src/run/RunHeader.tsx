@@ -4,7 +4,7 @@ import { Button } from '@ds';
 import type { RunDetail } from '../api';
 import { canCancelRun } from './CancelRunDialog';
 import { CompareLink } from '../compare/CompareLink';
-import { COMPARABLE_RUN_STATES } from '../constants';
+import { canCompareRun } from './RunStatus';
 import { CopyField } from '../ui/CopyField';
 import { runLogsUrl } from './logsUrl';
 import './run.css';
@@ -16,7 +16,7 @@ export function RunHeader({ run, onConfig, onRerun, rerunPending = false, onCanc
   run: RunDetail; onConfig: (run: RunDetail, trigger: HTMLElement) => void; onRerun: (run: RunDetail) => void; rerunPending?: boolean;
   onCancel: (run: RunDetail, trigger: HTMLElement) => void; children?: ReactNode;
 }) {
-  const compareReady = COMPARABLE_RUN_STATES.includes(run.status) && run.done_units > 0;
+  const compareReady = canCompareRun(run);
   const noteId = useId();
   const logs = runLogsUrl(run.units.map(unit => unit.unit_id));
   return <>

@@ -1,4 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, queryOptions } from '@tanstack/react-query';
+import type { EvalApi, Mode } from './api';
 
 /** Shared defaults: callers opt in to retry, so a failed request surfaces once, and focus never refetches. */
 export const /** Let each screen opt into polling and retries according to the operation it performs. */ createEvalQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
@@ -10,4 +11,12 @@ export function apiKey(api: object): number {
   let id = ids.get(api);
   if (id === undefined) { id = ++nextId; ids.set(api, id); }
   return id;
+}
+
+/** Share the options catalog while keeping upload-specific requests scoped to their input. */
+export function evalOptionsQuery(api: EvalApi, mode: Mode, uploadId?: string) {
+  return queryOptions({
+    queryKey: ['options', apiKey(api), mode, uploadId],
+    queryFn: () => api.options(mode, uploadId),
+  });
 }

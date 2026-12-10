@@ -2,17 +2,16 @@ import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Badge, Button, Checkbox, NOTE, ConfirmDialog, formatDate, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SlowStartNotice, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, DataTable, type Column } from '@ds';
 import { CancelRunDialog, CancellationNote, canCancelRun, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
-import { PartialBadge, partialStatusText } from '../run/RunStatus';
+import { canCompareRun, PartialBadge, partialStatusText } from '../run/RunStatus';
 import { savedConfiguration } from '../run/RunConfigDialog';
 import './history.css';
 import { EvalLink, useEvalNavigate } from '../compare/CompareLink';
-import { apiKey } from '../queries';
+import { apiKey, evalOptionsQuery } from '../queries';
 import { engineVersionLabel } from '../run/engineVersion';
 import { formatEstimatedCost } from '../run/UsageTiles';
-import { COMPARABLE_RUN_STATES, MAX_COMPARE_COMBOS, POLL_MS, TERMINAL_RUN_STATES, isActiveStatus } from '../constants';
+import { MAX_COMPARE_COMBOS, POLL_MS, TERMINAL_RUN_STATES, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
 import { useRerun } from '../run/useRerun';
-import { TASK_LABELS } from '../tasks';
 import type { EvalApi, RunSummary } from '../api';
 
 const /** Allow deletion only for statuses the backend marks as terminal. */ deletable = (status: string) => TERMINAL_RUN_STATES.some(value => value === status);
@@ -24,7 +23,6 @@ const /** Format the date in the browser's time zone for day filters, with empty
 const /** Identify a history row's source by its dataset or upload ID. */ inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
 
 const /** Fall back to the input ID when the launcher left the display name blank. */ runName = (run: RunSummary) => run.name || inputName(run);
-const /** Require a comparable status and at least one completed unit before opening a comparison. */ hasResults = (run: RunSummary) => COMPARABLE_RUN_STATES.includes(run.status) && run.done_units > 0;
 
 /** Open comparable runs in the results view and offer management actions when the account has access. */
 function RunActions({ run, onOpen, onRerun, rerunPending, onDelete, onCancel }: {
@@ -34,7 +32,7 @@ function RunActions({ run, onOpen, onRerun, rerunPending, onDelete, onCancel }: 
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
-  const open = hasResults(run);
+  const open = canCompareRun(run);
   return <span className="history-actions">
     <EvalLink state={open ? { view: 'compare', runs: [run.run_id] } : { view: 'run', run: run.run_id }}>Open</EvalLink>
     <DropdownMenu>
@@ -60,24 +58,26 @@ function HistoryStatus({ run }: { run: RunSummary }) {
   </>;
 }
 
-const historyColumns: Column<RunSummary>[] = [
-  { key: 'date', header: 'Date', width: '11%', value: run => run.created_at, render: run => <time dateTime={run.created_at}>{formatDate(run.created_at, { time: true })}</time> },
-  { key: 'dataset', header: 'Dataset', width: '9%', priority: 'low', value: inputName },
-  { key: 'sessions', header: 'Sessions', width: '6%', value: run => run.session_count },
-  { key: 'engine', header: 'Evaluation type', width: '11%', value: run => `${TASK_LABELS[run.task]} ${run.engine}`, render: run => <><Badge variant={run.task === 'coding' ? 'outline' : 'secondary'}>{TASK_LABELS[run.task]}</Badge><span className="block">{run.engine}</span></> },
-  { key: 'model', header: 'Model / tier', width: '11%', value: run => `${run.combo.model} / ${run.combo.tier}` },
-  { key: 'settings', header: 'Settings', width: '9%', priority: 'low', value: run => `${run.combo.effort} · ${run.repeats} ${run.repeats === 1 ? 'repeat' : 'repeats'}` },
-  { key: 'version', header: 'Engine version', width: '9%', priority: 'low', value: run => run.engine_version, render: run => <Tooltip>
-    <TooltipTrigger type="button" className="flex-col items-start text-left">
-      <span>{engineVersionLabel(run.engine_version)}</span><span className={NOTE}>{run.engine_git_sha.slice(0, 7)}</span>
-    </TooltipTrigger>
-    <TooltipContent className="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere]">{run.engine_git_sha}</TooltipContent>
-  </Tooltip> },
-  { key: 'status', header: 'Status', width: '8%', value: run => statusLabel(run, Boolean(run.cancel_requested)), render: run => <HistoryStatus run={run} /> },
-  { key: 'failures', header: 'Failures', width: '5%', priority: 'low', value: run => run.failed_units },
-  { key: 'cost', header: 'Cost', width: '6%', priority: 'low', value: run => run.cost_usd_est, render: run => formatEstimatedCost(run.cost_usd_est) },
-];
-const filterColumns = historyColumns.filter(column => column.key !== 'date');
+/** Build columns so display, filtering and sorting all use the same catalog label. */
+function columnsWithTaskLabels(taskLabel: (task: RunSummary['task']) => string): Column<RunSummary>[] {
+  return [
+    { key: 'date', header: 'Date', width: '11%', value: run => run.created_at, render: run => <time dateTime={run.created_at}>{formatDate(run.created_at, { time: true })}</time> },
+    { key: 'dataset', header: 'Dataset', width: '9%', priority: 'low', value: inputName },
+    { key: 'sessions', header: 'Sessions', width: '6%', value: run => run.session_count },
+    { key: 'engine', header: 'Evaluation type', width: '11%', value: run => `${taskLabel(run.task)} ${run.engine}`, render: run => <><Badge variant={run.task === 'coding' ? 'outline' : 'secondary'}>{taskLabel(run.task)}</Badge><span className="block">{run.engine}</span></> },
+    { key: 'model', header: 'Model / tier', width: '11%', value: run => `${run.combo.model} / ${run.combo.tier}` },
+    { key: 'settings', header: 'Settings', width: '9%', priority: 'low', value: run => `${run.combo.effort} · ${run.repeats} ${run.repeats === 1 ? 'repeat' : 'repeats'}` },
+    { key: 'version', header: 'Engine version', width: '9%', priority: 'low', value: run => run.engine_version, render: run => <Tooltip>
+      <TooltipTrigger type="button" className="flex-col items-start text-left">
+        <span>{engineVersionLabel(run.engine_version)}</span><span className={NOTE}>{run.engine_git_sha.slice(0, 7)}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere]">{run.engine_git_sha}</TooltipContent>
+    </Tooltip> },
+    { key: 'status', header: 'Status', width: '8%', value: run => statusLabel(run, Boolean(run.cancel_requested)), render: run => <HistoryStatus run={run} /> },
+    { key: 'failures', header: 'Failures', width: '5%', priority: 'low', value: run => run.failed_units },
+    { key: 'cost', header: 'Cost', width: '6%', priority: 'low', value: run => run.cost_usd_est, render: run => formatEstimatedCost(run.cost_usd_est) },
+  ];
+}
 
 type RunsPage = Awaited<ReturnType<EvalApi['runs']>>;
 /** Page through runs, refresh active rows and let users select completed results to compare. */
@@ -112,6 +112,10 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     gcTime: 0,
   });
   const runs = list.data && list.data.pages.flatMap(page => page.runs).filter((run, index, all) => all.findIndex(other => other.run_id === run.run_id) === index);
+  const catalog = useQuery({ ...evalOptionsQuery(api, 'dataset'), enabled: Boolean(runs?.length), staleTime: Infinity });
+  const taskLabels = new Map(catalog.data?.tasks.map(task => [task.id, task.label]));
+  const historyColumns = columnsWithTaskLabels(task => taskLabels.get(task) ?? task);
+  const filterColumns = historyColumns.filter(column => column.key !== 'date');
   const loading = list.isFetching;
   const patchRuns = (patch: (run: RunSummary) => RunSummary) => queryClient.setQueryData<InfiniteData<RunsPage, string | undefined>>(listKey, previous => previous && { ...previous, pages: previous.pages.map(page => ({ ...page, runs: page.runs.map(patch) })) });
   // Active runs refresh their status in place every POLL_MS. The first refresh waits one interval.
@@ -151,7 +155,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     return haystack.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   });
   const selectDisabled = (run: RunSummary) => {
-    if (!hasResults(run)) return 'No finished results';
+    if (!canCompareRun(run)) return 'No finished results';
     if (selected.length >= MAX_COMPARE_COMBOS && !selected.includes(run.run_id)) return `Compare up to ${MAX_COMPARE_COMBOS} runs`;
     return undefined;
   };

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, NOTE, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceFields, originalMedia } from '../sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from '../api';
-import { apiKey } from '../queries';
+import { apiKey, evalOptionsQuery } from '../queries';
 import { AppDialog } from '../ui/AppDialog';
 import { DatasetErrorBanner } from '../DatasetErrorBanner';
 import { buildCompareUrl } from '../compare/compareUrl';
 import { DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_POLL_MS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT } from '../constants';
-import { TASK_LABELS, isDetection, type Task } from '../tasks';
+import { isDetection, type Task } from '../tasks';
 import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
 const emptySelection: Selection = { models: [], tiers: [], efforts: [] };
@@ -24,7 +24,8 @@ function Check({ checked, disabled, onChange, children }: { checked: boolean; di
 export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated: (ids: string[]) => void }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [task, setTask] = useState<Task>('coding');
+  const [selectedTask, setTask] = useState<Task>('coding');
+  const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>('dataset');
   const [shareReference, setShareReference] = useState(false);
   const [options, setOptions] = useState<Options>();
@@ -75,7 +76,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
 
   useEffect(() => {
     let active = true;
-    api.options(mode, mode === 'upload' ? uploadId : undefined).then(result => {
+    queryClient.fetchQuery(evalOptionsQuery(api, mode, mode === 'upload' ? uploadId : undefined)).then(result => {
       if (!active) return;
       const { defaults } = result;
       const choices = modelChoices(result, defaults.engines);
@@ -85,7 +86,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       setOptionsLoading(false);
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); setOptions(undefined); setEngines([]); setSelection(emptySelection); setOptionsLoading(false); } });
     return () => { active = false; };
-  }, [api, mode, uploadId, loadAttempt]);
+  }, [api, queryClient, mode, uploadId, loadAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -124,6 +125,8 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const spanValid = !overrideSpan || (spanStart !== '' && spanEnd !== '' && Number.isInteger(startNumber) && Number.isInteger(endNumber) && startNumber >= 0 && endNumber > startNumber);
   const codedSpan: CodedSpan | undefined = !overrideSpan || !spanValid ? undefined : spanUnit === 'turns' ? { start_turn: startNumber, end_turn: endNumber } : { start_ms: startNumber, end_ms: endNumber };
   const sessionCount = mode === 'dataset' ? sessionIds.length : 1;
+  const tasks = options?.tasks ?? [];
+  const task = tasks.find(option => option.id === selectedTask)?.id ?? tasks[0]?.id;
   const detection = isDetection(task);
   const models = options?.models ?? [];
   const choices = detection ? { mixed: false, models: taskModels(options, task) } : modelChoices(options, engines);
@@ -157,7 +160,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const toggleTier = (id: string) => setSelection(cur => cur.tiers.includes(id) ? pruneEfforts({ ...cur, tiers: cur.tiers.filter(t => t !== id) }) : { ...cur, tiers: [...cur.tiers, id] });
   const toggleEffort = (id: string) => setSelection(cur => ({ ...cur, efforts: toggle(cur.efforts, id) }));
   const canPrepare = !!file && !!goal.trim() && !!language.trim() && spanValid && !busy && !upload;
-  const canStart = !duplicates && !busy && !optionsLoading && unitCount > 0 && !tooLarge && validation.error === undefined && (mode === 'dataset' ? datasetReady && sessionIds.length > 0 : upload?.status === 'ready' && !!goal.trim() && !!language.trim() && spanValid);
+  const canStart = Boolean(task) && !duplicates && !busy && !optionsLoading && unitCount > 0 && !tooLarge && validation.error === undefined && (mode === 'dataset' ? datasetReady && sessionIds.length > 0 : upload?.status === 'ready' && !!goal.trim() && !!language.trim() && spanValid);
 
   const mutate = async (operation: () => Promise<void>) => {
     if (inFlight.current) return;
@@ -203,7 +206,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
       {busy && <p role="status">Working…</p>}
       <fieldset disabled={busy || optionsLoading}><legend>Task</legend>
-        <RadioGroup className="choice-row" aria-label="Task" value={task} onValueChange={value => changeTask(value as Task)}>{(['coding', 'clinician_detection'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{TASK_LABELS[value]}</label>)}</RadioGroup>
+        <RadioGroup className="choice-row" aria-label="Task" value={task ?? ''} onValueChange={value => changeTask(value as Task)}>{tasks.map(({ id, label }) => <label key={id}><RadioGroupItem value={id} />{label}</label>)}</RadioGroup>
       </fieldset>
       <fieldset disabled={busy}><legend>Run details</legend>
         <label>Name (optional)<Input value={name} maxLength={MAX_NAME_CHARS} onChange={event => setName(event.target.value)} /></label>

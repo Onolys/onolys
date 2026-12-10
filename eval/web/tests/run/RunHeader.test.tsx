@@ -105,3 +105,13 @@ it.each(['queued', 'running', 'failed', 'cancelled', 'partial', 'done'] as const
   const off = screen.getByRole('button', { name: 'Compare' }) as HTMLButtonElement;
   expect(off.disabled).toBe(true); expect(off.className).not.toContain('run-compare-go');
 });
+
+it.each(['partial', 'cancelled', 'failed'] as const)('opens Compare for a %s detection run with failed units and zero successes', status => {
+  setup(run({ task: 'clinician_detection', status, failed_units: 1 }));
+  expect(screen.getByRole('link', { name: 'Compare' }).getAttribute('href')).toContain('view=compare');
+});
+it('keeps Compare disabled for a detection run that is still running after a unit failure', () => {
+  setup(run({ task: 'clinician_detection', status: 'running', failed_units: 1 }));
+  expect(screen.queryByRole('link', { name: 'Compare' })).toBeNull();
+  expect((screen.getByRole('button', { name: 'Compare' }) as HTMLButtonElement).disabled).toBe(true);
+});

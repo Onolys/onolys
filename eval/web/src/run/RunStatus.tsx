@@ -1,6 +1,15 @@
 import { Badge, formatDate } from '@ds';
 import type { RunSummary } from '../api';
+import { TERMINAL_RUN_STATES } from '../constants';
+import { isDetection } from '../tasks';
 import { describeError } from './errorCatalog';
+
+/** Allow finished detection failures to be compared so users can inspect cost and failure counts. */
+export function canCompareRun(run: Pick<RunSummary, 'task' | 'status' | 'done_units' | 'failed_units'>): boolean {
+  if (!TERMINAL_RUN_STATES.some(status => status === run.status)) return false;
+  if (isDetection(run.task)) return run.done_units > 0 || run.failed_units > 0;
+  return run.status !== 'failed' && run.done_units > 0;
+}
 
 export type PartialRunStatus = Pick<RunSummary, 'status' | 'cancelled_at' | 'done_units' | 'total_units'>;
 /** Describe a partial result with the completed count and the cancellation time when available. */

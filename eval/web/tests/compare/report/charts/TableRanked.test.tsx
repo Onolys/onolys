@@ -35,7 +35,8 @@ it('tints a combo whose runs all failed and keeps it out of best', () => {
   showSection('overview', 'leaderboard', (_s, report) => failAll(report, report.meta.run_ids[0]));
   const table = screen.getByRole('table', { name: 'Ranked combos' });
   expect(table.querySelector('.ui-row-danger')).toBeTruthy();
-  expect(within(table).getByText('failed')).toBeTruthy();
+  const failed = within(table).getByText('failed').closest('tr')!;
+  expect(within(failed).getAllByTitle('n/a: all runs failed').length).toBeGreaterThan(0);
 });
 it.each([
   { section: 'lines', agreement: 'Line agreement', aligned: 'lines', recall: 'lines' },

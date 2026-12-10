@@ -26,7 +26,7 @@ For signed recording uploads, keep the page open through upload and confirmation
 | History action | Result |
 |---|---|
 | Run kind | **History** badges each run **Coding** or **Clinician detection**. |
-| **Open** | Opens Compare when the finished run has completed units. Otherwise opens run details. |
+| **Open** | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
 | **Details** | Shows saved configuration, progress, unit outputs and usage. Open **Config** or **View JSON** to inspect saved values. |
 | **Re-run** | Starts a private run with the saved route, sessions and repeats using the installed engine. |
 | **Cancel run** | Stops units that have yet to start. Completed results remain available. |
@@ -36,6 +36,6 @@ For signed recording uploads, keep the page open through upload and confirmation
 
 Select up to four eligible runs in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
-Detection runs open a **Clinician detection** view with a leaderboard and a per-session grid. Select only runs of one kind. Mixing detection and coding runs is refused.
+Detection runs open a **Clinician detection** view with a leaderboard, a correct-over-scored grid and cost by session. Select runs of the same task.
 
 The line table displays n/a with a reason when an output cannot be scored. Jev supplies classifier probabilities in saved unit output and leaves global reasons, evidence and tips empty. In a multi-version comparison, **Show changes** displays engine release notes. [Compare guide](../concepts/compare.md), [metrics](../concepts/metrics.md).

@@ -26,7 +26,7 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 |---|---|---|
 | `GET` | `/healthz` | Read authenticated service status. |
 | `GET` | `/v1/me` | Confirm access. |
-| `GET` | `/v1/options` | List evaluations, model kinds, tiers, efforts and the production default selection. |
+| `GET` | `/v1/options` | List tasks and their labels, evaluations, model kinds, tiers, efforts and the production default selection. |
 | `GET` | `/v1/datasets` | List dataset metadata and per-dataset manifest errors. |
 | `GET` | `/v1/datasets/{dataset_id}` | Read ordered sessions, available gold and coded spans. |
 | `POST` | `/v1/uploads` | Upload a transcript and optional gold as multipart form data. |
@@ -34,14 +34,14 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify uploaded bytes and start transcription. |
 | `GET` | `/v1/uploads/{upload_id}` | Read upload status and available speaker samples. |
 | `POST` | `/v1/uploads/{upload_id}/speakers` | Confirm the clinician speaker. |
-| `POST` | `/v1/runs` | Launch one run per evaluation and compatible model combo. |
+| `POST` | `/v1/runs` | Launch one run per compatible model combo for detection, or per evaluation and combo for coding. |
 | `GET` | `/v1/runs` | Page through owned and shared reference runs. |
 | `GET` | `/v1/runs/{run_id}` | Read progress, units, saved configuration and usage. |
 | `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read saved output for a completed unit. |
 | `POST` | `/v1/runs/{run_id}/cancel` | Cancel work that has yet to start. |
 | `POST` | `/v1/runs/{run_id}/rerun` | Queue the saved inputs and route with the installed engine. |
 | `POST` | `/v1/runs/{run_id}/delete` | Queue deletion of a finished run after confirmation. |
-| `GET` | `/v1/compare/reports` | List report tabs and MITI codes. |
+| `GET` | `/v1/compare/reports` | List report tabs. Coding comparisons also return MITI codes. |
 | `GET` | `/v1/compare/reports/{tab_id}` | Read a tab's metrics, coverage and session labels. |
 | `GET` | `/v1/compare/reasoning` | Page through saved rationales and eligible human notes. |
 | `GET` | `/v1/compare/line-matches` | Read aligned human-line counts. |
@@ -56,7 +56,7 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
 | `POST` | `/tasks/transcribe` | Transcribe a saved recording for speaker confirmation. |
 
-For Compare, `runs` takes up to four comma-separated IDs. The backend checks the pinned inputs for session-set compatibility before comparing results. An inaccessible run yields `404 not_found`. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code. A selection that is not ready (still running, or no completed runs) returns `409 invalid_state`.
+For Compare, `runs` takes up to four comma-separated IDs. The backend checks the pinned inputs for session-set compatibility before comparing results. An inaccessible run yields `404 not_found`. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code. Selections that are still running return `409 invalid_state`. Finished selections require at least one completed unit for coding or at least one completed or failed unit for detection.
 
 ## Errors
 
@@ -84,9 +84,11 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 
 ## Run task
 
-`POST /v1/runs` takes `task`: `coding` (the default) or `clinician_detection`. Coding requires `engines`. Detection requires `engines` to be empty. The backend stores the reserved engine value `clinician-detect`, which is not an evaluation. A detection launch creates one run per model combo, with a unit for each session and repeat, within the same 499-unit limit. It accepts chat and classifier models. `GET /v1/options` lists the tasks with their model kinds, and run summaries carry `task`.
+`POST /v1/runs` takes `task`: `coding` (the default) or `clinician_detection`. Coding requires `engines`. Detection requires `engines` to be empty. The backend stores `clinician-detect` as the reserved engine value for detection. A detection launch creates one run per model combo, with a unit for each session and repeat, within the same 499-unit limit. It accepts chat and classifier models. `GET /v1/options` lists the tasks with their model kinds, and run summaries carry `task`.
 
-The cell worker gives the model up to ten opening turns from the two main speakers, labeled A and B, then compares the mapped answer with the session's clinician speaker. Chat models answer with structured JSON. Classifier models such as Jev answer through native Decisions. The worker saves a `detection.v1` output:
+Import requires one confirmed clinician speaker, at least one client turn and a role on each turn. Assigning the same speaker label to both roles is an input error. A transcript with distinct labels can still have a client labeled `unknown`. The detector skips unknown speaker turns, so a session with fewer than two known speakers fails with `speakers_not_separated` and contributes no accuracy. [Session import](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [speaker validation](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
+
+The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose one of two labels, `clinician` or `client`, for speaker A. The cell worker maps the answer to an original speaker label, compares it with the confirmed clinician and saves a `detection.v1` output. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
 
 | Field | Meaning |
 |---|---|
@@ -97,7 +99,7 @@ The cell worker gives the model up to ten opening turns from the two main speake
 | `probabilities` | Answer probabilities when the model uses native Decisions. |
 | `model` | The model that answered. |
 
-A session with fewer than two known speakers fails its units with `speakers_not_separated`. The Compare report endpoints serve a detection report for detection runs. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn views reject detection runs with `422 invalid_parameters`.
+The detection tab reports accuracy, per-session verdict coverage, failure counts and estimated costs. The unit output endpoint returns the saved verdict. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn endpoints require coding runs.
 
 ## Evaluation and model kinds
 

@@ -8,8 +8,6 @@ import { ACTIVE_RUN_STATES } from './generated/metadata';
 /** Report listing `evaluation` of clinician-detection runs: one tab, no coding views. */
 export const DETECTION_EVALUATION = 'detection';
 
-/** Comparable runs must also have a completed unit. */
-export const COMPARABLE_RUN_STATES: readonly string[] = ['done', 'partial', 'cancelled'];
 export const /** Check the backend's active states to decide whether the run can still make progress. */ isActiveStatus = (status: string) => ACTIVE_RUN_STATES.some(value => value === status);
 
 /** Id of the human reference column. */
