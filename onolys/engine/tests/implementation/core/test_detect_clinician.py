@@ -1,10 +1,19 @@
 """`Engine.detect_clinician`: window prep, neutral labels, mapping back, failures."""
 
 import pytest
+from helpers.litellm_capture import client as lite_client
+from helpers.litellm_capture import mock_reply, route
 
-from onolys_engine import Engine, FixtureClient, InputError, MetricsCollector, fixture_client
+from onolys_engine import (
+    Engine,
+    FixtureClient,
+    InputError,
+    LLMBadOutput,
+    MetricsCollector,
+    fixture_client,
+)
 from onolys_engine.implementation.core.transcript_v1 import TranscriptTurn
-from onolys_engine.implementation.llm import DecisionRequest
+from onolys_engine.implementation.llm import LLMRequest
 from onolys_engine.implementation.utils.constants import MITI_EVALUATION
 
 pytestmark = pytest.mark.unit
@@ -15,10 +24,8 @@ def turn(i: int, speaker: str, text: str = "word") -> TranscriptTurn:
 
 
 def scripted(first_is: str = "clinician") -> FixtureClient:
-    """A client that answers the one question with a fixed choice."""
-    other = "client" if first_is == "clinician" else "clinician"
-    answer = {"choice": first_is, "probabilities": {first_is: 0.8, other: 0.2}}
-    return FixtureClient(replies=lambda req: {"first_speaker": answer})
+    """A client that replies with a fixed role."""
+    return FixtureClient(replies=lambda req: {"first_speaker_is": first_is})
 
 
 @pytest.fixture
@@ -28,8 +35,8 @@ def engine() -> Engine:
 
 def lines(client: FixtureClient) -> list[str]:
     req = client.received[0]
-    assert isinstance(req, DecisionRequest)
-    return req.input.splitlines()
+    assert isinstance(req, LLMRequest)
+    return next(message.content for message in req.messages if message.role == "user").splitlines()
 
 
 async def test_window_is_first_ten_turns_of_the_top_two_speakers(engine):
@@ -37,10 +44,7 @@ async def test_window_is_first_ten_turns_of_the_top_two_speakers(engine):
     turns.insert(3, turn(100, "S3", "a short aside"))
     client = scripted()
     await engine.detect_clinician(turns, llm=client)
-    assert len(lines(client)) == 10
-    assert all(not ln.startswith("C") for ln in lines(client))
-    assert "a short aside" not in client.received[0].input
-    assert "w9" in client.received[0].input and "w10" not in client.received[0].input
+    assert lines(client) == [f"{'AB'[i % 2]}: w{i}" for i in range(10)]
 
 
 async def test_all_turns_when_fewer_than_ten(engine):
@@ -53,7 +57,7 @@ async def test_unknown_turns_are_dropped(engine):
     turns = [turn(1, "unknown", "mystery"), turn(2, "S1"), turn(3, "S2")]
     client = scripted()
     await engine.detect_clinician(turns, llm=client)
-    assert "mystery" not in client.received[0].input
+    assert "mystery" not in "\n".join(lines(client))
     assert len(lines(client)) == 2
 
 
@@ -64,8 +68,6 @@ async def test_mapping_returns_an_existing_label_in_both_outcomes(engine, first_
     assert detection.first_speaker_is == first_is
     assert detection.speaker == ("Zed" if first_is == "clinician" else "Amy")
     assert detection.speaker in {"Zed", "Amy"}
-    assert set(detection.probabilities) == {"clinician", "client"}
-    assert detection.probabilities[first_is] == 0.8
 
 
 async def test_prompt_contains_no_real_labels_and_caps_turn_text(engine):
@@ -73,11 +75,20 @@ async def test_prompt_contains_no_real_labels_and_caps_turn_text(engine):
     client = scripted()
     await engine.detect_clinician(turns, llm=client)
     req = client.received[0]
-    rendered = req.input + req.questions[0].instructions
+    assert isinstance(req, LLMRequest)
+    system, dialogue = req.messages
+    assert (system.role, dialogue.role) == ("system", "user")
+    rendered = system.content + dialogue.content
     assert "Zed" not in rendered and "Amy" not in rendered
     assert lines(client)[0].startswith("A: ") and lines(client)[1].startswith("B: ")
     assert len(lines(client)[0]) < 1000
     assert req.model == "cheap"
+    assert req.response_model is not None
+    schema = req.response_model.model_json_schema()
+    assert schema["required"] == ["first_speaker_is"]
+    assert schema["properties"]["first_speaker_is"]["enum"] == ["clinician", "client"]
+    assert '"first_speaker_is"' in system.content
+    assert '"clinician"' in system.content and '"client"' in system.content
 
 
 async def test_top_two_by_words_and_first_seen_order(engine):
@@ -99,11 +110,25 @@ async def test_fewer_than_two_speakers_raises(engine, speakers):
 
 async def test_records_metrics_and_model(engine):
     metrics = MetricsCollector()
+    client = scripted()
     detection = await engine.detect_clinician(
-        [turn(1, "S1"), turn(2, "S2")], llm=scripted(), metrics=metrics
+        [turn(1, "S1"), turn(2, "S2")], llm=client, metrics=metrics, deadline=123.0,
     )
     assert metrics.snapshot()["calls"] == 1
     assert detection.model == "fixture"
+    assert client.received[0].deadline == 123.0
+
+
+async def test_anthropic_chat_adapter_rejects_an_invalid_role(engine):
+    cheap = route(
+        mock_reply('{"first_speaker_is": "observer"}'),
+        litellm_id="anthropic/claude-sonnet-5-5",
+        structured_output_mode="json_object",
+    )
+    with pytest.raises(LLMBadOutput):
+        await engine.detect_clinician(
+            [turn(1, "S1"), turn(2, "S2")], llm=lite_client({"cheap": cheap})
+        )
 
 
 async def test_stub_client_picks_first_speaker_unless_hinted(engine):

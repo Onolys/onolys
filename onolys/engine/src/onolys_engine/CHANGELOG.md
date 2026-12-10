@@ -1,7 +1,7 @@
 # Engine changelog
 
 ## engine-v30 — 2026-12-10
-- [Engine] `Engine.detect_clinician` picks the clinician of two speakers with one cheap classifier call on the first 10 turns of the two speakers with the most words (unknown speakers dropped), shown to the model as speakers A and B and mapped back by code. It returns the speaker, the answer about the first speaker and the probabilities, and raises `InputError` for fewer than two speakers. The stub client answers it too.
+- [Engine] `Engine.detect_clinician` uses structured JSON on the cheap route to identify speaker A's role from the first 10 turns of the two speakers with the most words. It skips unknown speakers and maps A and B back to the original labels. It returns the clinician's label, speaker A's role and the model used. It raises `InputError` for fewer than two speakers. The stub client answers it too.
 - [Protocol] New `instructions/detect_clinician.md` prompt for clinician detection.
 
 ## engine-v29 — 2026-12-09

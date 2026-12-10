@@ -3,18 +3,18 @@
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from ..llm.types import DecisionQuestion, DecisionRequest, LLMClient, MetricsCollector
+from ..llm import LLMClient, Message, MetricsCollector, send_json
 from ..scoring.provenance import RunUsage, usage_of
 from ..scoring.result import CodedSpan
 from ..steps.code.part_prompt import load_part_fewshot
+from ..steps.common.prompt import output_format, render
 from ..utils.constants import (
     DEFAULT_TIER,
     DETECT_CLINICIAN_PROMPT,
-    DETECT_CLINICIAN_QUESTION,
     DETECT_CLINICIAN_TIER,
     DETECT_CLINICIAN_TURN_CHARS,
     DETECT_CLINICIAN_TURNS,
@@ -45,13 +45,18 @@ class EngineRunInfo(BaseModel):
     validation: dict[str, int] | None = None
 
 
-class ClinicianDetection(BaseModel):
-    """Which speaker is the clinician: an existing label, the answer about the first speaker,
-    and the model's probabilities for `clinician` and `client`."""
+class ClinicianDetectionResponse(BaseModel):
+    """The model's structured answer about speaker A."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    first_speaker_is: Literal["clinician", "client"]
+
+
+class ClinicianDetection(ClinicianDetectionResponse):
+    """The clinician's original speaker label, speaker A's role and the model used."""
 
     speaker: str
-    first_speaker_is: str
-    probabilities: dict[str, float]
     model: str
 
 
@@ -160,7 +165,7 @@ class Engine:
         self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str = DETECT_CLINICIAN_TIER,
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
-        """Decide which of the two main speakers is the clinician with one classifier call.
+        """Identify the clinician of the two main speakers with one structured model request.
 
         Turns of unknown speakers are dropped; the two speakers with the most words are the
         candidates; the model sees only their first turns, labeled A and B in order of first
@@ -182,24 +187,16 @@ class Engine:
             f"{letters[t.speaker]}: " + " ".join(t.text.split())[:DETECT_CLINICIAN_TURN_CHARS]
             for t in window
         )
-        question = DecisionQuestion(
-            name=DETECT_CLINICIAN_QUESTION,
-            instructions=self.protocol().data["instructions"][DETECT_CLINICIAN_PROMPT].strip(),
-            choices=[
-                ("clinician", "Speaker A is the clinician and speaker B is the client."),
-                ("client", "Speaker A is the client and speaker B is the clinician."),
-            ],
+        instructions = self.protocol().data["instructions"][DETECT_CLINICIAN_PROMPT]
+        system = render(instructions, output_format=output_format(ClinicianDetectionResponse))
+        result = await send_json(
+            llm, [Message("system", system), Message("user", text)], ClinicianDetectionResponse,
+            model=model, metrics=metrics, deadline=deadline, unit=DETECT_CLINICIAN_UNIT,
         )
-        request = DecisionRequest(
-            model=model, input=text, questions=[question],
-            unit=DETECT_CLINICIAN_UNIT, deadline=deadline,
-        )
-        result = await llm.decide(request, metrics)
-        answer = result.answers[DETECT_CLINICIAN_QUESTION]
+        first_speaker_is = result.parsed.first_speaker_is
         return ClinicianDetection(
-            speaker=names[0] if answer.choice == "clinician" else names[1],
-            first_speaker_is=answer.choice,
-            probabilities=answer.probabilities,
+            speaker=names[0] if first_speaker_is == "clinician" else names[1],
+            first_speaker_is=first_speaker_is,
             model=result.model,
         )
 

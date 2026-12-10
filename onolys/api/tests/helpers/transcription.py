@@ -95,13 +95,13 @@ class CountingLLM:
         self.fail = fail
         self.on_call = on_call
 
-    async def decide(self, request, metrics=None):
+    async def send(self, request, metrics=None):
         self.calls += 1
         if self.on_call is not None:
             self.on_call()
         if self.fail is not None:
             raise self.fail
-        return await self.inner.decide(request, metrics)
+        return await self.inner.send(request, metrics)
 
 
 class Env:

@@ -27,7 +27,7 @@ class FailingLLM:
     def __init__(self, exc: BaseException) -> None:
         self.exc = exc
 
-    async def decide(self, request, metrics=None):
+    async def send(self, request, metrics=None):
         raise self.exc
 
 
