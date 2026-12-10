@@ -3,7 +3,7 @@
 import hashlib
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Literal
+from enum import StrEnum
 from uuid import uuid4
 
 from onolys_engine import CodedSpan
@@ -35,7 +35,14 @@ from onolys_api.utils.errors import ApiError
 from onolys_api.utils.http import ClientInfo
 from onolys_api.voice import docs as interview_docs
 
-InterviewLinkOutcome = Literal["linked", "not_ended", "already_linked", "refunded"]
+
+class InterviewLinkOutcome(StrEnum):
+    """Whether the interview can be attached to a coding session."""
+
+    LINKED = "linked"
+    NOT_ENDED = "not_ended"
+    ALREADY_LINKED = "already_linked"
+    REFUNDED = "refunded"
 
 
 class SessionRef(BaseModel):
@@ -101,13 +108,13 @@ def _create_for_interview(
     session.title = session.title or scenario["public"]["title"]
     draft = RatingDraftDoc(card={"change_goal": scenario["change_goal"]}, updated_at=now)
     outcome = create_session_for_interview(db, uid, iid, sid, session, status, draft)
-    if outcome == "not_ended":
+    if outcome is InterviewLinkOutcome.NOT_ENDED:
         raise ApiError(ErrorCode.INVALID_STATE, detail=f"interview {iid} has not ended yet")
-    if outcome == "refunded":
+    if outcome is InterviewLinkOutcome.REFUNDED:
         raise ApiError(
             ErrorCode.INVALID_STATE, detail=f"interview {iid} was refunded (very short)"
         )
-    if outcome == "already_linked":
+    if outcome is InterviewLinkOutcome.ALREADY_LINKED:
         existing = _linked_session(db, uid, iid)
         if existing is not None:
             return existing
@@ -176,8 +183,7 @@ def create_session(
         raise ApiError(
             ErrorCode.INVALID_PARAMETERS,
             detail=(
-                f"preset ({len(preset or '')} characters) is unavailable for session creation "
-                f"with a language tag of {len(stt_language)} characters"
+                f"preset ({len(preset or '')} characters) is unavailable for session creation with a language tag of {len(stt_language)} characters"  # noqa: E501
             ),
             exc=e,
         ) from None
@@ -240,17 +246,17 @@ def create_session_for_interview(
         if not snap.exists or data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") != c.INTERVIEW_ENDED:
-            return "not_ended"
+            return InterviewLinkOutcome.NOT_ENDED
         if data.get("refunded"):
-            return "refunded"
+            return InterviewLinkOutcome.REFUNDED
         if data.get("session_id"):
-            return "already_linked"
+            return InterviewLinkOutcome.ALREADY_LINKED
         if sref.get(transaction=txn).exists or stref.get(transaction=txn).exists:
             raise ConflictError()
         txn.create(sref, session.to_store())
         txn.create(stref, status.to_store())
         txn.set(dref, draft.to_store())
         txn.update(iref, {"session_id": sid})
-        return "linked"
+        return InterviewLinkOutcome.LINKED
 
     return in_transaction(db, txn_fn)

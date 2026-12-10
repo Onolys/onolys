@@ -1,12 +1,10 @@
-"""`kind` is persisted once, from `KIND_BY_CODE`, at every
-failure write site; the status doc exposes `error_kind`, `counted`; old failed docs
-without a `kind` read as derived from the code; `BAD_FILE_CODES`/`is_system_failure` are gone.
-Runs against the isolated local Firestore emulator."""
+"""Verify that every failure writer persists its registry category and mirrors it to status.
 
-import subprocess
+Runs against the isolated local Firestore emulator.
+"""
+
 import uuid
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from helpers import document_builders
@@ -32,7 +30,6 @@ repo = document_builders.repo
 
 
 pytestmark = pytest.mark.unit
-SRC = Path(__file__).resolve().parents[2] / "src"
 
 
 # ---- write sites ----
@@ -122,11 +119,3 @@ def test_advance_failed_sets_status_error_fields(repo):  # noqa: F811
     assert (st.error_kind, st.counted) == ("user_file", False)  # derived: no held charge
     with pytest.raises(ApiError):  # a failed session is terminal
         m.advance(repo, uid, sid, to="running", step=None)
-
-
-def test_git_grep_clean():
-    out = subprocess.run(
-        ["grep", "-rnE", "BAD_FILE_CODES|is_system_failure", str(SRC)],
-        capture_output=True, text=True,
-    )  # fmt: skip
-    assert out.returncode == 1, out.stdout

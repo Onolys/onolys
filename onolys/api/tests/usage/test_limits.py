@@ -7,7 +7,7 @@ import pytest
 from helpers.logging import render
 
 from onolys_api.usage.docs import UsageDoc
-from onolys_api.usage.limits import LimitDefaults, effective_cap
+from onolys_api.usage.limits import ChargeOutcome, LimitDefaults, decide_charge, effective_cap
 from onolys_api.utils import constants as c
 from onolys_api.utils.config import Settings
 
@@ -99,23 +99,19 @@ def test_month_defaults_from_settings():
 
 
 def test_decide_charge_11th_upload_and_6th_interview_refused():
-    from onolys_api.usage.limits import decide_charge
-
-    assert decide_charge(None, {"runs": 9}, "eval", M) == "ok"
-    assert decide_charge(None, {"runs": 10}, "eval", M) == "month_cap"
-    assert decide_charge(None, {"runs": 8}, "eval", M, units=3) == "month_cap"
-    assert decide_charge(None, {"interviews": 4}, "interview", M) == "ok"
-    assert decide_charge(None, {"interviews": 5}, "interview", M) == "month_cap"
-    assert decide_charge(None, None, "eval", M) == "ok"
+    assert decide_charge(None, {"runs": 9}, "eval", M) is ChargeOutcome.OK
+    assert decide_charge(None, {"runs": 10}, "eval", M) is ChargeOutcome.MONTH_CAP
+    assert decide_charge(None, {"runs": 8}, "eval", M, units=3) is ChargeOutcome.MONTH_CAP
+    assert decide_charge(None, {"interviews": 4}, "interview", M) is ChargeOutcome.OK
+    assert decide_charge(None, {"interviews": 5}, "interview", M) is ChargeOutcome.MONTH_CAP
+    assert decide_charge(None, None, "eval", M) is ChargeOutcome.OK
 
 
 def test_month_override_honoured():
-    from onolys_api.usage.limits import decide_charge
-
     u = {"limits": {"eval": {"month": 25}, "interview": {"month": 0}}}
     assert effective_cap(u, "eval", M) == 25
-    assert decide_charge(u, {"runs": 10}, "eval", M) == "ok"
-    assert decide_charge(u, {"interviews": 0}, "interview", M) == "month_cap"
+    assert decide_charge(u, {"runs": 10}, "eval", M) is ChargeOutcome.OK
+    assert decide_charge(u, {"interviews": 0}, "interview", M) is ChargeOutcome.MONTH_CAP
 
 
 @pytest.mark.parametrize("bad", ["12", -1, 1.5, True, [], {}])

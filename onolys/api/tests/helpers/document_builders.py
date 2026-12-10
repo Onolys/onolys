@@ -62,7 +62,9 @@ def transcript(n=3, text="hello"):
 
 
 def create_running_run(repo, uid, sid, run_id):
-    sessions_docs.update_session(repo, uid, sid, {"state": "running"}, status={"state": "running"})
+    sessions_docs.update_session(
+        repo, uid, sid, {"state": "running", "first_run_id": run_id}, status={"state": "running"}
+    )
     run_docs.create_run(
         repo, uid, sid, run_id,
         RunDoc(

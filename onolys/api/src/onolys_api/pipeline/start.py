@@ -24,7 +24,7 @@ def maybe_start_first_run(
     outcome = pipeline_reservations.start_run(
         db, uid, sid, run_id, settings.git_sha, RUN_START_PROGRESS
     )
-    if outcome != "started":
+    if outcome is not pipeline_reservations.StartOutcome.STARTED:
         return
     try:
         queue.enqueue(

@@ -2,9 +2,9 @@
 scenario loading, and the `/v1/scenarios` and `/v1/interviews` routes."""
 
 import json
-import math
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -21,7 +21,6 @@ from onolys_api.usage import slots
 from onolys_api.usage.allowance import (
     RefundLog,
     Usage,
-    interview_refundable,
     log_charge,
     log_refund,
 )
@@ -62,7 +61,7 @@ def settle_interview(
         fields.update(duration_s=duration_s, seen_at=now)
     doc = transition_interview(db,
         uid, iid, c.INTERVIEW_OPEN_STATES, to_state, fields,
-        refund_rule=(now, float(settings.ai_abandon_count_seconds)),
+        settlement=(now, settings),
         expected_conn_id=expected_conn_id,
     )  # fmt: skip
     return interview_docs.get_interview(db, uid, iid) if doc is None else doc
@@ -161,10 +160,10 @@ def create_interview(
     try:
         enqueue_sweep(queue, settings, uid, iid)
     except Exception:
-        # always refunded (an infinite threshold), in the same transaction as the abandon
+        # Reverse the charge in the same transaction as the abandon.
         transition_interview(
             db, uid, iid, INTERVIEW_OPEN_STATES, INTERVIEW_ABANDONED,
-            refund_rule=(now, math.inf),
+            settlement=(now, settings), start_failed=True,
         )
         raise
     return interview_docs.get_interview(db, uid, iid)
@@ -185,9 +184,16 @@ def end_interview(
     return settle_interview(db, settings, uid, iid, to_state, clock())
 
 
+class InterviewReservationOutcome(StrEnum):
+    """Whether an interview was created or an open one already exists."""
+
+    CREATED = "ok"
+    OPEN_EXISTS = "open_exists"
+
+
 def create_interview_reserved(
     db: Db, uid: str, iid: str, doc: InterviewDoc, defaults: LimitDefaults
-) -> Literal["ok", "open_exists"]:
+) -> InterviewReservationOutcome:
     """In one transaction, reject a second open trial or charge the month's interview unit
     (`doc.reservation_month`) and write the new record. Raises 429 `interview_cap_reached` when the
     month is full."""
@@ -197,18 +203,18 @@ def create_interview_reserved(
 
     def txn_fn(txn):
         if slots.open_interview_exists(db, txn, uid):
-            return "open_exists"
+            return InterviewReservationOutcome.OPEN_EXISTS
         store = doc.to_store()
         Usage.interview(db, txn, uid, iv_ref, store).charge(defaults=defaults)
         txn.create(iv_ref, store)
-        return "ok"
+        return InterviewReservationOutcome.CREATED
 
     try:
         outcome = in_transaction(db, txn_fn)
     except ApiError as error:
         log_charge(uid, "interview", iid, error=error)
         raise
-    if outcome == "ok":
+    if outcome is InterviewReservationOutcome.CREATED:
         log_charge(uid, "interview", iid)
     return outcome
 
@@ -216,12 +222,11 @@ def create_interview_reserved(
 def transition_interview(
     db: Db, uid: str, iid: str, from_states: tuple[InterviewState, ...],
     to_state: InterviewState, fields: dict[str, Any] | None = None,
-    refund_rule: tuple[datetime, float] | None = None,
+    settlement: tuple[datetime, Settings] | None = None,
     expected_conn_id: str | None = None,
+    *, start_failed: bool = False,
 ) -> InterviewDoc | None:  # fmt: skip
-    """Change state if the expected state and lease match. With `refund_rule=(now, threshold_s)`
-    an interview shorter than the threshold gives its unit back to `reservation_month` in the
-    same transaction; the state change is the idempotency key, so it is refunded once."""
+    """Change state if the expected state and lease match, settling usage when requested."""
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
 
@@ -237,10 +242,10 @@ def transition_interview(
             return None, None
         data = {**data, **(fields or {}), "state": to_state}
         refund = None
-        if refund_rule is not None:
+        if settlement is not None:
             usage = Usage.interview(db, txn, uid, ref, data)
             # Usage sets `refunded` on `data` when it refunds
-            usage.refund(refundable=interview_refundable(data, *refund_rule), reason=to_state)
+            usage.refund_interview(*settlement, reason=to_state, start_failed=start_failed)
             refund = usage.refund_log
             data.setdefault("refunded", False)
         txn.set(ref, data)
@@ -327,7 +332,7 @@ def start_interview(db: Db, settings: Settings, uid: str, iid: str, doc: Intervi
     cannot both charge. 429 `interview_cap_reached` when the month is full; 409 `conflict`
     when the caller already has an open one."""
     outcome = create_interview_reserved(db, uid, iid, doc, LimitDefaults.from_settings(settings))
-    if outcome == "open_exists":
+    if outcome is InterviewReservationOutcome.OPEN_EXISTS:
         raise ApiError(
             ErrorCode.CONFLICT, detail=f"interview {iid} not started: an open interview exists"
         )

@@ -108,7 +108,6 @@ def settle_if_stale(db: Db, s: SessionDoc, now: datetime, settings: Settings) ->
             s.state,
             cutoff,
             SessionError(code=code.code, step=step, kind=code.category),
-            fail_runs=s.state == c.SESSION_RUNNING,
         )
     except NotFoundError:
         return s
@@ -201,9 +200,8 @@ def fail_stale_session(
     before: datetime,
     error: SessionError | None,
     to: str = SESSION_FAILED,
-    fail_runs: bool = False,
 ) -> bool:
-    """Recheck age and state atomically before settling stuck work, its runs and the charge."""
+    """Recheck age and state atomically before settling stuck work, its run and the charge."""
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
 
@@ -215,28 +213,23 @@ def fail_stale_session(
             return False, None
         owned(stref, uid, missing_ok=True, transaction=txn)
         now = utcnow()
-        # all reads before any write: the runs; `Usage.refund` reads its usage doc, then writes
-        runs: list[tuple[Any, dict]] = []
-        run_done = False
-        if fail_runs:
-            for rs in db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION)).stream(
-                transaction=txn
-            ):
-                rd = rs.to_dict() or {}
-                run_done = run_done or rd.get("status") == c.TASK_DONE
-                runs.append((rs.reference, rd))
+        # Read the reserved run before Usage can write its refund.
+        run = (
+            sessions_docs.read_reserved_run(db, sid, sess.get("first_run_id"), txn)
+            if state == c.SESSION_RUNNING else None
+        )
+        run_status = (run.to_dict() or {}).get("status") if run is not None else None
         stored = error
         refund = None
-        if to == c.SESSION_FAILED and error is not None:  # a finished run keeps its unit
+        if to == c.SESSION_FAILED and error is not None:
             usage = Usage.session(db, txn, uid, sref, sess)
-            usage.refund(error, refundable=not run_done)
+            usage.refund(error, run_status=run_status)
             refund = usage.refund_log
             stored = error.model_copy(update={"counted": usage.counted})
-        for rref, rd in runs:
-            if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
-                txn.update(rref, {
-                    "status": c.TASK_FAILED, "ended": now, "error": ErrorCode.RUN_FAILED.code,
-                })
+        if run is not None and run_status not in (c.TASK_DONE, c.TASK_FAILED):
+            txn.update(run.reference, {
+                "status": c.TASK_FAILED, "ended": now, "error": ErrorCode.RUN_FAILED.code,
+            })
         fields: dict[str, Any] = {"state": to, "error": stored.model_dump() if stored else None,
                                   "updated_at": now}  # fmt: skip
         if error and error.step and error.step in (sess.get("steps") or {}):

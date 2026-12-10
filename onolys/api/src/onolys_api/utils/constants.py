@@ -2,6 +2,7 @@
 
 import re
 from datetime import timedelta
+from enum import StrEnum
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -339,9 +340,11 @@ INTERVIEW_CREATED, INTERVIEW_LIVE, INTERVIEW_ENDED, INTERVIEW_ABANDONED, INTERVI
 INTERVIEW_OPEN_STATES = (INTERVIEW_CREATED, INTERVIEW_LIVE)
 INTERVIEW_SWEEP_GRACE_S = 60
 
-# State of the monthly-allowance unit a session holds (`SessionDoc.charge.state`).
-ChargeState = Literal["held", "refunded"]
-CHARGE_HELD, CHARGE_REFUNDED = get_args(ChargeState)
+class ChargeState(StrEnum):
+    """Whether a session's monthly allowance unit is held or refunded."""
+
+    HELD = "held"
+    REFUNDED = "refunded"
 SCENARIO_SCHEMA_NAME = "scenario.schema.json"
 
 # Direct transcript upload and speaker selection.

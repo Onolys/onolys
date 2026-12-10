@@ -380,7 +380,7 @@ class TaskRunner:
                 if spec.scope == "run":
                     self._record(spec, ctx, status=c.TASK_PENDING, error=e.code.code)
                 else:
-                    self._safe(
+                    self._safe_write(
                         self._record, spec, ctx, status=c.TASK_PENDING, error=e.code.code
                     )
             log.emit(
@@ -416,16 +416,16 @@ class TaskRunner:
         )  # fmt: skip
         if spec.scope == "run" or self._is_cancelled(p):
             return
-        self._safe(
+        self._safe_write(
             self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code.code
         )
-        self._safe(
+        self._safe_write(
             self.advance, self.db, p.uid, p.sid, to=c.SESSION_FAILED, step=label,
             error=SessionError(code=code.code, step=label, kind=code.category),
         )  # fmt: skip
 
     @staticmethod
-    def _safe(fn, *args, **kw) -> None:
+    def _safe_write(fn, *args, **kw) -> None:
         """Log storage failures without retrying an already handled task."""
         try:
             fn(*args, **kw)

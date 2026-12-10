@@ -30,6 +30,7 @@ from onolys_api.usage.allowance import (
 )
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import log, paths
+from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import SESSION_STATUS_COLLECTION
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
@@ -92,6 +93,7 @@ def test_refund_applies_derives_kind_from_code_when_missing():
 
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
+SETTINGS = Settings(env="test", ai_abandon_count_seconds=30)
 
 
 @pytest.mark.parametrize(
@@ -145,19 +147,19 @@ def test_session_charge_noop_when_linked_to_an_interview():
 
 
 @pytest.mark.parametrize(
-    ("doc", "error", "refundable"),
+    ("doc", "error", "run_status"),
     [
-        ({}, None, True),  # no charge
-        ({"charge": {"state": "refunded"}}, None, True),  # already refunded
-        ({"charge": dict(HELD)}, None, False),  # report already delivered
-        ({"charge": dict(HELD)}, SessionError(code="no_speech"), True),  # user's fault: kept
+        ({}, None, None),  # no charge
+        ({"charge": {"state": "refunded"}}, None, None),  # already refunded
+        ({"charge": dict(HELD)}, None, "done"),  # report already delivered
+        ({"charge": dict(HELD)}, SessionError(code="no_speech"), "running"),  # user's fault: kept
     ],
 )
-def test_session_refund_false_reads_and_writes_nothing(doc, error, refundable):
+def test_session_refund_false_reads_and_writes_nothing(doc, error, run_status):
     db, txn, ref = _untouched()
     before = dict(doc.get("charge") or {})
     usage = Usage.session(db, txn, "u1", ref, doc)
-    assert usage.refund(error, refundable=refundable) is False
+    assert usage.refund(error, run_status=run_status) is False
     assert (doc.get("charge") or {}) == before
     _assert_no_io(db, txn, ref)
 
@@ -172,10 +174,10 @@ def test_no_speech_failure_keeps_the_unit_counted():
 def test_interview_refund_false_when_already_refunded_or_not_refundable():
     db, txn, ref = _untouched()
     done = Usage.interview(db, txn, "u1", ref, {"reservation_month": PRIOR, "refunded": True})
-    assert done.refund() is False
+    assert done.refund_interview(NOW, SETTINGS, reason="ended") is False
     assert done.counted is False
-    live = Usage.interview(db, txn, "u1", ref, {"reservation_month": PRIOR})
-    assert live.refund(refundable=False) is False
+    live = Usage.interview(db, txn, "u1", ref, {"duration_s": 60, "reservation_month": PRIOR})
+    assert live.refund_interview(NOW, SETTINGS, reason="ended") is False
     assert live.counted is True
     _assert_no_io(db, txn, ref)
 
@@ -293,11 +295,11 @@ def test_session_refund_follows_the_error_category(repo):  # noqa: F811
         assert _runs(repo, uid, month) == before - (1 if refunded else 0)
 
 
-def test_session_refund_not_refundable_keeps_the_unit(repo):  # noqa: F811
+def test_completed_run_keeps_the_unit(repo):  # noqa: F811
     uid, month = _uid(), caps.utc_month()
     sid = _session(repo, uid)
     _session_step(repo, uid, sid, lambda u: u.charge(defaults=DEFAULTS))
-    got = _session_step(repo, uid, sid, lambda u: u.refund(refundable=False))
+    got = _session_step(repo, uid, sid, lambda u: u.refund(run_status="done"))
     assert got == (False, True)
     assert _runs(repo, uid, month) == 1
     assert _stored_charge(repo, sid)["state"] == "held"
@@ -373,7 +375,13 @@ def test_interview_refund_once_on_the_reservation_month(repo):  # noqa: F811
     uid = _uid()
     _usage(repo, uid, "2026-11", interviews=3)
     iid = _interview(repo, uid)
-    assert _interview_step(repo, uid, iid, lambda u: (u.refund(), u.refund())) == (
+    def twice(usage):
+        return (
+            usage.refund_interview(NOW, SETTINGS, reason="ended"),
+            usage.refund_interview(NOW, SETTINGS, reason="ended"),
+        )
+
+    assert _interview_step(repo, uid, iid, twice) == (
         (True, False), False,
     )  # the second call, on the in-memory doc, is a no-op
     assert _interviews(repo, uid, "2026-11") == 2
@@ -385,15 +393,19 @@ def test_interview_refund_once_on_the_reservation_month(repo):  # noqa: F811
 def test_interview_refund_not_refundable_changes_nothing(repo):  # noqa: F811
     uid = _uid()
     _usage(repo, uid, "2026-11", interviews=3)
-    iid = _interview(repo, uid)
-    assert _interview_step(repo, uid, iid, lambda u: u.refund(refundable=False)) == (False, True)
+    iid = _interview(repo, uid, duration_s=60)
+    assert _interview_step(
+        repo, uid, iid, lambda u: u.refund_interview(NOW, SETTINGS, reason="ended")
+    ) == (False, True)
     assert _interviews(repo, uid, "2026-11") == 3
 
 
 def test_interview_refund_creates_a_missing_usage_doc_and_clamps_at_zero(repo):  # noqa: F811
     uid = _uid()
     iid = _interview(repo, uid)
-    assert _interview_step(repo, uid, iid, lambda u: u.refund()) == (True, False)
+    assert _interview_step(
+        repo, uid, iid, lambda u: u.refund_interview(NOW, SETTINGS, reason="ended")
+    ) == (True, False)
     doc = usage_docs.get_usage_month(repo, uid, "2026-11")
     assert (doc.uid, doc.month, doc.interviews) == (uid, "2026-11", 0)
     assert repo.client.document(paths.usage_month(uid, "2026-11")).get().exists
@@ -455,7 +467,7 @@ def test_interview_refund_logs_one_usage_refund_event(repo, usage_events):  # no
 
     for _ in range(2):
         voice_service.transition_interview(
-            repo, uid, iid, ("created",), "abandoned", refund_rule=(NOW, 30.0)
+            repo, uid, iid, ("created",), "abandoned", settlement=(NOW, SETTINGS)
         )
 
     (event,) = usage_events("usage_refund")
@@ -469,11 +481,11 @@ def test_interview_refund_logs_one_usage_refund_event(repo, usage_events):  # no
 @pytest.mark.parametrize(
     ("kind", "doc", "kwargs"),
     [
-        ("eval", {"charge": dict(HELD)}, {"refundable": False}),
+        ("eval", {"charge": dict(HELD)}, {"run_status": "done"}),
         ("eval", {"charge": dict(HELD)}, {"error": SessionError(code="no_speech")}),
         ("eval", {"charge": {"month": PRIOR, "state": "refunded"}}, {}),
         ("eval", {}, {}),
-        ("interview", {}, {"refundable": False}),
+        ("interview", {"duration_s": 60}, {}),
         ("interview", {"refunded": True}, {}),
     ],
 )
@@ -481,7 +493,12 @@ def test_no_refund_logs_no_event(repo, usage_events, kind, doc, kwargs):  # noqa
     uid = _uid()
 
     def refund(usage):
-        assert usage.refund(**kwargs) is False
+        outcome = (
+            usage.refund(**kwargs)
+            if kind == "eval"
+            else usage.refund_interview(NOW, SETTINGS, reason="ended")
+        )
+        assert outcome is False
         return usage.refund_log
 
     if kind == "eval":

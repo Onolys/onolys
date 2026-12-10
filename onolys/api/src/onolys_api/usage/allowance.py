@@ -9,11 +9,24 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from onolys_api.external.firestore.doc import utcnow
 from onolys_api.external.firestore.store import Db
-from onolys_api.usage.limits import Kind, LimitDefaults, decide_charge, utc_month
+from onolys_api.usage import docs as usage_docs
+from onolys_api.usage.limits import (
+    ChargeOutcome,
+    Kind,
+    LimitDefaults,
+    PeriodUsage,
+    UsageSnapshot,
+    decide_charge,
+    effective_cap,
+    resets_at,
+    utc_month,
+)
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
-from onolys_api.utils.constants import CHARGE_HELD, CHARGE_REFUNDED
+from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import ChargeState, TaskStatus
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
@@ -21,7 +34,7 @@ from onolys_api.utils.errors import ApiError
 def charge_counted(charge: dict | None) -> bool:
     """Whether the session still holds a unit of the month's allowance: the one derivation of
     every `counted` (status doc, `SessionError`, cancel result). `refunded` and no charge: False."""
-    return (charge or {}).get("state") == CHARGE_HELD
+    return (charge or {}).get("state") == ChargeState.HELD.value
 
 
 def refund_applies(failure) -> bool:
@@ -87,6 +100,24 @@ class Usage:
     `counted` is right afterwards, also after a no-op.
     """
 
+    @staticmethod
+    def view(db: Db, settings: Settings, uid: str, now: datetime | None = None) -> UsageSnapshot:
+        """Used / cap / resets_at per kind (UTC month), per-user overrides applied."""
+        now = now or utcnow()
+        user = usage_docs.get_user(db, uid)
+        user_d = user.model_dump() if user is not None else None
+        defaults = LimitDefaults.from_settings(settings)
+        month = usage_docs.get_usage_month(db, uid, utc_month(now))
+        reset = resets_at(now)
+
+        def kind_usage(kind: Kind, used: int) -> PeriodUsage:
+            cap = effective_cap(user_d, kind, defaults)
+            return PeriodUsage(used=used, cap=cap, resets_at=reset)
+
+        return UsageSnapshot(
+            eval=kind_usage("eval", month.runs), interview=kind_usage("interview", month.interviews)
+        )
+
     def __init__(self, kind: Kind, db: Db, txn, uid: str, ref, doc: dict[str, Any]) -> None:
         self._kind: Kind = kind
         self._db = db
@@ -126,26 +157,23 @@ class Usage:
             return False
         month = utc_month()
         user, usage_ref, usage = self._read_for_charge(month)
-        if decide_charge(user, usage, "eval", defaults, units) != "ok":
+        if decide_charge(user, usage, "eval", defaults, units) is not ChargeOutcome.OK:
             raise ApiError(ErrorCode.MONTHLY_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, units)
-        charge = {"month": month, "units": units, "state": CHARGE_HELD}
+        charge = {"month": month, "units": units, "state": ChargeState.HELD.value}
         self._txn.set(self._ref, {"charge": charge}, merge=True)
         self._doc["charge"] = charge
         return True
 
     def refund(
-        self, error=None, *, refundable: bool = True, reason: str | None = None
+        self, error=None, *, run_status: TaskStatus | None = None, reason: str | None = None
     ) -> bool:
-        """Give the held unit back to the usage doc of its own month. A session refunds a `held`
-        charge when `refundable` and (`error is None` or `refund_applies(error)`); an interview
-        refunds when `refundable` and not yet refunded (the interview doc is not written). Returns
-        True only when this call refunded; False reads and writes nothing. A refund sets
-        `refund_log` for the caller to return from the callback and emit after commit."""
-        if not refundable:
+        """Return a held session charge unless coding finished or the failure keeps the unit.
+
+        A refund sets `refund_log` for the caller to emit after commit. A no-op does no usage I/O.
+        """
+        if run_status == c.TASK_DONE:
             return False
-        if self._kind == "interview":
-            return self._refund_interview(reason)
         charge = self._doc.get("charge") or {}
         if not charge_counted(charge) or not charge.get("month"):
             return False
@@ -153,9 +181,28 @@ class Usage:
             return False
         usage_ref, usage = self._read_usage(charge["month"])
         self._add(usage_ref, usage, charge["month"], -charge.get("units", 1))
-        self._txn.set(self._ref, {"charge": {"state": CHARGE_REFUNDED}}, merge=True)
-        self._doc["charge"] = {"state": CHARGE_REFUNDED}
+        self._txn.set(self._ref, {"charge": {"state": ChargeState.REFUNDED.value}}, merge=True)
+        self._doc["charge"] = {"state": ChargeState.REFUNDED.value}
         self._record_refund(charge["month"], error, reason)
+        return True
+
+    def refund_interview(
+        self, now: datetime, settings: Settings, *, reason: str, start_failed: bool = False
+    ) -> bool:
+        """Return a short interview's unit or reverse a failed start.
+
+        The caller stores the updated interview in the same transaction.
+        """
+        if self._doc.get("refunded") or (
+            not start_failed
+            and not interview_refundable(self._doc, now, settings.ai_abandon_count_seconds)
+        ):
+            return False
+        month = self._doc["reservation_month"]
+        usage_ref, usage = self._read_usage(month)
+        self._add(usage_ref, usage, month, -1)
+        self._doc["refunded"] = True  # `doc` is the caller's dict: it stores it with its own write
+        self._record_refund(month, None, reason)
         return True
 
     # --- private raw helpers ---
@@ -164,20 +211,9 @@ class Usage:
         """Take one interview unit from the month recorded on the interview."""
         month = self._doc["reservation_month"]
         user, usage_ref, usage = self._read_for_charge(month)
-        if decide_charge(user, usage, "interview", defaults) != "ok":
+        if decide_charge(user, usage, "interview", defaults) is not ChargeOutcome.OK:
             raise ApiError(ErrorCode.INTERVIEW_CAP_REACHED, period="month")
         self._add(usage_ref, usage, month, 1)
-        return True
-
-    def _refund_interview(self, reason: str | None) -> bool:
-        """Return the reserved unit and mark the caller's interview data as refunded."""
-        if self._doc.get("refunded"):
-            return False
-        month = self._doc["reservation_month"]
-        usage_ref, usage = self._read_usage(month)
-        self._add(usage_ref, usage, month, -1)
-        self._doc["refunded"] = True  # `doc` is the caller's dict: it stores it with its own write
-        self._record_refund(month, None, reason)
         return True
 
     def _record_refund(self, month: str, error, reason: str | None) -> None:

@@ -82,6 +82,10 @@ Refund only matters for a code a session can fail with. Request errors (a `4xx` 
 | `attempts_exhausted` | 500 | `permanent_internal` | The worker could not finish this unit within its allowed processing attempts. | n.a. | An Eval cell has reached its worker attempt limit. |
 | `scheduler_error` | 503 | `transient` | The service could not safely start or check this unit after repeated attempts. | n.a. | An Eval cell exceeded its scheduler error budget. |
 
+The product worker gives a retryable failure one automatic retry through Cloud Tasks. If that
+attempt fails, the worker records the terminal failure. Permanent internal failures and input
+failures are terminal on the first attempt. [Worker retry policy](../../../onolys/api/src/onolys_api/tasks/runner.py)
+
 An upload rejected by the file checks leaves no session: the session and its audio are deleted, and a status document with the code stays for 7 days. [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py)
 
 ## Where each code is raised

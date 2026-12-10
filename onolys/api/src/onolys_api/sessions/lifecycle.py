@@ -8,6 +8,7 @@ Cancellation keeps the data and stops further work.
 import logging
 from collections.abc import Callable
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, Literal
 
 from google.api_core.exceptions import NotFound as GoogleNotFound
@@ -42,7 +43,15 @@ from onolys_api.utils.constants import (
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
-CancelOutcome = tuple[Literal["cancelled"], bool] | tuple[Literal["invalid"]]
+
+class CancelResult(StrEnum):
+    """Whether cancellation succeeded or the session has already ended."""
+
+    CANCELLED = "cancelled"
+    INVALID = "invalid"
+
+
+CancelOutcome = tuple[Literal[CancelResult.CANCELLED], bool] | tuple[Literal[CancelResult.INVALID]]
 
 
 ChildWrite = tuple[str, dict[str, Any], bool]
@@ -147,16 +156,6 @@ def confirm_speaker(
     return in_transaction(db, txn_fn)
 
 
-def _open_run(db: Db, sid: str, txn):
-    """Read the first run still in flight (`pending` or `running`) in the transaction."""
-    runs = db.client.collection(paths.child_collection(sid, c.RUNS_COLLECTION))
-    for rs in runs.stream(transaction=txn):
-        rd = rs.to_dict() or {}
-        if rd.get("status") in (c.TASK_PENDING, c.TASK_RUNNING):
-            return rs.reference, rd
-    return None, None
-
-
 def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
     """Stop processing atomically. A cancel neither charges nor refunds:
     `counted` reports whether the session holds a charge, and repeat calls answer the same."""
@@ -172,20 +171,24 @@ def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
         if state == SESSION_DELETING:
             raise NotFoundError()
         if state == SESSION_CANCELLED:
-            return ("cancelled", bool((sess.get("cancel") or {}).get("counted")))
+            return (CancelResult.CANCELLED, bool((sess.get("cancel") or {}).get("counted")))
         if state not in c.CANCELLABLE_STATES:
-            return ("invalid",)
+            return (CancelResult.INVALID,)
         # all reads before any write
         owned(stref, uid, missing_ok=True, transaction=txn)
-        run_ref = None
-        if state == SESSION_RUNNING:
-            run_ref, _ = _open_run(db, sid, txn)
+        run = (
+            sessions_docs.read_reserved_run(db, sid, sess.get("first_run_id"), txn)
+            if state == SESSION_RUNNING else None
+        )
+        open_run = run is not None and run.get("status") in (c.TASK_PENDING, c.TASK_RUNNING)
         charge = sess.get("charge") or {}
         held = charge_counted(charge)
         units = charge.get("units", 0) if held else 0
         now = utcnow()
-        if run_ref is not None:
-            txn.update(run_ref, {"status": "failed", "error": "cancelled", "ended": now})
+        if open_run:
+            txn.update(
+                run.reference, {"status": c.TASK_FAILED, "error": SESSION_CANCELLED, "ended": now}
+            )
         txn.update(
             sref,
             {"state": SESSION_CANCELLED, "updated_at": now, "stage_started_at": now,
@@ -206,9 +209,9 @@ def cancel_session(db: Db, uid: str, sid: str) -> CancelOutcome:
         )
         done.update(
             from_state=state, counted=held,
-            run_id=run_ref.id if run_ref is not None else None,
+            run_id=run.id if open_run else None,
         )  # fmt: skip
-        return ("cancelled", held)
+        return (CancelResult.CANCELLED, held)
 
     try:
         outcome = in_transaction(db, txn_fn)
@@ -284,6 +287,6 @@ def request_cancel(db: Db, uid: str, sid: str) -> bool:
     except Exception as e:
         log.emit("session_cancel_failed", logging.ERROR, exc=e)
         raise
-    if outcome[0] == "invalid":
+    if outcome[0] is CancelResult.INVALID:
         raise invalid_state()
     return outcome[1]

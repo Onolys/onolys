@@ -134,7 +134,7 @@ class SessionStatusDoc(Doc):
     updated_at: datetime = Field(default_factory=utcnow)
     expire_at: datetime | None = None  # only an `upload_failed` stub: Firestore TTL deletes it
     # numbers and timestamps the processing screen interpolates
-    started_at: datetime | None = None  # first `uploading` (a re-run: its start)
+    started_at: datetime | None = None  # first `uploading`
     stage_started_at: datetime | None = None  # entered the current state
     waited_ms: int = 0  # total time spent in `awaiting_input`
     audio_s: float | None = None  # recording duration

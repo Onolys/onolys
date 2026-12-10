@@ -13,7 +13,8 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from enum import StrEnum
+from typing import Any
 
 import anyio
 from fastapi import WebSocket
@@ -60,11 +61,18 @@ from onolys_api.voice.service import settle_interview
 CLOSE_POLICY, CLOSE_TOO_BIG = 1008, 1009
 CLOSE_FORBIDDEN, CLOSE_NOT_FOUND, CLOSE_NOT_LIVE = 4403, 4404, 4409
 
-# How a connection's work ended, apart from the public error codes (`ErrorCode`): a pump's name
-# when it stops without a more specific reason, or the reason itself.
-type Outcome = Literal[
-    "up", "down", "timer", "poll", "stop", "end", "client_drop", "time_up", "not_live"
-]
+class Outcome(StrEnum):
+    """The relay task or condition that ended an interview connection."""
+
+    UP = "up"
+    DOWN = "down"
+    TIMER = "timer"
+    POLL = "poll"
+    STOP = "stop"
+    END = "end"
+    CLIENT_DROP = "client_drop"
+    TIME_UP = "time_up"
+    NOT_LIVE = "not_live"
 
 
 @dataclass
@@ -107,7 +115,7 @@ class Relay:
                     await fn(payload)
                 except (RuntimeError, WebSocketDisconnect):
                     # the client went away and this send noticed first: same as a receive-side drop
-                    raise _Fatal("client_drop") from None
+                    raise _Fatal(Outcome.CLIENT_DROP) from None
 
     async def send_json(self, obj: dict[str, Any]) -> None:
         """Encode a control event as a WebSocket text frame."""
@@ -298,25 +306,25 @@ class Relay:
             return
 
         tasks = {
-            "up": asyncio.create_task(self._pump_up(), name="up"),
-            "down": asyncio.create_task(self._pump_down(doc, timer), name="down"),
-            "timer": asyncio.create_task(self._run_timer(timer), name="timer"),
-            "poll": asyncio.create_task(self._run_poll(timer), name="poll"),
-            "stop": asyncio.create_task(conn.stop.wait(), name="stop"),
+            Outcome.UP: asyncio.create_task(self._pump_up(), name="up"),
+            Outcome.DOWN: asyncio.create_task(self._pump_down(doc, timer), name="down"),
+            Outcome.TIMER: asyncio.create_task(self._run_timer(timer), name="timer"),
+            Outcome.POLL: asyncio.create_task(self._run_poll(timer), name="poll"),
+            Outcome.STOP: asyncio.create_task(conn.stop.wait(), name="stop"),
         }
-        outcome: Outcome | ErrorCode = "client_drop"
+        outcome: Outcome | ErrorCode = Outcome.CLIENT_DROP
         try:
             done, _ = await asyncio.wait(tasks.values(), return_when=asyncio.FIRST_COMPLETED)
             for name, t in tasks.items():
                 if t in done:
                     outcome = name
-                    if name in ("up", "down", "timer", "poll") and t.exception() is not None:
+                    if name is not Outcome.STOP and t.exception() is not None:
                         exc = t.exception()
                         if isinstance(exc, _Fatal):
                             outcome = exc.outcome
                         else:
                             raise exc
-                    elif name in ("up", "down", "timer", "poll"):
+                    elif name is not Outcome.STOP:
                         outcome = t.result() or name
         finally:
             for t in tasks.values():
@@ -325,13 +333,13 @@ class Relay:
             await self._close_upstream()
 
         elapsed = min(timer.elapsed(), float(settings.ai_max_seconds))
-        if outcome == "not_live":  # settled elsewhere (End/abandon) or a newer connection owns it
-            # no checkpoint: not ours now
+        if outcome is Outcome.NOT_LIVE:
+            # A different connection or settlement owns it. Skip the checkpoint.
             await self.fail(ErrorCode.INVALID_STATE, CLOSE_NOT_LIVE)
-        elif outcome == "time_up":
+        elif outcome is Outcome.TIME_UP:
             await self._finish(float(settings.ai_max_seconds))
             await self.close(1000)
-        elif outcome == "end":
+        elif outcome is Outcome.END:
             await self._finish(elapsed)
             await self.close(1000)
         elif outcome is ErrorCode.UPSTREAM_UNAVAILABLE:
@@ -395,7 +403,7 @@ class Relay:
         while True:
             msg = await self.ws.receive()
             if msg["type"] == "websocket.disconnect":
-                return "client_drop"
+                return Outcome.CLIENT_DROP
             data = msg.get("bytes")
             if data is not None:
                 if len(data) > max_frame:
@@ -426,7 +434,7 @@ class Relay:
             except ValueError:
                 continue
             if isinstance(obj, dict) and obj.get("type") == "end":
-                return "end"
+                return Outcome.END
 
     async def _set_speaking(self, on: bool) -> None:
         """Tell the client when AI speech starts or stops and update the microphone gate."""
@@ -458,7 +466,7 @@ class Relay:
                     elif isinstance(ev, ResumptionHandle):
                         self.handle = ev.h
                         if not await self._checkpoint(timer, disconnected=False):
-                            raise _Fatal("not_live")  # another connection owns it now
+                            raise _Fatal(Outcome.NOT_LIVE)  # another connection owns it now
                     elif isinstance(ev, GoAway):
                         reopen = True
                         break
@@ -493,9 +501,9 @@ class Relay:
             try:
                 doc = await _io(interview_docs.get_interview, self.db, self.uid, self.iid)
             except NotFoundError:
-                raise _Fatal("not_live") from None
+                raise _Fatal(Outcome.NOT_LIVE) from None
             if doc.state != INTERVIEW_LIVE or doc.conn_id != self.conn_id:
-                raise _Fatal("not_live")
+                raise _Fatal(Outcome.NOT_LIVE)
             checkpoint = asyncio.create_task(self._checkpoint(timer, disconnected=False))
             try:
                 current = await asyncio.shield(checkpoint)
@@ -505,7 +513,7 @@ class Relay:
                 await asyncio.gather(checkpoint, return_exceptions=True)
                 raise
             if not current:
-                raise _Fatal("not_live")
+                raise _Fatal(Outcome.NOT_LIVE)
 
     async def _run_timer(self, timer: ConnectedTimer) -> Outcome:
         """Warn the client at the configured threshold and signal when connected time runs out."""
@@ -515,7 +523,7 @@ class Relay:
             await self.send_json({"type": "warn", "at_s": s.ai_warn_seconds})
         await self.clock.sleep(max(0.0, s.ai_max_seconds - timer.elapsed()))
         await self.send_json({"type": "time_up"})
-        return "time_up"
+        return Outcome.TIME_UP
 
 
 class _Fatal(Exception):

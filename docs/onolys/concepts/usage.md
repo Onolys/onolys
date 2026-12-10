@@ -82,20 +82,20 @@ An interview follows the same shape with its own counter.
 
 ## Call sites
 
-All code goes through `Usage` (`Usage.session(...)` or `Usage.interview(...)`; construction reads nothing), `charge_counted` or `open_interview_exists`.
+The usage endpoint reads through `Usage.view(...)`. Writes go through `Usage.session(...)` or `Usage.interview(...)`, both of which construct the object without reading Firestore.
 
 | Site | Call | Why |
 | --- | --- | --- |
 | `transition_session`, submit | `.charge(n_runs, defaults=)` | Cap gate before any paid transcription or model call |
 | `transition_session`, failed write | `.refund(err)`, then `.counted` | Validate or transcribe failure |
-| `fail_run_attempt` (`pipeline/run.py`) | `.refund(err, refundable=run not done)` | Run failure |
-| `fail_stale_session` (`sessions/sweep.py`) | `.refund(err, refundable=no run done)` | Session stuck past its deadline |
+| `fail_run_attempt` (`pipeline/run.py`) | `.refund(err, run_status=)` | Run failure |
+| `fail_stale_session` (`sessions/sweep.py`) | `.refund(err, run_status=)` | Session stuck past its deadline |
 | `discard_failed_upload` (`sessions/deletion.py`) | `.refund()` | A rejected file costs nothing |
 | `cancel_session` | `charge_counted(charge)` | Cancel keeps the unit and records `counted` |
 | `create_interview_reserved` | `open_interview_exists`, then `.charge(defaults=)` | One open interview; unit at create |
-| `transition_interview` | `.refund(refundable=interview_refundable(...))` | A short interview refunds |
+| `transition_interview` | `.refund_interview(now, settings, reason=)` | Settle a short interview or reverse a failed start |
 
-`charge` and `refund` do their own reads, then their writes, so a caller invokes them before its own first write in the transaction (Firestore requires every read before any write). [Call sites](../../../onolys/api/src/onolys_api/usage/allowance.py)
+Callers read the reserved run and other transaction inputs before invoking a charge or refund. Usage methods read the allowance counters before writing, and callers write the new state afterward. [Call sites](../../../onolys/api/src/onolys_api/usage/allowance.py)
 
 ## Where to change what
 
@@ -105,6 +105,7 @@ All code goes through `Usage` (`Usage.session(...)` or `Usage.interview(...)`; c
 | One user's cap | `users/{uid}.limits.<eval or interview>.month` in Firestore |
 | Which failures refund | The `refund` flag of the code's `ErrorCode` member in [`utils/error_codes.py`](../../../onolys/api/src/onolys_api/utils/error_codes.py), and the [error codes](../reference/error-codes.md) table; the rule itself is `refund_applies` in [`usage/allowance.py`](../../../onolys/api/src/onolys_api/usage/allowance.py) |
 | Short-interview threshold | `AI_ABANDON_COUNT_SECONDS` in [`Settings`](../../../onolys/api/src/onolys_api/utils/config.py) |
-| Cap and month arithmetic, `GET /usage` view | [`usage/limits.py`](../../../onolys/api/src/onolys_api/usage/limits.py) |
+| `GET /v1/usage` snapshot | [`Usage.view`](../../../onolys/api/src/onolys_api/usage/allowance.py) |
+| Cap and month arithmetic | [`usage/limits.py`](../../../onolys/api/src/onolys_api/usage/limits.py) |
 | One-open-interview rule | [`usage/slots.py`](../../../onolys/api/src/onolys_api/usage/slots.py) |
 | Stored usage and user documents | [`usage/docs.py`](../../../onolys/api/src/onolys_api/usage/docs.py) and the [data model](../reference/data-model.md) |

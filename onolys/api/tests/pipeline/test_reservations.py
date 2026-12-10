@@ -45,7 +45,7 @@ def test_missing_status_mirror_is_recreated_when_the_reservation_commits(repo): 
     uid, sid = ready(repo)
     mirror = repo.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
     mirror.delete()
-    assert reserve(repo, uid, sid) == "started"
+    assert reserve(repo, uid, sid) is reservations.StartOutcome.STARTED
     status = sessions_docs.get_status(repo, uid, sid)
     assert status.uid == uid
     assert status.state == "running"

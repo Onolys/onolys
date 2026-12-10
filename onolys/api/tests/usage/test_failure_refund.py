@@ -164,9 +164,9 @@ def test_stale_sweep_refunds_once(repo):  # noqa: F811
     sid = _charged(repo, uid, "transcribing")
     before = datetime.now(UTC) + timedelta(hours=1)
     err = SessionError(code="deadline_exceeded", step="transcribe")
-    assert fail_stale_session(repo, uid, sid, "transcribing", before, err, fail_runs=True)
+    assert fail_stale_session(repo, uid, sid, "transcribing", before, err)
     assert _used(repo, uid) == 0 and _charge_state(repo, uid, sid) == "refunded"
-    assert not fail_stale_session(repo, uid, sid, "transcribing", before, err, fail_runs=True)
+    assert not fail_stale_session(repo, uid, sid, "transcribing", before, err)
     assert _used(repo, uid) == 0
 
 
@@ -179,7 +179,7 @@ def test_stale_sweep_keeps_the_unit_when_a_run_is_done(repo):  # noqa: F811
     run_docs.update_run(repo, uid, sid, "r1", {"status": "done"})
     before = datetime.now(UTC) + timedelta(hours=1)
     err = SessionError(code="deadline_exceeded", step="run")
-    assert fail_stale_session(repo, uid, sid, "running", before, err, fail_runs=True)
+    assert fail_stale_session(repo, uid, sid, "running", before, err)
     assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
 
 

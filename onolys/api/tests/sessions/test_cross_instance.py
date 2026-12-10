@@ -142,30 +142,26 @@ def test_discard_failed_upload_unlinks_the_interview(repos):
         sessions_docs.get_session(repos[2], uid, sid)
 
 
-def test_stale_fail_fails_runs_in_one_txn(repos):
-    """`fail_stale_session(fail_runs=True)` writes the failure and the failure of every open
-    run (two here: no two-writes-to-one-doc trouble) in ONE transaction."""
+def test_stale_fail_updates_the_reserved_run_in_one_txn(repos):
+    """Recovering a stuck session updates its reserved run and charge atomically."""
     from datetime import timedelta
+
+    from helpers.document_builders import create_running_run
+    from pipeline.test_first_run import charge_session
 
     from onolys_api.sessions.models import SessionError
 
     uid, sid = f"u-{uuid.uuid4().hex[:10]}", f"s-{uuid.uuid4().hex[:10]}"
     _running_session(repos[0], uid, sid)
-    from pipeline.test_first_run import charge_session
-
     charge_session(repos[0], uid, sid, units=2)
-    for rid in ("r1", "r2"):
-        run_docs.create_run(repos[0],
-            uid, sid, rid, RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=uid, session_id=sid, run_id=rid, status="running"),
-        )  # fmt: skip
+    create_running_run(repos[0], uid, sid, "r1")
     err = SessionError(code="deadline_exceeded", step="run", kind="transient")
     future = datetime.now(UTC) + timedelta(days=1)
-    assert sessions_sweep.fail_stale_session(repos[1], uid, sid, "running", future, err, fail_runs=True)
+    assert sessions_sweep.fail_stale_session(repos[1], uid, sid, "running", future, err)
     assert sessions_docs.get_session(repos[2], uid, sid).state == "failed"
-    for rid in ("r1", "r2"):
-        run = run_docs.get_run(repos[2], uid, sid, rid)
-        assert (run.status, run.error) == ("failed", "run_failed")
-    assert usage_docs.get_usage_month(repos[2], uid, caps.utc_month()).runs == 0  # a crash refunds the units
+    run = run_docs.get_run(repos[2], uid, sid, "r1")
+    assert (run.status, run.error) == ("failed", "run_failed")
+    assert usage_docs.get_usage_month(repos[2], uid, caps.utc_month()).runs == 0
 
     assert sid not in [s.id for s in sessions_sweep.list_sessions_stuck(repos[2], "running", future, 500)]
 

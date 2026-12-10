@@ -220,7 +220,7 @@ def fail_run_attempt(
         sess = session.to_dict() or {}
         usage = Usage.session(db, txn, uid, session.reference, sess)
         error = SessionError(code=code.code, step=label, kind=code.category)
-        usage.refund(error, refundable=run.get("status") != c.TASK_DONE)
+        usage.refund(error, run_status=run.get("status"))
         error = error.model_copy(update={"counted": usage.counted})
         fields, status_fields = transition_plan(to=c.SESSION_FAILED, step=label, error=error)(
             load(SessionDoc, session), load(SessionStatusDoc, status),
