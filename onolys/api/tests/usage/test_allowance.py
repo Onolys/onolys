@@ -6,20 +6,15 @@ The pure tests need no database. Db-level tests run against the isolated local F
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from google.api_core.exceptions import Aborted, RetryError
-from google.api_core.retry import Retry
-from google.auth.credentials import AnonymousCredentials
-from google.cloud import firestore
-from google.cloud.firestore_v1.document import DocumentReference
+from google.api_core.exceptions import Aborted
+from google.cloud.firestore_v1.transaction import Transaction
 from pipeline.test_first_run import repo  # noqa: F401  (fixture)
 
-from onolys_api.external.firestore import store
-from onolys_api.external.firestore.store import Db, in_transaction
+from onolys_api.external.firestore.store import in_transaction
 from onolys_api.sessions.deletion import discard_failed_upload
 from onolys_api.sessions.lifecycle import transition_session
 from onolys_api.sessions.models import SessionError
@@ -35,6 +30,7 @@ from onolys_api.usage.allowance import (
 )
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import log, paths
+from onolys_api.utils.constants import SESSION_STATUS_COLLECTION
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 from onolys_api.voice import service as voice_service
@@ -403,56 +399,71 @@ def test_interview_refund_creates_a_missing_usage_doc_and_clamps_at_zero(repo): 
     assert repo.client.document(paths.usage_month(uid, "2026-11")).get().exists
 
 
-# --- The `usage_refund` event: one per actual refund, none otherwise (no database needed).
+# --- Emulator: usage events from the transaction callers.
 
 
-def _mock_usage(kind, doc, ref_id):
-    db = MagicMock()
-    db.client.document.return_value.get.return_value.to_dict.return_value = {}
-    ref = SimpleNamespace(id=ref_id)
-    build = Usage.session if kind == "eval" else Usage.interview
-    return build(db, MagicMock(), "uid1", ref, doc)
+@pytest.fixture
+def usage_events(caplog):
+    caplog.set_level(logging.INFO, logger="onolys_api.events")
+    return lambda name: [record.fields for record in caplog.records if record.getMessage() == name]
 
 
-def _refund_events(caplog) -> list[dict]:
-    return [r.fields for r in caplog.records if r.getMessage() == "usage_refund"]
+@pytest.fixture
+def watch_usage_commits(monkeypatch, usage_events):
+    original = Transaction._commit
+
+    def watch(event_name, *, first_error=None):
+        attempts = []
+
+        def commit(txn):
+            assert usage_events(event_name) == []
+            attempts.append(txn)
+            if first_error is not None and len(attempts) == 1:
+                raise first_error
+            return original(txn)
+
+        monkeypatch.setattr(Transaction, "_commit", commit)
+        return attempts
+
+    return watch
 
 
-def test_session_refund_logs_one_usage_refund_event(caplog):
-    usage = _mock_usage("eval", {"charge": dict(HELD)}, "s1")
-    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        assert usage.refund(SessionError(code="upstream_unavailable")) is True
-        assert usage.refund(SessionError(code="upstream_unavailable")) is False  # already refunded
-        log_refund(usage.refund_log)
-    (event,) = _refund_events(caplog)
+def test_session_failure_logs_one_usage_refund_event(repo, usage_events):  # noqa: F811
+    uid = _uid()
+    sid = _session(repo, uid, state="validating", charge=dict(HELD))
+    status = repo.client.document(paths.document(SESSION_STATUS_COLLECTION, sid))
+    status.set({"uid": uid, "state": "validating"})
+    _usage(repo, uid, PRIOR, runs=2)
+    plan = transition_plan(to="failed", error=SessionError(code="upstream_unavailable"))
+
+    transition_session(repo, uid, sid, plan)
+
+    (event,) = usage_events("usage_refund")
     assert event["kind"] == "session"
-    assert event["session_id"] == "s1"
+    assert event["session_id"] == sid
     assert event["error_code"] == "upstream_unavailable"
     assert event["reservation_month"] == PRIOR
-    assert event["uid_hash"] == log.uid_hash("uid1")
+    assert event["uid_hash"] == log.uid_hash(uid)
+    assert _runs(repo, uid, PRIOR) == 1
+    assert _stored_charge(repo, sid)["state"] == "refunded"
 
 
-def test_session_refund_without_error_logs_the_reason(caplog):
-    usage = _mock_usage("eval", {"charge": dict(HELD)}, "s1")
-    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        usage.refund(reason="audio_unreadable")
-        log_refund(usage.refund_log)
-    (event,) = _refund_events(caplog)
-    assert event["reason"] == "audio_unreadable"
-    assert "error_code" not in event
+def test_interview_refund_logs_one_usage_refund_event(repo, usage_events):  # noqa: F811
+    uid = _uid()
+    iid = _interview(repo, uid, PRIOR, scenario_id="s1", voice="v1")
+    _usage(repo, uid, PRIOR, interviews=2)
 
+    for _ in range(2):
+        voice_service.transition_interview(
+            repo, uid, iid, ("created",), "abandoned", refund_rule=(NOW, 30.0)
+        )
 
-def test_interview_refund_logs_one_usage_refund_event(caplog):
-    usage = _mock_usage("interview", {"reservation_month": "2026-11"}, "i1")
-    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        assert usage.refund(reason="abandoned") is True
-        assert usage.refund(reason="abandoned") is False
-        log_refund(usage.refund_log)
-    (event,) = _refund_events(caplog)
+    (event,) = usage_events("usage_refund")
     assert event["kind"] == "interview"
-    assert event["interview_id"] == "i1"
+    assert event["interview_id"] == iid
     assert event["reason"] == "abandoned"
-    assert event["reservation_month"] == "2026-11"
+    assert event["reservation_month"] == PRIOR
+    assert _interviews(repo, uid, PRIOR) == 1
 
 
 @pytest.mark.parametrize(
@@ -462,75 +473,63 @@ def test_interview_refund_logs_one_usage_refund_event(caplog):
         ("eval", {"charge": dict(HELD)}, {"error": SessionError(code="no_speech")}),
         ("eval", {"charge": {"month": PRIOR, "state": "refunded"}}, {}),
         ("eval", {}, {}),
-        ("interview", {"reservation_month": "2026-11"}, {"refundable": False}),
-        ("interview", {"reservation_month": "2026-11", "refunded": True}, {}),
+        ("interview", {}, {"refundable": False}),
+        ("interview", {"refunded": True}, {}),
     ],
 )
-def test_no_refund_logs_no_event(caplog, kind, doc, kwargs):
-    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        usage = _mock_usage(kind, doc, "x")
+def test_no_refund_logs_no_event(repo, usage_events, kind, doc, kwargs):  # noqa: F811
+    uid = _uid()
+
+    def refund(usage):
         assert usage.refund(**kwargs) is False
-        log_refund(usage.refund_log)
-    assert _refund_events(caplog) == []
+        return usage.refund_log
 
-
-@pytest.fixture
-def usage_rpc(monkeypatch):
-    client = firestore.Client(project="demo-usage-logging", credentials=AnonymousCredentials())
-    rpc = MagicMock()
-    rpc.begin_transaction.return_value.transaction = b"test-txn"
-    monkeypatch.setattr(client, "_firestore_api_internal", rpc)
-    monkeypatch.setattr(store, "Retry", partial(Retry, timeout=0))
-    return Db(client, MagicMock()), rpc
-
-
-@pytest.mark.parametrize("winning_attempt", ["refund", "already_discarded", "exhausted"])
-def test_discard_logs_refund_only_from_committing_attempt(
-    usage_rpc, monkeypatch, caplog, winning_attempt
-):
-    db, rpc = usage_rpc
-    attempts = []
-
-    def get(ref, *, transaction=None):
-        data = {}
-        exists = transaction is not None
-        if ref.path == paths.session("s1") and exists:
-            data = {"uid": "uid1", "state": "validating", "charge": dict(HELD)}
-            if attempts and winning_attempt == "already_discarded":
-                data = {"uid": "uid1", "state": "deleting", "discard_code": "audio_unreadable"}
-        elif ref.path == paths.usage_month("uid1", PRIOR):
-            data = {"runs": 2}
-        else:
-            exists = False
-        return SimpleNamespace(exists=exists, to_dict=lambda: data)
-
-    def commit(*, request, metadata):
-        assert _refund_events(caplog) == []
-        attempts.append(list(request["writes"]))
-        if len(attempts) == 1 or winning_attempt == "exhausted":
-            raise Aborted("test conflict")
-        return SimpleNamespace(write_results=[], commit_time=None)
-
-    monkeypatch.setattr(DocumentReference, "get", get)
-    rpc.commit.side_effect = commit
-    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        if winning_attempt == "exhausted":
-            with pytest.raises(RetryError):
-                discard_failed_upload(db, "uid1", "s1", "audio_unreadable")
-        else:
-            discard_failed_upload(db, "uid1", "s1", "audio_unreadable")
-
-    assert len(attempts) >= 2 and attempts[0]
-    if winning_attempt == "refund":
-        (event,) = _refund_events(caplog)
-        assert event["session_id"] == "s1" and event["reason"] == "audio_unreadable"
-        assert event["reservation_month"] == PRIOR and attempts[1]
+    if kind == "eval":
+        fields, _ = _session_step(repo, uid, _session(repo, uid, **doc), refund)
     else:
-        assert _refund_events(caplog) == []
-        if winning_attempt == "exhausted":
-            rpc.rollback.assert_called_once()
-        else:
-            assert attempts[1] == []
+        fields, _ = _interview_step(repo, uid, _interview(repo, uid, PRIOR, **doc), refund)
+
+    log_refund(fields)
+    assert usage_events("usage_refund") == []
+
+
+@pytest.mark.parametrize("outcome", ["retry", "already_discarded", "rollback"])
+def test_discard_logs_refund_only_from_committing_attempt(
+    repo, usage_events, watch_usage_commits, outcome  # noqa: F811
+):
+    uid = _uid()
+    code = "audio_unreadable"
+    session = {"state": "validating", "charge": dict(HELD)}
+    if outcome == "already_discarded":
+        session.update(state="deleting", discard_code=code)
+    sid = _session(repo, uid, **session)
+    _usage(repo, uid, PRIOR, runs=2)
+    status_ref = repo.client.document(paths.document(SESSION_STATUS_COLLECTION, sid))
+    first_error = {
+        "retry": Aborted("test conflict"),
+        "rollback": RuntimeError("test rollback"),
+    }.get(outcome)
+    attempts = watch_usage_commits("usage_refund", first_error=first_error)
+
+    if outcome == "rollback":
+        with pytest.raises(RuntimeError, match="test rollback"):
+            discard_failed_upload(repo, uid, sid, code)
+        assert _stored_charge(repo, sid) == HELD
+        assert not status_ref.get().exists
+    else:
+        discard_failed_upload(repo, uid, sid, code)
+        assert not repo.client.document(paths.session(sid)).get().exists
+
+    assert len(attempts) == (2 if outcome == "retry" else 1)
+    if outcome == "retry":
+        (event,) = usage_events("usage_refund")
+        assert event["session_id"] == sid and event["reason"] == code
+        assert event["reservation_month"] == PRIOR and "error_code" not in event
+        assert status_ref.get().to_dict()["error_code"] == code
+        assert _runs(repo, uid, PRIOR) == 1
+    else:
+        assert usage_events("usage_refund") == []
+        assert _runs(repo, uid, PRIOR) == 2
 
 
 @pytest.mark.parametrize(
@@ -548,66 +547,77 @@ def test_discard_logs_refund_only_from_committing_attempt(
     ],
 )
 def test_charge_log_only_for_committed_charge_or_cap_rejection(
-    usage_rpc, monkeypatch, caplog, kind, outcome
+    repo, usage_events, watch_usage_commits, kind, outcome  # noqa: F811
 ):
-    db, rpc = usage_rpc
-    uid, resource_id = "uid1", "resource1"
-    defaults = LimitDefaults(0, 0) if outcome == "cap" else DEFAULTS
-    monkeypatch.setattr(
-        voice_service.slots, "open_interview_exists", lambda *args: outcome == "open_exists"
-    )
+    uid = _uid()
+    if kind == "session":
+        month = caps.utc_month()
+        held = {**HELD, "month": month}
+        fields = {"already_held": {"charge": held}, "exempt": {"interview_id": "i1"}}
+        resource_id = _session(repo, uid, state="created", **fields.get(outcome, {}))
+        path = paths.session(resource_id)
+        status = repo.client.document(paths.document(SESSION_STATUS_COLLECTION, resource_id))
+        status.set({"uid": uid, "state": "created"})
+        before = DEFAULTS.eval_month if outcome == "cap" else int(outcome == "already_held")
+        _usage(repo, uid, month, runs=before)
 
-    def get(ref, *, transaction):
-        data = {}
-        if ref.id == resource_id:
-            data = {"uid": uid}
-            if outcome == "already_held":
-                data["charge"] = dict(HELD)
-            elif outcome == "exempt":
-                data["interview_id"] = "i1"
-        return SimpleNamespace(id=ref.id, exists=bool(data), to_dict=lambda: data.copy())
-
-    def events():
-        return [r.fields for r in caplog.records if r.getMessage() == "usage_charge"]
-
-    def commit(*, request, metadata):
-        assert events() == []
-        if outcome == "rollback":
-            raise RuntimeError("test rollback")
-        return SimpleNamespace(write_results=[], commit_time=None)
-
-    def submit():
-        if kind == "session":
+        def submit():
             return transition_session(
-                db, uid, resource_id, transition_plan(to="awaiting_input"), charge=defaults
+                repo, uid, resource_id, transition_plan(to="awaiting_input"), charge=DEFAULTS
             )
-        doc = InterviewDoc(uid=uid, scenario_id="s1", voice="v1", reservation_month=PRIOR)
-        return voice_service.create_interview_reserved(db, uid, resource_id, doc, defaults)
 
-    monkeypatch.setattr(DocumentReference, "get", get)
-    rpc.commit.side_effect = commit
-    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        if outcome == "cap":
-            with pytest.raises(ApiError) as error:
-                submit()
-            (event,) = events()
-            expected = (
-                ErrorCode.MONTHLY_CAP_REACHED if kind == "session" else ErrorCode.INTERVIEW_CAP_REACHED
-            )
-            assert error.value.code is event["error_code"] is expected
-            assert event["outcome"] == "error"
-            rpc.commit.assert_not_called()
-        elif outcome == "rollback":
-            with pytest.raises(RuntimeError, match="test rollback"):
-                submit()
-            assert events() == []
-        else:
+        expected = ErrorCode.MONTHLY_CAP_REACHED
+    else:
+        month = PRIOR
+        resource_id = uuid.uuid4().hex
+        path = paths.document("interviews", resource_id)
+        if outcome == "open_exists":
+            _interview(repo, uid, month)
+        before = DEFAULTS.interview_month if outcome == "cap" else int(outcome == "open_exists")
+        _usage(repo, uid, month, interviews=before)
+        doc = InterviewDoc(uid=uid, scenario_id="s1", voice="v1", reservation_month=month)
+
+        def submit():
+            return voice_service.create_interview_reserved(repo, uid, resource_id, doc, DEFAULTS)
+
+        expected = ErrorCode.INTERVIEW_CAP_REACHED
+
+    first_error = RuntimeError("test rollback") if outcome == "rollback" else None
+    attempts = watch_usage_commits("usage_charge", first_error=first_error)
+    if outcome == "cap":
+        with pytest.raises(ApiError) as error:
             submit()
-            if outcome == "success":
-                (event,) = events()
-                assert event["outcome"] == "success" and "error_code" not in event
-            else:
-                assert events() == []
-        if events():
-            assert event["kind"] == kind and event[f"{kind}_id"] == resource_id
-            assert event["uid_hash"] == log.uid_hash(uid)
+        assert error.value.code is expected
+    elif outcome == "rollback":
+        with pytest.raises(RuntimeError, match="test rollback"):
+            submit()
+    else:
+        result = submit()
+        if outcome == "open_exists":
+            assert result == "open_exists"
+
+    assert len(attempts) == (0 if outcome == "cap" else 1)
+    events = usage_events("usage_charge")
+    if outcome in {"success", "cap"}:
+        (event,) = events
+        assert event["kind"] == kind and event[f"{kind}_id"] == resource_id
+        assert event["uid_hash"] == log.uid_hash(uid)
+        if outcome == "cap":
+            assert event["outcome"] == "error" and event["error_code"] is expected
+        else:
+            assert event["outcome"] == "success" and "error_code" not in event
+    else:
+        assert events == []
+
+    usage = usage_docs.get_usage_month(repo, uid, month)
+    after = before + int(outcome == "success")
+    stored = repo.client.document(path).get()
+    if kind == "session":
+        assert usage.runs == after
+        state = "created" if outcome in {"cap", "rollback"} else "awaiting_input"
+        assert stored.to_dict()["state"] == state
+        charge = held if outcome in {"success", "already_held"} else None
+        assert stored.to_dict().get("charge") == charge
+    else:
+        assert usage.interviews == after
+        assert stored.exists == (outcome == "success")
