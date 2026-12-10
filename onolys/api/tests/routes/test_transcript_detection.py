@@ -61,14 +61,23 @@ async def test_success_stores_roles_and_starts_run(client, app, queue, llm):
     ],
 )
 async def test_detection_failure_writes_and_charges_nothing(
-    client, app, queue, monkeypatch, error, status, code
+    client, app, queue, monkeypatch, caplog, error, status, code
 ):
     fake = CountingLLM(fail=error)
     monkeypatch.setattr(inputs, "detection_llm", lambda *a, **k: fake)
     sid = await create(client)
-    r = await upload(client, sid, NAMED, "text/plain")
+    with caplog.at_level("INFO", logger="onolys_api.events"):
+        r = await upload(client, sid, NAMED, "text/plain")
     assert r.status_code == status, r.text
     assert r.json()["details"][0]["code"] == code
+    # the immediate alert (infra alerts.tf) matches this record: only the 502 emits it
+    alerts = [
+        r_.fields for r_ in caplog.records
+        if r_.getMessage() == "clinician_detection_failed"
+        and r_.fields.get("status") == "failed"
+        and r_.fields.get("error_code") == "clinician_detection_failed"
+    ]  # fmt: skip
+    assert len(alerts) == (1 if status == 502 else 0)
     s = sessions_docs.get_session(app.state.db, UID, sid)
     assert s.state == "created" and not s.transcript_ready and s.clinician_speaker is None
     assert _runs(app) == 0 and not queue.calls

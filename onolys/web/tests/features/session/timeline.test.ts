@@ -141,7 +141,7 @@ describe("deriveTimeline: sub-labels", () => {
 
 describe("deriveTimeline: hint", () => {
   const UPLOAD = "Keep this tab open until upload finishes";
-  const WAITING = "We'll wait here for your change goal";
+  const WAITING = "We'll wait here until you add your change goal";
   const HINTS: [SessionState, string | null][] = [
     ["created", UPLOAD],
     ["uploading", UPLOAD],
