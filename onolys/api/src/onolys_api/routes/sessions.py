@@ -45,8 +45,7 @@ class CreateSessionRequest(BaseModel):
         min_length=1,
         max_length=100,
         description=(
-            "An `ended`, not yet linked AI interview of the caller: the session takes its "
-            "scenario language and title (unless `title` is set) and a prefilled rating draft"
+            "An `ended`, not yet linked AI interview of the caller: the session takes its scenario language and title (unless `title` is set) and a prefilled rating draft"  # noqa: E501
         ),
     )
 
@@ -138,8 +137,7 @@ class SessionDetail(BaseModel):
     free_run: bool = Field(
         default=False,
         description=(
-            "True for an interview session whose free run stands: its run costs nothing "
-            "against the monthly evaluation cap."
+            "True for an interview session whose free run stands: its run costs nothing against the monthly evaluation cap."  # noqa: E501
         ),
     )
     created_at: datetime
@@ -162,14 +160,7 @@ def _counted(s: SessionDoc) -> bool | None:
     response_model=CreateSessionResponse,
     summary="Create a session",
     description=(
-        "Writes the session and its PHI-free `session_status` document before returning. "
-        "`Idempotency-Key` replays the original response for 24 h; the same key with a different "
-        "body is 409 `conflict`. With `interview_id` the interview must be the caller's (404 "
-        "otherwise), `ended` (else 409 `invalid_state`) and not linked to a session yet (else 409 "
-        "`conflict`, except that a repeat while its session is still `created|uploading` returns "
-        "that session, so a lost response can be retried); the link and the session are written "
-        "atomically, `language` comes from the scenario and `ratings/draft` is prefilled with its "
-        "`change_goal`."
+        "Writes the session and its PHI-free `session_status` document before returning. `Idempotency-Key` replays the original response for 24 h; the same key with a different body is 409 `conflict`. With `interview_id` the interview must be the caller's (404 otherwise), `ended` (else 409 `invalid_state`) and not linked to a session yet (else 409 `conflict`, except that a repeat while its session is still `created|uploading` returns that session, so a lost response can be retried); the link and the session are written atomically, `language` comes from the scenario and `ratings/draft` is prefilled with its `change_goal`."  # noqa: E501
     ),
 )
 def create_session(
@@ -208,11 +199,7 @@ def create_session(
     response_model=SessionList,
     summary="The caller's sessions, newest first (in-flight and failed included)",
     description=(
-        "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked "
-        "`failed` here (lazily, in a transaction that yields to a finished task), in addition to "
-        "the scheduled server sweep. Sessions being deleted are skipped without shortening "
-        "the page. "
-        "`next_cursor` is an opaque position and stays valid if its session is deleted."
+        "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted."  # noqa: E501
     ),
 )
 def list_sessions(
@@ -248,8 +235,7 @@ def list_sessions(
     response_model=SessionDetail,
     summary="Session status snapshot (the web app uses the session_status listener instead)",
     description=(
-        "Not strictly read-only: a stalled session is marked `failed` on read (see "
-        "`listSessions`)."
+        "Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`)."
     ),
 )
 def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
@@ -309,12 +295,7 @@ class CancelResult(BaseModel):
     response_model=CancelResult,
     summary="Cancel a session that is still being processed",
     description=(
-        "Moves a session in any in-progress state (`created` ... `running`) to the terminal "
-        "`cancelled` state in one transaction; workers stop at their next check and nothing is "
-        "deleted. `counted` says whether the session holds a charged unit (a refunded one, or an "
-        "interview session, never counts); a cancel itself charges and refunds nothing. Repeating "
-        "it answers 200 with the same `counted`. Never 429, even over the cap. `report_ready` and "
-        "`failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404."
+        "Moves a session in any in-progress state (`created` ... `running`) to the terminal `cancelled` state in one transaction; workers stop at their next check and nothing is deleted. `counted` says whether the session holds a charged unit (a refunded one, or an interview session, never counts); a cancel itself charges and refunds nothing. Repeating it answers 200 with the same `counted`. Never 429, even over the cap. `report_ready` and `failed` are 409 `invalid_state`; `deleting`, unknown or another user's is 404."  # noqa: E501
     ),
 )
 def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult:
@@ -330,10 +311,7 @@ def cancel_session(id: ResourceId, request: Request, user: User) -> CancelResult
     response_class=Response,
     summary="Hard delete: audio, transcript, ratings, runs, reports, status",
     description=(
-        "Marks the session `deleting`, removes every stored object and document, then answers "
-        "204. If storage or Firestore fails the session stays `deleting` (hidden everywhere), a "
-        "cleanup task finishes it, and this call answers 503 `upstream_unavailable`: repeat it "
-        "or wait. Deleting a finished session again answers 404. Usage counters are kept."
+        "Marks the session `deleting`, removes every stored object and document, then answers 204. If storage or Firestore fails the session stays `deleting` (hidden everywhere), a cleanup task finishes it, and this call answers 503 `upstream_unavailable`: repeat it or wait. Deleting a finished session again answers 404. Usage counters are kept."  # noqa: E501
     ),
 )
 def delete_session(id: ResourceId, request: Request, user: User) -> Response:

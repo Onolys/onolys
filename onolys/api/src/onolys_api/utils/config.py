@@ -52,8 +52,7 @@ def _validate_app_base_url(value: str, env: str) -> None:
     except ValueError:
         pass
     raise ConfigError(
-        "APP_BASE_URL must be an HTTPS origin on a known app host "
-        "(http://localhost:<port> is allowed for local or test)"
+        "APP_BASE_URL must be an HTTPS origin on a known app host (http://localhost:<port> is allowed for local or test)"  # noqa: E501
     )
 
 

@@ -41,8 +41,7 @@ def request_upload(
         media = content_type.split(";", 1)[0].strip().lower()
         raise ApiError(
             ErrorCode.UNSUPPORTED_AUDIO,
-            detail=f"unsupported file type {allowed_value_label(ext, ACCEPTED_EXTENSIONS)}, "
-            f"content type {allowed_value_label(media, ACCEPTED_MIME_TYPES)}",
+            detail=f"unsupported file type {allowed_value_label(ext, ACCEPTED_EXTENSIONS)}, content type {allowed_value_label(media, ACCEPTED_MIME_TYPES)}",  # noqa: E501
         )
     if size_bytes > MAX_UPLOAD_BYTES:
         raise ApiError(

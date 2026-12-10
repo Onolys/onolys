@@ -29,8 +29,7 @@ def require_duration_limit(duration_ms: int | None) -> None:
     """Reject a portion longer than the coding limit and ask for a narrower span."""
     if duration_ms is not None and duration_ms > MITI_MAX_CODED_MINUTES * MS_PER_MINUTE:
         raise SessionTooLong(
-            f"duration_max: session longer than {MITI_MAX_CODED_MINUTES:g} min; "
-            "supply a narrower coded_span"
+            f"duration_max: session longer than {MITI_MAX_CODED_MINUTES:g} min; supply a narrower coded_span"  # noqa: E501
         )
 
 

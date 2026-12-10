@@ -115,10 +115,7 @@ def _view(request: Request, doc: InterviewDoc) -> InterviewResponse:
     dependencies=[Depends(require_flag("ai_interview"))],
     summary="Start a practice interview (counts one usage unit)",
     description=(
-        "Reserves one interview unit first (429 `interview_cap_reached` with `period` when "
-        "spent); the unit is given back if the interview ends or is abandoned within "
-        "`AI_ABANDON_COUNT_SECONDS` (default 30 seconds). "
-        "An earlier unfinished interview is abandoned first."
+        "Reserves one interview unit first (429 `interview_cap_reached` with `period` when spent); the unit is given back if the interview ends or is abandoned within `AI_ABANDON_COUNT_SECONDS` (default 30 seconds). An earlier unfinished interview is abandoned first."  # noqa: E501
     ),
 )  # fmt: skip
 def post_interview(
@@ -147,8 +144,7 @@ def read_interview(request: Request, id: ResourceId, user: User) -> InterviewRes
     "/{id}/end", operation_id="endInterview", response_model=InterviewResponse,
     summary="End (or discard) an interview; idempotent",
     description=(
-        "`created|live` becomes `ended` (`abandoned` when `discard`). Ending an interview that is "
-        "already ended, abandoned or uploaded changes nothing and returns it as it is."
+        "`created|live` becomes `ended` (`abandoned` when `discard`). Ending an interview that is already ended, abandoned or uploaded changes nothing and returns it as it is."  # noqa: E501
     ),
 )  # fmt: skip
 def post_end_interview(

@@ -54,11 +54,7 @@ class AudioReadResponse(BaseModel):
     response_model=AudioUploadResponse,
     summary="Get a signed PUT URL for the recording",
     description=(
-        "Maps browser aliases (`audio/x-m4a`, `audio/mp4`, `audio/mpeg`, empty type + "
-        "`filename_ext`) to one canonical type, returns one signed PUT (15 min) pinned to it and "
-        "to a 300 MB size range; the client sends exactly `required_headers`. Unknown type is "
-        "422 `unsupported_audio`, over 300 MB is 422 `audio_too_large`. "
-        "State becomes `uploading` (also resumes an `upload_incomplete` session)."
+        "Maps browser aliases (`audio/x-m4a`, `audio/mp4`, `audio/mpeg`, empty type + `filename_ext`) to one canonical type, returns one signed PUT (15 min) pinned to it and to a 300 MB size range; the client sends exactly `required_headers`. Unknown type is 422 `unsupported_audio`, over 300 MB is 422 `audio_too_large`. State becomes `uploading` (also resumes an `upload_incomplete` session)."  # noqa: E501
     ),
 )
 def request_upload(

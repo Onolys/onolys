@@ -125,8 +125,7 @@ class TranscriptView(Transcript):
     response_model=SpeakersView,
     summary="Speakers with sample lines, for picking the clinician",
     description=(
-        "Every speaker in first-appearance order, each with up to 3 sample lines. 409 "
-        "`invalid_state` until the transcript is ready."
+        "Every speaker in first-appearance order, each with up to 3 sample lines. 409 `invalid_state` until the transcript is ready."  # noqa: E501
     ),
 )
 def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
@@ -142,10 +141,7 @@ def get_speakers(id: ResourceId, request: Request, user: User) -> SpeakersView:
     response_model=ConfirmResponse,
     summary="Pick the clinician speaker (every other speaker is the client)",
     description=(
-        "First selection is allowed in `awaiting_input` once the transcript is ready. "
-        "An identical confirmed selection returns 202 without writing and may start the first "
-        "run, including after a run starts. A different selection or a failed/cancelled session "
-        "is 409 `invalid_state`; deleting sessions are 404."
+        "First selection is allowed in `awaiting_input` once the transcript is ready. An identical confirmed selection returns 202 without writing and may start the first run, including after a run starts. A different selection or a failed/cancelled session is 409 `invalid_state`; deleting sessions are 404."  # noqa: E501
     ),
 )
 def confirm_speakers(
@@ -168,8 +164,7 @@ def confirm_speakers(
     response_model=TranscriptView,
     summary="The transcript, with roles once the clinician is confirmed",
     description=(
-        "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into "
-        "`turn.text`. 409 `invalid_state` before transcription finishes."
+        "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes."  # noqa: E501
     ),
 )
 def get_transcript(
