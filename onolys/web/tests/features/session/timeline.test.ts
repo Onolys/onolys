@@ -46,7 +46,7 @@ const ROWS: Row[] = [
   ["transcribing", "transcribing", {}, {}, "dcpp", ["Transcribing the recording."]],
   ["transcribing, goal filled early", "transcribing", R, {}, "dcpp", ["Transcribing the recording."]],
   ["awaiting_input: goal missing", "awaiting_input", T, {}, "ddpp", ["Waiting for your change goal"]],
-  ["awaiting_input: all in, starting", "awaiting_input", { ...T, ...R }, {}, "ddpp", ["Starting the rating."]],
+  ["awaiting_input: all in, starting", "awaiting_input", { ...T, ...R }, {}, "ddpp", ["Starting session scoring."]],
   ["running, code", "running", { ...T, ...R }, { step: "code" }, "ddcp", ["Coding the session"]],
   ["running, tips", "running", { ...T, ...R }, { step: "tips" }, "ddcp", ["Writing tips"]],
   ["running, assemble", "running", { ...T, ...R }, { step: "assemble" }, "ddcp", ["Building the report"]],
@@ -54,10 +54,10 @@ const ROWS: Row[] = [
   ["running, unknown step", "running", { ...T, ...R }, { step: "zzz" }, "ddcp", ["Coding the session"]],
   ["report_ready", "report_ready", { ...T, ...R }, {}, "dddd", ["Your report is ready."]],
   [
-    "failed, file-check code, pre-transcript",
+    "failed at clinician detection",
     "failed",
     {},
-    { error_code: "audio_unreadable" },
+    { error_code: "clinician_detection_failed" },
     "dfpp",
     ["This session couldn't be completed."],
   ],
@@ -85,14 +85,6 @@ const ROWS: Row[] = [
     "ddfp",
     ["This session couldn't be completed."],
   ],
-  [
-    "failed during run, goal missing",
-    "failed",
-    { ...T },
-    { error_code: "upstream_unavailable" },
-    "ddfp",
-    ["This session couldn't be completed."],
-  ],
   ["deleting", "deleting", { ...T, ...R }, {}, "pppp", ["Deleting this session."]],
   ["upload_incomplete", "upload_incomplete", {}, {}, "cppp", ["Your upload didn't finish. Pick the file again to resume, or delete this session."]],
   ["cancelled", "cancelled", { ...T, ...R }, {}, "pppp", ["This session was cancelled."]],
@@ -114,7 +106,6 @@ describe("deriveTimeline: table", () => {
     const t = deriveTimeline(doc(state, flags, extra));
     expect(t.steps.map((s) => s.key)).toEqual(KEYS);
     expect(t.steps.map((s) => s.label)).toEqual(LABELS);
-    expect(t.steps.map((s) => s.label)).not.toContain("Confirm speaker");
     expect(t.steps.map((s) => s.status[0]).join("")).toBe(statuses);
     expect(t.lines).toEqual(lines);
   });
@@ -149,7 +140,7 @@ describe("deriveTimeline: hint", () => {
     ["validating", null],
     ["transcribing", null],
     ["running", null],
-    ["awaiting_input", WAITING],
+    ["awaiting_input", null],
     ["report_ready", null],
     ["failed", null],
     ["cancelled", null],
@@ -158,6 +149,9 @@ describe("deriveTimeline: hint", () => {
   ];
   it.each(HINTS)("%s -> %j", (state, hint) => {
     expect(deriveTimeline(doc(state, { ...T, ...R }, {})).hint).toBe(hint);
+  });
+  it("shows the change goal hint while the goal is missing", () => {
+    expect(deriveTimeline(doc("awaiting_input", T, {})).hint).toBe(WAITING);
   });
   it("covers every state", () => {
     expect(HINTS.map(([s]) => s).sort()).toEqual([...STATES].sort());

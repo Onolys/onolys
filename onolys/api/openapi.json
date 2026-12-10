@@ -1895,7 +1895,7 @@
       },
       "TranscriptView": {
         "additionalProperties": false,
-        "description": "The session's turns plus the clinician selection, when available.",
+        "description": "The session's turns and assigned clinician speaker.",
         "properties": {
           "clinician_speaker": {
             "anyOf": [
@@ -2049,7 +2049,7 @@
     }
   },
   "info": {
-    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. A `404` is never a `403`, so ids cannot be probed. A `422` includes a malformed id, cursor or body. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
+    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available in local and test environments.\n\n## HTTP errors\n\nHTTP failures use `ErrorResponse` with `status`, `message`, and `details[]`. Each detail has a stable `code`. A rating validation error may carry an `issue`, and a monthly cap error may carry a `period`. The catalogue below spans the API. Each operation documents its own responses.\n\n- `unsupported_media_type` (415): Unsupported media type.\n- `invalid_coded_span` (422): Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long` (422): The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters` (422): The request could not be run with this input.\n- `body_too_large` (413): Request body too large.\n- `rate_limited` (429): Too many requests. Try again shortly.\n- `not_found` (404): Resource not found.\n- `method_not_allowed` (405): Method not allowed.\n- `cors_rejected` (400): CORS preflight rejected.\n- `request_rejected` (400): Request could not be served.\n- `upstream_unavailable` (503): A service we depend on is unavailable. Try again shortly.\n- `internal_error` (500): Something went wrong on our side. Try again, or start a new session.\n- `unauthenticated` (401): Authentication required.\n- `forbidden` (403): Not allowed.\n- `invalid_state` (409): The session is not in a state that allows this.\n- `rating_final` (409): The rating cannot be changed after submission.\n- `unsupported_audio` (422): The audio type is not supported.\n- `audio_too_large` (422): The audio file is larger than 300 MB.\n- `rating_invalid` (422): The rating card is not valid.\n- `monthly_cap_reached` (429): Monthly run limit reached.\n- `interview_cap_reached` (429): AI interview limit reached for this month.\n- `email_unverified` (403): Verify your email address to continue.\n- `conflict` (409): Conflict.\n- `email_unavailable` (503): Email is temporarily unavailable.\n- `feature_disabled` (403): This feature is not available right now.\n- `no_access` (403): This account does not have access.\n\n## Background errors\n\nReading a failed session returns `200`. In session detail, read `error.code`. In the session list, read `items[].error_code` on the failed row. Run reads carry their own `error` field. `run_failed` is recorded on the run when the session failure cut it short. A rejected upload leaves an `upload_failed` Firestore status record with `error_code` and discards the session.\n\nThese codes are reserved for background work. The field that carries a code depends on where the work failed. Input errors (422) and server and provider errors (500/503) from the HTTP catalogue can also fail a job.\n\n- `output_invalid`: The engine returned an answer that did not match its schema.\n- `deadline_exceeded`: This took too long. Try again, or start a new session.\n- `run_failed`: The run failed. Start a new session.\n- `audio_too_long`: The recording is too long.\n- `audio_unreadable`: The audio file could not be read.\n- `no_speech`: No usable speech was found in the recording.\n- `speakers_not_separated`: The speakers could not be told apart.\n- `transcription_failed`: The recording could not be transcribed. Upload a different file.\n- `interview_too_long`: The interview recording is too long.\n- `provider_credits_exhausted`: Something went wrong on our side. Try again later.\n- `clinician_detection_failed`: Something went wrong on our side. Run again.",
     "title": "Onolys API",
     "version": "0.1.0"
   },
@@ -2080,7 +2080,7 @@
             },
             "description": "Successful Response"
           },
-          "401": {
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2088,9 +2088,9 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Request Entity Too Large"
           },
-          "403": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2098,17 +2098,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2118,7 +2108,7 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
           }
         },
         "summary": "Email a password-reset link if the account exists (no auth)",
@@ -2160,9 +2150,9 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
-          "403": {
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2170,9 +2160,9 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Request Entity Too Large"
           },
-          "429": {
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2180,7 +2170,7 @@
                 }
               }
             },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2190,7 +2180,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2226,7 +2226,7 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
           }
         },
         "summary": "Liveness (no auth)",
@@ -2268,7 +2268,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2278,7 +2278,27 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -2288,7 +2308,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
+            "description": "Unprocessable Entity"
           },
           "429": {
             "content": {
@@ -2298,7 +2318,7 @@
                 }
               }
             },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Too Many Requests"
           },
           "500": {
             "content": {
@@ -2308,7 +2328,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2357,7 +2387,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2367,7 +2397,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -2377,7 +2407,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -2387,17 +2417,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2407,7 +2427,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2473,7 +2503,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2483,7 +2513,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -2493,7 +2523,17 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -2503,17 +2543,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2523,7 +2553,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2560,27 +2600,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unauthorized"
           },
           "500": {
             "content": {
@@ -2590,7 +2610,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2639,7 +2669,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2649,7 +2679,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -2659,7 +2689,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -2669,17 +2699,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2689,7 +2709,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2726,7 +2756,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2736,17 +2766,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Forbidden"
           },
           "500": {
             "content": {
@@ -2756,7 +2776,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2772,7 +2802,7 @@
     },
     "/v1/sessions": {
       "get": {
-        "description": "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.\n\nA job that fails in the background still answers `200`, with `status: failed` and `error_code` set to a code that only happens in a job:\n- `output_invalid`: The engine returned an answer that did not match its schema.\n- `deadline_exceeded`: This took too long. Try again, or start a new session.\n- `run_failed`: The run failed. Start a new session.\n- `audio_too_long`: The recording is too long.\n- `audio_unreadable`: The audio file could not be read.\n- `no_speech`: No usable speech was found in the recording.\n- `speakers_not_separated`: The speakers could not be told apart.\n- `transcription_failed`: The recording could not be transcribed. Upload a different file.\n- `interview_too_long`: The interview recording is too long.\n- `provider_credits_exhausted`: Something went wrong on our side. Try again later.\n- `clinician_detection_failed`: Something went wrong on our side. Run again.\n\nInput errors (422) and server and provider errors (500/503) can also fail a job.",
+        "description": "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.",
         "operationId": "listSessions",
         "parameters": [
           {
@@ -2824,7 +2854,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2834,7 +2864,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "422": {
             "content": {
@@ -2844,17 +2874,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2864,7 +2884,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2931,7 +2961,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -2941,7 +2971,17 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -2951,7 +2991,17 @@
                 }
               }
             },
-            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -2961,17 +3011,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -2981,7 +3021,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3023,7 +3073,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3033,7 +3083,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3043,7 +3093,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -3053,17 +3103,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3073,7 +3113,7 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
           },
           "503": {
             "content": {
@@ -3083,7 +3123,7 @@
                 }
               }
             },
-            "description": "- `upstream_unavailable`: A service we depend on is unavailable. Try again shortly.\n- `email_unavailable`: Email is temporarily unavailable."
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3097,7 +3137,7 @@
         ]
       },
       "get": {
-        "description": "Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`).\n\nA job that fails in the background still answers `200`, with `status: failed` and `error.code` set to a code that only happens in a job:\n- `output_invalid`: The engine returned an answer that did not match its schema.\n- `deadline_exceeded`: This took too long. Try again, or start a new session.\n- `run_failed`: The run failed. Start a new session.\n- `audio_too_long`: The recording is too long.\n- `audio_unreadable`: The audio file could not be read.\n- `no_speech`: No usable speech was found in the recording.\n- `speakers_not_separated`: The speakers could not be told apart.\n- `transcription_failed`: The recording could not be transcribed. Upload a different file.\n- `interview_too_long`: The interview recording is too long.\n- `provider_credits_exhausted`: Something went wrong on our side. Try again later.\n- `clinician_detection_failed`: Something went wrong on our side. Run again.\n\nInput errors (422) and server and provider errors (500/503) can also fail a job.",
+        "description": "Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`).",
         "operationId": "getSession",
         "parameters": [
           {
@@ -3130,7 +3170,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3140,7 +3180,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3150,7 +3190,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -3160,17 +3200,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3180,7 +3210,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3229,7 +3269,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3239,7 +3279,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3249,7 +3289,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -3259,17 +3299,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3279,7 +3309,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3336,7 +3376,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3346,7 +3386,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3356,7 +3396,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -3366,7 +3406,17 @@
                 }
               }
             },
-            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -3376,17 +3426,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3396,7 +3436,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3449,7 +3499,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3459,7 +3509,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3469,7 +3519,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -3479,7 +3529,7 @@
                 }
               }
             },
-            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -3489,7 +3539,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
+            "description": "Unprocessable Entity"
           },
           "429": {
             "content": {
@@ -3499,7 +3549,7 @@
                 }
               }
             },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Too Many Requests"
           },
           "500": {
             "content": {
@@ -3509,7 +3559,7 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
           },
           "503": {
             "content": {
@@ -3519,7 +3569,7 @@
                 }
               }
             },
-            "description": "- `upstream_unavailable`: A service we depend on is unavailable. Try again shortly.\n- `email_unavailable`: Email is temporarily unavailable."
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3568,7 +3618,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3578,7 +3628,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3588,7 +3638,17 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -3598,17 +3658,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3618,7 +3668,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3667,7 +3727,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3677,7 +3737,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3687,7 +3747,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -3697,17 +3757,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3717,7 +3767,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3774,7 +3834,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3784,7 +3844,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3794,7 +3854,27 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -3804,17 +3884,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3824,7 +3894,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3873,7 +3953,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3883,7 +3963,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -3893,7 +3973,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -3903,17 +3983,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -3923,7 +3993,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3983,7 +4063,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -3993,7 +4073,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4003,7 +4083,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -4013,17 +4093,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -4033,7 +4103,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4082,7 +4162,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -4092,7 +4172,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4102,7 +4182,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "422": {
             "content": {
@@ -4112,17 +4192,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -4132,7 +4202,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4181,7 +4261,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -4191,7 +4271,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -4201,7 +4281,7 @@
                 }
               }
             },
-            "description": "- `not_found`: Resource not found."
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -4211,7 +4291,7 @@
                 }
               }
             },
-            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -4221,17 +4301,7 @@
                 }
               }
             },
-            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Unprocessable Entity"
           },
           "500": {
             "content": {
@@ -4241,7 +4311,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4249,7 +4329,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "The transcript, with roles once the clinician is detected",
+        "summary": "The completed transcript with speaker roles",
         "tags": [
           "transcript"
         ]
@@ -4278,7 +4358,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -4288,17 +4368,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Forbidden"
           },
           "500": {
             "content": {
@@ -4308,7 +4378,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4345,7 +4425,7 @@
                 }
               }
             },
-            "description": "- `unauthenticated`: Authentication required."
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -4355,17 +4435,7 @@
                 }
               }
             },
-            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
+            "description": "Forbidden"
           },
           "500": {
             "content": {
@@ -4375,7 +4445,17 @@
                 }
               }
             },
-            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [

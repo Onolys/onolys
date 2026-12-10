@@ -2,7 +2,7 @@
 
 Audience: contributors and coding agents.
 
-A recording session typically moves from `created` through upload, validation and transcription to `awaiting_input`. The transcribe step detects the clinician and saves it with the transcript in the same write that sets `awaiting_input`. The first coding run starts automatically once the inputs are ready and moves the session to `running`. A successful run ends in `report_ready`.
+A recording session typically moves from `created` through upload, validation and transcription to `awaiting_input`. The transcribe step identifies the clinician before storing the transcript. A subsequent transaction records the clinician assignment and transcript readiness while moving the session to `awaiting_input`. The first coding run starts automatically once the inputs are ready and moves the session to `running`. A successful run ends in `report_ready`.
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,7 @@ flowchart TD
     created -->|"upload URL issued"| uploading
     uploading -->|"upload complete"| validating
     validating -->|"audio checked and converted"| transcribing
-    transcribing -->|"transcript saved"| awaiting_input
+    transcribing -->|"clinician and transcript ready"| awaiting_input
     awaiting_input -->|"coding run starts"| running
     running -->|"report published"| report_ready
 
@@ -52,7 +52,7 @@ A fresh signed URL can resume an incomplete upload. Cancelling stops processing 
 
 ## Monthly charge
 
-A session takes one monthly unit when its input is submitted and gives it back only for a failure that is not the user's fault. [Usage](usage.md) explains the rule, the caps and every call site.
+Completing a regular recording upload charges its configured number of coding units. A subsequent failure is refunded according to its error code. [Usage](usage.md) explains the rule, the caps and every call site.
 
 ## Sweep
 

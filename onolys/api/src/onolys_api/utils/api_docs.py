@@ -1,73 +1,75 @@
 """OpenAPI description and explicit error responses per operation."""
 
+from http import HTTPStatus
 from typing import Any
 
 from onolys_api.utils.error_codes import ErrorCode
 
-DESCRIPTION = (
-    "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. A `404` is never a `403`, so ids cannot be probed. A `422` includes a malformed id, cursor or body. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`)."  # noqa: E501
-)
-
-# statuses every operation can return, plus per-operation ones (kept in step with the routes)
-COMMON = (401, 403, 429, 500)
+# Route-specific statuses beyond authentication, request validation, and server errors.
 EXTRA: dict[str, tuple[int, ...]] = {
-    "createSession": (409, 422),
-    "listSessions": (422,),
-    "deleteSession": (503,),
-    "requestAudioUpload": (409, 422),
-    "completeAudioUpload": (409, 503),
-    "putRating": (422,),
+    "createSession": (404, 409),
+    "requestAudioUpload": (409,),
+    "completeAudioUpload": (409, 429),
+    "cancelSession": (409,),
+    "putRating": (409,),
     "getTranscript": (409,),
-    "createInterview": (422,),
+    "createInterview": (409, 429),
 }
-# Operations whose reply shows a failed job's error code, and the field that carries it.
-STATUS_CHECKS = {"getSession": "error.code", "listSessions": "error_code"}
 _REF = {"$ref": "#/components/schemas/ErrorResponse"}
 
 
-def _reply_text(status: int) -> str:
-    """The registry codes a reply with this status can carry, one bullet each."""
+def _error_catalog(job_only: bool) -> str:
+    """List registry messages for product request or background errors."""
     return "\n".join(
-        f"- `{m.code}`: {m.message}"
-        for m in ErrorCode
-        if m.http_status == status and not m.job_only
-        and not m.eval_error and not m.log_only
+        f"- `{member.code}`{'' if job_only else f' ({member.http_status})'}: {member.message}"
+        for member in ErrorCode
+        if member.job_only == job_only and not member.eval_error and not member.log_only
     )
 
 
-def _job_text(field: str) -> str:
-    """The codes a failed job can leave in `field`, read from the registry."""
-    codes = "\n".join(
-        f"- `{m.code}`: {m.message}"
-        for m in ErrorCode
-        if m.job_only and not m.eval_error and not m.log_only
-    )
-    return (
-        f"\n\nA job that fails in the background still answers `200`, with `status: failed` and "
-        f"`{field}` set to a code that only happens in a job:\n{codes}\n\n"
-        "Input errors (422) and server and provider errors (500/503) can also fail a job."
-    )
+DESCRIPTION = (
+    "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). "
+    "Documentation endpoints are available in local and test environments.\n\n"
+    "## HTTP errors\n\n"
+    "HTTP failures use `ErrorResponse` with `status`, `message`, and `details[]`. "
+    "Each detail has a stable `code`. A rating validation error may carry an `issue`, "
+    "and a monthly cap error may carry a `period`. The catalogue below spans the API. "
+    "Each operation documents its own responses.\n\n"
+    f"{_error_catalog(job_only=False)}\n\n"
+    "## Background errors\n\n"
+    "Reading a failed session returns `200`. In session detail, read `error.code`. "
+    "In the session list, read `items[].error_code` on the failed row. Run reads carry "
+    "their own `error` field. `run_failed` is recorded on the run when the session failure "
+    "cut it short. A rejected upload leaves an `upload_failed` Firestore status record "
+    "with `error_code` and discards the session.\n\n"
+    "These codes are reserved for background work. The field that carries a code depends "
+    "on where the work failed. Input errors (422) and server and provider errors (500/503) "
+    "from the HTTP catalogue can also fail a job.\n\n"
+    f"{_error_catalog(job_only=True)}"
+)
 
 
 def add_error_responses(schema: dict[str, Any]) -> dict[str, Any]:
-    """Point every error status of every operation at `ErrorResponse`; drop the catch-all."""
+    """Point each documented error status at the shared HTTP response model."""
     for path, item in schema["paths"].items():
         for op in item.values():
             responses = op["responses"]
             responses.pop("default", None)
-            if op["operationId"] == "getHealthz":
-                statuses: tuple[int, ...] = (500,)
-            else:
-                statuses = COMMON + EXTRA.get(op["operationId"], ())
-                if "{" in path:  # ids are pattern-checked: a malformed one is a 422
-                    statuses += (404, 422)
-            for status in sorted(set(statuses)):
+            statuses = {500, *EXTRA.get(op["operationId"], ())}
+            if op.get("security"):
+                statuses.update((401, 503))
+                if op["operationId"] not in ("getMe", "sendVerificationEmail"):
+                    statuses.add(403)
+            if "{" in path:
+                statuses.add(404)
+            if "requestBody" in op:
+                statuses.add(413)
+            if op.get("parameters") or "requestBody" in op:
+                statuses.add(422)
+            for status in sorted(statuses):
                 responses[str(status)] = {
-                    "description": _reply_text(status),
+                    "description": HTTPStatus(status).phrase,
                     "content": {"application/json": {"schema": _REF}},
                 }
             op["responses"] = dict(sorted(responses.items()))
-            if op["operationId"] in STATUS_CHECKS:
-                field = STATUS_CHECKS[op["operationId"]]
-                op["description"] = op.get("description", "") + _job_text(field)
     return schema

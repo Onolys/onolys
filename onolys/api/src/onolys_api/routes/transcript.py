@@ -19,7 +19,7 @@ User = Annotated[AuthUser, Depends(current_user)]
 
 
 class TranscriptView(Transcript):
-    """The session's turns plus the clinician selection, when available."""
+    """The session's turns and assigned clinician speaker."""
     clinician_speaker: str | None = None
 
 
@@ -27,7 +27,7 @@ class TranscriptView(Transcript):
     "/transcript",
     operation_id="getTranscript",
     response_model=TranscriptView,
-    summary="The transcript, with roles once the clinician is detected",
+    summary="The completed transcript with speaker roles",
     description=(
         "Owner-scoped; `Cache-Control: private, no-store`. Report offsets are code points into `turn.text`. 409 `invalid_state` before transcription finishes."  # noqa: E501
     ),

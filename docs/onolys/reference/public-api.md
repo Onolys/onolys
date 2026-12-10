@@ -2,7 +2,7 @@
 
 **Audience:** API clients and web contributors.
 
-A recording session starts with `POST /v1/sessions`. Request an audio upload target, send the bytes to its signed URL with the returned headers, then call the audio completion endpoint. For a prepared transcript, send it directly to the transcript endpoint. Save the change goal; Onolys detects the clinician itself. Read the session status until the report is ready.
+A recording session starts with `POST /v1/sessions`. Request an audio upload target, send the bytes to its signed URL with the returned headers and call the audio completion endpoint. Save the change goal through the rating endpoint. Onolys transcribes the recording and identifies the clinician. Read the session status until the report is ready. The transcript endpoint returns the transcript once transcription and clinician assignment finish.
 
 ## Endpoints
 
@@ -23,7 +23,7 @@ A recording session starts with `POST /v1/sessions`. Request an audio upload tar
 
 Coding sessions and practice interviews have separate monthly allowances, counted per UTC calendar month and reset on the 1st. Defaults are `SESSION_CAP_MONTH` and `AI_CAP_MONTH`; a user document can override them with `limits.<kind>.month`. `GET /v1/usage` (`getUsage`) returns `{ "eval": { "month": Period }, "interview": { "month": Period } }`, where a `Period` has `used`, `cap` and `resets_at`.
 
-A coding session is charged when its recording is submitted: `POST /v1/sessions/{id}/audio/complete`. At the cap the request answers `429 monthly_cap_reached` with `period: month`. A practice interview is charged when it is created. At the cap `POST /v1/interviews` answers `429 interview_cap_reached` with `period: month`. Get the reset date from `GET /v1/usage`. The charge is given back when a session fails, except for `no_speech` and a code the registry does not know, when an upload file check rejects the file, and when a short interview ends. A failed session is final: the client uploads again, which is a new submit. [Usage](../concepts/usage.md) explains the refund rule and [error codes](error-codes.md) lists the refund for each code. [Usage route](../../../onolys/api/src/onolys_api/routes/usage.py) · [Allowance code](../../../onolys/api/src/onolys_api/usage/allowance.py)
+A regular recording is charged when its upload is completed: `POST /v1/sessions/{id}/audio/complete`. At the cap the request answers `429 monthly_cap_reached` with `period: month`. A practice interview is charged when it is created. At the cap `POST /v1/interviews` answers `429 interview_cap_reached` with `period: month`. Get the reset date from `GET /v1/usage`. A failed session refunds the charge unless the error is `no_speech` or its code is absent from the registry. A rejected upload also refunds the charge. A short interview refunds its interview unit. A failed session is final: the client uploads again, which is a new submit. [Usage](../concepts/usage.md) explains the refund rule and [error codes](error-codes.md) lists the refund for each code. [Usage route](../../../onolys/api/src/onolys_api/routes/usage.py) · [Allowance code](../../../onolys/api/src/onolys_api/usage/allowance.py)
 
 ## Feature flags
 

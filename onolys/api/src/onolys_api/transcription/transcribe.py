@@ -112,11 +112,10 @@ def _provider_error(e: AdapterError, ctx: TaskContext) -> Exception:
 
 
 def check_transcript(transcript: Transcript) -> ErrorCode | None:
-    """The failure code for a finished transcript, or None when it can reach the gate.
+    """Check that transcription found enough speech and separated the main speakers.
 
-    `no_speech`: no turns or under 50 words. `speakers_not_separated`: fewer than 2 speakers,
-    or the second-largest speaker has under 10% of the words (with 3+ speakers a small extra
-    speaker is fine; the gate lists them all).
+    `no_speech`: no turns or under 50 words. `speakers_not_separated`: fewer than 2 known
+    speakers, or the second-largest speaker has under 10% of the words.
     """
     per_speaker: Counter[str] = Counter()
     total = 0

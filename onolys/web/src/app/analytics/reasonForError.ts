@@ -28,6 +28,7 @@ const reasonsByCode = new Map<string, Reason>([
   [ClientErrorCode.UPLOAD_REJECTED, "upstream"],
   [AuthErrorCode.QUOTA_EXCEEDED, "upstream"],
   [ApiErrorCode.TRANSCRIPTION_FAILED, "upstream"],
+  [ApiErrorCode.CLINICIAN_DETECTION_FAILED, "upstream"],
   [ApiErrorCode.INTERNAL_ERROR, "upstream"],
   [ApiErrorCode.OUTPUT_INVALID, "upstream"],
   [ApiErrorCode.RUN_FAILED, "upstream"],

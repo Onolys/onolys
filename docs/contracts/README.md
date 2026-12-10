@@ -37,10 +37,10 @@ The public error response schema is maintained by hand and checked against the A
 | `request_id` | Request identifier, when available. |
 | `details[]` | One or more entries with `code` and `message`. Use the code to select client behavior. An entry may also carry a validation reason in `issue` (rating card errors) or the usage period in `period`. |
 
-Messages are fixed per code and never carry submitted values. The offending field is not in the response; the server logs it.
+Messages are fixed per code and carry no submitted values. Read the operation responses for HTTP statuses and the [error catalogue](../onolys/reference/error-codes.md) for what each code means and where background failures appear.
 
 ## Spans and transcript evidence
 
 - The `coded_span` field accepts either `start_ms` and `end_ms` as integer milliseconds, or `start_turn` and `end_turn` as zero-based turn indices. Supply one complete pair. Both ranges include the start and exclude the end. A turn range from 1 to 3 selects the second and third turns.
-- Time ranges require timestamps and keep whole turns that overlap the range, as well as untimed turns in a partly timed transcript. A first run without a selected span uses the whole transcript. An explicit null span on a subsequent run also selects the whole transcript.
+- Time ranges require timestamps and keep whole turns that overlap the range, as well as untimed turns in a partly timed transcript. The coding run uses the whole transcript when no span is selected.
 - `turn_id` identifies a transcript turn. In a report instance, evidence item or tip quote, `start` and `end` are Unicode code point offsets into that turn’s text. In the walking fixture, the Seeking Collaboration quote starts at offset 22 and ends at offset 67 in `t2`. [Report fixture](../../onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/report_no_rating.json)

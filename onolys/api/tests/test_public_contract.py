@@ -3,6 +3,7 @@ rating issue details, committed contract files."""
 
 import json
 import re
+from http import HTTPStatus
 from pathlib import Path
 
 import gen_contracts
@@ -10,6 +11,7 @@ import jsonschema
 import pytest
 from helpers.audio import alice_headers
 
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ERROR_CODES, ErrorResponse
 
 pytestmark = pytest.mark.unit
@@ -72,76 +74,48 @@ def _err_ref(op, status):
     assert ref == "#/components/schemas/ErrorResponse"
 
 
-EXTRA = {
-    "createSession": ["409", "422"],
-    "listSessions": ["422"],
-    "deleteSession": ["503"],
-    "requestAudioUpload": ["409", "422"],
-    "completeAudioUpload": ["409", "503"],
-    "putRating": ["422"],
-}
-
-
-def test_every_error_status_has_an_error_model(doc):
-    for path, _m, op in _ops(doc):
-        if op["operationId"] == "getHealthz":
-            continue
-        for status in ("401", "429", "500"):
-            _err_ref(op, status)
-        if "{" in path:
-            _err_ref(op, "404")
-        for status in EXTRA.get(op["operationId"], []):
-            _err_ref(op, status)
-    for op in (o for _, _, o in _ops(doc)):
+def test_documented_errors_use_the_response_model(doc):
+    for _, _, op in _ops(doc):
         assert "default" not in op["responses"], op["operationId"]
-
-
-def _documented_codes(description: str) -> list[str]:
-    return re.findall(r"^- `([a-z_]+)`:", description, flags=re.M)
-
-
-def test_documented_error_statuses_come_from_the_registry():
-    from onolys_api.utils.error_codes import ErrorCode
-
-    doc = json.loads(gen_contracts.render())
-    for _, _, op in _ops(doc):
         for status, response in op["responses"].items():
-            if int(status) < 400:
-                continue
-            codes = _documented_codes(response["description"])
-            assert codes, (op["operationId"], status)  # at least one reply code per status
-            for code in codes:
-                member = ErrorCode(code)
-                assert member.http_status == int(status) and not member.job_only
-                assert not member.eval_error and not member.log_only
-                assert f"- `{code}`: {member.message}" in response["description"]
+            if int(status) >= 400:
+                _err_ref(op, status)
+                assert response["description"] == HTTPStatus(int(status)).phrase
 
 
-def test_status_checks_list_every_job_only_code():
-    from onolys_api.utils.error_codes import ErrorCode
+def test_route_specific_error_statuses_match_the_requests(doc):
+    paths = doc["paths"]
+    _err_ref(paths["/v1/sessions"]["post"], "404")
+    _err_ref(paths["/v1/sessions"]["get"], "422")
+    _err_ref(paths["/v1/sessions/{id}"]["get"], "503")
+    _err_ref(paths["/v1/sessions"]["post"], "413")
+    _err_ref(paths["/v1/sessions/{id}/rating"]["put"], "409")
+    _err_ref(paths["/v1/sessions/{id}/audio/complete"]["post"], "429")
+    _err_ref(paths["/v1/interviews"]["post"], "429")
+    _err_ref(paths["/v1/auth/email/verification"]["post"], "503")
+    _err_ref(paths["/v1/auth/email/password-reset"]["post"], "422")
+    assert "429" not in paths["/v1/sessions/{id}/cancel"]["post"]["responses"]
+    assert "401" not in paths["/v1/auth/email/password-reset"]["post"]["responses"]
 
-    doc = json.loads(gen_contracts.render())
-    job = {m.code for m in ErrorCode if m.job_only and not m.eval_error and not m.log_only}
-    assert {"no_speech", "audio_unreadable", "run_failed", "clinician_detection_failed"} <= job
-    for path, method in (("/v1/sessions/{id}", "get"), ("/v1/sessions", "get")):
-        description = doc["paths"][path][method]["description"]
-        assert set(_documented_codes(description)) == job, path
-        assert "Input errors (422) and server and provider errors (500/503) can also fail a job." in description
 
-
-def test_eval_error_and_log_only_codes_never_appear_in_product_docs():
-    from onolys_api.utils.error_codes import ErrorCode
-
-    eval_only = {m.code for m in ErrorCode if m.eval_error or m.log_only}
-    assert {"email_send_failed", "auth_links_failed", "email_unconfigured"} <= eval_only
-    assert {"empty_transcript", "enqueue_failed", "scheduler_error"} <= eval_only
-    assert "speakers_not_separated" not in eval_only  # the product raises it too
-    doc = json.loads(gen_contracts.render())
+def test_error_catalogues_are_global_and_come_from_the_registry(doc):
+    description = doc["info"]["description"]
+    request_catalogue, background_catalogue = description.split("## Background errors")
+    for member in ErrorCode:
+        if member.eval_error or member.log_only:
+            assert f"`{member.code}`" not in description
+        elif member.job_only:
+            assert f"- `{member.code}`: {member.message}" in background_catalogue
+            assert f"- `{member.code}`:" not in request_catalogue
+        else:
+            entry = f"- `{member.code}` ({member.http_status}): {member.message}"
+            assert entry in request_catalogue
+    assert "`items[].error_code`" in background_catalogue
+    assert "`error.code`" in background_catalogue
+    assert "`upload_failed`" in background_catalogue
+    assert "`run_failed` is recorded on the run" in background_catalogue
     for _, _, op in _ops(doc):
-        texts = [r.get("description", "") for r in op["responses"].values()]
-        texts.append(op.get("description", ""))
-        documented = {code for text in texts for code in _documented_codes(text)}
-        assert not documented & eval_only, op["operationId"]
+        assert "## Background errors" not in op.get("description", "")
 
 
 def test_idempotency_key_documented(doc):

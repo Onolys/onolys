@@ -65,6 +65,10 @@ describe("analytics error reasons", () => {
     expect(reasonForError(new ApiError(422, code, []))).toBe(reason);
   });
 
+  it("maps clinician detection failures from the session status document", () => {
+    expect(reasonForError({ error_code: "clinician_detection_failed" })).toBe("upstream");
+  });
+
   it.each([undefined, null, "private@clinic.org", new Error("private message"), { code: "private-user-id" }, { code: "constructor" }])(
     "falls back to other for an unrecognized error",
     (error) => { expect(reasonForError(error)).toBe("other"); },

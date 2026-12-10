@@ -1,6 +1,6 @@
 /**
  * Terminal view of a cancelled session: heading, whether it counted toward the limit
- * (`counted` null/undefined omits the sentence). No rating, speaker gate or retry.
+ * (`counted` null/undefined omits the sentence).
  */
 export function CancelledView({
   counted,

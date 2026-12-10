@@ -42,14 +42,11 @@ def patch_engine(monkeypatch, failures=(), tips_failure=None):
     pending = list(failures)
 
     def replies(req):
-        model = getattr(req, "response_model", None)
-        if model is None:  # a decision request: clinician detection
-            return fixture_reply(req, MITI_EVALUATION)
-        name = model.__name__
+        name = req.response_model.__name__
         if name == "CodeResponse":
             calls["code"] += 1
             return pending.pop(0) if pending else fixture_reply(req, MITI_EVALUATION)
-        if name == "GlobalsResponse":
+        if name in {"GlobalsResponse", "ClinicianDetectionResponse"}:
             return fixture_reply(req, MITI_EVALUATION)
         calls["tips"] += 1
         return tips_failure if tips_failure is not None else fixture_reply(req, MITI_EVALUATION)

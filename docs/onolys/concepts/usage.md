@@ -16,7 +16,7 @@ A session charges once. A second submit finds a `held` charge and does nothing, 
 
 ```mermaid
 flowchart TD
-    Submit["Submit: audio complete or transcript saved"]
+    Submit["Complete recording upload"]
     Cap["429 monthly_cap_reached, nothing written"]
     Held["charge = held"]
     Kept["Unit stays used"]
@@ -46,7 +46,7 @@ The rule is per error code. Whoever fails the session passes the stored failure 
 | --- | --- |
 | `no_speech` | Kept |
 | A code not in the registry | Kept |
-| Every other code a session can fail with, for example `upstream_unavailable`, `deadline_exceeded`, `internal_error`, `output_invalid`, `transcription_failed`, `speakers_not_separated`, `session_too_long`, `invalid_coded_span`, `invalid_parameters`, `provider_credits_exhausted` | Refunded |
+| Every other code a session can fail with, for example `upstream_unavailable`, `deadline_exceeded`, `internal_error`, `output_invalid`, `transcription_failed`, `clinician_detection_failed`, `speakers_not_separated`, `session_too_long`, `invalid_coded_span`, `invalid_parameters`, `provider_credits_exhausted` | Refunded |
 
 Two cases do not go through the code rule:
 

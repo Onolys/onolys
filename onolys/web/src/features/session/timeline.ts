@@ -1,6 +1,5 @@
 /**
- * Session timeline derived from `state` + flags. There is no per-gate
- * state: the change goal is a flag, and `awaiting_input` is the one wait state.
+ * Session timeline derived from the session state and input flags.
  */
 import { failsTranscription } from "../../api/errorCodes";
 import type { SessionStatusDoc } from "../../api/statusListener";
@@ -53,14 +52,14 @@ const HINT_UPLOAD = "Keep this tab open until upload finishes";
 const HINT_WAITING = "We'll wait here until you add your change goal";
 
 /** The one-line leave/stay hint per phase; null for terminal states. */
-function hintFor(state: TimelineInput["state"]): string | null {
-  switch (state) {
+function hintFor(doc: TimelineInput): string | null {
+  switch (doc.state) {
     case "created":
     case "uploading":
     case "upload_incomplete":
       return HINT_UPLOAD;
     case "awaiting_input":
-      return HINT_WAITING;
+      return doc.rating_submitted ? null : HINT_WAITING;
     default:
       return null;
   }
@@ -134,12 +133,9 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
     case "transcribing":
       lines = ["Transcribing the recording."];
       break;
-    case "awaiting_input": {
-      lines = [];
-      if (!rt) lines.push("Waiting for your change goal");
-      if (lines.length === 0) lines.push("Starting the rating.");
+    case "awaiting_input":
+      lines = [rt ? "Starting session scoring." : "Waiting for your change goal"];
       break;
-    }
     case "running":
       lines = [runLabel!];
       break;
@@ -163,5 +159,5 @@ export function deriveTimeline(doc: TimelineInput): Timeline {
     }
   }
 
-  return { steps, lines, hint: hintFor(state) };
+  return { steps, lines, hint: hintFor(doc) };
 }

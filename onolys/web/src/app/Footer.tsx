@@ -3,7 +3,7 @@ import { Footer as UiFooter, ThemeToggle } from "@ds";
 import { CONTACT_EMAIL } from "../config";
 import { ROUTES } from "../constants";
 
-const NOTICES = ["Not official MITI coding", "Use it to practice and prepare", "Role-play or de-identified transcripts only"];
+const NOTICES = ["Not official MITI coding", "Use it to practice and prepare", "Role-play or de-identified recordings only"];
 
 /** Compact two-row footer: notices, then legal links and copyright. */
 export function Footer() {

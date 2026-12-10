@@ -6,14 +6,16 @@ In the shipped walking-session fixture, speaker A is the clinician and the chang
 
 ## Product
 
-A session starts with a recording, a transcript, or an AI practice interview. A recording goes through upload checks and speech-to-text. Onolys then detects which speaker is the clinician. A prepared transcript skips speech-to-text and gets the same detection unless it already assigns roles. When the transcript, clinician and change goal are ready, the API queues the first run. The monthly allowance is charged earlier, when the recording upload is completed or the transcript is submitted; at the cap that request fails with `429 monthly_cap_reached`. See [Usage](onolys/concepts/usage.md). The worker runs the engine and saves the report. The browser shows progress and opens the report when it is ready. During a practice interview, the browser uses the product API to create and end the interview and upload the recording. It exchanges live audio with the voice relay, which uses Firestore directly for interview state.
+A product session starts with an uploaded recording or a saved AI practice interview. The worker validates the recording and transcribes it. If the transcript has no complete role assignment, the engine asks the model for a structured response that identifies the clinician from the opening turns. When the transcript, clinician and change goal are ready, the API queues the first coding run. Completing a regular recording upload charges the coding allowance. At the cap it returns `429 monthly_cap_reached`. The worker runs the engine and saves the report, and the browser opens it when it is ready. [Usage](onolys/concepts/usage.md)
+
+During a practice interview, the browser uses the product API to create and end the interview and upload its recording. The browser exchanges live audio with the voice relay, which uses Firestore directly for interview state.
 
 ```mermaid
 flowchart TD
     Recording["Upload recording"] -->|"audio file"| Audio["Validate and transcribe recording"]
-    Audio -->|"transcript"| Inputs["Detect clinician and save change goal"]
-    Transcript["Upload prepared transcript"] -->|"transcript with speaker labels"| Inputs
-    Inputs -->|"Inputs ready"| Queue["Queue coding run"]
+    Audio -->|"transcript"| Clinician["Identify the clinician"]
+    Clinician -->|"transcript and roles ready"| Queue["Queue coding run"]
+    Goal["Save change goal"] --> Queue
     Queue -->|"worker starts the engine"| Prepare["Prepare and segment transcript"]
     Prepare -->|"volleys"| Code["Code, rate and score"]
     Code -->|"codes, ratings, scores"| Assemble["Generate tips and build report"]
@@ -36,7 +38,7 @@ The sessions feature owns Firestore records for sessions, recordings, transcript
 
 ## Eval
 
-The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown.
+The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. The Jev evaluation uses native Decisions for its behavior coding and global ratings. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown. [Jev steps](../onolys/engine/src/onolys_engine/implementation/steps/code/jev.py)
 
 ```mermaid
 flowchart TD

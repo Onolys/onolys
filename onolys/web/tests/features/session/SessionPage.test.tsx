@@ -210,7 +210,8 @@ describe("session page: status listener", () => {
     await waitFor(() => expect(status).toHaveTextContent("Waiting for your change goal"));
     expect(status).not.toHaveTextContent(/clinician|speaker/i);
     emit(awaiting({ rating_submitted: true }));
-    await waitFor(() => expect(status).toHaveTextContent("Starting the rating."));
+    await waitFor(() => expect(status).toHaveTextContent("Starting session scoring."));
+    expect(screen.queryByText("We'll wait here until you add your change goal")).not.toBeInTheDocument();
   });
 
   it("shows run sub-labels and elapsed time, then links the report", async () => {
@@ -337,7 +338,6 @@ describe("session page: slots", () => {
     expect(document.querySelector('[data-slot="upload"]')).not.toBeNull();
     emit(awaiting());
     await waitFor(() => expect(document.querySelector('[data-slot="upload"]')).toBeNull());
-    expect(document.querySelector('[data-slot="speaker-gate"]')).toBeNull();
     expect(screen.queryByRole("button", { name: /clinician/i })).not.toBeInTheDocument();
   });
 });
@@ -808,7 +808,7 @@ describe("session page: processing screen", () => {
       ["awaiting_input", /We'll wait here until you add your change goal/],
     ];
     for (const [state, re] of cases) {
-      emit(sid, { state });
+      emit(sid, { state, rating_submitted: false });
       expect(await screen.findByText(re)).toBeInTheDocument();
       expect(status).not.toHaveTextContent(re);
       expect(screen.getAllByText(re)).toHaveLength(1);

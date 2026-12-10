@@ -49,7 +49,7 @@ export function PrivacyPolicy() {
       <ul>
         <li>Our cloud hosting provider: sign-in, database, file storage and speech-to-text.</li>
         <li>
-          Third-party frontier AI model providers read your transcript to produce coding and tips. Our contracts with them
+          Third-party frontier AI model providers read your transcript to identify the clinician and produce coding and tips. Our contracts with them
           prohibit using your data to train their models.
         </li>
       </ul>
