@@ -2,6 +2,7 @@
 
 import pytest
 from helpers.scheduler import finish, group, tick
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.constants import HANDLER_ERROR_LIMIT
 from onolys_eval_backend.scheduler import tick as tick_module
@@ -25,7 +26,7 @@ def test_persistent_admission_failure_exhausts_only_that_cells_budget(native_ser
         tick(s, rid)
     saved = s.repository.get_run(rid)
     assert saved["failed_units"] == 1
-    assert saved["sessions"][sid]["runs"][-1]["error"] == "scheduler_error"
+    assert saved["sessions"][sid]["runs"][-1]["error_code"] == ErrorCode.SCHEDULER_ERROR.code
     [other] = s.repository.list_cells(rid)
     finish(s, other)
     tick(s, rid)

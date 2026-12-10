@@ -122,7 +122,7 @@ def load_compare_data(loader: CompareLoader, prices: PriceBook,
     for original in projection.attempts:
         cell = dict(original)
         doc = docs.get(cell.get("run_id"), {})
-        for field in ("started", "ended", "error"):
+        for field in ("started", "ended"):
             if doc.get(field) is not None:
                 cell[field] = doc[field]
         if "usage" in doc:
