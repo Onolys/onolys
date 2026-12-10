@@ -101,7 +101,6 @@ def _documented_codes(description: str) -> list[str]:
 
 
 def test_documented_error_statuses_come_from_the_registry():
-    from onolys_api.utils.api_docs import NOT_ON_PRODUCT_API
     from onolys_api.utils.error_codes import ErrorCode
 
     doc = json.loads(gen_contracts.render())
@@ -114,21 +113,34 @@ def test_documented_error_statuses_come_from_the_registry():
             for code in codes:
                 member = ErrorCode(code)
                 assert member.http_status == int(status) and not member.job_only
-                assert code not in NOT_ON_PRODUCT_API
+                assert not member.eval_error
                 assert f"- `{code}`: {member.message}" in response["description"]
 
 
 def test_status_checks_list_every_job_only_code():
-    from onolys_api.utils.api_docs import NOT_ON_PRODUCT_API
     from onolys_api.utils.error_codes import ErrorCode
 
     doc = json.loads(gen_contracts.render())
-    job = {m.code for m in ErrorCode if m.job_only} - NOT_ON_PRODUCT_API
+    job = {m.code for m in ErrorCode if m.job_only and not m.eval_error}
     assert {"no_speech", "audio_unreadable", "run_failed", "clinician_detection_failed"} <= job
     for path, method in (("/v1/sessions/{id}", "get"), ("/v1/sessions", "get")):
         description = doc["paths"][path][method]["description"]
         assert set(_documented_codes(description)) == job, path
         assert "server and provider errors (500/503) can also fail a job." in description
+
+
+def test_eval_error_codes_never_appear_in_product_docs():
+    from onolys_api.utils.error_codes import ErrorCode
+
+    eval_only = {m.code for m in ErrorCode if m.eval_error}
+    assert {"empty_transcript", "enqueue_failed", "scheduler_error"} <= eval_only
+    assert "speakers_not_separated" not in eval_only  # the product raises it too
+    doc = json.loads(gen_contracts.render())
+    for _, _, op in _ops(doc):
+        texts = [r.get("description", "") for r in op["responses"].values()]
+        texts.append(op.get("description", ""))
+        documented = {code for text in texts for code in _documented_codes(text)}
+        assert not documented & eval_only, op["operationId"]
 
 
 def test_idempotency_key_documented(doc):

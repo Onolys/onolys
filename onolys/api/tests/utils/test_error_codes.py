@@ -41,6 +41,8 @@ def test_member_shape(member):
     assert 400 <= member.http_status <= 599
     assert member.category in {FAILURE_TRANSIENT, FAILURE_PERMANENT, FAILURE_USER_FILE}
     assert isinstance(member.refund, bool)
+    assert isinstance(member.job_only, bool) and isinstance(member.eval_error, bool)
+    assert not (member.eval_error and member.job_only)
     assert ErrorCode.from_code(member.code) is member
     assert ErrorCode(member.code) is member
 
@@ -107,3 +109,10 @@ def test_error_codes_doc_table_matches_the_registry():
         # read, so it must stay the default, `refund=True`; only `no_speech` is `No`
         expected = {"Yes": True, "No": False, "n.a.": True}[refund]
         assert member.refund is expected, member.code
+
+
+def test_eval_error_codes_are_the_eval_only_ones():
+    assert {m.code for m in ErrorCode if m.eval_error} == {
+        "empty_transcript", "transcript_invalid", "transcript_too_large",
+        "enqueue_failed", "configuration_error", "attempts_exhausted", "scheduler_error",
+    }

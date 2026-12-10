@@ -20,13 +20,9 @@ EXTRA: dict[str, tuple[int, ...]] = {
     "getTranscript": (409,),
     "createInterview": (422,),
 }
-# Codes that are registry rows but never a reply of the product API: the eval site's own
-# transcript upload and run/cell failures, and email delivery failures that only reach the logs.
+# Registry rows that are log-only email delivery failures: they never reach a client (the verify
+# route answers `email_unavailable`, the reset task only logs), so no reply lists them.
 NOT_ON_PRODUCT_API = frozenset({
-    ErrorCode.UNSUPPORTED_MEDIA_TYPE.code, ErrorCode.EMPTY_TRANSCRIPT.code,
-    ErrorCode.TRANSCRIPT_INVALID.code, ErrorCode.TRANSCRIPT_TOO_LARGE.code,
-    ErrorCode.ENQUEUE_FAILED.code, ErrorCode.CONFIGURATION_ERROR.code,
-    ErrorCode.ATTEMPTS_EXHAUSTED.code, ErrorCode.SCHEDULER_ERROR.code,
     ErrorCode.EMAIL_UNCONFIGURED.code, ErrorCode.EMAIL_SEND_FAILED.code,
     ErrorCode.AUTH_LINKS_FAILED.code,
 })
@@ -40,7 +36,8 @@ def _reply_text(status: int) -> str:
     return "\n".join(
         f"- `{m.code}`: {m.message}"
         for m in ErrorCode
-        if m.http_status == status and not m.job_only and m.code not in NOT_ON_PRODUCT_API
+        if m.http_status == status and not m.job_only
+        and not m.eval_error and m.code not in NOT_ON_PRODUCT_API
     )
 
 
@@ -49,7 +46,7 @@ def _job_text(field: str) -> str:
     codes = "\n".join(
         f"- `{m.code}`: {m.message}"
         for m in ErrorCode
-        if m.job_only and m.code not in NOT_ON_PRODUCT_API
+        if m.job_only and not m.eval_error and m.code not in NOT_ON_PRODUCT_API
     )
     return (
         f"\n\nA job that fails in the background still answers `200`, with `status: failed` and "

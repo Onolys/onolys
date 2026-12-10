@@ -13,6 +13,8 @@ Each `ErrorCode` member carries, beside the wire value, everything the API knows
 - `job_only`: True when the code only ever happens inside background job work and shows on a
   failed job's `error` (a session read still answers 200 with `status: failed`); no endpoint
   replies with it. The per-endpoint reply docs list only the codes where this is False.
+- `eval_error`: True when only the eval site raises the code, never the product API. The product's
+  endpoint docs skip these codes.
 
 The wire enum of the public error contract (`ErrorDetailModel.code`), the messages and kinds of
 task failures, and the retryable codes all derive from this table. Member order is the order of
@@ -42,6 +44,7 @@ class ErrorCode(Enum):
     message: str
     refund: bool
     job_only: bool
+    eval_error: bool
 
     def __new__(
         cls,
@@ -51,6 +54,7 @@ class ErrorCode(Enum):
         message: str,
         refund: bool = True,
         job_only: bool = False,
+        eval_error: bool = False,
     ):
         """Store the wire value as the member's value, so `ErrorCode("no_speech")` also works."""
         member = object.__new__(cls)
@@ -61,6 +65,7 @@ class ErrorCode(Enum):
         member.message = message
         member.refund = refund
         member.job_only = job_only
+        member.eval_error = eval_error
         return member
 
     @classmethod
@@ -69,7 +74,10 @@ class ErrorCode(Enum):
         return _BY_CODE.get(code or "")
 
     UNSUPPORTED_MEDIA_TYPE = ("unsupported_media_type", 415, _U, "Unsupported media type.")
-    EMPTY_TRANSCRIPT = ("empty_transcript", 422, _U, "The transcript is empty or too short.")
+    EMPTY_TRANSCRIPT = (
+        "empty_transcript", 422, _U, "The transcript is empty or too short.",
+        True, False, True,  # refund, job_only, eval_error
+    )
     INVALID_CODED_SPAN = (
         "invalid_coded_span",
         422,
@@ -77,8 +85,14 @@ class ErrorCode(Enum):
         "Choose a valid coded_span within the transcript; time spans require timestamps.",
     )
     SESSION_TOO_LONG = ("session_too_long", 422, _U, SESSION_TOO_LONG_MESSAGE)
-    TRANSCRIPT_INVALID = ("transcript_invalid", 422, _U, "The transcript could not be read.")
-    TRANSCRIPT_TOO_LARGE = ("transcript_too_large", 413, _U, "The transcript is too large.")
+    TRANSCRIPT_INVALID = (
+        "transcript_invalid", 422, _U, "The transcript could not be read.",
+        True, False, True,  # refund, job_only, eval_error
+    )
+    TRANSCRIPT_TOO_LARGE = (
+        "transcript_too_large", 413, _U, "The transcript is too large.",
+        True, False, True,  # refund, job_only, eval_error
+    )
     INVALID_PARAMETERS = (
         "invalid_parameters", 422, _U, "The request could not be run with this input.",
     )
@@ -179,18 +193,22 @@ class ErrorCode(Enum):
     AUTH_LINKS_FAILED = ("auth_links_failed", 503, _P, "The sign-in link could not be created.")
     ENQUEUE_FAILED = (
         "enqueue_failed", 503, _T, "Run failed to start: could not queue it for processing.",
+        True, False, True,  # refund, job_only, eval_error
     )
     CONFIGURATION_ERROR = (
         "configuration_error", 500, _P,
         "The saved model configuration could not be used to run this unit.",
+        True, False, True,  # refund, job_only, eval_error
     )
     ATTEMPTS_EXHAUSTED = (
         "attempts_exhausted", 500, _P,
         "The worker could not finish this unit within its allowed processing attempts.",
+        True, False, True,  # refund, job_only, eval_error
     )
     SCHEDULER_ERROR = (
         "scheduler_error", 503, _T,
         "The service could not safely start or check this unit after repeated attempts.",
+        True, False, True,  # refund, job_only, eval_error
     )
 
 
