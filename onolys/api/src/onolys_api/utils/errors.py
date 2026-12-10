@@ -128,28 +128,6 @@ class ApiError(Exception):
         self.request_id = request_id
 
 
-STATUS_TEXT = {
-    401: "`unauthenticated`: missing, invalid or revoked credentials",
-    403: (
-        "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"  # noqa: E501
-    ),
-    404: "`not_found`: no such resource for this user (never 403, so ids cannot be probed)",
-    409: (
-        "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"  # noqa: E501
-    ),
-    422: (
-        "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, "
-        "`audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or "
-        "`speakers_not_separated`"
-    ),
-    429: (
-        "`monthly_cap_reached` (monthly cap) or `rate_limited`"
-    ),
-    500: "`internal_error`",
-    503: "`upstream_unavailable`: retry shortly",
-}
-
-
 def error_body(
     status: int, message: str, details: list[ErrorDetail], request_id: str | None = None
 ) -> dict:

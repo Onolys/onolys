@@ -2049,7 +2049,7 @@
     }
   },
   "info": {
-    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
+    "description": "Internal integration reference for Onolys (`/v1`, JSON, scoped to the calling user). Documentation endpoints are available only in local/test environments. The contract is this document. The machine-readable schemas live in `docs/contracts/public/`.\n\nErrors share one body (`ErrorResponse`) with `status`, `message`, and `details[]`. Each detail has a stable `code` and, for `rating_invalid`, the `issue`. A `404` is never a `403`, so ids cannot be probed. A `422` includes a malformed id, cursor or body. Mutations return `202` immediately. The session `status` moves `created` → `uploading` (→ `upload_incomplete`, resumable) → `validating` → `transcribing` → `awaiting_input` → `running` → `report_ready` (or `failed`).",
     "title": "Onolys API",
     "version": "0.1.0"
   },
@@ -2088,7 +2088,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2098,7 +2098,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "429": {
             "content": {
@@ -2108,7 +2108,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2118,7 +2118,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "summary": "Email a password-reset link if the account exists (no auth)",
@@ -2160,7 +2160,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2170,7 +2170,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "429": {
             "content": {
@@ -2180,7 +2180,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2190,7 +2190,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2226,7 +2226,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "summary": "Liveness (no auth)",
@@ -2268,7 +2268,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2278,7 +2278,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "422": {
             "content": {
@@ -2288,7 +2288,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -2298,7 +2298,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2308,7 +2308,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2357,7 +2357,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2367,7 +2367,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -2377,7 +2377,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -2387,7 +2387,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -2397,7 +2397,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2407,7 +2407,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2473,7 +2473,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2483,7 +2483,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -2493,7 +2493,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -2503,7 +2503,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -2513,7 +2513,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2523,7 +2523,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2560,7 +2560,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2570,7 +2570,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "429": {
             "content": {
@@ -2580,7 +2580,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2590,7 +2590,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2639,7 +2639,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2649,7 +2649,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -2659,7 +2659,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -2669,7 +2669,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -2679,7 +2679,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2689,7 +2689,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2726,7 +2726,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2736,7 +2736,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "429": {
             "content": {
@@ -2746,7 +2746,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2756,7 +2756,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2772,7 +2772,7 @@
     },
     "/v1/sessions": {
       "get": {
-        "description": "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.",
+        "description": "Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.\n\nA job that fails in the background still answers `200`, with `status: failed` and `error_code` set to one of:\n- `output_invalid`: The engine returned an answer that did not match its schema.\n- `deadline_exceeded`: This took too long. Try again, or start a new session.\n- `run_failed`: The run failed. Start a new session.\n- `audio_too_long`: The recording is too long.\n- `audio_unreadable`: The audio file could not be read.\n- `no_speech`: No usable speech was found in the recording.\n- `speakers_not_separated`: The speakers could not be told apart.\n- `transcription_failed`: The recording could not be transcribed. Upload a different file.\n- `interview_too_long`: The interview recording is too long.\n- `provider_credits_exhausted`: Something went wrong on our side. Try again later.\n- `clinician_detection_failed`: Something went wrong on our side. Run again.\n\nserver and provider errors (500/503) can also fail a job.",
         "operationId": "listSessions",
         "parameters": [
           {
@@ -2824,7 +2824,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2834,7 +2834,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "422": {
             "content": {
@@ -2844,7 +2844,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -2854,7 +2854,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2864,7 +2864,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -2931,7 +2931,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -2941,7 +2941,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "409": {
             "content": {
@@ -2951,7 +2951,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
+            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
           },
           "422": {
             "content": {
@@ -2961,7 +2961,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -2971,7 +2971,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -2981,7 +2981,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3023,7 +3023,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3033,7 +3033,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3043,7 +3043,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3053,7 +3053,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3063,7 +3063,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3073,7 +3073,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           },
           "503": {
             "content": {
@@ -3083,7 +3083,7 @@
                 }
               }
             },
-            "description": "`upstream_unavailable`: retry shortly"
+            "description": "- `upstream_unavailable`: A service we depend on is unavailable. Try again shortly.\n- `email_unavailable`: Email is temporarily unavailable."
           }
         },
         "security": [
@@ -3097,7 +3097,7 @@
         ]
       },
       "get": {
-        "description": "Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`).",
+        "description": "Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`).\n\nA job that fails in the background still answers `200`, with `status: failed` and `error.code` set to one of:\n- `output_invalid`: The engine returned an answer that did not match its schema.\n- `deadline_exceeded`: This took too long. Try again, or start a new session.\n- `run_failed`: The run failed. Start a new session.\n- `audio_too_long`: The recording is too long.\n- `audio_unreadable`: The audio file could not be read.\n- `no_speech`: No usable speech was found in the recording.\n- `speakers_not_separated`: The speakers could not be told apart.\n- `transcription_failed`: The recording could not be transcribed. Upload a different file.\n- `interview_too_long`: The interview recording is too long.\n- `provider_credits_exhausted`: Something went wrong on our side. Try again later.\n- `clinician_detection_failed`: Something went wrong on our side. Run again.\n\nserver and provider errors (500/503) can also fail a job.",
         "operationId": "getSession",
         "parameters": [
           {
@@ -3130,7 +3130,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3140,7 +3140,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3150,7 +3150,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3160,7 +3160,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3170,7 +3170,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3180,7 +3180,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3229,7 +3229,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3239,7 +3239,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3249,7 +3249,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3259,7 +3259,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3269,7 +3269,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3279,7 +3279,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3336,7 +3336,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3346,7 +3346,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3356,7 +3356,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "409": {
             "content": {
@@ -3366,7 +3366,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
+            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
           },
           "422": {
             "content": {
@@ -3376,7 +3376,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3386,7 +3386,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3396,7 +3396,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3449,7 +3449,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3459,7 +3459,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3469,7 +3469,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "409": {
             "content": {
@@ -3479,7 +3479,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
+            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
           },
           "422": {
             "content": {
@@ -3489,7 +3489,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3499,7 +3499,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3509,7 +3509,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           },
           "503": {
             "content": {
@@ -3519,7 +3519,7 @@
                 }
               }
             },
-            "description": "`upstream_unavailable`: retry shortly"
+            "description": "- `upstream_unavailable`: A service we depend on is unavailable. Try again shortly.\n- `email_unavailable`: Email is temporarily unavailable."
           }
         },
         "security": [
@@ -3568,7 +3568,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3578,7 +3578,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3588,7 +3588,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3598,7 +3598,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3608,7 +3608,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3618,7 +3618,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3667,7 +3667,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3677,7 +3677,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3687,7 +3687,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3697,7 +3697,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3707,7 +3707,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3717,7 +3717,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3774,7 +3774,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3784,7 +3784,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3794,7 +3794,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3804,7 +3804,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3814,7 +3814,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3824,7 +3824,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3873,7 +3873,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3883,7 +3883,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -3893,7 +3893,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -3903,7 +3903,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -3913,7 +3913,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -3923,7 +3923,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -3983,7 +3983,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -3993,7 +3993,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -4003,7 +4003,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -4013,7 +4013,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -4023,7 +4023,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -4033,7 +4033,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -4082,7 +4082,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -4092,7 +4092,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -4102,7 +4102,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "422": {
             "content": {
@@ -4112,7 +4112,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -4122,7 +4122,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -4132,7 +4132,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -4181,7 +4181,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -4191,7 +4191,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "404": {
             "content": {
@@ -4201,7 +4201,7 @@
                 }
               }
             },
-            "description": "`not_found`: no such resource for this user (never 403, so ids cannot be probed)"
+            "description": "- `not_found`: Resource not found."
           },
           "409": {
             "content": {
@@ -4211,7 +4211,7 @@
                 }
               }
             },
-            "description": "`invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission"
+            "description": "- `invalid_state`: The session is not in a state that allows this.\n- `rating_final`: The rating cannot be changed after submission.\n- `conflict`: Conflict."
           },
           "422": {
             "content": {
@@ -4221,7 +4221,7 @@
                 }
               }
             },
-            "description": "`invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated`"
+            "description": "- `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.\n- `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.\n- `invalid_parameters`: The request could not be run with this input.\n- `unsupported_audio`: The audio type is not supported.\n- `audio_too_large`: The audio file is larger than 300 MB.\n- `rating_invalid`: The rating card is not valid."
           },
           "429": {
             "content": {
@@ -4231,7 +4231,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -4241,7 +4241,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -4278,7 +4278,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -4288,7 +4288,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "429": {
             "content": {
@@ -4298,7 +4298,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -4308,7 +4308,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [
@@ -4345,7 +4345,7 @@
                 }
               }
             },
-            "description": "`unauthenticated`: missing, invalid or revoked credentials"
+            "description": "- `unauthenticated`: Authentication required."
           },
           "403": {
             "content": {
@@ -4355,7 +4355,7 @@
                 }
               }
             },
-            "description": "`email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list"
+            "description": "- `forbidden`: Not allowed.\n- `email_unverified`: Verify your email address to continue.\n- `feature_disabled`: This feature is not available right now.\n- `no_access`: This account does not have access."
           },
           "429": {
             "content": {
@@ -4365,7 +4365,7 @@
                 }
               }
             },
-            "description": "`monthly_cap_reached` (monthly cap) or `rate_limited`"
+            "description": "- `rate_limited`: Too many requests. Try again shortly.\n- `monthly_cap_reached`: Monthly run limit reached.\n- `interview_cap_reached`: AI interview limit reached for this month."
           },
           "500": {
             "content": {
@@ -4375,7 +4375,7 @@
                 }
               }
             },
-            "description": "`internal_error`"
+            "description": "- `internal_error`: Something went wrong on our side. Try again, or start a new session."
           }
         },
         "security": [

@@ -96,6 +96,41 @@ def test_every_error_status_has_an_error_model(doc):
         assert "default" not in op["responses"], op["operationId"]
 
 
+def _documented_codes(description: str) -> list[str]:
+    return re.findall(r"^- `([a-z_]+)`:", description, flags=re.M)
+
+
+def test_documented_error_statuses_come_from_the_registry():
+    from onolys_api.utils.api_docs import NOT_ON_PRODUCT_API
+    from onolys_api.utils.error_codes import ErrorCode
+
+    doc = json.loads(gen_contracts.render())
+    for _, _, op in _ops(doc):
+        for status, response in op["responses"].items():
+            if int(status) < 400:
+                continue
+            codes = _documented_codes(response["description"])
+            assert codes, (op["operationId"], status)  # at least one reply code per status
+            for code in codes:
+                member = ErrorCode(code)
+                assert member.http_status == int(status) and not member.job_only
+                assert code not in NOT_ON_PRODUCT_API
+                assert f"- `{code}`: {member.message}" in response["description"]
+
+
+def test_status_checks_list_every_job_only_code():
+    from onolys_api.utils.api_docs import NOT_ON_PRODUCT_API
+    from onolys_api.utils.error_codes import ErrorCode
+
+    doc = json.loads(gen_contracts.render())
+    job = {m.code for m in ErrorCode if m.job_only} - NOT_ON_PRODUCT_API
+    assert {"no_speech", "audio_unreadable", "run_failed", "clinician_detection_failed"} <= job
+    for path, method in (("/v1/sessions/{id}", "get"), ("/v1/sessions", "get")):
+        description = doc["paths"][path][method]["description"]
+        assert set(_documented_codes(description)) == job, path
+        assert "server and provider errors (500/503) can also fail a job." in description
+
+
 def test_idempotency_key_documented(doc):
     op = doc["paths"]["/v1/sessions"]["post"]
     (h,) = [p for p in op["parameters"] if p["name"] == "Idempotency-Key"]

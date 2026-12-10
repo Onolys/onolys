@@ -191,6 +191,21 @@ export interface paths {
         /**
          * The caller's sessions, newest first (in-flight and failed included)
          * @description Not strictly read-only: a session whose pipeline has stalled past its deadline is marked `failed` here (lazily, in a transaction that yields to a finished task), in addition to the scheduled server sweep. Sessions being deleted are skipped without shortening the page. `next_cursor` is an opaque position and stays valid if its session is deleted.
+         *
+         *     A job that fails in the background still answers `200`, with `status: failed` and `error_code` set to one of:
+         *     - `output_invalid`: The engine returned an answer that did not match its schema.
+         *     - `deadline_exceeded`: This took too long. Try again, or start a new session.
+         *     - `run_failed`: The run failed. Start a new session.
+         *     - `audio_too_long`: The recording is too long.
+         *     - `audio_unreadable`: The audio file could not be read.
+         *     - `no_speech`: No usable speech was found in the recording.
+         *     - `speakers_not_separated`: The speakers could not be told apart.
+         *     - `transcription_failed`: The recording could not be transcribed. Upload a different file.
+         *     - `interview_too_long`: The interview recording is too long.
+         *     - `provider_credits_exhausted`: Something went wrong on our side. Try again later.
+         *     - `clinician_detection_failed`: Something went wrong on our side. Run again.
+         *
+         *     server and provider errors (500/503) can also fail a job.
          */
         get: operations["listSessions"];
         put?: never;
@@ -215,6 +230,21 @@ export interface paths {
         /**
          * Session status snapshot (the web app uses the session_status listener instead)
          * @description Not strictly read-only: a stalled session is marked `failed` on read (see `listSessions`).
+         *
+         *     A job that fails in the background still answers `200`, with `status: failed` and `error.code` set to one of:
+         *     - `output_invalid`: The engine returned an answer that did not match its schema.
+         *     - `deadline_exceeded`: This took too long. Try again, or start a new session.
+         *     - `run_failed`: The run failed. Start a new session.
+         *     - `audio_too_long`: The recording is too long.
+         *     - `audio_unreadable`: The audio file could not be read.
+         *     - `no_speech`: No usable speech was found in the recording.
+         *     - `speakers_not_separated`: The speakers could not be told apart.
+         *     - `transcription_failed`: The recording could not be transcribed. Upload a different file.
+         *     - `interview_too_long`: The interview recording is too long.
+         *     - `provider_credits_exhausted`: Something went wrong on our side. Try again later.
+         *     - `clinician_detection_failed`: Something went wrong on our side. Run again.
+         *
+         *     server and provider errors (500/503) can also fail a job.
          */
         get: operations["getSession"];
         put?: never;
@@ -1351,7 +1381,7 @@ export interface operations {
                     "application/json": components["schemas"]["Empty"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1360,7 +1390,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1369,7 +1404,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1378,7 +1417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1411,7 +1450,7 @@ export interface operations {
                     "application/json": components["schemas"]["Empty"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1420,7 +1459,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1429,7 +1473,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1438,7 +1486,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1467,7 +1515,7 @@ export interface operations {
                     "application/json": components["schemas"]["Healthz"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1500,7 +1548,7 @@ export interface operations {
                     "application/json": components["schemas"]["InterviewResponse"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1509,7 +1557,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1518,7 +1571,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1527,7 +1587,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1536,7 +1600,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1567,7 +1631,7 @@ export interface operations {
                     "application/json": components["schemas"]["InterviewResponse"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1576,7 +1640,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1585,7 +1654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1594,7 +1663,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1603,7 +1679,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1612,7 +1692,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1647,7 +1727,7 @@ export interface operations {
                     "application/json": components["schemas"]["InterviewResponse"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1656,7 +1736,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1665,7 +1750,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1674,7 +1759,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1683,7 +1775,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1692,7 +1788,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1721,7 +1817,7 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1730,7 +1826,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1739,7 +1840,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1748,7 +1853,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1779,7 +1884,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunView"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1788,7 +1893,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1797,7 +1907,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1806,7 +1916,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1815,7 +1932,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1824,7 +1945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1853,7 +1974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScenarioList"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1862,7 +1983,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1871,7 +1997,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1880,7 +2010,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1912,7 +2042,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionList"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1921,7 +2051,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1930,7 +2065,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1939,7 +2081,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1948,7 +2094,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -1984,7 +2130,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateSessionResponse"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1993,7 +2139,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2002,7 +2153,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
+            /**
+             * @description - `invalid_state`: The session is not in a state that allows this.
+             *     - `rating_final`: The rating cannot be changed after submission.
+             *     - `conflict`: Conflict.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2011,7 +2166,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2020,7 +2182,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2029,7 +2195,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2060,7 +2226,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionDetail"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2069,7 +2235,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2078,7 +2249,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2087,7 +2258,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2096,7 +2274,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2105,7 +2287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2134,7 +2316,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2143,7 +2325,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2152,7 +2339,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2161,7 +2348,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2170,7 +2364,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2179,7 +2377,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2188,7 +2386,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `upstream_unavailable`: retry shortly */
+            /**
+             * @description - `upstream_unavailable`: A service we depend on is unavailable. Try again shortly.
+             *     - `email_unavailable`: Email is temporarily unavailable.
+             */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2219,7 +2420,7 @@ export interface operations {
                     "application/json": components["schemas"]["AudioReadResponse"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2228,7 +2429,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2237,7 +2443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2246,7 +2452,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2255,7 +2468,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2264,7 +2481,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2299,7 +2516,7 @@ export interface operations {
                     "application/json": components["schemas"]["AudioUploadResponse"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2308,7 +2525,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2317,7 +2539,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2326,7 +2548,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
+            /**
+             * @description - `invalid_state`: The session is not in a state that allows this.
+             *     - `rating_final`: The rating cannot be changed after submission.
+             *     - `conflict`: Conflict.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2335,7 +2561,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2344,7 +2577,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2353,7 +2590,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2386,7 +2623,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2395,7 +2632,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2404,7 +2646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2413,7 +2655,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
+            /**
+             * @description - `invalid_state`: The session is not in a state that allows this.
+             *     - `rating_final`: The rating cannot be changed after submission.
+             *     - `conflict`: Conflict.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2422,7 +2668,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2431,7 +2684,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2440,7 +2697,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2449,7 +2706,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `upstream_unavailable`: retry shortly */
+            /**
+             * @description - `upstream_unavailable`: A service we depend on is unavailable. Try again shortly.
+             *     - `email_unavailable`: Email is temporarily unavailable.
+             */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2480,7 +2740,7 @@ export interface operations {
                     "application/json": components["schemas"]["CancelResult"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2489,7 +2749,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2498,7 +2763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2507,7 +2772,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2516,7 +2788,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2525,7 +2801,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2556,7 +2832,7 @@ export interface operations {
                     "application/json": components["schemas"]["RatingView"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2565,7 +2841,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2574,7 +2855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2583,7 +2864,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2592,7 +2880,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2601,7 +2893,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2636,7 +2928,7 @@ export interface operations {
                     "application/json": components["schemas"]["RatingSaved"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2645,7 +2937,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2654,7 +2951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2663,7 +2960,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2672,7 +2976,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2681,7 +2989,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2712,7 +3020,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReportList"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2721,7 +3029,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2730,7 +3043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2739,7 +3052,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2748,7 +3068,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2757,7 +3081,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2789,7 +3113,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReportView"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2798,7 +3122,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2807,7 +3136,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2816,7 +3145,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2825,7 +3161,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2834,7 +3174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2865,7 +3205,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunList"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2874,7 +3214,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2883,7 +3228,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2892,7 +3237,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2901,7 +3253,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2910,7 +3266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2941,7 +3297,7 @@ export interface operations {
                     "application/json": components["schemas"]["TranscriptView"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2950,7 +3306,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2959,7 +3320,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `not_found`: no such resource for this user (never 403, so ids cannot be probed) */
+            /** @description - `not_found`: Resource not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2968,7 +3329,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_state` or `conflict`: not allowed in the session's current state; `rating_final`: the rating cannot be changed after submission */
+            /**
+             * @description - `invalid_state`: The session is not in a state that allows this.
+             *     - `rating_final`: The rating cannot be changed after submission.
+             *     - `conflict`: Conflict.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2977,7 +3342,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `invalid_parameters` (incl. a malformed id, cursor or body), `unsupported_audio`, `audio_too_large`, `rating_invalid`, `invalid_coded_span`, `session_too_long` or `speakers_not_separated` */
+            /**
+             * @description - `invalid_coded_span`: Choose a valid coded_span within the transcript; time spans require timestamps.
+             *     - `session_too_long`: The coded portion exceeds 25 minutes; supply a narrower coded_span.
+             *     - `invalid_parameters`: The request could not be run with this input.
+             *     - `unsupported_audio`: The audio type is not supported.
+             *     - `audio_too_large`: The audio file is larger than 300 MB.
+             *     - `rating_invalid`: The rating card is not valid.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2986,7 +3358,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2995,7 +3371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3024,7 +3400,7 @@ export interface operations {
                     "application/json": components["schemas"]["UploadLimits"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3033,7 +3409,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3042,7 +3423,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3051,7 +3436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3080,7 +3465,7 @@ export interface operations {
                     "application/json": components["schemas"]["Usage"];
                 };
             };
-            /** @description `unauthenticated`: missing, invalid or revoked credentials */
+            /** @description - `unauthenticated`: Authentication required. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3089,7 +3474,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `email_unverified`: valid sign-in, email address not verified yet; `feature_disabled`: the feature is switched off for this account; `no_access`: the account is not on the access list */
+            /**
+             * @description - `forbidden`: Not allowed.
+             *     - `email_unverified`: Verify your email address to continue.
+             *     - `feature_disabled`: This feature is not available right now.
+             *     - `no_access`: This account does not have access.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3098,7 +3488,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `monthly_cap_reached` (monthly cap) or `rate_limited` */
+            /**
+             * @description - `rate_limited`: Too many requests. Try again shortly.
+             *     - `monthly_cap_reached`: Monthly run limit reached.
+             *     - `interview_cap_reached`: AI interview limit reached for this month.
+             */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3107,7 +3501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `internal_error` */
+            /** @description - `internal_error`: Something went wrong on our side. Try again, or start a new session. */
             500: {
                 headers: {
                     [name: string]: unknown;
