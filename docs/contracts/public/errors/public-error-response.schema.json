@@ -83,7 +83,11 @@
               "provider_credits_exhausted",
               "email_unconfigured",
               "email_send_failed",
-              "auth_links_failed"
+              "auth_links_failed",
+              "enqueue_failed",
+              "configuration_error",
+              "attempts_exhausted",
+              "scheduler_error"
             ]
           },
           "message": {

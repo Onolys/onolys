@@ -243,7 +243,8 @@ def test_launch_failure_logs_context_without_exception_text(caplog, monkeypatch,
     def reject(*args):
         raise ModelKindMismatch(SECRET, SECRET)
 
-    c = client()
+    # This test exercises the route's error handling. The lookup is stubbed below.
+    c = client(services=SimpleNamespace(repository=object()))
     if rerun:
         monkeypatch.setattr(read_runs, "require_run", lambda *args, **kwargs: {})
         monkeypatch.setattr(read_runs, "rerun_saved", reject)
