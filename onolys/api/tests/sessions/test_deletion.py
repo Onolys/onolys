@@ -279,7 +279,7 @@ async def test_delete_mid_run_leaves_no_blobs_or_docs_behind(env):
 async def test_delete_after_alive_check_leaves_no_report_doc_or_blob(monkeypatch, env):
     """DELETE lands after the run's last alive check, right before `put_report` (big report)."""
     swap_eval(env, BigEval())
-    holder: dict = {}
+    sid = await env.start()
     real = report_docs.list_reports
 
     def list_then_delete(db, uid, sid):
@@ -288,7 +288,6 @@ async def test_delete_after_alive_check_leaves_no_report_doc_or_blob(monkeypatch
         return out
 
     monkeypatch.setattr(report_docs, "list_reports", list_then_delete)
-    sid = holder["sid"] = await env.start()
     env.drain()
     assert session_blob_keys(env, sid) == []
     assert remaining_docs(env, sid) == []
