@@ -10,6 +10,7 @@ from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore, SignedUp
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
+from onolys_api.sessions.models import SessionDoc
 from onolys_api.sessions.state import invalid_state, transition_plan
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import paths
@@ -95,22 +96,27 @@ def complete_upload(
             ErrorCode.INVALID_STATE,
             detail=f"no staged audio for upload {session.upload.upload_id} of session {id}",
         )
+    def require_final_goal(current: SessionDoc) -> None:
+        if not current.has_final_change_goal:
+            raise ApiError(
+                ErrorCode.CHANGE_GOAL_REQUIRED, detail=f"no final change goal for session {id}"
+            )
+
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 
-        def ready_to_submit(current) -> None:
+        def ready_to_submit(current: SessionDoc) -> None:
             if current.upload is None or current.upload.upload_id != checked:
                 raise invalid_state()  # a new upload replaced the one we checked
-            if not current.has_final_change_goal:
-                raise ApiError(
-                    ErrorCode.CHANGE_GOAL_REQUIRED, detail=f"no final change goal for session {id}"
-                )
+            require_final_goal(current)
 
         sessions_lifecycle.transition_session(db,
             uid, id,
             transition_plan(to=SESSION_VALIDATING, step="validate", guard=ready_to_submit),
             charge=LimitDefaults.from_settings(settings),
         )
+    else:
+        require_final_goal(session)
     try:
         queue.enqueue(
             TaskPayload(

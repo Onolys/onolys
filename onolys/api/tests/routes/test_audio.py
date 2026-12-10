@@ -239,6 +239,21 @@ async def test_complete_requires_final_goal_before_charging_or_queueing(client, 
     assert r.status_code == 202
 
 
+async def test_repeat_complete_requires_a_final_goal_while_validating(client, app, repo, blobs):
+    sid = await new_session(client)
+    upload_id = (await request_upload(client, sid, content_type="audio/wav")).json()["upload_id"]
+    blobs.put_bytes(staging_key("alice", sid, upload_id), MAGIC["wav"])
+    sessions_docs.update_session(repo, "alice", sid, {"state": "validating"})
+
+    response = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
+
+    assert response.status_code == 409
+    assert response.json()["details"][0]["code"] == "change_goal_required"
+    assert app.state.queue.pending == []
+    session = sessions_docs.get_session(repo, "alice", sid)
+    assert session.state == "validating" and session.charge is None
+
+
 async def test_complete_without_upload_request_is_409(client):
     sid = await new_session(client)
     r = await client.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())

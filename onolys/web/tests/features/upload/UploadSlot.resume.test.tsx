@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { statusDoc } from "tests/helpers/statusSource";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionStatusDoc } from "@/api/statusListener";
 import { UploadSlot } from "@/features/upload/UploadSlot";
@@ -9,18 +10,16 @@ vi.mock("@/api/useApiClient", () => ({ useApiClient: () => ({}) }));
 vi.mock("@/api/useUploadLimits", () => ({ useUploadLimits: () => undefined }));
 
 afterEach(() => vi.restoreAllMocks());
-const docIn = (state: string) => ({ state }) as SessionStatusDoc;
-
-function renderSlot(state: string) {
+function renderSlot(state: SessionStatusDoc["state"]) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <UploadSlot sessionId="s1" doc={docIn(state)} />
+      <UploadSlot sessionId="s1" doc={statusDoc({ state, rating_submitted: true })} />
     </QueryClientProvider>,
   );
 }
 
 describe("UploadSlot resume (C4)", () => {
-  it.each(["created", "uploading", "upload_incomplete"])("%s with no job in this tab offers Resume", (state) => {
+  it.each(["created", "uploading", "upload_incomplete"] as const)("%s with no job in this tab offers Resume", (state) => {
     vi.spyOn(uploader, "subscribeRegistry").mockImplementation(() => () => undefined);
     vi.spyOn(uploader, "getJob").mockReturnValue(undefined);
     renderSlot(state);

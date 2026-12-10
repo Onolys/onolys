@@ -42,7 +42,7 @@ def test_blob_boundary_and_unicode_roundtrip(tmp_path):
     store = LocalBlobStore(tmp_path)
     overhead = len(json.dumps({"text": ""}, separators=(",", ":")).encode())
     payload = {"text": "a" * (MAX_INLINE_BYTES - overhead)}
-    key = paths.transcript_key("u", "s")
+    key = paths.transcript_key("u", "s", "c")
     assert blobs.pack(store, key, payload) is None
     assert not store.exists(key)
     payload["text"] += "é"
