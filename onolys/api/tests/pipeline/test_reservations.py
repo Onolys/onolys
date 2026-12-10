@@ -17,14 +17,14 @@ DATE = "2026-11-28"
 def ready(repo):
     uid = "reservation-owner"
     sid = new_session(
-        repo, uid, state="awaiting_input", ready=True,
-        clinician_speaker="S1", rating_submitted=True,
+        repo, uid, state="detecting", ready=True,
+        rating_submitted=True, change_goal="g",
     )
     return uid, sid
 
 
 def reserve(repo, uid, sid):
-    return reservations.start_run(repo, uid, sid, "run", "sha", 45)
+    return reservations.start_run(repo, uid, sid, "run", "sha", 45, clinician="S1")
 
 
 @pytest.mark.parametrize("target", ["session", "status"])

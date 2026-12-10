@@ -30,7 +30,7 @@ def walk(repo, *states):
 
 def test_states_match_the_prd_enum():
     assert set(c.STATES) == {
-        "created", "uploading", "validating", "transcribing", "awaiting_input",
+        "created", "uploading", "validating", "transcribing", "detecting",
         "running", "report_ready", "failed", "deleting", "upload_incomplete", "cancelled",
     }  # fmt: skip
     assert set(m.TRANSITIONS) == set(c.STATES)
@@ -38,7 +38,7 @@ def test_states_match_the_prd_enum():
 
 def test_happy_path_and_progress_table(repo):
     seen = []
-    for s in ("uploading", "validating", "transcribing", "awaiting_input", "running"):
+    for s in ("uploading", "validating", "transcribing", "detecting", "running"):
         m.advance(repo, UID, SID, to=s)
         seen.append(sessions_docs.get_status(repo, UID, SID).progress)
     assert seen == [5, 10, 20, 40, 45]
@@ -54,10 +54,10 @@ def test_happy_path_and_progress_table(repo):
         ("created", "running"),
         ("created", "validating"),
         ("uploading", "transcribing"),
-        ("validating", "awaiting_input"),
+        ("validating", "detecting"),
         ("transcribing", "running"),
-        ("awaiting_input", "report_ready"),
-        ("running", "awaiting_input"),
+        ("detecting", "report_ready"),
+        ("running", "detecting"),
         ("report_ready", "uploading"),
         ("report_ready", "report_ready"),
         ("report_ready", "running"),
@@ -81,7 +81,7 @@ def test_deleting_is_terminal_and_reachable_from_everywhere(repo):
 def test_failed_is_terminal_only_delete_leaves_it(repo):
     assert m.TRANSITIONS["failed"] == frozenset({"deleting"})
     walk(repo, "uploading", "validating", "failed")
-    for to in ("running", "validating", "transcribing", "awaiting_input", "uploading"):
+    for to in ("running", "validating", "transcribing", "detecting", "uploading"):
         with pytest.raises(ApiError) as e:
             m.advance(repo, UID, SID, to=to)
         assert e.value.status == 409 and e.value.details[0]["code"] == "invalid_state"
@@ -110,7 +110,7 @@ def test_stage_weights_sum_and_never_decrease_in_any_order(repo):
     assert (
         progress.STAGE_WEIGHTS == {"code": 40, "tips": 8, "assemble": 3} and progress.RUN_START_PROGRESS + 51 < 99
     )
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
+    walk(repo, "uploading", "validating", "transcribing", "detecting", "running")
     order = ["code", "tips", "assemble"]
     last = sessions_docs.get_status(repo, UID, SID).progress
     for stage in order:
@@ -126,7 +126,7 @@ def test_stage_weights_sum_and_never_decrease_in_any_order(repo):
 
 
 def test_progress_never_decreases_on_repeated_or_lower_updates(repo):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
+    walk(repo, "uploading", "validating", "transcribing", "detecting")
     before = sessions_docs.get_status(repo, UID, SID).progress
     m.advance(repo, UID, SID, flags={"transcript_ready": True})
     assert sessions_docs.get_status(repo, UID, SID).progress == before
@@ -134,19 +134,19 @@ def test_progress_never_decreases_on_repeated_or_lower_updates(repo):
 
 
 def test_flags_and_error_code_mirror_to_status_doc(repo):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input")
+    walk(repo, "uploading", "validating", "transcribing", "detecting")
     m.advance(repo, UID, SID, flags={"transcript_ready": True})
     m.advance(repo, UID, SID, error=SessionError(code="monthly_cap_reached"))
     st, s = sessions_docs.get_status(repo, UID, SID), sessions_docs.get_session(repo, UID, SID)
     assert st.transcript_ready and not st.rating_submitted
     assert s.transcript_ready
-    assert st.state == "awaiting_input" and st.error_code == "monthly_cap_reached"
+    assert st.state == "detecting" and st.error_code == "monthly_cap_reached"
     with pytest.raises(ValueError):
         m.advance(repo, UID, SID, flags={"bogus": True})
 
 
 def test_report_version_mirrors_to_both_docs(repo):
-    walk(repo, "uploading", "validating", "transcribing", "awaiting_input", "running")
+    walk(repo, "uploading", "validating", "transcribing", "detecting", "running")
     m.advance(repo, UID, SID, to="report_ready", latest_report_version=1)
     assert sessions_docs.get_status(repo, UID, SID).latest_report_version == 1
     assert sessions_docs.get_session(repo, UID, SID).latest_report_version == 1

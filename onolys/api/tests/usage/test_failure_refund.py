@@ -11,17 +11,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.document_builders import create_running_run
 from pipeline.test_first_run import (
-    RecordingQueue,
-    mk_settings,
     new_session,
     repo,  # noqa: F401  (fixture)
-    set_flags,
     units_used,
 )
 
 from onolys_api.external.firestore.store import NotFoundError, in_transaction
 from onolys_api.pipeline.run import fail_run_attempt
-from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data, discard_failed_upload
 from onolys_api.sessions.lifecycle import cancel_session
@@ -140,23 +136,6 @@ def test_fail_run_attempt_with_user_file_error_keeps_the_unit(repo):  # noqa: F8
         RunAttempt(repo, uid, sid, "r1", 1), "run", ErrorCode.NO_SPEECH, datetime.now(UTC), None
     )
     assert _used(repo, uid) == 1 and _charge_state(repo, uid, sid) == "held"
-
-
-def test_run_enqueue_failure_refunds_once(repo):  # noqa: F811
-    uid = _uid()
-    sid = _charged(repo, uid, "awaiting_input", ready=True, **READY)
-    set_flags(repo, uid, sid, rating_submitted=True)
-    maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings())
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "failed" and sess.error.code == "upstream_unavailable"
-    assert units_used(repo, uid) == 0  # unit refunded
-    assert _charge_state(repo, uid, sid) == "refunded"
-    # a repeat of the failure write changes nothing
-    try:
-        _fail(repo, uid, sid, "upstream_unavailable", None)
-    except Exception as e:
-        assert not isinstance(e, AssertionError), e
-    assert units_used(repo, uid) == 0
 
 
 def test_stale_sweep_refunds_once(repo):  # noqa: F811

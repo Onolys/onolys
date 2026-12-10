@@ -7,8 +7,9 @@ Per delivery: claim the step/run record (lease = deadline + 60 s), run the handl
 - RetryableError / TimeoutError: if another attempt is left (the claim counter < MAX_ATTEMPTS;
   X-CloudTasks-TaskRetryCount only for tasks without a claim) release the claim and answer 503 so
   Cloud Tasks retries; on the last attempt record `failed` and answer 2xx.
-Duplicate deliveries find `done`/`failed` and do nothing; a live lease always answers 503 (a dropped
-task is recovered by the stale check on read and by the server sweep, `sessions/sweep.py`).
+Duplicate deliveries find a terminal claim or answer 503 while work still holds the lease.
+After a committed handoff, a replay may dispatch the stable next task while the lease is live.
+The stale checks recover any work left behind (`sessions/sweep.py`).
 Session transitions mirror session_status. Run mutations require the current numbered claim.
 Logs carry codes and ids only, never text.
 """
@@ -26,7 +27,7 @@ from pydantic import ValidationError
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload, TaskQueue
 from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, owned
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions.models import SessionError
+from onolys_api.sessions.models import SessionDoc, SessionError
 from onolys_api.tasks.errors import (
     Cancelled,
     PermanentError,
@@ -54,6 +55,7 @@ class Claim:
 
     outcome: ClaimOutcome
     attempts: int = 0
+    resumed: bool = False
 
 
 def decide_claim(
@@ -70,7 +72,10 @@ def decide_claim(
     return Claim("claimed", attempts + 1)
 
 
-def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: float) -> Claim:
+def claim_step(
+    db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: float, *,
+    failure_state: c.SessionState | None = None, resume_state: c.SessionState | None = None,
+) -> Claim:
     """Take the session step's lease and increment its attempt count in the same write."""
     ref = db.client.document(paths.session(sid))
     owned(ref, uid)
@@ -79,7 +84,21 @@ def claim_step(db: Db, uid: str, sid: str, step: str, now: datetime, lease_s: fl
         snap = ref.get(transaction=txn)
         if not snap.exists or (snap.to_dict() or {}).get("uid") != uid:
             raise NotFoundError()
-        rec = ((snap.to_dict() or {}).get("steps") or {}).get(step) or {}
+        fields = snap.to_dict() or {}
+        state = fields.get("state")
+        rec = (fields.get("steps") or {}).get(step) or {}
+        if failure_state is not None:
+            if state == c.SESSION_CANCELLED:
+                raise Cancelled()
+            if state == c.SESSION_DELETING:
+                raise NotFoundError()
+            if state not in (failure_state, resume_state):
+                raise Superseded()
+            if state == resume_state and rec.get("status") == c.TASK_RUNNING:
+                # The only operation left is enqueueing a stable task. Concurrent replays
+                # can safely resume dispatch even while the old lease is live.
+                return Claim("claimed", rec["attempts"], resumed=True)
+
         claim = decide_claim(
             rec.get("status"), rec.get("started"), rec.get("attempts", 0), now, lease_s
         )
@@ -203,6 +222,16 @@ class TaskContext:
             self.db, self.uid, self.sid, self.payload.run_id, self.attempt,
         )
 
+    def require_step_attempt(self, session: SessionDoc, step: str) -> None:
+        """Reject writes by a step delivery after cancellation or a newer claim."""
+        if session.state == c.SESSION_CANCELLED:
+            raise Cancelled()
+        if session.state == c.SESSION_DELETING:
+            raise NotFoundError()
+        record = session.steps.get(step)
+        if record is None or record.status != c.TASK_RUNNING or record.attempts != self.attempt:
+            raise Superseded()
+
     def remaining_s(self) -> float:
         """Measure time left against the runner's clock, allowing negatives after expiry."""
         return (self.deadline - self.clock()).total_seconds()
@@ -300,7 +329,8 @@ class TaskRunner:
                 # the app's budget counts CLAIMS: a lease-busy 503 is not an attempt (Cloud Tasks
                 # still counts it), and a reclaimed crashed attempt is
                 attempt = claim.attempts
-                last = attempt >= MAX_ATTEMPTS  # one counter for `ctx.attempt` and `last`
+                if not claim.resumed:
+                    last = attempt >= MAX_ATTEMPTS
             ctx = TaskContext(
                 payload, self.db, self.queue, attempt,
                 now + timedelta(seconds=self._deadline_s), self.clock,
@@ -357,16 +387,36 @@ class TaskRunner:
             assert p.run_id
             return claim_run(self.db, p.uid, p.sid, p.run_id, now, lease_s)
         assert spec.step
-        return claim_step(self.db, p.uid, p.sid, spec.step, now, lease_s)
+        return claim_step(
+            self.db, p.uid, p.sid, spec.step, now, lease_s,
+            failure_state=spec.failure_state, resume_state=spec.resume_state,
+        )
 
     def _record(self, spec: HandlerSpec, ctx: TaskContext, **fields) -> None:
         """Write outcome fields through the active run guard or into the session's named step."""
         if spec.scope == "run":
             ctx.run_attempt.update(**fields)
         elif spec.step:
-            sessions_docs.update_session(self.db,
-                ctx.uid, ctx.sid, {f"steps.{spec.step}.{k}": v for k, v in fields.items()}
-            )
+            patch = {f"steps.{spec.step}.{key}": value for key, value in fields.items()}
+            if spec.resume_state is not None:
+                from onolys_api.sessions.lifecycle import transition_session
+                from onolys_api.sessions.state import transition_plan
+
+                step = spec.step
+
+                apply = transition_plan(extra_fields=patch)
+
+                def record_current_attempt(session, status):
+                    ctx.require_step_attempt(session, step)
+                    releasing = fields.get("status") == c.TASK_PENDING
+                    if releasing and session.state != spec.failure_state:
+                        # Dispatch replays use the committed claim and stable task name.
+                        return None
+                    return apply(session, status)
+
+                transition_session(self.db, ctx.uid, ctx.sid, record_current_attempt)
+            else:
+                sessions_docs.update_session(self.db, ctx.uid, ctx.sid, patch)
 
     def _on_error(
         self, spec: HandlerSpec, ctx: TaskContext, e: TaskError, last: bool,
@@ -409,12 +459,29 @@ class TaskRunner:
         if spec.scope == "run":
             assert self.fail_run is not None
             self.fail_run(ctx.run_attempt, label, code, self.clock(), cause or error.exc)
+        elif spec.failure_state is not None:
+            def require_stage(session: SessionDoc) -> None:
+                if session.state != spec.failure_state:
+                    raise Superseded()
+                if spec.claim:
+                    ctx.require_step_attempt(session, label)
+
+            self.advance(
+                self.db, p.uid, p.sid, to=c.SESSION_FAILED, step=label,
+                error=SessionError(code=code.code, step=label, kind=code.category),
+                extra_fields={
+                    f"steps.{label}.status": c.TASK_FAILED,
+                    f"steps.{label}.ended": self.clock(),
+                    f"steps.{label}.error": code.code,
+                },
+                guard=require_stage,
+            )
         log.failed(
             "run_failed" if spec.scope == "run" else "step_failed", session_id=p.sid,
             run_id=p.run_id, step=label, error_code=code.code, exc=logged_exc,
             request_id=p.request_id, detail=error.detail,
         )  # fmt: skip
-        if spec.scope == "run" or self._is_cancelled(p):
+        if spec.scope == "run" or spec.failure_state is not None or self._is_cancelled(p):
             return
         self._safe_write(
             self._record, spec, ctx, status=c.TASK_FAILED, ended=self.clock(), error=code.code

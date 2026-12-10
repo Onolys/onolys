@@ -4,7 +4,6 @@ import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import partial
 
 from fastapi import APIRouter, Depends, FastAPI
 from onolys_engine import ConfigError
@@ -28,10 +27,10 @@ from onolys_api.external.voice.provider import (
 )
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.flags.service import FlagService
+from onolys_api.pipeline.clinician import make_detect_clinician_handler
 from onolys_api.pipeline.engine import coded_input_error, detection_llm
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
-from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating.validate import rating_schema
 from onolys_api.routes import audio as audio_routes
 from onolys_api.routes import email as auth_email_routes
@@ -46,7 +45,6 @@ from onolys_api.routes import voice as voice_routes
 from onolys_api.routes.health import make_health_router
 from onolys_api.routes.local_blob import make_local_blob_router
 from onolys_api.sessions.deletion import make_delete_handler
-from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.state import advance
 from onolys_api.sessions.sweep import run_sweep
 from onolys_api.tasks.handlers import task_handlers, task_name
@@ -157,10 +155,11 @@ def create_app(
                 ),
                 transcribe=make_transcribe_handler(
                     app.state.db.blobs, app.state.adapters.stt,
-                    partial(maybe_start_first_run, settings=settings),
                     settings=settings, coded_input_error=coded_input_error,
-                    ensure_active=ensure_active, advance=advance,
-                    llm_factory=lambda s: detection_llm(settings, s.preset, s.title),
+                ),
+                detect_clinician=make_detect_clinician_handler(
+                    lambda s: detection_llm(settings, s.preset, s.title),
+                    code_version=settings.git_sha,
                 ),
                 run=make_run_handler(
                     lambda: app.state.adapters.evaluation, settings,

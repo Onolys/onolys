@@ -46,7 +46,7 @@ def cancel(app, uid, sid):
 @pytest.mark.parametrize("state", SEVEN)
 def test_seven_states_cancel_200(repo, state):  # noqa: F811
     uid = _uid()
-    sid = new_session(repo, uid, state=state, ready=state in ("awaiting_input", "running"))
+    sid = new_session(repo, uid, state=state, ready=state in ("detecting", "running"))
     app = mk(repo)
     r = cancel(app, uid, sid)
     assert r.status_code == 200, r.text
@@ -82,7 +82,7 @@ def test_deleting_foreign_unknown_404(repo):  # noqa: F811
 
 def test_second_cancel_same_counted_usage_unchanged(repo):  # noqa: F811
     uid = _uid()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
+    sid = new_session(repo, uid, state="detecting", ready=True)
     charge_session(repo, uid, sid)
     app = mk(repo)
     first = cancel(app, uid, sid)
@@ -108,7 +108,7 @@ def test_cancel_does_not_settle_stale(repo, monkeypatch):  # noqa: F811
 
 def test_writes_409_on_cancelled_reads_work(repo):  # noqa: F811
     uid = _uid()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **READY)
+    sid = new_session(repo, uid, state="detecting", ready=True, **READY)
     app = mk(repo)
     assert cancel(app, uid, sid).status_code == 200
     h = _hdr(uid)
@@ -135,7 +135,7 @@ def test_writes_409_on_cancelled_reads_work(repo):  # noqa: F811
 def test_cancelled_session_can_be_deleted(repo, state):  # noqa: F811
     """Cancel keeps the data, so a cancelled session must still be deletable (204, then 404)."""
     uid = _uid()
-    sid = new_session(repo, uid, state=state, ready=state in ("awaiting_input", "running"))
+    sid = new_session(repo, uid, state=state, ready=state in ("detecting", "running"))
     app = mk(repo)
     assert cancel(app, uid, sid).status_code == 200
     with TestClient(app) as c:

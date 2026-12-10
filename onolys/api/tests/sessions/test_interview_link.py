@@ -4,6 +4,7 @@
 import httpx
 import pytest
 from helpers.audio import MAGIC, StubTools, alice_headers
+from helpers.upload_requests import submit_goal
 
 from onolys_api.app import create_app
 from onolys_api.audio.ffmpeg import ProbeResult
@@ -215,6 +216,7 @@ async def upload(settings, repo, blobs, seconds, iid=None):
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
+        await submit_goal(c, sid, alice_headers())
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner.handlers.pop("transcribe")
     app.state.queue.drain()

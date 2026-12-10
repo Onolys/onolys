@@ -45,7 +45,7 @@ async def test_list_shows_inflight_failed_and_done(repo, tmp_path):
             to="failed",
             error=SessionError(code="no_speech", step="transcribe"),
         )
-        for to in ("awaiting_input", "running"):
+        for to in ("detecting", "running"):
             m.advance(repo, uid, ids["done"], to=to)
         m.advance(repo, uid, ids["done"], to="report_ready", latest_report_version=2)
 

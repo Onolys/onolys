@@ -9,11 +9,13 @@ from datetime import datetime
 from typing import Any
 
 from onolys_engine import MAX_CHANGE_GOAL_CHARS, CodedSpan, SttRun, Transcript
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from onolys_api.external.firestore.doc import BlobPointer, Doc, utcnow
 from onolys_api.utils.constants import (
+    LEGACY_AWAITING_INPUT,
     SESSION_CREATED,
+    SESSION_DETECTING,
     TASK_PENDING,
     UPLOAD_FAILED_TTL,
     ChargeState,
@@ -87,7 +89,16 @@ class SessionCharge(BaseModel):
     state: ChargeState
 
 
-class SessionDoc(Doc):
+class SessionSnapshot(Doc):
+    """Interpret unfinished snapshots from the previous pipeline as detection work."""
+
+    @field_validator("state", mode="before", check_fields=False)
+    @classmethod
+    def _active_state(cls, value: str) -> str:
+        return SESSION_DETECTING if value == LEGACY_AWAITING_INPUT else value
+
+
+class SessionDoc(SessionSnapshot):
     """Private record of a session's inputs and processing state from upload to report."""
     uid: str
     title: str | None = None
@@ -120,7 +131,13 @@ class SessionDoc(Doc):
     discard_code: str | None = None  # tombstone of `discard_failed_upload` (state is `deleting`)
 
 
-class SessionStatusDoc(Doc):
+    @property
+    def has_final_change_goal(self) -> bool:
+        """Check that the session has a goal from a final rating submission."""
+        return self.rating_submitted and bool(self.change_goal and self.change_goal.strip())
+
+
+class SessionStatusDoc(SessionSnapshot):
     """The only client-readable document: no transcript, rating, report text or PHI."""
 
     uid: str
@@ -136,7 +153,6 @@ class SessionStatusDoc(Doc):
     # numbers and timestamps the processing screen interpolates
     started_at: datetime | None = None  # first `uploading`
     stage_started_at: datetime | None = None  # entered the current state
-    waited_ms: int = 0  # total time spent in `awaiting_input`
     audio_s: float | None = None  # recording duration
     progress_next: int | None = None  # base % of the next stage (99 on the last)
     stage_expected_s: int | None = None  # typical duration of the current stage

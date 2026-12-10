@@ -1,6 +1,8 @@
 """Atomically reserve the session's first run."""
 
+from collections.abc import Callable
 from enum import StrEnum
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -25,19 +27,21 @@ class StartOutcome(StrEnum):
 def _ready_to_start(session: SessionDoc) -> bool:
     """Require all inputs before taking the session into coding."""
     return (
-        session.state == c.SESSION_AWAITING_INPUT
+        session.state == c.SESSION_DETECTING
         and session.transcript_ready
-        and bool(session.clinician_speaker)
-        and session.rating_submitted
+        and session.has_final_change_goal
     )
 
 
 def start_run(
     db: Db, uid: str, sid: str, run_id: str,
-    code_version: str, start_progress: int,
+    code_version: str, start_progress: int, *,
+    clinician: str, detection: dict[str, Any] | None = None,
+    guard: Callable[[SessionDoc], None] | None = None,
 ) -> StartOutcome:  # fmt: skip
     """The one transaction that reserves the session's first run: checks, run doc,
-    `first_run_id` and the `running` transition. The run's units were charged at submit."""
+    clinician assignment, `first_run_id` and the `running` transition. The run's units were
+    charged at submit."""
     sref = db.client.document(paths.session(sid))
     owned(sref, uid)
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
@@ -51,6 +55,8 @@ def start_run(
             sess = load(SessionDoc, snap)
         except ValidationError:
             return StartOutcome.NOT_READY
+        if guard is not None:
+            guard(sess)
         if sess.first_run_id:
             return StartOutcome.ALREADY
         if not _ready_to_start(sess):
@@ -69,12 +75,13 @@ def start_run(
         status = status_snap.to_dict() if status_snap else {}
         latest = [s for s in newest.get(transaction=txn) if s.id != c.RATING_DRAFT_ID]
         now = utcnow()
+        assert sess.change_goal is not None
         run = RunDoc(
             uid=uid, session_id=sid, run_id=run_id, n_runs=sess.n_runs,
             preset=sess.preset, rating_id=latest[0].id if latest else None,
             stt=sess.stt, code_version=code_version,
-            change_goal=sess.change_goal or "",
-            clinician_speaker=sess.clinician_speaker,
+            change_goal=sess.change_goal,
+            clinician_speaker=clinician,
             language=transcript["language"], transcript_sha256=transcript["sha256"],
             coded_span=sess.coded_span,
         )  # fmt: skip
@@ -86,6 +93,8 @@ def start_run(
             "updated_at": now,
             "stage_started_at": now,
             "first_run_id": run_id,
+            "clinician_speaker": clinician,
+            "clinician_detection": detection,
         }
         txn.create(run_ref, run.to_store())
         txn.update(sref, fields)
@@ -93,8 +102,7 @@ def start_run(
             stref,
             {"state": SESSION_RUNNING, "step": None, **error_status_fields(None), "uid": uid,
              "progress": progress, "updated_at": now,
-             **entry_fields(sess.state, sess.stage_started_at, status, SESSION_RUNNING,
-                            None, now)},
+             **entry_fields(status, SESSION_RUNNING, None, now)},
             merge=True,
         )  # fmt: skip
         return StartOutcome.STARTED

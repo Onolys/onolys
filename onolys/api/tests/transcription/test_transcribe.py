@@ -37,7 +37,7 @@ def test_start_stores_operation_and_enqueues_delayed_poll(make_env):
     assert s.steps["transcribe"].status == "pending"  # released: a redelivery can resume
     assert s.state == "transcribing"
     assert env.queue.delays == [(f"{SID}-poll-1", 15)]
-    assert env.hook_calls == []
+    assert env.detection_tasks == []
 
 
 def test_start_passes_canonical_audio_and_session_params(blobs, *, db_factory):
@@ -52,20 +52,23 @@ def test_start_passes_canonical_audio_and_session_params(blobs, *, db_factory):
     assert params.options == {"stub_hint": "ok"}
 
 
-def test_polls_until_ready_then_awaiting_input(make_env, blobs, *, db_factory):
+def test_polls_until_ready_then_detecting(make_env, blobs, *, db_factory):
     env = Env(blobs, fixture_stt(blobs, {"A": 60, "B": 60}, polls_before_ready=2), db_factory=db_factory)
     sessions_docs.update_session(env.db, UID, SID, {"coded_span": {"start_turn": 0, "end_turn": 2}})
     env.start()
     env.run_polls()
     # poll 3 queued poll 4 before it found the transcript; poll 4 then found the step done
-    assert env.queue.delays == [(f"{SID}-poll-{n}", 15) for n in (1, 2, 3, 4)]
+    assert [entry for entry in env.queue.delays if "poll-" in entry[0]] == [
+        (f"{SID}-poll-{n}", 15) for n in (1, 2, 3, 4)
+    ]
+    assert (f"{SID}-detect-clinician", 0) in env.queue.delays
     s = env.session
-    assert (s.state, s.transcript_ready) == ("awaiting_input", True)
+    assert (s.state, s.transcript_ready) == ("detecting", True)
     assert s.steps["transcribe"].status == "done" and s.error is None
     st = sessions_docs.get_status(env.db, UID, SID)
-    assert (st.state, st.transcript_ready, st.progress) == ("awaiting_input", True, 40)
+    assert (st.state, st.transcript_ready, st.progress) == ("detecting", True, 40)
     assert len(sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID).transcript.turns) == 2
-    assert env.hook_calls == [(UID, SID)]
+    assert len(env.detection_tasks) == 1
     assert env.stt.submits == 1
     stored = sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID).transcript
     assert "stt_run" not in stored.model_dump()
@@ -91,7 +94,7 @@ def test_invalid_coded_audio_skips_the_first_run(make_env, span, counts, code):
     assert session.error.code == code
     assert not session.transcript_ready
     assert env.stt.submits == 1
-    assert env.hook_calls == []
+    assert env.detection_tasks == []
     assert list_runs(env.db, UID, SID) == []
 
 
@@ -100,10 +103,10 @@ def test_three_speakers_reach_the_gate(make_env):
     env.start()
     env.run_polls()
     s = env.session
-    assert s.state == "awaiting_input" and s.transcript_ready
+    assert s.state == "detecting" and s.transcript_ready
     turns = sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID).transcript.turns
     assert {t.speaker for t in turns} == {"S1", "S2", "S3"}
-    assert env.hook_calls == [(UID, SID)]
+    assert len(env.detection_tasks) == 1
 
 
 def test_large_transcript_is_stored_as_a_pointer(make_env):
@@ -117,7 +120,7 @@ def test_large_transcript_is_stored_as_a_pointer(make_env):
     resolved = sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID)
     assert raw.sha256 == transcript_sha256(resolved.transcript)
     assert raw.language == (resolved.transcript.language or env.session.language)
-    assert env.session.state == "awaiting_input"
+    assert env.session.state == "detecting"
 
 
 # ---- exactly-once start ----
@@ -132,15 +135,15 @@ def test_redelivered_transcribe_resumes_and_never_resubmits(make_env):
     assert env.session.steps["transcribe"].stt_operation == op
     assert env.queue.delays[0] == (f"{SID}-poll-1", 15)
     env.run_polls()
-    assert env.session.state == "awaiting_input" and env.stt.submits == 1
+    assert env.session.state == "detecting" and env.stt.submits == 1
 
 
-def test_start_after_done_is_a_noop(make_env):
+def test_start_after_done_requeues_only_the_named_detector(make_env):
     env = make_env()
     env.start()
     env.run_polls()
     assert env.start().status_code == 200
-    assert env.stt.submits == 1 and env.hook_calls == [(UID, SID)]
+    assert env.stt.submits == 1 and len(env.detection_tasks) == 1
 
 
 # ---- the submission lease ----
@@ -169,7 +172,7 @@ def test_failed_submit_is_retried_after_its_lease_not_at_once(blobs, *, db_facto
     assert again.status_code == 200 and stt.submits == 0
     assert env.queue.delays[-1][1] == 120 and env.queue.delays[-1][0].startswith(f"{SID}-recover-")
     env.run_polls()
-    assert env.session.state == "awaiting_input" and stt.submits == 1
+    assert env.session.state == "detecting" and stt.submits == 1
 
 
 def test_a_dead_submitter_is_recovered_once_its_lease_has_expired(make_env):
@@ -182,7 +185,7 @@ def test_a_dead_submitter_is_recovered_once_its_lease_has_expired(make_env):
     assert env.stt.submits == 0
     assert env.queue.delays == [(f"{SID}-recover-dead", 60)]
     env.run_polls()
-    assert env.stt.submits == 1 and env.session.state == "awaiting_input"
+    assert env.stt.submits == 1 and env.session.state == "detecting"
 
 
 def test_cancel_during_submit_discards_the_operation(blobs, *, db_factory):
@@ -207,7 +210,7 @@ def test_poll_retry_after_provider_error_does_not_resubmit(blobs, *, db_factory)
     assert (first.status_code, first.outcome) == (503, "retry")
     assert env.runner.handle(p, 1).outcome == "done"
     assert stt.submits == 1
-    assert env.session.state == "awaiting_input"
+    assert env.session.state == "detecting"
 
 
 def test_provider_error_twice_fails_transcription(blobs, *, db_factory):
@@ -223,13 +226,13 @@ def test_provider_error_twice_fails_transcription(blobs, *, db_factory):
     assert stt.submits == 1
 
 
-def test_duplicate_poll_after_done_is_a_noop(make_env):
+def test_duplicate_poll_after_done_deduplicates_detection(make_env):
     env = make_env()
     env.start()
     p = env.queue.pending[0]
     env.run_polls()
     assert env.poll(p.n).status_code == 200
-    assert env.hook_calls == [(UID, SID)] and env.session.state == "awaiting_input"
+    assert len(env.detection_tasks) == 1 and env.session.state == "detecting"
 
 
 # ---- time limit ----
@@ -246,7 +249,7 @@ def test_polls_stop_at_the_time_limit(blobs, *, db_factory):
     polls = [d for d in env.queue.delays if "-poll-" in d[0]]
     assert 70 <= len(polls) <= 90  # about 20 min / 15 s
     assert env.clock.now - T0 <= timedelta(minutes=21)
-    assert env.hook_calls == []
+    assert env.detection_tasks == []
 
 
 def test_a_result_at_the_limit_is_still_taken(blobs, *, db_factory):
@@ -254,7 +257,7 @@ def test_a_result_at_the_limit_is_still_taken(blobs, *, db_factory):
     env.start()
     env.clock.advance(Settings(env="test").stt_time_limit_s)
     env.runner.handle(env.queue.pending.pop(0), 0)
-    assert env.session.state == "awaiting_input"
+    assert env.session.state == "detecting"
 
 
 # ---- outcome checks ----
@@ -278,7 +281,7 @@ def test_bad_transcripts_fail_with_code(make_env, counts, code):
     assert (s.state, s.error.code, s.error.step) == ("failed", code, "transcribe")
     assert not s.transcript_ready and s.steps["transcribe"].status == "failed"
     assert sessions_docs.get_status(env.db, UID, SID).error_code == code
-    assert env.hook_calls == []
+    assert env.detection_tasks == []
     with pytest.raises(NotFoundError):  # nothing stored
         sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID)
 
@@ -287,7 +290,7 @@ def test_exactly_fifty_words_and_ten_percent_pass(make_env):
     env = make_env({"A": 45, "B": 5})
     env.start()
     env.run_polls()
-    assert env.session.state == "awaiting_input"
+    assert env.session.state == "detecting"
 
 
 @pytest.mark.parametrize(
@@ -309,7 +312,7 @@ def test_fixture_stt_happy_path_reaches_gate(blobs, *, db_factory):
     env = Env(blobs, FixtureStt(polls_before_ready=1), db_factory=db_factory)
     env.start()
     env.run_polls()
-    assert env.session.state == "awaiting_input"
+    assert env.session.state == "detecting"
 
 
 def test_start_without_session_stt_fails_internal(make_env):
@@ -484,15 +487,15 @@ def test_a_retried_poll_does_not_fork_the_chain(blobs, *, db_factory):
     p = env.queue.pending.pop(0)
     env.runner.handle(p, 0)
     env.runner.handle(p, 1)  # retry of the same poll: same next-poll name, deduped
-    assert [task_name(q) for q in env.queue.pending] == [f"{SID}-poll-2"]
+    assert [task_name(q) for q in env.queue.pending if q.kind == "transcribe"] == [f"{SID}-poll-2"]
 
 
-def test_dangling_poll_after_the_session_finished_is_a_noop(make_env):
+def test_dangling_poll_does_not_duplicate_detection(make_env):
     env = make_env()
     env.start()
     env.run_polls()
-    assert env.session.state == "awaiting_input"
-    assert env.hook_calls == [(UID, SID)]  # first-run gate ran exactly once
+    assert env.session.state == "detecting"
+    assert len(env.detection_tasks) == 1
 
 
 # ---- duration-based cap ----
@@ -551,7 +554,7 @@ def test_real_provider_params_do_not_receive_failure_markers_or_titles(blobs, *,
     env.start()
     assert provider.started[0][1].options == {}
     env.run_polls()
-    assert env.session.state == "awaiting_input"
+    assert env.session.state == "detecting"
 
 
 def test_canonical_audio_ref_points_at_canonical_flac(blobs):

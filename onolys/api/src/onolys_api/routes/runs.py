@@ -1,7 +1,6 @@
 """Runs and reports (read-only).
 
-The first run starts automatically once the rating is in
-(`pipeline/start.py`); there is no route to start one by hand.
+The clinician detection worker reserves and queues the first run automatically.
 """
 
 from datetime import datetime

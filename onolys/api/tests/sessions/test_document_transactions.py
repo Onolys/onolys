@@ -52,9 +52,9 @@ def test_fail_stale_session_skips_fresh_moved_on_and_foreign(repo):
     fresh = seed_state(repo, "transcribing", cutoff + timedelta(seconds=1))
     assert sessions_sweep.fail_stale_session(repo, *fresh, "transcribing", cutoff, err) is False
     assert sessions_docs.get_session(repo, *fresh).state == "transcribing"
-    done = seed_state(repo, "awaiting_input", T_OLD)  # a poll finished it meanwhile
+    done = seed_state(repo, "detecting", T_OLD)  # a poll finished it meanwhile
     assert sessions_sweep.fail_stale_session(repo, *done, "transcribing", cutoff, err) is False
-    assert sessions_docs.get_session(repo, *done).state == "awaiting_input"
+    assert sessions_docs.get_session(repo, *done).state == "detecting"
     uid, sid = seed_state(repo, "transcribing", T_OLD)
     with pytest.raises(NotFoundError):
         sessions_sweep.fail_stale_session(repo, "someone-else", sid, "transcribing", cutoff, err)

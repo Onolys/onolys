@@ -52,7 +52,7 @@ def seed_transcribed(app, sid, doc):
     sessions_docs.put_transcript(
         app.state.db, UID, sid, TRANSCRIPT_ID, Transcript.model_validate(doc)
     )
-    fields = {"state": "awaiting_input", "transcript_ready": True}
+    fields = {"state": "detecting", "transcript_ready": True}
     sessions_docs.update_session(
         app.state.db, UID, sid, {**fields, "clinician_speaker": "Therapist"}, status=fields
     )

@@ -4,6 +4,7 @@ ffmpeg are stubbed; fixtures are tiny generated files."""
 
 import pytest
 from helpers.audio import MAGIC, OK, DeletingTools, StubTools, alice_headers, run_validate, tiny_wav
+from helpers.upload_requests import submit_goal
 
 from onolys_api.audio.ffmpeg import ProbeResult
 from onolys_api.external.firestore.store import NotFoundError
@@ -239,6 +240,7 @@ async def test_missing_object_audio_unreadable(settings, repo, blobs):
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid2}/{up['upload_id']}", MAGIC["wav"])
+        await submit_goal(c, sid2, alice_headers())
         await c.post(f"/v1/sessions/{sid2}/audio/complete", headers=alice_headers())
         blobs.delete(f"uploads/alice/{sid2}/{up['upload_id']}")
     app.state.queue.drain()

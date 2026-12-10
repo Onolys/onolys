@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from helpers.auth import emulator_token
+from helpers.upload_requests import submit_goal
 
 from onolys_api.app import create_app
 from onolys_api.runs import docs as run_docs
@@ -113,11 +114,11 @@ async def test_no_stored_limit_uses_the_settings_maximum(client, repo, clock):
     assert (await get(client)).json()["status"] == "failed"
 
 
-async def test_other_states_are_never_touched(client, repo, clock):
-    seed(repo, "a" * 32, state="awaiting_input")
+async def test_stale_detection_fails_and_ready_report_is_left_alone(client, repo, clock):
+    seed(repo, "a" * 32, state="detecting")
     seed(repo, "b" * 32, state="report_ready")
     clock.now = T0 + timedelta(hours=5)
-    assert (await get(client, "a" * 32)).json()["status"] == "awaiting_input"
+    assert (await get(client, "a" * 32)).json()["status"] == "failed"
     assert (await get(client, "b" * 32)).json()["status"] == "report_ready"
 
 
@@ -170,13 +171,13 @@ async def test_a_poll_that_just_finished_wins_the_race(client, repo, clock, monk
     real = sessions_sweep.fail_stale_session
 
     def racing(db, uid, sid, state, before, error, **kw):
-        sessions_docs.update_session(repo, uid, sid, {"state": "awaiting_input"},
-                            status={"state": "awaiting_input"})  # fmt: skip
+        sessions_docs.update_session(repo, uid, sid, {"state": "detecting"},
+                            status={"state": "detecting"})  # fmt: skip
         return real(db, uid, sid, state, before, error, **kw)
 
     monkeypatch.setattr(sessions_sweep, "fail_stale_session", racing)
     body = (await get(client)).json()
-    assert body["status"] == "awaiting_input" and body["error"] is None
+    assert body["status"] == "detecting" and body["error"] is None
 
 
 async def test_chain_that_never_started_is_failed_too(client, repo, clock):
@@ -236,6 +237,7 @@ async def test_upload_incomplete_can_resume_and_complete(client, app, repo, cloc
     put = await client.put(j["upload_url"].removeprefix("http://localhost:8000"),
                            content=b"RIFF" + b"\0" * 40, headers=j["required_headers"])  # fmt: skip
     assert put.status_code == 200
+    await submit_goal(client, S1, alice_headers())
     r = await client.post(f"/v1/sessions/{S1}/audio/complete", headers=alice_headers())
     assert (r.status_code, r.json()["session"]["status"]) == (202, "validating")
 
@@ -250,5 +252,6 @@ async def test_late_put_on_upload_incomplete_still_completes(client, repo, clock
     put = await client.put(j["upload_url"].removeprefix("http://localhost:8000"),
                            content=b"RIFF" + b"\0" * 40, headers=j["required_headers"])  # fmt: skip
     assert put.status_code == 200
+    await submit_goal(client, S1, alice_headers())
     r = await client.post(f"/v1/sessions/{S1}/audio/complete", headers=alice_headers())
     assert r.status_code == 202

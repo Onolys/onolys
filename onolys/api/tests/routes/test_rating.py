@@ -11,7 +11,6 @@ from helpers.auth import emulator_token
 from helpers.firestore import session_paths
 
 from onolys_api.app import create_app
-from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating import cards
 from onolys_api.rating import docs as rating_docs
@@ -19,7 +18,6 @@ from onolys_api.reports import docs as report_docs
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions import lifecycle
-from onolys_api.tasks.handlers import task_name
 from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
@@ -33,14 +31,7 @@ def repo(tmp_path, *, db_factory):
 
 
 @pytest.fixture
-def hook_calls(monkeypatch):
-    calls = []
-    monkeypatch.setattr(cards, "maybe_start_first_run", lambda *a: calls.append(a))
-    return calls
-
-
-@pytest.fixture
-async def env(repo, hook_calls):
+async def env(repo):
     uid = f"u{uuid.uuid4().hex[:10]}"
     h = {"Authorization": "Bearer " + emulator_token(uid)}
     app = create_app(Settings(env="test"), db=repo, blobs=repo.blobs)
@@ -63,7 +54,7 @@ async def put(c, h, sid, body):
     return await c.put(f"/v1/sessions/{sid}/rating", json=body, headers=h)
 
 
-async def test_draft_stored_never_submits_or_starts_run(env, hook_calls):
+async def test_draft_stored_never_submits_or_starts_run(env):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": False, "card": {"notes": "wip", "change_goal": ""}})
     assert r.status_code == 202
@@ -73,7 +64,6 @@ async def test_draft_stored_never_submits_or_starts_run(env, hook_calls):
     )  # fmt: skip
     assert rating_docs.latest_rating(repo, uid, sid) is None and run_docs.list_runs(repo, uid, sid) == []
     assert sessions_docs.get_status(repo, uid, sid).rating_submitted is False
-    assert hook_calls == []
     g = (await c.get(f"/v1/sessions/{sid}/rating", headers=h)).json()
     assert g["draft"]["card"]["notes"] == "wip" and g["final"] is None
 
@@ -176,7 +166,7 @@ async def test_limits_at_boundary_ok(env):
         {"change_goal": "  "},
     ],
 )
-async def test_final_invalid_422_nothing_written(env, bad, hook_calls):
+async def test_final_invalid_422_nothing_written(env, bad):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": True, "card": card(**bad)})
     assert r.status_code == 422
@@ -184,7 +174,7 @@ async def test_final_invalid_422_nothing_written(env, bad, hook_calls):
     assert body["details"][0]["code"] == "rating_invalid"
     assert "x" * 50 not in r.text
     assert rating_docs.latest_rating(repo, uid, sid) is None
-    assert sessions_docs.get_session(repo, uid, sid).rating_submitted is False and hook_calls == []
+    assert sessions_docs.get_session(repo, uid, sid).rating_submitted is False
 
 
 async def test_final_requires_change_goal(env):
@@ -203,7 +193,7 @@ async def test_final_rating_preserves_the_session_span(env):
     assert sessions_docs.get_session(repo, uid, sid).coded_span.model_dump(exclude_none=True) == span
 
 
-async def test_final_creates_revision_and_updates_session(env, hook_calls):
+async def test_final_creates_revision_and_updates_session(env):
     c, h, repo, uid, sid = env
     r = await put(c, h, sid, {"final": True, "card": card()})
     assert r.status_code == 202
@@ -216,7 +206,6 @@ async def test_final_creates_revision_and_updates_session(env, hook_calls):
     assert s.change_goal == "cut back on drinking" and s.coded_span is None
     st = sessions_docs.get_status(repo, uid, sid)
     assert st.rating_submitted and st.has_rating
-    assert len(hook_calls) == 1 and hook_calls[0][2:4] == (uid, sid)
 
 
 async def test_a_submitted_rating_is_final_a_second_final_is_refused(env):
@@ -233,7 +222,7 @@ async def test_a_submitted_rating_is_final_a_second_final_is_refused(env):
 
 
 @pytest.mark.parametrize("state", ["running", "failed"])
-async def test_first_run_locks_final_rating_but_drafts_stay_open(env, state, hook_calls):
+async def test_first_run_locks_final_rating_but_drafts_stay_open(env, state):
     c, h, repo, uid, sid = env
     sessions_docs.update_session(repo,
         uid, sid, {"state": state, "first_run_id": "run-first", "change_goal": "original"},
@@ -247,7 +236,6 @@ async def test_first_run_locks_final_rating_but_drafts_stay_open(env, state, hoo
     session = sessions_docs.get_session(repo, uid, sid)
     assert session.change_goal == "original" and session.rating_submitted is False
     assert sessions_docs.get_status(repo, uid, sid).rating_submitted is False
-    assert hook_calls == []
     draft = card(change_goal="draft goal")
     assert (await put(c, h, sid, {"final": False, "card": draft})).status_code == 202
     assert rating_docs.get_rating_draft(repo, uid, sid).card == draft
@@ -321,7 +309,7 @@ async def test_notes_alone_count_as_rating(env):
 
 
 @pytest.mark.parametrize(
-    "state", ["created", "uploading", "validating", "transcribing", "awaiting_input", "running",
+    "state", ["created", "uploading", "validating", "transcribing", "detecting", "running",
               "failed"],
 )  # fmt: skip
 async def test_allowed_in_every_state_but_deleting(env, state):
@@ -400,7 +388,7 @@ async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revisio
         nonlocal winner
         monkeypatch.setattr(lifecycle, "transition_session", transition)
         winner = cards.save_rating(
-            repo, InProcessQueue(task_name_fn=task_name), Settings(env="test"), uid, sid, card(change_goal="winner"), final=True
+            repo, uid, sid, card(change_goal="winner"), final=True
         )
         return transition(*args, **kwargs)
 
@@ -415,7 +403,7 @@ async def test_two_racing_final_ratings_the_second_conflicts_and_adds_no_revisio
     ]
 
 
-async def test_first_run_started_after_route_read_blocks_final_in_transaction(monkeypatch, env, hook_calls):
+async def test_first_run_started_after_route_read_blocks_final_in_transaction(monkeypatch, env):
     """The run commits after the early session read, before the rating transaction."""
     c, h, repo, uid, sid = env
     sessions_docs.update_session(repo, uid, sid, {"change_goal": "original"})
@@ -440,4 +428,4 @@ async def test_first_run_started_after_route_read_blocks_final_in_transaction(mo
     assert session.first_run_id == "run-first" and session.change_goal == "original"
     assert session.rating_submitted is False and session.has_rating is False
     assert sessions_docs.get_status(repo, uid, sid).rating_submitted is False
-    assert rating_docs.latest_rating(repo, uid, sid) is None and hook_calls == []
+    assert rating_docs.latest_rating(repo, uid, sid) is None

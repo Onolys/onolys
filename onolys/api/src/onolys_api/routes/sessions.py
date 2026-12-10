@@ -125,7 +125,6 @@ class SessionDetail(BaseModel):
         None, description="First entry to uploading. Null before uploading begins."
     )
     stage_started_at: datetime | None = Field(None, description="Entered the current state")
-    waited_ms: int = Field(0, description="Total milliseconds spent waiting for the user input")
     audio_s: float | None = Field(None, description="Recording duration in seconds")
     progress_next: int | None = Field(
         None, description="Base percent of the next stage (99 on the last); null when none"
@@ -272,7 +271,6 @@ def get_session(id: ResourceId, request: Request, user: User) -> SessionDetail:
         counted=st.counted if st.counted is not None else _counted(s),
         started_at=st.started_at,
         stage_started_at=st.stage_started_at,
-        waited_ms=st.waited_ms,
         audio_s=st.audio_s,
         progress_next=st.progress_next,
         stage_expected_s=st.stage_expected_s,

@@ -87,9 +87,8 @@ async def world(settings, blobs, *, db_factory):
             content=MAGIC["wav"],
             headers=up["required_headers"],
         )
-        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
-        app.state.queue.drain()
         await c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": CARD}, headers=alice_headers())
+        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())
         app.state.queue.drain()
         sess = (await c.get(f"/v1/sessions/{sid}", headers=alice_headers())).json()
         assert sess["status"] == "report_ready", sess

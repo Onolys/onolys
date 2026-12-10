@@ -96,7 +96,7 @@ def _evaluate(ctx, evaluation, run_doc, settings=None) -> None:
     db, uid, sid, run_id = claim.db, claim.uid, claim.sid, claim.run_id
     if any(not getattr(run_doc, field, None) for field in (
         "clinician_speaker", "language", "transcript_sha256"
-    )) or not isinstance(getattr(run_doc, "change_goal", None), str):
+    )) or not isinstance(run_doc.change_goal, str) or not run_doc.change_goal.strip():
         _input_mismatch(sid, run_id)
     try:
         transcript = sessions_docs.get_transcript(db, uid, sid, TRANSCRIPT_ID).transcript

@@ -1,6 +1,6 @@
 """The complete stub flow over HTTP (fake repo/blobs/adapters, in-memory queue).
 
-Both rating orders (before and after transcription finishes), report v1 then v2, and
+Final change goal, audio submission, report publication, and
 `GET /sessions` listing a done, a failed and an in-flight session together.
 """
 
@@ -82,8 +82,7 @@ async def flow(settings, blobs, tmp_path, *, db_factory):
         yield Flow(app, c)
 
 
-async def test_complete_flow_over_http_both_rating_orders(flow):
-    # Order 1: the card is final BEFORE transcription finishes; detection then starts the run.
+async def test_complete_flow_over_http(flow):
     s1 = await flow.create("rating first")
     s = await flow.get(f"/sessions/{s1}")
     assert s["status"] == "created" and s["flags"]["rating_submitted"] is False
@@ -94,16 +93,6 @@ async def test_complete_flow_over_http_both_rating_orders(flow):
     s = await flow.get(f"/sessions/{s1}")
     assert (s["status"], s["progress"], s["latest_report_version"]) == ("report_ready", 100, 1)
 
-    # Order 2: the card is final AFTER transcription; the final PUT starts the run.
-    s2 = await flow.create("rating last")
-    await flow.upload(s2)
-    flow.drain()
-    assert (await flow.get(f"/sessions/{s2}"))["status"] == "awaiting_input"
-    await flow.rate(s2)
-    assert (await flow.get(f"/sessions/{s2}"))["status"] == "running"
-    flow.drain()
-    assert (await flow.get(f"/sessions/{s2}"))["status"] == "report_ready"
-
     # a ready report makes the rating final: no new final rating.
     r = await flow.c.put(
         f"/v1/sessions/{s1}/rating", json={"final": True, "card": CARD}, headers=flow.h
@@ -112,21 +101,22 @@ async def test_complete_flow_over_http_both_rating_orders(flow):
     assert (await flow.get(f"/sessions/{s1}"))["latest_report_version"] == 1
     assert (await flow.c.get(f"/v1/sessions/{s1}/reports/2", headers=flow.h)).status_code == 404
     listed = {i["id"]: i for i in (await flow.get("/sessions"))["items"]}
-    assert listed[s1]["latest_report_version"] == listed[s2]["latest_report_version"] == 1
+    assert listed[s1]["latest_report_version"] == 1
 
 
 async def test_list_shows_done_failed_and_inflight(flow):
     done = await flow.create("done")
-    await flow.upload(done)
-    flow.drain()
     await flow.rate(done)
+    await flow.upload(done)
     flow.drain()
 
     failed = await flow.create("bad [fail:no_speech]")  # FixtureStt magic title
+    await flow.rate(failed)
     await flow.upload(failed)
     flow.drain()
 
     inflight = await flow.create("inflight")
+    await flow.rate(inflight)
     await flow.upload(inflight)  # validate task queued, not delivered
 
     items = (await flow.get("/sessions"))["items"]
@@ -180,9 +170,8 @@ async def test_combined_local_auto_runs_stub_flow_to_report(blobs, tmp_path, mon
             raise AssertionError((await f.get(f"/sessions/{sid}"))["status"])
 
         sid = await f.create("local automatic delivery")
-        await f.upload(sid)
-        await until(sid, "awaiting_input")
         await f.rate(sid)
+        await f.upload(sid)
         await until(sid, "report_ready")
 
     assert len(engine_runs) == 1

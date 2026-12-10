@@ -59,6 +59,7 @@ STAGING_BLOB_KEY = "uploads/{uid}/{sid}/{upload_id}"
 ORIGINAL_BLOB_KEY = "{uid}/{sid}/audio/original.{fmt}"
 CANONICAL_BLOB_KEY = "{uid}/{sid}/audio/canonical.flac"
 TRANSCRIPT_BLOB_KEY = "{uid}/{sid}/transcript.json"
+TRANSCRIPT_CANDIDATE_BLOB_KEY = "{uid}/{sid}/transcripts/{candidate}.json"
 REPORT_BLOB_KEY = "{uid}/{sid}/reports/{report_id}.json"
 MAX_INLINE_BYTES = 500 * 1024
 
@@ -74,7 +75,7 @@ SessionState = Literal[
     "uploading",
     "validating",
     "transcribing",
-    "awaiting_input",
+    "detecting",
     "running",
     "report_ready",
     "failed",
@@ -90,7 +91,7 @@ STATES: tuple[str, ...] = get_args(SessionState)
     SESSION_UPLOADING,
     SESSION_VALIDATING,
     SESSION_TRANSCRIBING,
-    SESSION_AWAITING_INPUT,
+    SESSION_DETECTING,
     SESSION_RUNNING,
     SESSION_REPORT_READY,
     SESSION_FAILED,
@@ -98,6 +99,8 @@ STATES: tuple[str, ...] = get_args(SessionState)
     SESSION_UPLOAD_INCOMPLETE,
     SESSION_CANCELLED,
 ) = STATES
+
+LEGACY_AWAITING_INPUT = "awaiting_input"  # unfinished snapshots from the previous pipeline
 
 # Runs and claimed worker steps have the same persisted status values.
 TaskStatus = Literal["pending", "running", "done", "failed"]
@@ -112,7 +115,7 @@ KIND_FIELD = {"eval": "runs", "interview": "interviews"}
 _CANCEL_EARLY = frozenset({
     SESSION_CREATED, SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE, SESSION_VALIDATING,
 })
-CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_AWAITING_INPUT, SESSION_RUNNING}
+CANCELLABLE_STATES = _CANCEL_EARLY | {SESSION_TRANSCRIBING, SESSION_DETECTING, SESSION_RUNNING}
 
 AUTH_CLOCK_SKEW_S = 10
 # Users whose user doc a process already ensured: bound and refresh interval.
@@ -198,7 +201,7 @@ _NOT_DELETING = (
     SESSION_UPLOADING,
     SESSION_VALIDATING,
     SESSION_TRANSCRIBING,
-    SESSION_AWAITING_INPUT,
+    SESSION_DETECTING,
     SESSION_RUNNING,
     SESSION_REPORT_READY,
     SESSION_FAILED,
@@ -233,9 +236,11 @@ TRANSITIONS: dict[str, frozenset[str]] = {
         {SESSION_TRANSCRIBING, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
     SESSION_TRANSCRIBING: frozenset(
-        {SESSION_AWAITING_INPUT, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
+        {SESSION_DETECTING, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
-    SESSION_AWAITING_INPUT: frozenset({SESSION_RUNNING, SESSION_DELETING, SESSION_CANCELLED}),
+    SESSION_DETECTING: frozenset(
+        {SESSION_RUNNING, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
+    ),
     SESSION_RUNNING: frozenset(
         {SESSION_REPORT_READY, SESSION_FAILED, SESSION_DELETING, SESSION_CANCELLED}
     ),
@@ -256,7 +261,7 @@ STATE_PROGRESS: dict[str, int] = {
     SESSION_UPLOADING: 5,
     SESSION_VALIDATING: 10,
     SESSION_TRANSCRIBING: 20,
-    SESSION_AWAITING_INPUT: 40,
+    SESSION_DETECTING: 40,
     SESSION_RUNNING: 45,
     SESSION_REPORT_READY: 100,
 }
@@ -270,8 +275,8 @@ NEXT_STATE = {
     SESSION_CREATED: SESSION_UPLOADING,
     SESSION_UPLOADING: SESSION_VALIDATING,
     SESSION_VALIDATING: SESSION_TRANSCRIBING,
-    SESSION_TRANSCRIBING: SESSION_AWAITING_INPUT,
-    SESSION_AWAITING_INPUT: SESSION_RUNNING,
+    SESSION_TRANSCRIBING: SESSION_DETECTING,
+    SESSION_DETECTING: SESSION_RUNNING,
 }
 
 # the one server table of typical stage durations (seconds), shown to users as expected waits;
@@ -279,6 +284,7 @@ NEXT_STATE = {
 STAGE_EXPECTED_S: dict[str, int] = {
     SESSION_UPLOADING: 30,
     SESSION_VALIDATING: 15,
+    SESSION_DETECTING: 15,
     "code": 120,
     "tips": 40,
     "assemble": 15,
@@ -288,10 +294,13 @@ TRANSCRIBE_MIN_S, TRANSCRIBE_MAX_S = 30, 600
 
 
 # Task delivery kinds and the Cloud Tasks HTTP deadline.
-TaskKind = Literal["validate", "transcribe", "run", "delete", "interview-sweep", "reset-email"]
+TaskKind = Literal[
+    "validate", "transcribe", "detect-clinician", "run", "delete", "interview-sweep", "reset-email",
+]
 KINDS: tuple[str, ...] = get_args(TaskKind)
 (
-    TASK_VALIDATE, TASK_TRANSCRIBE, TASK_RUN, TASK_DELETE, TASK_INTERVIEW_SWEEP, TASK_RESET_EMAIL,
+    TASK_VALIDATE, TASK_TRANSCRIBE, TASK_DETECT_CLINICIAN, TASK_RUN, TASK_DELETE,
+    TASK_INTERVIEW_SWEEP, TASK_RESET_EMAIL,
 ) = KINDS
 TaskFailureStage = Literal["validate", "stt", "run"]
 TASK_FAILURE_STT = "stt"
@@ -306,12 +315,12 @@ STALE_MARGIN_S = 60
 RETRY_SLACK_S = 300
 FAILURES = {
     SESSION_TRANSCRIBING: TASK_TRANSCRIBE, SESSION_VALIDATING: TASK_VALIDATE,
-    SESSION_RUNNING: TASK_RUN,
+    SESSION_DETECTING: TASK_DETECT_CLINICIAN, SESSION_RUNNING: TASK_RUN,
 }
 UPLOAD_STATES = (SESSION_CREATED, SESSION_UPLOADING)
 BATCH = 25
 DELETING_GRACE_S = 600
-STALE_STATES = (*UPLOAD_STATES, *FAILURES)
+STALE_STATES = (*UPLOAD_STATES, *FAILURES, LEGACY_AWAITING_INPUT)
 
 # Session creation limits and request replay.
 SESSION_TITLE_MAX_CHARS = 200

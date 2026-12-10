@@ -8,9 +8,9 @@ from onolys_engine import Transcript, fixture_client
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.external.stt.providers import FixtureStt, uri_hash
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams, Word
+from onolys_api.pipeline.clinician import make_detect_clinician_handler
 from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.sessions import docs as sessions_docs
-from onolys_api.sessions.lifecycle import ensure_active
 from onolys_api.sessions.models import (
     RecordingDoc,
     SessionDoc,
@@ -105,16 +105,14 @@ class CountingLLM:
 
 
 class Env:
-    def __init__(self, blobs, stt, title=None, *, db_factory, settings=None, advance_hook=None,
+    def __init__(self, blobs, stt, title=None, *, db_factory, settings=None,
                  llm=None) -> None:
         self.llm = llm or CountingLLM()
-        self.start_hook = None
         self.clock = Clock()
         self.db = db_factory(blobs)
         self.blobs = blobs
         self.queue = RecQueue()
         self.stt = stt
-        self.hook_calls: list[tuple[str, str]] = []
 
         configured = settings or Settings(env="test", adapters="stub")
         self.runner = TaskRunner(
@@ -126,13 +124,12 @@ class Env:
                     make_transcribe_handler(
                         blobs,
                         stt,
-                        self.hook,
                         settings=configured,
                         coded_input_error=coded_input_error,
-                        ensure_active=ensure_active,
-                        advance=advance_hook or advance,
-                        llm_factory=lambda session: self.llm,
                     ),
+                ),
+                "detect-clinician": HANDLER_SPECS["detect-clinician"].bind(
+                    make_detect_clinician_handler(lambda _session: self.llm, code_version="test"),
                 ),
             },
             advance=advance,
@@ -142,17 +139,12 @@ class Env:
             UID, SID,
             SessionDoc(uid=UID, state="transcribing", step="transcribe", title=title,
                        stt=SttInfo(provider="p", model="m", language="en"),
-                       stage_started_at=T0),
+                       stage_started_at=T0, rating_submitted=True, change_goal="Walk more"),
             SessionStatusDoc(uid=UID, state="transcribing", step="transcribe", progress=20),
         )  # fmt: skip
         sessions_docs.add_recording(self.db,
             UID, SID, "original", RecordingDoc(gcs_uri="gs://b/x", duration_ms=600_000)
         )
-
-    def hook(self, repo, queue, uid, sid) -> None:
-        self.hook_calls.append((uid, sid))
-        if self.start_hook is not None:  # e.g. the real `maybe_start_first_run`
-            self.start_hook(repo, queue, uid, sid)
 
     def start(self, retry: int = 0):
         return self.runner.handle(TaskPayload(kind="transcribe", uid=UID, sid=SID), retry)
@@ -162,14 +154,20 @@ class Env:
         return self.runner.handle(payload, retry)
 
     def run_polls(self, limit: int = 200) -> None:
-        """Deliver queued polls in order, advancing the clock by each poll's delay."""
+        """Deliver pending STT polls, advancing the clock by their recorded delays."""
         for _ in range(limit):
-            if not self.queue.pending:
+            payload = next((p for p in self.queue.pending if p.kind == "transcribe"), None)
+            if payload is None:
                 return
-            p = self.queue.pending.pop(0)
-            self.clock.advance(self.queue.delays[-1][1])
-            self.runner.handle(p, 0)
+            self.queue.pending.remove(payload)
+            delay = next(delay for name, delay in self.queue.delays if name == task_name(payload))
+            self.clock.advance(delay)
+            self.runner.handle(payload)
         raise AssertionError("poll limit")
+
+    @property
+    def detection_tasks(self):
+        return [p for p in self.queue.pending if p.kind == "detect-clinician"]
 
     @property
     def session(self):
@@ -183,13 +181,12 @@ def fixture_stt(blobs, counts, **kw) -> FixtureStt:
 
 @pytest.fixture
 def make_env(blobs, *, db_factory):
-    def make(counts=None, stt=None, title=None, advance_hook=None, llm=None) -> Env:
+    def make(counts=None, stt=None, title=None, llm=None) -> Env:
         return Env(
             blobs,
             stt or fixture_stt(blobs, {"A": 60, "B": 60} if counts is None else counts),
             title,
             db_factory=db_factory,
-            advance_hook=advance_hook,
             llm=llm,
         )
 

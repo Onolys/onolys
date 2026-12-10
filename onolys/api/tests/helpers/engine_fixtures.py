@@ -26,6 +26,12 @@ def load(name: str) -> Any:
 
 
 TRANSCRIPT = Transcript.model_validate(load("transcript.json"))
+ROLED_TRANSCRIPT = TRANSCRIPT.model_copy(update={
+    "turns": [
+        turn.model_copy(update={"role": "clinician" if turn.speaker == "A" else "client"})
+        for turn in TRANSCRIPT.turns
+    ],
+})
 RESULT = load("miti_result.json")
 REPORT = load("report_no_rating.json")
 SUBJECT = "A"  # the clinician speaker id in the packaged transcript

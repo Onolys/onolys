@@ -5,8 +5,7 @@ through it, and it writes `sessions/{sid}` and `session_status/{sid}` in ONE db 
 (`lifecycle.transition_session`): the read, the allowed-source check and the write are atomic, so a
 concurrent cancel/delete mark cannot be overwritten. The status document carries no text.
 
-The first run starts automatically once the session's inputs are ready (`pipeline.start`, via a
-pipeline reservation transaction); there is no manual start, no retry and no concurrency limit.
+The first run starts automatically after clinician detection reserves it in one transaction.
 """
 
 from collections.abc import Callable, Mapping
@@ -104,6 +103,8 @@ def transition_plan(
         raise ValueError("unknown flag")
 
     def plan(session: SessionDoc, status: SessionStatusDoc):
+        if guard is not None:
+            guard(session)
         if to is None:
             if session.state == c.SESSION_DELETING:
                 raise NotFoundError()
@@ -113,8 +114,6 @@ def transition_plan(
             return None  # a second Delete (or the cleanup task) finds it already marked
         else:
             check_transition(session.state, to)
-        if guard is not None:
-            guard(session)
         return _build_fields(
             session, status, to, step, error, flags, stage_done, latest_report_version,
             extra_fields,
@@ -143,8 +142,7 @@ def _build_fields(
         now = utcnow()
         s_fields["stage_started_at"] = now  # the stale check keys off this, not updated_at
         st_fields.update(
-            entry_fields(session.state, session.stage_started_at, status.model_dump(), to,
-                         new_step, now)
+            entry_fields(status.model_dump(), to, new_step, now)
         )  # fmt: skip
     elif step is not _KEEP or stage_done is not None:
         st_fields.update(stage_fields(new_state, new_step, status.audio_s))
@@ -179,6 +177,7 @@ def advance(
     stage_done: str | None = None,
     latest_report_version: int | None | Any = _KEEP,
     extra_fields: dict[str, Any] | None = None,
+    guard: Callable[[SessionDoc], None] | None = None,
 ) -> None:
     """Apply one change to the session and mirror it to `session_status` in ONE db transaction
     (`transition_session`): the state check and the write see the same state, so a concurrent
@@ -197,7 +196,7 @@ def advance(
         transition_plan(
             to=to, step=step, error=error, flags=flags, stage_done=stage_done,
             latest_report_version=latest_report_version,
-            extra_fields=extra_fields,
+            extra_fields=extra_fields, guard=guard,
         ),
     )  # fmt: skip
 
@@ -234,41 +233,14 @@ def stage_fields(state: str, step: str | None, audio_s: float | None) -> dict[st
     }
 
 
-def _ms_between(start: datetime | None, end: datetime) -> int:
-    """Measure elapsed time in rounded milliseconds, treating absent starts as zero."""
-    return max(0, round((end - start).total_seconds() * 1000)) if start else 0
-
-
-def timing_fields(
-    prev_state: str,
-    prev_entered: datetime | None,
-    status: Mapping[str, Any],
-    to: str,
-    now: datetime,
-) -> dict[str, Any]:
-    """`stage_started_at`, plus `started_at` (first `uploading`) and `waited_ms` (grows when
-    `awaiting_input` is left)."""
-    out: dict[str, Any] = {"stage_started_at": now}
-    waited = status.get("waited_ms") or 0
-    if prev_state == c.SESSION_AWAITING_INPUT:
-        waited += _ms_between(prev_entered, now)
-    # first processing: audio enters `uploading`
-    if to == c.SESSION_UPLOADING and not status.get("started_at"):
-        out["started_at"] = now
-    out["waited_ms"] = waited
-    return out
-
-
 def entry_fields(
-    prev_state: str,
-    prev_entered: datetime | None,
     status: Mapping[str, Any],
     to: str,
     step: str | None,
     now: datetime,
 ) -> dict[str, Any]:
-    """Every progress field written when a session enters `to` (status doc only)."""
-    return {
-        **timing_fields(prev_state, prev_entered, status, to, now),
-        **stage_fields(to, step, status.get("audio_s")),
-    }
+    """Start the stage clock and record when this session first began processing."""
+    fields = {"stage_started_at": now, **stage_fields(to, step, status.get("audio_s"))}
+    if to == c.SESSION_UPLOADING and not status.get("started_at"):
+        fields["started_at"] = now
+    return fields

@@ -1,12 +1,10 @@
-"""Persist draft and final rating cards, then reconsider the first-run gate."""
+"""Persist draft and final rating cards before the recording is submitted."""
 
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from onolys_api.external.cloud_tasks.queue import TaskQueue
 from onolys_api.external.firestore.store import Db
-from onolys_api.pipeline.start import maybe_start_first_run
 from onolys_api.rating import docs as rating_docs
 from onolys_api.rating.docs import RatingDoc, RatingDraftDoc
 from onolys_api.rating.validate import Issue, is_no_rating, validate_rating
@@ -14,7 +12,6 @@ from onolys_api.sessions import lifecycle as sessions_lifecycle
 from onolys_api.sessions.lifecycle import owned_open
 from onolys_api.sessions.state import has_final_report, invalid_state, rating_final, transition_plan
 from onolys_api.utils import paths
-from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import (
     RATING_MAX_ISSUES,
     RATING_SCHEMA_VERSION,
@@ -46,11 +43,10 @@ def _invalid(issues: list[Issue]) -> ApiError:
 
 
 def save_rating(
-    db: Db, queue: TaskQueue, settings: Settings, uid: str, sid: str,
+    db: Db, uid: str, sid: str,
     card: dict[str, Any], *, final: bool, no_rating: bool = False,
-    request_id: str | None = None,
 ) -> dict[str, Any]:
-    """Autosave a draft, or atomically commit the final revision before the first-run hook."""
+    """Autosave a draft, or atomically commit the final revision and its change goal."""
     session = owned_open(db, uid, sid)
     if session.state == SESSION_CANCELLED:
         raise invalid_state()  # terminal; GET /rating still reads
@@ -99,7 +95,6 @@ def save_rating(
         children=((paths.relative_child(RATINGS_COLLECTION, rating_id),
                    revision.to_store(), True),),
     )  # fmt: skip
-    maybe_start_first_run(db, queue, uid, sid, settings, request_id)
     return dict(
         final=True, rating_id=rating_id, no_rating=no_rating, has_rating=not no_rating,
         updated_at=now,

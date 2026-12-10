@@ -2,12 +2,17 @@
 
 # ruff: noqa: F811
 
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from onolys_engine import fixture_client
 
-from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.external.cloud_tasks.queue import TaskPayload
+from onolys_api.external.firestore.doc import utcnow
+from onolys_api.pipeline.clinician import make_detect_clinician_handler
 from onolys_api.runs import docs as run_docs
+from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from pipeline.test_first_run import (
@@ -23,10 +28,16 @@ pytestmark = pytest.mark.unit
 
 def test_first_run_doc_has_no_eval_key(repo):  # no `eval: null` on prod runs
     uid = f"u-first-{uuid4().hex}"
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
+    sid = new_session(repo, uid, state="detecting", ready=True)
+    set_flags(repo, uid, sid, rating_submitted=True, change_goal="g", **{"steps.detect-clinician": {"status": "running", "attempts": 1}})
     queue = RecordingQueue()
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings(), "direct-request")
+    handler = make_detect_clinician_handler(
+        lambda _session: fixture_client("miti"), code_version=mk_settings().git_sha,
+    )
+    handler(TaskContext(
+        TaskPayload(kind="detect-clinician", uid=uid, sid=sid, request_id="direct-request"),
+        repo, queue, 1, utcnow() + timedelta(minutes=5), utcnow,
+    ))
     (run,) = run_docs.list_runs(repo, uid, sid)
     assert run.status == "pending"
     assert queue.runs[0].request_id == "direct-request"

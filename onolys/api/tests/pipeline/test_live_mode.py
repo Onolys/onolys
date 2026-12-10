@@ -21,8 +21,9 @@ import pytest
 from helpers.audio import MAGIC, StubTools
 from helpers.auth import emulator_token
 from helpers.engine_data import REPORT_SCHEMA
-from helpers.engine_fixtures import TRANSCRIPT
+from helpers.engine_fixtures import ROLED_TRANSCRIPT
 from helpers.transcription import words
+from helpers.upload_requests import drain_until_task
 from jsonschema import Draft202012Validator
 
 from onolys_api.app import create_app
@@ -94,22 +95,19 @@ async def test_real_mode_fixture_stt_real_llm_reaches_report_ready(settings, blo
             content=MAGIC["wav"],
             headers=up["required_headers"],
         )
-        await c.post(f"/v1/sessions/{sid}/audio/complete", headers=h)
-        app.state.queue.drain()
-        got = (await c.get(f"/v1/sessions/{sid}", headers=h)).json()
-        assert got["status"] == "awaiting_input"
-        # provider comes from the local stt_providers.yaml default
-        assert sessions_docs.get_session(repo, uid, sid).stt.provider == "fixture"
-
         r = await c.put(
             f"/v1/sessions/{sid}/rating",
             json={"final": True, "no_rating": True, "card": CARD},
             headers=h,
         )
-        assert r.status_code in (200, 202), r.text
-        # the synthetic evaluation fixture transcript (with its speaker) replaces the STT one
-        sessions_docs.put_transcript(repo, uid, sid, TRANSCRIPT_ID, TRANSCRIPT)
-        sessions_docs.update_session(repo, uid, sid, {"clinician_speaker": "A"})
+        assert r.status_code == 202, r.text
+        r = await c.post(f"/v1/sessions/{sid}/audio/complete", headers=h)
+        assert r.status_code == 202, r.text
+        drain_until_task(app.state.queue, "detect-clinician")
+        got = (await c.get(f"/v1/sessions/{sid}", headers=h)).json()
+        assert got["status"] == "detecting"
+        assert sessions_docs.get_session(repo, uid, sid).stt.provider == "fixture"
+        sessions_docs.put_transcript(repo, uid, sid, TRANSCRIPT_ID, ROLED_TRANSCRIPT)
         t0 = time.monotonic()
         app.state.queue.drain()
         duration = time.monotonic() - t0

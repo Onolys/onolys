@@ -98,13 +98,17 @@ def complete_upload(
     if session.state in (SESSION_UPLOADING, SESSION_UPLOAD_INCOMPLETE):
         checked = session.upload.upload_id
 
-        def still_that_upload(current) -> None:
+        def ready_to_submit(current) -> None:
             if current.upload is None or current.upload.upload_id != checked:
                 raise invalid_state()  # a new upload replaced the one we checked
+            if not current.has_final_change_goal:
+                raise ApiError(
+                    ErrorCode.INVALID_STATE, detail="audio completion requires a final change goal"
+                )
 
         sessions_lifecycle.transition_session(db,
             uid, id,
-            transition_plan(to=SESSION_VALIDATING, step="validate", guard=still_that_upload),
+            transition_plan(to=SESSION_VALIDATING, step="validate", guard=ready_to_submit),
             charge=LimitDefaults.from_settings(settings),
         )
     try:

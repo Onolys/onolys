@@ -74,7 +74,10 @@ def request_upload(
     status_code=202,
     response_model=dict[str, SessionRef],
     summary="Tell the server the PUT finished",
-    description="Returns 202 and enqueues `validate`; transcription starts after it passes.",
+    description=(
+        "Requires a saved final change goal. Returns 409 `invalid_state` without it. "
+        "Returns 202 after enqueueing validation. Transcription starts after validation passes."
+    ),
 )
 def complete_upload(id: ResourceId, request: Request, user: User) -> dict[str, SessionRef]:
     """Notify the service that the signed PUT succeeded so validation can begin."""

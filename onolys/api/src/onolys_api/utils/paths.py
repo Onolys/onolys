@@ -61,8 +61,10 @@ def canonical_key(uid: str, sid: str) -> str:
     return c.CANONICAL_BLOB_KEY.format(uid=uid, sid=sid)
 
 
-def transcript_key(uid: str, sid: str) -> str:
-    """Locate the session's main transcript JSON object."""
+def transcript_key(uid: str, sid: str, candidate: str | None = None) -> str:
+    """Locate a transcript candidate or the original fixed transcript object."""
+    if candidate is not None:
+        return c.TRANSCRIPT_CANDIDATE_BLOB_KEY.format(uid=uid, sid=sid, candidate=candidate)
     return c.TRANSCRIPT_BLOB_KEY.format(uid=uid, sid=sid)
 
 

@@ -21,6 +21,24 @@ class RecordingQueue:
         self.payloads.append(payload)
 
 
+async def submit_goal(client, sid, headers, goal="Walk more"):
+    result = await client.put(
+        f"/v1/sessions/{sid}/rating",
+        json={"final": True, "no_rating": True, "card": {"change_goal": goal}},
+        headers=headers,
+    )
+    assert result.status_code == 202, result.text
+
+
+def drain_until_task(queue, kind):
+    for _ in range(100):
+        assert queue.pending, f"No pending {kind} delivery"
+        if queue.pending[0].kind == kind:
+            return
+        queue.deliver(queue.pending.pop(0))
+    raise AssertionError(f"No {kind} delivery after 100 tasks")
+
+
 async def _staged_session(settings, repo, blobs, data):
     app = create_app(
         settings,
@@ -42,6 +60,7 @@ async def _staged_session(settings, repo, blobs, data):
         )
     ).json()
     blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
+    await submit_goal(c, sid, alice_headers())
     return app, c, sid, up["upload_id"]
 
 

@@ -10,6 +10,7 @@ import pytest
 from helpers.audio import OK, DeletingTools, StubTools, alice_headers, tiny_wav
 from helpers.providers import RecordingEvaluation
 from helpers.transcription import UID, Env, fixture_stt, make_env  # noqa: F401  (fixture)
+from helpers.upload_requests import submit_goal
 from pipeline.test_run import env  # noqa: F401  (fixture)
 
 from onolys_api.app import create_app
@@ -213,6 +214,7 @@ async def _staged(settings, repo, blobs, tools):
             )
         ).json()
         blobs.put_bytes(f"uploads/alice/{sid}/{up['upload_id']}", data)
+        await submit_goal(c, sid, alice_headers())
         assert (await c.post(f"/v1/sessions/{sid}/audio/complete", headers=alice_headers())).status_code == 202
     app.state.runner.handlers.pop("transcribe")
     return app, sid

@@ -1,30 +1,25 @@
-"""Transcript read and the first-run gate.
+"""Transcript reads and the detector’s first-run reservation.
 
 Runs against the isolated local Firestore emulator.
 """
 
-import itertools
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import httpx
 import pytest
 from helpers.auth import emulator_token
-from helpers.cards import valid_card
 from onolys_engine import Transcript, TranscriptTurn
-from starlette.testclient import TestClient
 
 from onolys_api.app import create_app
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.gcs.local import LocalBlobStore
-from onolys_api.pipeline.start import maybe_start_first_run
+from onolys_api.pipeline.reservations import StartOutcome, start_run
 from onolys_api.rating.cards import save_rating
 from onolys_api.runs import docs as run_docs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SttInfo
-from onolys_api.sessions.state import advance
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.utils import paths
@@ -32,7 +27,6 @@ from onolys_api.utils.config import Settings
 
 pytestmark = pytest.mark.unit
 TID = "current"
-CARD = valid_card()
 
 
 @pytest.fixture
@@ -94,7 +88,7 @@ def new_session(repo, uid, *, state="transcribing", ready=False, speakers=("S1",
 
 
 def rate(repo, uid, sid) -> str:
-    saved = save_rating(repo, RecordingQueue(), mk_settings(), uid, sid, {"change_goal": "g"}, final=True)
+    saved = save_rating(repo, uid, sid, {"change_goal": "g"}, final=True)
     return saved["rating_id"]
 
 
@@ -139,189 +133,32 @@ async def env(repo):
         yield c, h, repo, uid, queue
 
 
-# ---------------------------------------------------------------- the gate (repo level)
-
-
-def test_starts_run_when_all_three_inputs_present(repo):
-    uid, queue, s = "u1" + uuid.uuid4().hex[:6], RecordingQueue(), mk_settings()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    rid = rate(repo, uid, sid)
-    set_flags(repo, uid, sid, clinician_speaker="S1")
-    maybe_start_first_run(repo, queue, uid, sid, s)
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "running" and sess.first_run_id
-    st = sessions_docs.get_status(repo, uid, sid)
-    assert st.state == "running" and st.progress == 45 and st.error_code is None
+def test_reservation_pins_detection_and_final_goal(repo):
+    uid = "u1" + uuid.uuid4().hex[:6]
+    sid = new_session(repo, uid, state="detecting", ready=True)
+    rating_id = rate(repo, uid, sid)
+    assert start_run(repo, uid, sid, "first", "sha-test", 45, clinician="S1") is StartOutcome.STARTED
+    session = sessions_docs.get_session(repo, uid, sid)
+    status = sessions_docs.get_status(repo, uid, sid)
     (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.run_id == sess.first_run_id and run.status == "pending"
-    assert (run.rating_id, run.n_runs, run.preset, run.code_version) == (rid, 1, "p1", "sha-test")
+    assert (session.state, session.first_run_id, session.clinician_speaker) == (
+        "running", run.run_id, "S1",
+    )
+    assert (status.state, status.progress) == ("running", 45)
+    assert (run.change_goal, run.clinician_speaker, run.rating_id) == ("g", "S1", rating_id)
+    assert (run.n_runs, run.preset, run.code_version) == (1, "p1", "sha-test")
     assert run.stt == SttInfo(provider="x", model="m", language="en")
-    assert [(c.kind, c.run_id, c.uid, c.sid) for c in queue.calls] == [
-        ("run", run.run_id, uid, sid)
-    ]
     assert units_used(repo, uid) == 0
 
 
-@pytest.mark.parametrize("missing", ["transcript_ready", "clinician_speaker", "rating_submitted"])
-def test_nothing_starts_while_an_input_is_missing(repo, missing):
-    uid, queue = "u2" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    if missing != "rating_submitted":
-        rate(repo, uid, sid)
-    flags = {"transcript_ready": True, "clinician_speaker": "S1"}
-    flags[missing] = None if missing == "clinician_speaker" else False
-    set_flags(repo, uid, sid, **flags)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    assert sessions_docs.get_session(repo, uid, sid).state == "awaiting_input"
-    assert run_docs.list_runs(repo, uid, sid) == [] and queue.calls == []
-    assert units_used(repo, uid) == 0
-
-
-def test_no_rating_revision_still_starts_with_null_rating_id(repo):
-    uid, queue = "u3" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.rating_id is None
-
-
-def test_second_call_is_a_noop(repo):
-    uid, queue = "u4" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
-    for _ in range(3):
-        maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    assert len(run_docs.list_runs(repo, uid, sid)) == 1 and len(queue.runs) == 1
-    assert units_used(repo, uid) == 0
-
-
-def _ready(repo, uid, **fields):
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, **fields)
-    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
-    return sid
-
-
-def test_first_run_charges_nothing(repo):
-    uid, queue = "uz" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = _ready(repo, uid)
-    maybe_start_first_run(repo, queue, uid, sid, mk_settings())
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.status == "pending"
-    assert units_used(repo, uid) == 0
-
-
-def test_two_sessions_same_user_both_start(repo):
-    uid, queue = "u6" + uuid.uuid4().hex[:6], RecordingQueue()
-    s = mk_settings()
-    sids = []
-    for _ in range(2):
-        sid = new_session(repo, uid, state="awaiting_input", ready=True)
-        set_flags(
-            repo, uid, sid, clinician_speaker="S1", rating_submitted=True
-        )
-        sids.append(sid)
-    barrier = threading.Barrier(2)
-
-    def go(sid):
-        barrier.wait()
-        maybe_start_first_run(repo, queue, uid, sid, s)
-
-    with ThreadPoolExecutor(2) as ex:
-        list(ex.map(go, sids))
-    states = sorted(sessions_docs.get_session(repo, uid, sid).state for sid in sids)
-    assert states == ["running", "running"] and len(queue.runs) == 2
-    assert units_used(repo, uid) == 0
-
-
-def test_enqueue_failure_after_commit_fails_the_run_and_refunds(repo):
-    uid = "u7" + uuid.uuid4().hex[:6]
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
-    set_flags(repo, uid, sid, clinician_speaker="S1", rating_submitted=True)
-    maybe_start_first_run(repo, RecordingQueue(fail=True), uid, sid, mk_settings())
-    sess = sessions_docs.get_session(repo, uid, sid)
-    assert sess.state == "failed" and sess.error is not None
-    assert sess.error.code == "upstream_unavailable"
-    (run,) = run_docs.list_runs(repo, uid, sid)
-    assert run.status == "failed"
-    assert units_used(repo, uid) == 0
-
-
-# ---------------------------------------------------------------- the race
-
-INPUTS = ("transcript", "clinician", "rating")
-ORDERS = list(itertools.permutations(INPUTS))
-
-
-def _land(repo, queue, settings, uid, sid, which):
-    """One input landing, exactly as its caller does it: set its flag, then call the hook."""
-    if which == "transcript":
-        advance(repo, uid, sid, to="awaiting_input", step=None, flags={"transcript_ready": True})
-    elif which == "clinician":
-        set_flags(repo, uid, sid, clinician_speaker="S1")
-    else:
-        save_rating(repo, queue, settings, uid, sid, {"change_goal": "g"}, final=True)
-        return
-    maybe_start_first_run(repo, queue, uid, sid, settings)
-
-
-def _assert_one_run(repo, queue, uid, sid):
-    sess = sessions_docs.get_session(repo, uid, sid)
-    runs = run_docs.list_runs(repo, uid, sid)
-    assert len(runs) == 1 and len(queue.runs) == 1
-    assert sess.first_run_id == runs[0].run_id == queue.runs[0].run_id
-    assert sess.state == "running"
-    assert units_used(repo, uid) == 0
-
-
-@pytest.mark.parametrize("order", ORDERS, ids=["-".join(o) for o in ORDERS])
-def test_race_all_orders_sequential(repo, order):
-    uid, queue = "r" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = new_session(repo, uid)
-    for which in order:
-        _land(repo, queue, mk_settings(), uid, sid, which)
-    _assert_one_run(repo, queue, uid, sid)
-
-
-def test_race_inputs_concurrent(repo):
-    uid, queue = "c" + uuid.uuid4().hex[:6], RecordingQueue()
-    sid = new_session(repo, uid)
-    barrier = threading.Barrier(3)
-
-    def go(which):
-        barrier.wait(timeout=30)
-        _land(repo, queue, mk_settings(), uid, sid, which)
-
-    with ThreadPoolExecutor(3) as ex:
-        list(ex.map(go, INPUTS))
-    _assert_one_run(repo, queue, uid, sid)
-
-
-def test_race_over_http(repo):
-    """Race the final rating (HTTP) against transcription landing with its detected clinician."""
-    s, queue = mk_settings(), RecordingQueue()
-    app = make_client(repo, s, queue)
-    uid = f"h{uuid.uuid4().hex[:8]}"
-    h = {"Authorization": "Bearer " + emulator_token(uid)}
-    sid = new_session(repo, uid)
-    barrier = threading.Barrier(2)
-
-    def act(which):
-        barrier.wait(timeout=30)
-        if which == "transcript":
-            advance(repo, uid, sid, to="awaiting_input", step=None,
-                    flags={"transcript_ready": True},
-                    extra_fields={"clinician_speaker": "S1"})  # fmt: skip
-            maybe_start_first_run(repo, queue, uid, sid, s)
-            return None
-        with TestClient(app) as c:
-            return c.put(f"/v1/sessions/{sid}/rating", headers=h,
-                         json={"final": True, "card": CARD})  # fmt: skip
-
-    with ThreadPoolExecutor(2) as ex:
-        responses = dict(zip(("transcript", "rating"), ex.map(act, ("transcript", "rating")), strict=True))
-    assert responses["rating"].status_code == 202, responses["rating"].text
-    _assert_one_run(repo, queue, uid, sid)
+@pytest.mark.parametrize("missing", ["transcript_ready", "rating_submitted", "change_goal"])
+def test_reservation_cannot_start_without_required_inputs(repo, missing):
+    uid = "u2" + uuid.uuid4().hex[:6]
+    sid = new_session(repo, uid, state="detecting", ready=True)
+    rate(repo, uid, sid)
+    set_flags(repo, uid, sid, **{missing: None if missing == "change_goal" else False})
+    assert start_run(repo, uid, sid, "run", "sha", 45, clinician="S1") is StartOutcome.NOT_READY
+    assert run_docs.list_runs(repo, uid, sid) == []
 
 
 # ---------------------------------------------------------------- transcript (HTTP)
@@ -329,7 +166,7 @@ def test_race_over_http(repo):
 
 async def test_transcript_read_owner_scoped_no_store_with_roles(env):
     c, h, repo, uid, _ = env
-    sid = new_session(repo, uid, state="awaiting_input", ready=True)
+    sid = new_session(repo, uid, state="detecting", ready=True)
     r = await c.get(f"/v1/sessions/{sid}/transcript", headers=h)
     assert r.status_code == 200 and r.headers["cache-control"] == "private, no-store"
     j = r.json()
@@ -352,17 +189,6 @@ async def test_transcript_409_before_ready(env):
     sid = new_session(repo, uid, state="transcribing")
     r = await c.get(f"/v1/sessions/{sid}/transcript", headers=h)
     assert r.status_code == 409 and r.json()["details"][0]["code"] == "invalid_state"
-
-
-async def test_clinician_then_rating_over_http_starts_exactly_one_run(env):
-    c, h, repo, uid, queue = env
-    sid = new_session(repo, uid, state="awaiting_input", ready=True, clinician_speaker="S1")
-    assert queue.calls == []
-    r = await c.put(f"/v1/sessions/{sid}/rating", headers=h,
-                    json={"final": True, "card": {"change_goal": "g", "notes": "n"}})  # fmt: skip
-    assert r.status_code == 202
-    _assert_one_run(repo, queue, uid, sid)
-    assert (await c.get(f"/v1/sessions/{sid}", headers=h)).json()["status"] == "running"
 
 
 def test_transcript_view_uses_portable_turn_model():

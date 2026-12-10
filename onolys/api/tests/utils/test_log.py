@@ -109,7 +109,7 @@ def test_settings_reads_uid_hmac_key_env():
 
 
 async def test_request_line_has_method_route_template_status_latency(env, caplog):
-    sid = await env.new_session("t")
+    sid = await env.submit("t")
     caplog.clear()
     with caplog.at_level(logging.INFO):
         r = await env.c.get(f"/v1/sessions/{sid}", headers={**env.h, "X-Request-ID": "req-1"})
@@ -184,22 +184,11 @@ class ExplodingEval(RecordingEvaluation):
         raise ValueError("SENTINEL-EVAL-MESSAGE")
 
 
-async def submit_rating(env, sid, request_id):
-    """Submit the final rating: the rating PUT auto-starts the first run."""
-    return await env.c.put(
-        f"/v1/sessions/{sid}/rating",
-        json={"final": True, "card": CARD},
-        headers={**env.h, "X-Request-ID": request_id},
-    )
-
-
 async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
     test_run.swap_eval(env, ExplodingEval())
-    sid = await env.new_session()
+    sid = await env.start(request_id="rid-run")
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        r = await submit_rating(env, sid, "rid-run")
-        assert r.status_code in (200, 202)
         env.drain()
     run_id = sessions_docs.get_session(env.db, env.uid, sid).first_run_id
     (f,) = failed(caplog)
@@ -211,22 +200,27 @@ async def test_failed_run_writes_one_line_with_all_required_keys(env, caplog):
     assert "SENTINEL-EVAL-MESSAGE" not in caplog.text
 
 
-async def test_run_enqueue_failure_is_one_failed_line(env, caplog):
-    sid = await env.new_session()
+async def test_run_enqueue_failure_logs_retry_with_original_request_id(env, caplog, monkeypatch):
+    sid = await env.submit(request_id="rid-q")
+    enqueue = env.q.enqueue
+    failed_once = False
 
-    class Down:
-        def enqueue(self, payload, delay_s=0.0):
+    def fail_first_run_enqueue(payload, delay_s=0.0):
+        nonlocal failed_once
+        if payload.kind == "run" and not failed_once:
+            failed_once = True
             raise ConnectionError("SENTINEL-QUEUE")
+        enqueue(payload, delay_s)
 
-    env.app.state.queue = Down()
+    monkeypatch.setattr(env.q, "enqueue", fail_first_run_enqueue)
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        await submit_rating(env, sid, "rid-q")
-    (f,) = failed(caplog)
-    assert REQUIRED_FAILED <= set(f)
-    assert (f["exc_class"], f["error_code"], f["request_id"]) == (
-        "ConnectionError", "upstream_unavailable", "rid-q",
-    )  # fmt: skip
+        env.drain()
+    (retry,) = [entry for entry in lines(caplog) if entry.get("event") == "task_retry"]
+    assert (retry["step"], retry["exc_class"], retry["error_code"], retry["request_id"]) == (
+        "detect-clinician", "ConnectionError", "upstream_unavailable", "rid-q",
+    )
+    assert sessions_docs.get_session(env.db, env.uid, sid).state == "report_ready"
     assert "SENTINEL-QUEUE" not in caplog.text
 
 
@@ -237,9 +231,8 @@ async def test_no_sentinel_in_logs_over_full_flow(env, caplog, capsys, monkeypat
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-SENTINEL-LLM-KEY")
     caplog.set_level(logging.DEBUG)
     sentinels = ["SENTINEL-TITLE", "SENTINEL-NOTES", "sk-ant-SENTINEL-LLM-KEY"]
-    sid = await env.new_session("SENTINEL-TITLE")
     card = {**CARD, "notes": "SENTINEL-NOTES"}
-    await env.c.put(f"/v1/sessions/{sid}/rating", json={"final": True, "card": card}, headers=env.h)
+    sid = await env.submit("SENTINEL-TITLE", card=card)
     env.drain()
     tr = (await env.c.get(f"/v1/sessions/{sid}/transcript", headers=env.h)).json()
     texts = [t["text"] for t in tr["turns"] if len(t["text"]) > 12]

@@ -20,7 +20,6 @@ from helpers.document_builders import (
 )
 from helpers.firestore import session_paths
 
-from onolys_api.external.cloud_tasks.queue import InProcessQueue
 from onolys_api.external.firestore.store import ConflictError, NotFoundError
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.rating import docs as rating_docs
@@ -39,9 +38,7 @@ from onolys_api.sessions.models import (
     transcript_sha256,
 )
 from onolys_api.tasks import runner as tasks_runner
-from onolys_api.tasks.handlers import task_name
 from onolys_api.utils import paths
-from onolys_api.utils.config import Settings
 from onolys_api.utils.constants import MAX_INLINE_BYTES
 
 blobs = document_builders.blobs
@@ -108,7 +105,6 @@ def test_status_doc_holds_no_phi_fields(repo):
         "has_rating",
         "started_at",
         "stage_started_at",
-        "waited_ms",
         "audio_s",
         "progress_next",
         "stage_expected_s",
@@ -235,17 +231,16 @@ def test_transcript_factory_hashes_content_and_resolves_language():
 
 def test_read_rating_returns_final_and_latest_draft(repo):
     uid, sid = seed(repo)
-    settings = Settings(env="test")
     assert read_rating(repo, uid, sid) == (None, None)
 
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "early"}, final=False)
-    saved = save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, uid, sid, {"notes": "early"}, final=False)
+    saved = save_rating(repo, uid, sid, {"change_goal": "g"}, final=True)
     final, draft = read_rating(repo, uid, sid)
     assert final.id == saved["rating_id"] and final.card == {"change_goal": "g"}
     assert draft is None
 
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "later"}, final=False)
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "latest"}, final=False)
+    save_rating(repo, uid, sid, {"notes": "later"}, final=False)
+    save_rating(repo, uid, sid, {"notes": "latest"}, final=False)
     final, draft = read_rating(repo, uid, sid)
     assert final.id == saved["rating_id"] and draft.card == {"notes": "latest"}
 
@@ -320,9 +315,8 @@ def test_delete_session_removes_doc_status_and_every_subcollection(repo):
     uid, sid = seed(repo)
     sessions_docs.add_recording(repo, uid, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
     sessions_docs.put_transcript(repo, uid, sid, "tr1", transcript())
-    settings = Settings(env="test")
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"change_goal": "g"}, final=True)
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, uid, sid, {"notes": "draft"}, final=False)
+    save_rating(repo, uid, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, uid, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, uid, sid, "run1")
     assert publish_fixture_report(repo, uid, sid, "run1", {}) is not None
     assert sessions_docs.delete_session(repo, uid, sid) is True
@@ -412,9 +406,8 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
     now = datetime.now(UTC)
     sessions_docs.add_recording(repo, a, sid, "r1", RecordingDoc(gcs_uri="gs://b/x"))
     sessions_docs.put_transcript(repo, a, sid, "tr1", transcript())
-    settings = Settings(env="test")
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, a, sid, {"change_goal": "g"}, final=True)
-    save_rating(repo, InProcessQueue(task_name_fn=task_name), settings, a, sid, {"notes": "draft"}, final=False)
+    save_rating(repo, a, sid, {"change_goal": "g"}, final=True)
+    save_rating(repo, a, sid, {"notes": "draft"}, final=False)
     create_running_run(repo, a, sid, "run1")
     assert publish_fixture_report(repo, a, sid, "run1", {}) is not None
 
@@ -433,7 +426,7 @@ def test_two_user_cross_uid_reads_and_writes_are_not_found(repo):
             b, sid, RatingDraftDoc(card={}, updated_at=now)
         ),
         "save_rating": lambda: save_rating(
-            repo, InProcessQueue(task_name_fn=task_name), settings, b, sid, {"change_goal": "g"}, final=True
+            repo, b, sid, {"change_goal": "g"}, final=True
         ),
         "get_run": lambda: run_docs.get_run(repo, b, sid, "run1"),
         "update_run": lambda: run_docs.update_run(repo, b, sid, "run1", {"status": "failed"}),

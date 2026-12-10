@@ -26,7 +26,7 @@ def raw(repo, path, value):
 
 
 def start(repo, uid, sid, rid="r1"):
-    return pipeline_reservations.start_run(repo, uid, sid, rid, "test-version", 45)
+    return pipeline_reservations.start_run(repo, uid, sid, rid, "test-version", 45, clinician="A")
 
 
 def ready(repo):
@@ -34,7 +34,7 @@ def ready(repo):
     sid = new_session(
         repo,
         uid,
-        state="awaiting_input",
+        state="detecting",
         ready=True,
         clinician_speaker="S1",
         rating_submitted=True,

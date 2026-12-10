@@ -4,8 +4,8 @@
 `final=true` is refused (409 `rating_final`) once a run started, a rating was submitted
 or a report exists; otherwise it validates the card and writes a new revision
 `ratings/{rating_id}`, copies `change_goal` to the session, sets
-`rating_submitted`/`has_rating`, mirrors them to `session_status` and calls the first-run
-hook. Allowed in every state but `deleting` (404).
+`rating_submitted`/`has_rating` and mirrors them to `session_status`. Audio submission
+requires a final change goal.
 """
 
 from datetime import datetime
@@ -81,16 +81,14 @@ class RatingView(BaseModel):
         "reason/note/example or 3,000 for `notes` is 422 `rating_invalid`. Allowed in every state "
         "but `deleting` (404) and `cancelled` (409 `invalid_state`); a final card is refused "
         "with 409 `rating_final` once a rating was submitted (or a report exists): the "
-        "rating is final, only drafts stay open. A final card may start the first run."
+        "rating is final, only drafts stay open. Complete audio upload after saving the final goal."
     ),
 )
 def put_rating(id: ResourceId, body: RatingRequest, request: Request, user: User) -> RatingSaved:
-    """Autosave a working card or submit a final revision that may start the first run."""
+    """Autosave a working card or submit its final change goal."""
     saved = cards.save_rating(
-        request.app.state.db, request.app.state.queue,
-        request.app.state.settings, user.uid, id, body.card,
+        request.app.state.db, user.uid, id, body.card,
         final=body.final, no_rating=body.no_rating,
-        request_id=getattr(request.state, "request_id", None),
     )
     return RatingSaved(**saved)
 
