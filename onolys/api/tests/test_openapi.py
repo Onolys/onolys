@@ -26,12 +26,19 @@ def test_cli_writes_file(tmp_path):
     assert out.read_text() == gen_contracts.render()
 
 
-def test_authenticated_operations_document_email_verification_failure():
+def test_authenticated_operations_document_auth_failures():
     doc = json.loads(gen_contracts.render())
-    for path, item in doc["paths"].items():
-        for operation in item.values():
-            if operation.get("security"):
-                assert "403" in operation["responses"], path
+    accepts_unverified = {"getMe", "sendVerificationEmail"}
+    authenticated = {
+        operation["operationId"]: operation["responses"]
+        for item in doc["paths"].values()
+        for operation in item.values()
+        if operation.get("security")
+    }
+    assert accepts_unverified <= authenticated.keys()
+    for operation_id, responses in authenticated.items():
+        assert {"401", "503"} <= responses.keys(), operation_id
+        assert ("403" in responses) == (operation_id not in accepts_unverified), operation_id
 
 
 def test_schema_inspection_needs_no_network_or_adc(monkeypatch):
