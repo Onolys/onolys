@@ -60,8 +60,7 @@ def parse_scenario(text: str) -> dict:
     out["interviews"] = vals.get("interviews", 0)
     if out["interviews"] > vals["sessions"]:
         raise ScenarioError(
-            f"scenario '{text}': interviews ({out['interviews']}) > sessions ({vals['sessions']}); "
-            "interviews are counted inside sessions"
+            f"scenario '{text}': interviews ({out['interviews']}) > sessions ({vals['sessions']}); interviews are counted inside sessions"
         )
     return out
 

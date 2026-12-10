@@ -146,8 +146,7 @@ def _resolve_allowed_pipeline(
     coder = coders[0]
     if len(coders) > 1:
         raise ConfigError(
-            f"more than one coder in the pipeline: {[c.step.name for c in coders]}; "
-            f"a pipeline has one (coder {coder.step.name!r})"
+            f"more than one coder in the pipeline: {[c.step.name for c in coders]}; a pipeline has one (coder {coder.step.name!r})"  # noqa: E501
         )
     kinds = {c.step.segment for c in calls if c.step.segment}
     segment = "parts" if "parts" in kinds else "volley" if "volley" in kinds else None

@@ -391,8 +391,7 @@ def _parse_batch(batch: object) -> tuple[Literal["volleys", "parts"], int | Lite
             if unit == "parts":
                 return "parts", limit
     raise ConfigError(
-        "llm.code_batches batch must be {volleys: N}, {volleys: all}, or {parts: N}, "
-        "where N is a positive integer"
+        "llm.code_batches batch must be {volleys: N}, {volleys: all}, or {parts: N}, where N is a positive integer"  # noqa: E501
     )
 
 
@@ -514,7 +513,6 @@ def apply_codes(state: State, attempts: Sequence[_BatchAttempt]) -> State:
             state.warnings.append(ResultWarning(
                 code=COVERAGE_GAP_CODE,
                 severity="info",
-                detail=f"{row['volley_id']}: {row['clinician_words']} clinician words "
-                "with no located utterance",
+                detail=f"{row['volley_id']}: {row['clinician_words']} clinician words with no located utterance",  # noqa: E501
             ))
     return state
