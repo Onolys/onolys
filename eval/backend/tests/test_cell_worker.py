@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from google.api_core.exceptions import ServiceUnavailable
 from helpers.native import create_cell
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine, fixture_client
 
 from onolys_eval_backend.cell_worker import CellWorker
@@ -147,7 +148,7 @@ def test_real_router_failure_is_terminal_without_scheduler_retry_state(native_se
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
     saved = services.repository.get_cell(cell.cell_id)
     assert saved.status == "failed" and saved.attempt == 1
-    assert saved.error == {"code": "run_failed"}
+    assert saved.error == {"code": ErrorCode.UPSTREAM_UNAVAILABLE.code}
     assert saved.usage["calls"] >= 1
     assert saved.report is None and saved.report_pointer is None
     assert executor.llm_router is shared
