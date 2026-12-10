@@ -28,9 +28,10 @@ def assert_failed(repo, blobs, sid, code):
     assert blobs.list_keys(f"alice/{sid}/") == []
 
 
-async def test_success_layout_recording_and_next_step(settings, repo, blobs):
+async def test_success_layout_recording_and_next_step(settings, repo, blobs, caplog):
     tools = StubTools(probe=OK)
-    app, sid = await run_validate(settings, repo, blobs, tiny_wav(), tools)
+    with caplog.at_level("INFO", logger="onolys_api.events"):
+        app, sid = await run_validate(settings, repo, blobs, tiny_wav(), tools)
     s = sessions_docs.get_session(repo, "alice", sid)
     assert s.state == "transcribing" and s.warnings == []
     assert s.steps["validate"].status == "done"
@@ -46,6 +47,8 @@ async def test_success_layout_recording_and_next_step(settings, repo, blobs):
     assert len(rec.sha256) == 64
     assert tools.transcoded == [("in.bin", None)]
     assert f"{sid}-transcribe" in app.state.queue.seen  # enqueued
+    (event,) = [r.fields for r in caplog.records if r.getMessage() == "upload_validated"]
+    assert (event["session_id"], event["step"], event["status"]) == (sid, "validate", "done")
 
 
 @pytest.mark.parametrize("fmt", ["mp3", "wav", "m4a", "webm", "ogg"])

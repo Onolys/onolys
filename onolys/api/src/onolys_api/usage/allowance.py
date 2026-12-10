@@ -5,6 +5,7 @@ a refund (a failure that is not the user's fault, final: nothing restarts the se
 the report is delivered / the user cancels (the unit stays used).
 """
 
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -42,6 +43,40 @@ def interview_refundable(data: dict[str, Any], now: datetime, threshold_s: float
     return elapsed < threshold_s
 
 
+RefundLog = dict[str, str | None]
+
+
+def _usage_fields(uid: str, kind: Kind, resource_id: str) -> dict[str, str]:
+    """Identify the affected resource and hash the owner for usage logs."""
+    interview = kind == "interview"
+    return {
+        "uid_hash": log.uid_hash(uid),
+        "kind": "interview" if interview else "session",
+        "interview_id" if interview else "session_id": resource_id,
+    }
+
+
+def log_refund(fields: RefundLog | None) -> None:
+    """Emit the refund from the winning transaction callback, if it refunded."""
+    if fields is not None:
+        log.emit("usage_refund", **fields)
+
+
+def log_charge(uid: str, kind: Kind, resource_id: str, *, error: ApiError | None = None) -> None:
+    """Record a committed charge or the authoritative monthly cap rejection."""
+    cap_error = (
+        ErrorCode.INTERVIEW_CAP_REACHED if kind == "interview" else ErrorCode.MONTHLY_CAP_REACHED
+    )
+    if error is not None and error.code != cap_error:
+        return
+    log.emit(
+        "usage_charge", logging.INFO if error is None else logging.WARNING,
+        outcome="success" if error is None else "error",
+        error_code=error.code if error is not None else None,
+        **_usage_fields(uid, kind, resource_id),
+    )  # fmt: skip
+
+
 class Usage:
     """Charge and refund one unit of the monthly allowance inside the caller's transaction.
 
@@ -59,6 +94,7 @@ class Usage:
         self._uid = uid
         self._ref = ref
         self._doc = doc
+        self.refund_log: RefundLog | None = None
 
     @classmethod
     def session(cls, db: Db, txn, uid: str, ref, doc: dict[str, Any]) -> "Usage":
@@ -104,8 +140,8 @@ class Usage:
         """Give the held unit back to the usage doc of its own month. A session refunds a `held`
         charge when `refundable` and (`error is None` or `refund_applies(error)`); an interview
         refunds when `refundable` and not yet refunded (the interview doc is not written). Returns
-        True only when this call refunded; False reads and writes nothing. Every actual refund
-        logs one `usage_refund` event (`error_code` from `error`, else the caller's `reason`)."""
+        True only when this call refunded; False reads and writes nothing. A refund sets
+        `refund_log` for the caller to return from the callback and emit after commit."""
         if not refundable:
             return False
         if self._kind == "interview":
@@ -119,12 +155,13 @@ class Usage:
         self._add(usage_ref, usage, charge["month"], -charge.get("units", 1))
         self._txn.set(self._ref, {"charge": {"state": CHARGE_REFUNDED}}, merge=True)
         self._doc["charge"] = {"state": CHARGE_REFUNDED}
-        self._log_refund(charge["month"], error, reason)
+        self._record_refund(charge["month"], error, reason)
         return True
 
     # --- private raw helpers ---
 
     def _charge_interview(self, defaults: LimitDefaults) -> bool:
+        """Take one interview unit from the month recorded on the interview."""
         month = self._doc["reservation_month"]
         user, usage_ref, usage = self._read_for_charge(month)
         if decide_charge(user, usage, "interview", defaults) != "ok":
@@ -133,31 +170,31 @@ class Usage:
         return True
 
     def _refund_interview(self, reason: str | None) -> bool:
+        """Return the reserved unit and mark the caller's interview data as refunded."""
         if self._doc.get("refunded"):
             return False
         month = self._doc["reservation_month"]
         usage_ref, usage = self._read_usage(month)
         self._add(usage_ref, usage, month, -1)
         self._doc["refunded"] = True  # `doc` is the caller's dict: it stores it with its own write
-        self._log_refund(month, None, reason)
+        self._record_refund(month, None, reason)
         return True
 
-    def _log_refund(self, month: str, error, reason: str | None) -> None:
-        """The `usage_refund` event, for Cloud Logging queries on refund patterns. The id field
-        is `session_id` or `interview_id` by kind."""
-        interview = self._kind == "interview"
-        ids = {"interview_id" if interview else "session_id": self._ref.id}
-        log.emit(
-            "usage_refund", uid_hash=log.uid_hash(self._uid),
-            kind="interview" if interview else "session",
-            error_code=getattr(error, "code", None), reason=reason,
-            reservation_month=month, **ids,
-        )  # fmt: skip
+    def _record_refund(self, month: str, error, reason: str | None) -> None:
+        """Collect safe refund details for the enclosing transaction to return."""
+        self.refund_log = {
+            **_usage_fields(self._uid, self._kind, self._ref.id),
+            "error_code": getattr(error, "code", None),
+            "reason": reason,
+            "reservation_month": month,
+        }
 
     def _usage_ref(self, month: str):
+        """Point to this owner's counters for the given UTC month."""
         return self._db.client.document(paths.usage_month(self._uid, month))
 
     def _read_usage(self, month: str):
+        """Read the month's counters, treating a missing usage document as empty."""
         ref = self._usage_ref(month)
         return ref, ref.get(transaction=self._txn).to_dict() or {}
 

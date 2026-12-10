@@ -53,8 +53,7 @@ def _schema_error(error: ValidationError) -> TranscriptInputError:
 def validate_transcript_input(value: object) -> Transcript:
     """Validate uploaded v1 data and enforce limits for either upload format.
 
-    Body byte limits belong to the HTTP layer, before decoding. Coded-span duration
-    and word caps belong to the engine after span selection, not to upload validation.
+    The HTTP layer checks body size before decoding. The engine checks coded-span duration.
     """
     try:
         transcript = Transcript.model_validate(value)

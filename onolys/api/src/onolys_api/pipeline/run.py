@@ -35,7 +35,7 @@ from onolys_api.tasks.errors import Cancelled, PermanentError, Superseded
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import RunAttempt, TaskContext
 from onolys_api.transcription.transcribe import run_sync
-from onolys_api.usage.allowance import Usage
+from onolys_api.usage.allowance import RefundLog, Usage, log_refund
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import (
@@ -214,7 +214,7 @@ def fail_run_attempt(
     db, uid = attempt.db, attempt.uid
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, attempt.sid))
 
-    def fail(txn, session, run_snap) -> None:
+    def fail(txn, session, run_snap) -> RefundLog | None:
         status = owned(stref, uid, transaction=txn)
         run = run_snap.to_dict() or {}
         sess = session.to_dict() or {}
@@ -234,5 +234,6 @@ def fail_run_attempt(
                 }
         txn.update(run_snap.reference, run_fields)
         write_session_in_transaction(txn, session.reference, stref, uid, fields, status_fields, now)
+        return usage.refund_log
 
-    attempt.commit(fail)
+    log_refund(attempt.commit(fail))

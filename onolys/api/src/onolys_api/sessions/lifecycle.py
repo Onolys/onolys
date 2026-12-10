@@ -28,7 +28,7 @@ from onolys_api.sessions.models import SessionDoc, SessionError, SessionStatusDo
 from onolys_api.sessions.state import invalid_state
 from onolys_api.sessions.sweep import settle_if_stale
 from onolys_api.tasks.errors import Cancelled
-from onolys_api.usage.allowance import Usage, charge_counted
+from onolys_api.usage.allowance import RefundLog, Usage, charge_counted, log_charge, log_refund
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
@@ -77,7 +77,7 @@ def transition_session(
         coll, doc_id = rel.split("/")
         refs.append((db.client.document(paths.child(sid, coll, doc_id)), data, exclusive))
 
-    def txn_fn(txn) -> SessionDoc | None:
+    def txn_fn(txn) -> tuple[SessionDoc | None, bool, RefundLog | None]:
         snap = owned(sref, uid, transaction=txn)
         stsnap = owned(stref, uid, transaction=txn)
         for ref, _, exclusive in refs:
@@ -86,10 +86,10 @@ def transition_session(
         session = _load(SessionDoc, snap)
         result = plan(session, _load(SessionStatusDoc, stsnap))
         if result is None:
-            return None
+            return None, False, None
         allowance = Usage.session(db, txn, uid, sref, snap.to_dict() or {})
-        if charge is not None:  # the usage reads and writes precede our own first write
-            allowance.charge(session.n_runs, defaults=charge)
+        # The usage reads and writes precede our own first write.
+        charged = charge is not None and allowance.charge(session.n_runs, defaults=charge)
         s_fields, st_fields = result
         if s_fields.get("state") == c.SESSION_FAILED and s_fields.get("error"):
             allowance.refund(SessionError.model_validate(s_fields["error"]))
@@ -100,9 +100,18 @@ def transition_session(
         write_session_in_transaction(txn, sref, stref, uid, s_fields, st_fields, now)
         for ref, data, _ in refs:
             txn.set(ref, data)
-        return session
+        return session, charged, allowance.refund_log
 
-    return in_transaction(db, txn_fn)
+    try:
+        session, charged, refund = in_transaction(db, txn_fn)
+    except ApiError as error:
+        if charge is not None:
+            log_charge(uid, "eval", sid, error=error)
+        raise
+    if charged:
+        log_charge(uid, "eval", sid)
+    log_refund(refund)
+    return session
 
 
 def confirm_speaker(

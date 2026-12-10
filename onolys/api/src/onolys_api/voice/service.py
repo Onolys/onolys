@@ -18,7 +18,13 @@ from onolys_api.external.voice.provider import allowed_voices
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.usage import slots
-from onolys_api.usage.allowance import Usage, interview_refundable
+from onolys_api.usage.allowance import (
+    RefundLog,
+    Usage,
+    interview_refundable,
+    log_charge,
+    log_refund,
+)
 from onolys_api.usage.limits import LimitDefaults, utc_month
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
@@ -133,10 +139,15 @@ def create_interview(
     """Validate the selection and atomically reserve a practice trial, with a delayed sweep."""
     scenario = scenarios.get(scenario_id)
     if scenario is None:
-        raise ApiError(ErrorCode.INVALID_PARAMETERS, detail=f"unknown scenario {scenario_id!r}")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS,
+            detail=f"unknown scenario_id ({len(scenario_id)} characters)",
+        )
     voice = voice or scenario["voice"]
     if voice not in voices:
-        raise ApiError(ErrorCode.INVALID_PARAMETERS, detail=f"unknown voice {voice!r}")
+        raise ApiError(
+            ErrorCode.INVALID_PARAMETERS, detail=f"unknown voice ({len(voice)} characters)"
+        )
     now = clock()
     abandon_open_interviews(db, settings, uid, now)
     iid = uuid4().hex
@@ -192,7 +203,14 @@ def create_interview_reserved(
         txn.create(iv_ref, store)
         return "ok"
 
-    return in_transaction(db, txn_fn)
+    try:
+        outcome = in_transaction(db, txn_fn)
+    except ApiError as error:
+        log_charge(uid, "interview", iid, error=error)
+        raise
+    if outcome == "ok":
+        log_charge(uid, "interview", iid)
+    return outcome
 
 
 def transition_interview(
@@ -207,26 +225,29 @@ def transition_interview(
     ref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid))
     owned(ref, uid)
 
-    def txn_fn(txn) -> dict | None:
+    def txn_fn(txn) -> tuple[dict | None, RefundLog | None]:
         data = ref.get(transaction=txn).to_dict() or {}
         if data.get("uid") != uid:
             raise NotFoundError()
         if data.get("state") not in from_states:
-            return None
+            return None, None
         if expected_conn_id is not None and (
             data.get("state") != INTERVIEW_LIVE or data.get("conn_id") != expected_conn_id
         ):
-            return None
+            return None, None
         data = {**data, **(fields or {}), "state": to_state}
+        refund = None
         if refund_rule is not None:
             usage = Usage.interview(db, txn, uid, ref, data)
             # Usage sets `refunded` on `data` when it refunds
             usage.refund(refundable=interview_refundable(data, *refund_rule), reason=to_state)
+            refund = usage.refund_log
             data.setdefault("refunded", False)
         txn.set(ref, data)
-        return data
+        return data, refund
 
-    data = in_transaction(db, txn_fn)
+    data, refund = in_transaction(db, txn_fn)
+    log_refund(refund)
     return None if data is None else InterviewDoc.model_validate({**data, "id": iid})
 
 

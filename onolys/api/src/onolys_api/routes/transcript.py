@@ -61,7 +61,7 @@ async def upload_transcript(
     if media not in ("application/json", "text/plain"):
         raise ApiError(
             ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-            detail=f"unsupported content type {media!r}; use application/json or text/plain",
+            detail=f"unsupported transcript Content-Type ({len(media)} characters)",
         )
 
     # Keep the transcript-specific size error and validate the whole body before parsing.

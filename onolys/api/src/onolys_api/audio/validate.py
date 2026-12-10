@@ -319,6 +319,10 @@ def make_validate_handler(
                 uid, sid, {}, status={"audio_s": round(seconds, 1)}
             )
             advance(ctx.db, uid, sid, to=SESSION_TRANSCRIBING, step="transcribe")
+            log.emit(
+                "upload_validated", status="done", session_id=sid, step="validate",
+                audio_ms=round(seconds * 1000), audio_format=fmt,
+            )  # fmt: skip
         ctx.enqueue(TaskPayload(kind="transcribe", uid=uid, sid=sid))
 
     return validate

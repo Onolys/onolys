@@ -24,7 +24,7 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.deletion import delete_session_data
 from onolys_api.sessions.models import SessionDoc, SessionError, error_status_fields
-from onolys_api.usage.allowance import Usage
+from onolys_api.usage.allowance import RefundLog, Usage, log_refund
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.config import Settings
@@ -207,12 +207,12 @@ def fail_stale_session(
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
 
-    def txn_fn(txn) -> bool:
+    def txn_fn(txn) -> tuple[bool, RefundLog | None]:
         snap = owned(sref, uid, transaction=txn)
         sess = snap.to_dict() or {}
         started = sess.get("stage_started_at") or sess["updated_at"]
         if sess.get("state") != state or started >= before:
-            return False
+            return False, None
         owned(stref, uid, missing_ok=True, transaction=txn)
         now = utcnow()
         # all reads before any write: the runs; `Usage.refund` reads its usage doc, then writes
@@ -226,9 +226,11 @@ def fail_stale_session(
                 run_done = run_done or rd.get("status") == c.TASK_DONE
                 runs.append((rs.reference, rd))
         stored = error
+        refund = None
         if to == c.SESSION_FAILED and error is not None:  # a finished run keeps its unit
             usage = Usage.session(db, txn, uid, sref, sess)
             usage.refund(error, refundable=not run_done)
+            refund = usage.refund_log
             stored = error.model_copy(update={"counted": usage.counted})
         for rref, rd in runs:
             if rd.get("status") not in (c.TASK_DONE, c.TASK_FAILED):
@@ -252,7 +254,9 @@ def fail_stale_session(
             },  # fmt: skip
             merge=True,
         )
-        return True
+        return True, refund
 
-    return in_transaction(db, txn_fn)
+    settled, refund = in_transaction(db, txn_fn)
+    log_refund(refund)
+    return settled
 

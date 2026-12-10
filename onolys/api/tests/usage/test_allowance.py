@@ -6,25 +6,39 @@ The pure tests need no database. Db-level tests run against the isolated local F
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from google.api_core.exceptions import Aborted, RetryError
+from google.api_core.retry import Retry
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import firestore
+from google.cloud.firestore_v1.document import DocumentReference
 from pipeline.test_first_run import repo  # noqa: F401  (fixture)
 
-from onolys_api.external.firestore.store import in_transaction
+from onolys_api.external.firestore import store
+from onolys_api.external.firestore.store import Db, in_transaction
+from onolys_api.sessions.deletion import discard_failed_upload
+from onolys_api.sessions.lifecycle import transition_session
 from onolys_api.sessions.models import SessionError
+from onolys_api.sessions.state import transition_plan
 from onolys_api.usage import docs as usage_docs
 from onolys_api.usage import limits as caps
 from onolys_api.usage.allowance import (
     Usage,
     charge_counted,
     interview_refundable,
+    log_refund,
     refund_applies,
 )
 from onolys_api.usage.limits import LimitDefaults
 from onolys_api.utils import log, paths
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
+from onolys_api.voice import service as voice_service
+from onolys_api.voice.docs import InterviewDoc
 
 pytestmark = pytest.mark.unit
 DEFAULTS = LimitDefaults(eval_month=10, interview_month=5)
@@ -409,6 +423,7 @@ def test_session_refund_logs_one_usage_refund_event(caplog):
     with caplog.at_level(logging.INFO, logger="onolys_api.events"):
         assert usage.refund(SessionError(code="upstream_unavailable")) is True
         assert usage.refund(SessionError(code="upstream_unavailable")) is False  # already refunded
+        log_refund(usage.refund_log)
     (event,) = _refund_events(caplog)
     assert event["kind"] == "session"
     assert event["session_id"] == "s1"
@@ -421,6 +436,7 @@ def test_session_refund_without_error_logs_the_reason(caplog):
     usage = _mock_usage("eval", {"charge": dict(HELD)}, "s1")
     with caplog.at_level(logging.INFO, logger="onolys_api.events"):
         usage.refund(reason="audio_unreadable")
+        log_refund(usage.refund_log)
     (event,) = _refund_events(caplog)
     assert event["reason"] == "audio_unreadable"
     assert "error_code" not in event
@@ -431,6 +447,7 @@ def test_interview_refund_logs_one_usage_refund_event(caplog):
     with caplog.at_level(logging.INFO, logger="onolys_api.events"):
         assert usage.refund(reason="abandoned") is True
         assert usage.refund(reason="abandoned") is False
+        log_refund(usage.refund_log)
     (event,) = _refund_events(caplog)
     assert event["kind"] == "interview"
     assert event["interview_id"] == "i1"
@@ -451,5 +468,146 @@ def test_interview_refund_logs_one_usage_refund_event(caplog):
 )
 def test_no_refund_logs_no_event(caplog, kind, doc, kwargs):
     with caplog.at_level(logging.INFO, logger="onolys_api.events"):
-        assert _mock_usage(kind, doc, "x").refund(**kwargs) is False
+        usage = _mock_usage(kind, doc, "x")
+        assert usage.refund(**kwargs) is False
+        log_refund(usage.refund_log)
     assert _refund_events(caplog) == []
+
+
+@pytest.fixture
+def usage_rpc(monkeypatch):
+    client = firestore.Client(project="demo-usage-logging", credentials=AnonymousCredentials())
+    rpc = MagicMock()
+    rpc.begin_transaction.return_value.transaction = b"test-txn"
+    monkeypatch.setattr(client, "_firestore_api_internal", rpc)
+    monkeypatch.setattr(store, "Retry", partial(Retry, timeout=0))
+    return Db(client, MagicMock()), rpc
+
+
+@pytest.mark.parametrize("winning_attempt", ["refund", "already_discarded", "exhausted"])
+def test_discard_logs_refund_only_from_committing_attempt(
+    usage_rpc, monkeypatch, caplog, winning_attempt
+):
+    db, rpc = usage_rpc
+    attempts = []
+
+    def get(ref, *, transaction=None):
+        data = {}
+        exists = transaction is not None
+        if ref.path == paths.session("s1") and exists:
+            data = {"uid": "uid1", "state": "validating", "charge": dict(HELD)}
+            if attempts and winning_attempt == "already_discarded":
+                data = {"uid": "uid1", "state": "deleting", "discard_code": "audio_unreadable"}
+        elif ref.path == paths.usage_month("uid1", PRIOR):
+            data = {"runs": 2}
+        else:
+            exists = False
+        return SimpleNamespace(exists=exists, to_dict=lambda: data)
+
+    def commit(*, request, metadata):
+        assert _refund_events(caplog) == []
+        attempts.append(list(request["writes"]))
+        if len(attempts) == 1 or winning_attempt == "exhausted":
+            raise Aborted("test conflict")
+        return SimpleNamespace(write_results=[], commit_time=None)
+
+    monkeypatch.setattr(DocumentReference, "get", get)
+    rpc.commit.side_effect = commit
+    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
+        if winning_attempt == "exhausted":
+            with pytest.raises(RetryError):
+                discard_failed_upload(db, "uid1", "s1", "audio_unreadable")
+        else:
+            discard_failed_upload(db, "uid1", "s1", "audio_unreadable")
+
+    assert len(attempts) >= 2 and attempts[0]
+    if winning_attempt == "refund":
+        (event,) = _refund_events(caplog)
+        assert event["session_id"] == "s1" and event["reason"] == "audio_unreadable"
+        assert event["reservation_month"] == PRIOR and attempts[1]
+    else:
+        assert _refund_events(caplog) == []
+        if winning_attempt == "exhausted":
+            rpc.rollback.assert_called_once()
+        else:
+            assert attempts[1] == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "outcome"),
+    [
+        ("session", "success"),
+        ("session", "already_held"),
+        ("session", "exempt"),
+        ("session", "cap"),
+        ("session", "rollback"),
+        ("interview", "success"),
+        ("interview", "open_exists"),
+        ("interview", "cap"),
+        ("interview", "rollback"),
+    ],
+)
+def test_charge_log_only_for_committed_charge_or_cap_rejection(
+    usage_rpc, monkeypatch, caplog, kind, outcome
+):
+    db, rpc = usage_rpc
+    uid, resource_id = "uid1", "resource1"
+    defaults = LimitDefaults(0, 0) if outcome == "cap" else DEFAULTS
+    monkeypatch.setattr(
+        voice_service.slots, "open_interview_exists", lambda *args: outcome == "open_exists"
+    )
+
+    def get(ref, *, transaction):
+        data = {}
+        if ref.id == resource_id:
+            data = {"uid": uid}
+            if outcome == "already_held":
+                data["charge"] = dict(HELD)
+            elif outcome == "exempt":
+                data["interview_id"] = "i1"
+        return SimpleNamespace(id=ref.id, exists=bool(data), to_dict=lambda: data.copy())
+
+    def events():
+        return [r.fields for r in caplog.records if r.getMessage() == "usage_charge"]
+
+    def commit(*, request, metadata):
+        assert events() == []
+        if outcome == "rollback":
+            raise RuntimeError("test rollback")
+        return SimpleNamespace(write_results=[], commit_time=None)
+
+    def submit():
+        if kind == "session":
+            return transition_session(
+                db, uid, resource_id, transition_plan(to="awaiting_input"), charge=defaults
+            )
+        doc = InterviewDoc(uid=uid, scenario_id="s1", voice="v1", reservation_month=PRIOR)
+        return voice_service.create_interview_reserved(db, uid, resource_id, doc, defaults)
+
+    monkeypatch.setattr(DocumentReference, "get", get)
+    rpc.commit.side_effect = commit
+    with caplog.at_level(logging.INFO, logger="onolys_api.events"):
+        if outcome == "cap":
+            with pytest.raises(ApiError) as error:
+                submit()
+            (event,) = events()
+            expected = (
+                ErrorCode.MONTHLY_CAP_REACHED if kind == "session" else ErrorCode.INTERVIEW_CAP_REACHED
+            )
+            assert error.value.code is event["error_code"] is expected
+            assert event["outcome"] == "error"
+            rpc.commit.assert_not_called()
+        elif outcome == "rollback":
+            with pytest.raises(RuntimeError, match="test rollback"):
+                submit()
+            assert events() == []
+        else:
+            submit()
+            if outcome == "success":
+                (event,) = events()
+                assert event["outcome"] == "success" and "error_code" not in event
+            else:
+                assert events() == []
+        if events():
+            assert event["kind"] == kind and event[f"{kind}_id"] == resource_id
+            assert event["uid_hash"] == log.uid_hash(uid)

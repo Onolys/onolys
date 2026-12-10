@@ -64,8 +64,7 @@ def _replay(doc: IdempotencyDoc, body_hash: str) -> tuple[SessionRef, bool]:
         raise ApiError(
             ErrorCode.CONFLICT,
             detail=(
-                "Idempotency-Key reused with a different request: "
-                f"stored body hash {doc.body_hash[:12]}, new {body_hash[:12]}"
+                f"Idempotency-Key from {doc.created_at.isoformat()} reused for a different request"
             ),
         )
     return SessionRef.model_validate(doc.response.get("session")), True
@@ -78,7 +77,7 @@ def _interview_scenario(db: Db, scenarios: Mapping[str, dict], uid: str, iid: st
     if scenario is None:
         raise ApiError(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"interview {iid} scenario {interview.scenario_id!r} no longer exists",
+            detail=f"scenario for interview {iid} is no longer in the catalog",
         )
     return scenario
 
@@ -176,7 +175,11 @@ def create_session(
     except UnknownPreset as e:
         raise ApiError(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"unknown preset {preset!r} for language {stt_language!r}", exc=e,
+            detail=(
+                f"preset ({len(preset or '')} characters) is unavailable for session creation "
+                f"with a language tag of {len(stt_language)} characters"
+            ),
+            exc=e,
         ) from None
 
     sid = uuid4().hex

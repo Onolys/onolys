@@ -34,7 +34,7 @@ from onolys_api.sessions.state import advance
 from onolys_api.tasks.errors import RetryableError, TaskError
 from onolys_api.tasks.handlers import Handler
 from onolys_api.tasks.runner import TaskContext
-from onolys_api.usage.allowance import Usage
+from onolys_api.usage.allowance import RefundLog, Usage, log_refund
 from onolys_api.utils import constants as c
 from onolys_api.utils import log, paths
 from onolys_api.utils.constants import SESSION_CANCELLED, SESSION_DELETING
@@ -108,19 +108,20 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
     sref = db.client.document(paths.session(sid))
     stref = db.client.document(paths.document(c.SESSION_STATUS_COLLECTION, sid))
 
-    def txn_fn(txn) -> None:
+    def txn_fn(txn) -> RefundLog | None:
         sess = owned(sref, uid, transaction=txn).to_dict() or {}
         if sess.get("state") == SESSION_DELETING:
             if sess.get("discard_code") is None:
                 raise NotFoundError()  # the Delete path owns it
-            return  # our own tombstone from an earlier attempt: resume the cleanup
+            return None  # our own tombstone from an earlier attempt: resume the cleanup
         if sess.get("state") == SESSION_CANCELLED:
             raise ConflictError()  # cancel deletes nothing
         owned(stref, uid, missing_ok=True, transaction=txn)
         iid = sess.get("interview_id")
         iref = db.client.document(paths.document(c.INTERVIEWS_COLLECTION, iid)) if iid else None
         iv = (iref.get(transaction=txn).to_dict() or {}) if iref is not None else {}
-        Usage.session(db, txn, uid, sref, sess).refund(reason=code)  # a rejected file costs nothing
+        usage = Usage.session(db, txn, uid, sref, sess)
+        usage.refund(reason=code)  # a rejected file costs nothing
         now = utcnow()
         stub = upload_failed_stub(uid, code, now)
         txn.set(stref, stub.to_store())  # overwrite: no leftover fields
@@ -129,8 +130,9 @@ def discard_failed_upload(db: Db, uid: str, sid: str, code: str) -> None:
         if iref is not None and iv.get("uid") == uid and iv.get("session_id") == sid:
             state = "ended" if iv.get("state") == "uploaded" else iv.get("state")
             txn.update(iref, {"session_id": None, "state": state})  # the unit links again
+        return usage.refund_log
 
-    in_transaction(db, txn_fn)
+    log_refund(in_transaction(db, txn_fn))
     snap = sref.get()  # cleanup only while OUR tombstone is still there
     data = snap.to_dict() or {}
     if snap.exists and data.get("state") == SESSION_DELETING and data.get("discard_code") == code:
