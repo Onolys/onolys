@@ -36,17 +36,18 @@ def repo(blobs, *, db_factory):
 def seed(repo, settings, n=1, state="running", run_status="running", at=T0, **extra):
     """A session in `state` since `at`; for `running` also its run."""
     sid = sid_of(n)
+    run_id = f"run{n}" if run_status else None
     steps = {"transcribe": StepRecord(status="pending", stt_limit_s=60.0)}
     sessions_docs.create_session(repo,
         UID, sid,
         SessionDoc(uid=UID, state=state, step="transcribe", steps=steps, created_at=at,
-                   updated_at=at, stage_started_at=at, **extra),
+                   updated_at=at, stage_started_at=at, first_run_id=run_id, **extra),
         SessionStatusDoc(uid=UID, state=state, progress=50, updated_at=at),
     )  # fmt: skip
-    if run_status:
+    if run_id is not None:
         run_docs.create_run(repo,
-            UID, sid, f"run{n}",
-            RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=UID, session_id=sid, run_id=f"run{n}", status=run_status),
+            UID, sid, run_id,
+            RunDoc(change_goal="", clinician_speaker="S1", language="en", transcript_sha256="test-hash", uid=UID, session_id=sid, run_id=run_id, status=run_status),
         )  # fmt: skip
     return sid
 

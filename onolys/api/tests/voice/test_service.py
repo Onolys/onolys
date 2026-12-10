@@ -735,16 +735,16 @@ def test_interview_transition_stores_refunded_and_blocks_linking(repo):
         repo, alice, stale, _iv(alice, state="live", duration_s=20.0, seen_at=t0)
     )
     now = t0 + timedelta(seconds=15)
-    rule = (now, 30.0)
+    settlement = (now, Settings(env="test", ai_abandon_count_seconds=30))
     assert voice_service.transition_interview(
-        repo, alice, short, ("created", "live"), "ended", None, rule
+        repo, alice, short, ("created", "live"), "ended", settlement=settlement
     ).refunded
     assert not voice_service.transition_interview(
-        repo, alice, long_, ("created", "live"), "ended", None, rule
+        repo, alice, long_, ("created", "live"), "ended", settlement=settlement
     ).refunded
     # connected relay: 20 s recorded + 15 s since the last checkpoint = 35 s -> not refunded
     assert not voice_service.transition_interview(
-        repo, alice, stale, ("created", "live"), "ended", None, rule
+        repo, alice, stale, ("created", "live"), "ended", settlement=settlement
     ).refunded
     assert interview_docs.get_interview(repo, alice, short).refunded is True
 
@@ -817,10 +817,11 @@ def test_concurrent_interview_creates_reserve_exactly_once(repo):
 
 def test_short_interview_refund_has_no_cap(repo):
     alice = f"alice-{uuid.uuid4().hex[:8]}"
+    settlement = (NOW, Settings(env="test", ai_abandon_count_seconds=30))
     for _ in range(5):
         iid = uuid.uuid4().hex
         interview_docs.create_interview(repo, alice, iid, _iv(alice))
         done = voice_service.transition_interview(
-            repo, alice, iid, ("created", "live"), "abandoned", None, (NOW, 30.0)
+            repo, alice, iid, ("created", "live"), "abandoned", settlement=settlement
         )
         assert done.refunded
