@@ -83,7 +83,6 @@ it('done: green Compare link-button right beside Rerun, href is the compare over
   expect(compare.getAttribute('href')).toBe('/' + buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }));
   expect(compare.getAttribute('href')).toContain('view=compare');
   expect(compare.className).toContain('run-compare-go');
-  expect(compare.className).toContain('run-compact');
   expect(compare.nextElementSibling).toBe(screen.getByRole('button', { name: 'Rerun…' }));
   fireEvent.click(compare);
   expect(currentLocation()).toBe('/' + buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }));

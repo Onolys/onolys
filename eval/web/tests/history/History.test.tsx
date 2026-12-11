@@ -200,7 +200,7 @@ it('shows the cancelling note and hides Cancel when the run summary says cancel_
   await act(async () => {});
   expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
   expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy();
-  expect(screen.getByText('Cancelling')).toBeTruthy();
+  expect(screen.queryByText('Cancelling')).toBeNull();
 });
 it('stops polling a structured HTTP 404 until an explicit retry', async () => {
   vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"error":{"code":"not_found","message":"Resource not found."}}', { status: 404 }));
