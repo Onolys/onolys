@@ -129,7 +129,9 @@ class Env:
                     ),
                 ),
                 "detect-clinician": HANDLER_SPECS["detect-clinician"].bind(
-                    make_detect_clinician_handler(lambda _session: self.llm, code_version="test"),
+                    make_detect_clinician_handler(
+                        lambda _session: (self.llm, "chat"), code_version="test",
+                    ),
                 ),
             },
             advance=advance,
