@@ -92,7 +92,7 @@ def test_failed_run_exposes_error_code_in_summary_and_detail(services):
     assert detail(c, rid)["error_code"] == ErrorCode.ENQUEUE_FAILED.code
 
 
-def test_enqueue_failure_logs_code_and_class_without_provider_text(services, caplog):
+def test_preparation_enqueue_failure_leaves_run_queued_and_logs_only_code_and_class(services, caplog):
     import logging
 
     def boom(*args, **kwargs):
@@ -102,8 +102,8 @@ def test_enqueue_failure_logs_code_and_class_without_provider_text(services, cap
     c = client(services=services)
     with caplog.at_level(logging.ERROR):
         rid, _ = make_run(c)
-    assert detail(c, rid)["status"] == "failed"
-    (record,) = (r for r in caplog.records if r.getMessage() == "tick_enqueue_failed")
+    assert detail(c, rid)["status"] == "queued"
+    (record,) = (r for r in caplog.records if r.getMessage() == "preparation_enqueue_failed")
     assert record.fields == {
         "eval_run_id": rid, "exc_class": "PermissionError", "error_code": ErrorCode.ENQUEUE_FAILED,
     }

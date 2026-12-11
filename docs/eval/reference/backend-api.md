@@ -51,6 +51,7 @@ The Firebase user owns each upload and run. Only the upload owner can read or mu
 | `GET` | `/v1/compare/turn` | Read saved human and engine output for a turn. |
 | `GET` | `/v1/engine/changelog` | Read engine release notes, with exclusive `after` and inclusive `upto` bounds. |
 | `POST` | `/tasks/cell` | Execute an admitted cell. |
+| `POST` | `/tasks/prepare` | Pin launch inputs and make its saved runs ready to schedule. |
 | `POST` | `/tasks/tick` | Update a run and admit eligible cells. |
 | `POST` | `/tasks/sweep` | Reconcile stale work in bounded batches. |
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
@@ -79,7 +80,8 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 - The signed recording upload accepts up to 300 MiB. Upload to the returned URL with its required headers, then call `complete`. Optional audio gold goes in the signed-target request. The signed URL expires after 15 minutes. The browser allows a separate 12-minute transfer budget for the direct storage PUT.
 - A multipart request allows up to 1 MiB each for transcript and gold, plus up to 64 KiB for framing and fields. The JSON body limit is 1 MiB plus 64 KiB. Exceeding a limit yields `413`. Use a signed target for recordings.
 - When transcript language is omitted, eval uses the transcript language when available and `auto` otherwise. Conflicting roles for the same speaker return `422 invalid_parameters`. Speaker confirmation can fill in missing roles.
-- A launch returns `launch_id` and `runs`. A matching active or done run returns `409 conflict` with the matching runs in `matches`, unless the caller sets `allow_duplicates`. The execution grid accepts one or three repeats and up to 499 units.
+- A launch returns `200` with `launch_id` and its queued `runs` after saving the run records. The worker imports and validates the inputs before scheduling model calls. Input preparation errors appear on the same records as `failed` with an `error_code`. An upload must already be ready when the launch is submitted.
+- Preparation checks the pinned inputs against matching active or done runs. If it finds a duplicate, it saves `conflict` on the requested runs and queues no model calls. An identical request submitted shortly afterward returns `409 conflict` with the current matches in `matches`. A request with `allow_duplicates` can repeat the work intentionally. The execution grid accepts one or three repeats and up to 499 units.
 - For a labeled run, the gold and selected transcript span must match.
 
 ## Submission deadline and deletion

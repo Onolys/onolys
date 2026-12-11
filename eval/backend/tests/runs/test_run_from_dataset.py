@@ -4,9 +4,10 @@ from copy import deepcopy
 
 import pytest
 from helpers.app import client
-from helpers.runs import SEL2, queued, start
+from helpers.runs import SEL2, preparation_error, queued, start
 from helpers.uploads import gold, transcript
 from onolys_api.external.gcs.local import LocalBlobStore
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.canonical import canonical_sha256
 
 from onolys_eval_backend.uploads.common import read_json, write_json
@@ -117,8 +118,8 @@ def test_dataset_session_without_gold_still_runs(services):
     assert run["engine"] == "miti" and run["completed_units"] == 0
 
 
-@pytest.mark.parametrize(("mode", "status"), [("published", 200), ("changed", 422), ("missing", 422)])
-def test_dataset_run_verifies_the_published_gold(services, mode, status):
+@pytest.mark.parametrize("mode", ["published", "changed", "missing"])
+def test_dataset_run_verifies_the_published_gold(services, mode):
     manifest_path = "datasets/synthetic/manifest.json"
     gold_path = "datasets/synthetic/one/gold.json"
     raw_gold = read_json(services.datasets, gold_path)
@@ -131,7 +132,12 @@ def test_dataset_run_verifies_the_published_gold(services, mode, status):
         raw_gold["parse"]["method"] = "auto+override"
         write_json(services.datasets, gold_path, raw_gold)
     response = start(client(services=services))
-    assert response.status_code == status, response.text
+    if mode == "published":
+        assert response.status_code == 200, response.text
+        assert len(queued(services)) == 1
+    else:
+        preparation_error(services, response, ErrorCode.INVALID_PARAMETERS)
+        assert queued(services) == []
 
 
 def test_empty_published_gold_map_keeps_a_session_transcript_only(services):

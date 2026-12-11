@@ -3,7 +3,15 @@
 import pytest
 from helpers.app import AUTH, client
 from helpers.repository import list_runs
-from helpers.runs import SEL1, SEL2, SELECTION_JEV, add_second_session, queued, start
+from helpers.runs import (
+    SEL1,
+    SEL2,
+    SELECTION_JEV,
+    add_second_session,
+    preparation_error,
+    queued,
+    start,
+)
 from helpers.uploads import transcript
 from onolys_api.utils.error_codes import ErrorCode
 
@@ -81,9 +89,8 @@ def test_detection_rejects_one_speaker_label_for_two_gold_roles(services):
     data["turns"][1]["speaker"] = data["turns"][0]["speaker"]
     write_json(services.datasets, "datasets/synthetic/one/transcript.json", data)
     response = start_detect(client(services=services))
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
-    assert list_runs(services.repository) == {} and queued(services) == []
+    preparation_error(services, response, ErrorCode.TRANSCRIPT_INVALID)
+    assert queued(services) == []
 
 
 def test_chat_jev_kind_mismatch_is_still_422_for_coding(services):
@@ -109,6 +116,7 @@ def test_max_units_applies_to_detection(services):
 def test_duplicate_check_covers_detection_and_keeps_kinds_apart(services):
     c = client(services=services)
     assert start_detect(c).status_code == 200
+    preparation_error(services, start_detect(c), ErrorCode.CONFLICT)
     again = start_detect(c)
     assert again.status_code == 409, again.text
     (match,) = again.json()["error"]["matches"]

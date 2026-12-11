@@ -4,27 +4,33 @@ Run refs are embedded (no units subcollection). The doc is bounded by `MAX_UNITS
 most `CELL_MAX_ATTEMPTS` attempts, which stays well under Firestore's 1 MiB document limit.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from google.cloud.firestore import DELETE_FIELD
 from onolys_api.external.firestore.doc import Doc
 from onolys_api.external.firestore.store import (
     Db,
     NotFoundError,
     get_unowned_doc,
     in_transaction,
+    load,
     query_unowned,
     update_unowned_doc,
 )
+from onolys_api.utils.error_codes import ErrorCode
 from pydantic import ConfigDict
 
 from onolys_eval_backend.access import owned_by
 from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
     DELETE_MAX_ATTEMPTS,
+    PREPARATION_CONFLICT_TTL_S,
+    PREPARATION_MAX_ATTEMPTS,
     TERMINAL_RUN_STATES,
     ZERO_USAGE,
     ModelKind,
 )
+from onolys_eval_backend.errors import failed_update
 
 
 class _Record(Doc):
@@ -161,6 +167,14 @@ def pending_delete_attempt(run: dict, at: str) -> int | None:
     return attempt if attempt <= delete_limit(run) else None
 
 
+def _new_run_data(data):
+    """Use Firestore's sortable creation timestamp."""
+    saved = dict(data)
+    if isinstance(saved.get("created_at"), str):
+        saved["created_at"] = datetime.fromisoformat(saved["created_at"])
+    return saved
+
+
 class RunOps:
     """Mixed into the repository; uses its `db` and `runs`."""
 
@@ -169,12 +183,104 @@ class RunOps:
         from google.api_core.exceptions import AlreadyExists
 
         try:
-            saved = dict(data)
-            if isinstance(saved.get("created_at"), str):
-                saved["created_at"] = datetime.fromisoformat(saved["created_at"])
-            self.runs.document(run_id).create(saved)
+            self.runs.document(run_id).create(_new_run_data(data))
         except AlreadyExists as exc:
             raise ValueError('Run already exists') from exc
+
+    def create_groups(self, docs):
+        """Register all runs of a new launch atomically before returning their IDs."""
+        batch = self.db.client.batch()
+        for rid, doc in docs.items():
+            batch.create(self.runs.document(rid), _new_run_data({**doc, "eval_run_id": rid}))
+        batch.commit()
+
+    def get_runs(self, run_ids):
+        """Load the saved run settings for one launch in a batch read."""
+        refs = [self.runs.document(rid) for rid in run_ids]
+        return {snap.id: load(_Record, snap).model_dump(mode="json", exclude={"id"})
+                for snap in self.db.client.get_all(refs) if snap.exists}
+
+    def recent_preparation_conflict(self, request_key, at):
+        """Find an exact duplicate already established by a recent preparation attempt."""
+        page = query_unowned(
+            self.db, self.runs.id, _Record,
+            where=(("preparation_conflict.key", "==", request_key),),
+            projection=("preparation_conflict",),
+        )
+        cutoff = datetime.fromisoformat(at) - timedelta(seconds=PREPARATION_CONFLICT_TTL_S)
+        return sorted({
+            key for doc in page.items
+            if datetime.fromisoformat(doc.preparation_conflict["at"]) > cutoff
+            for key in doc.preparation_conflict["dedupe_keys"]
+        })
+
+    def claim_preparation(self, launch_id, owner, at, until):
+        """Take a bounded lease, fencing a task whose delivery expired."""
+        ref = self.runs.document(launch_id)
+
+        def claim(transaction):
+            doc = ref.get(transaction=transaction).to_dict() or {}
+            prep = doc.get("preparation")
+            if not prep or prep.get("lease_until", "") > at:
+                return None
+            # A repeated worker crash is converted to a saved failure on the next delivery.
+            attempt = min(prep["attempt"] + 1, PREPARATION_MAX_ATTEMPTS + 1)
+            transaction.update(ref, {
+                "preparation.owner": owner, "preparation.lease_until": until,
+                "preparation.attempt": attempt,
+            })
+            return {**doc, "preparation": {**prep, "attempt": attempt}}
+
+        return in_transaction(self.db, claim)
+
+    def finish_preparation(self, launch_id, owner, *, updates=None, error=None):
+        """Apply pinned inputs or a saved failure to every run under the current lease."""
+        ref = self.runs.document(launch_id)
+
+        def finish(transaction):
+            leader = ref.get(transaction=transaction).to_dict() or {}
+            prep = leader.get("preparation")
+            if not prep or prep.get("owner") != owner:
+                return []
+            if updates is None and error is None:
+                transaction.update(ref, {
+                    "preparation.owner": DELETE_FIELD, "preparation.lease_until": DELETE_FIELD,
+                })
+                return []
+            refs = [self.runs.document(rid) for rid in prep["run_ids"] if rid != launch_id]
+            docs = {snap.id: snap.to_dict() for snap in self.db.client.get_all(
+                refs, transaction=transaction) if snap.exists} if refs else {}
+            docs[launch_id] = leader
+            at = _utc_iso()
+            code, conflicts = error, []
+            if updates and not prep["request"]["allow_duplicates"]:
+                keys = sorted({fields["dedupe_key"] for fields in updates.values()})
+                if any(self.find_duplicate_runs(key, transaction=transaction) for key in keys):
+                    code, conflicts = ErrorCode.CONFLICT, keys
+            ready = []
+            for rid in prep["run_ids"]:
+                if (doc := docs.get(rid)) is None:
+                    continue
+                fields = {"preparation_id": DELETE_FIELD, "last_tick_at": at}
+                if doc["cancel_requested"]:
+                    fields.update(status="cancelled", finished_at=at,
+                                  cancelled_units=doc["total_units"],
+                                  completed_units=doc["total_units"])
+                elif code is not None:
+                    fields.update(failed_update(code), finished_at=at)
+                else:
+                    fields.update(updates[rid])
+                    ready.append(rid)
+                if rid == launch_id:
+                    fields["preparation"] = DELETE_FIELD
+                    if conflicts:
+                        fields["preparation_conflict"] = {
+                            "key": prep["request_key"], "at": at, "dedupe_keys": list(conflicts),
+                        }
+                transaction.update(self.runs.document(rid), fields)
+            return ready
+
+        return in_transaction(self.db, finish)
 
     def get_run(self, run_id):
         """Read the saved fields as JSON-ready data, or None if the run is missing."""
@@ -244,7 +350,7 @@ class RunOps:
 
         return in_transaction(self.db, finish)
 
-    def find_duplicate_runs(self, dedupe_key: str) -> list[dict]:
+    def find_duplicate_runs(self, dedupe_key: str, *, transaction=None) -> list[dict]:
         """Find active or completed runs with the same execution settings."""
         fields = ("combo_key", "engine", "status", "created_at", "engine_version")
         page = query_unowned(
@@ -254,6 +360,7 @@ class RunOps:
                 ("status", "in", sorted({*ACTIVE_RUN_STATES, "done"})),
             ),
             projection=fields,
+            transaction=transaction,
         )
         return [
             {"run_id": doc.id, **doc.model_dump(mode="json", include=set(fields))}
