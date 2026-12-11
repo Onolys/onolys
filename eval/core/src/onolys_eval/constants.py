@@ -1,5 +1,6 @@
 """Evaluation defaults, engine capabilities, and eval limits."""
 from functools import cache
+from typing import Literal
 
 from onolys_engine import Engine
 
@@ -9,6 +10,12 @@ IDENTIFIER_PATTERN = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # dataset ids: lowercase words
 COUNT_TOLERANCE = 0.6  # lines, inclusive
 GLOBAL_TOLERANCE = 0.4  # points, inclusive
 UPLOAD_WORKERS = 16
+RunTask = Literal["coding", "clinician_detection"]
+CODING_TASK: RunTask = "coding"
+DETECTION_TASK: RunTask = "clinician_detection"
+DATASET_TRANSCRIPT = "transcript.json"
+DATASET_GOLD = "gold.json"
+DATASET_AUDIO = "raw/audio.mp3"
 
 
 @cache

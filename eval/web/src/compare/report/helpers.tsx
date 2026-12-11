@@ -39,16 +39,10 @@ const PERCENT = new Set(['clinician_detection_accuracy', 'globals_exact', 'line_
 export function fmtRow(row: ReportRow): string {
   if (row.value === null) return 'n/a';
   if (PERCENT.has(row.metric)) return pct(row.value);
-  if (row.metric === 'detection_item') return `${row.value}/${row.n}`;
   if (row.metric === 'detection_cost') return usd(row.value, 6);
   if (row.metric === 'ops_cost') return usd(row.value);
   if (row.metric === 'ops_time') return seconds(row.value);
   return String(round2(row.value));
-}
-
-/** Skip best marks for per-session detection counts and costs, which depend on repeat coverage. */
-export function hasBestMark(row: ReportRow): boolean {
-  return row.best && row.metric !== 'detection_item' && (row.metric !== 'detection_cost' || !row.session);
 }
 
 /**
@@ -66,7 +60,7 @@ export function pivotRows(rows: ReportRow[], combos: ComboLegendEntry[], o: { it
     for (let k = 2; cells.has(at(key, r.combo)); k++) key = `${base.key}#${k}`;
     if (!items.some(i => i.key === key)) items.push({ key, label: base.label });
     const usable = !r.na && r.value !== null;
-    const note = [usable ? o.note?.(r) : null, usable && r.metric !== 'detection_item' ? (r.of > 0 ? `${r.n} of ${r.of} paired` : `n=${r.n}`) : r.na?.reason, usable && hasBestMark(r) ? '★ best' : null].filter(Boolean).join(' · ');
+    const note = [usable ? o.note?.(r) : null, usable ? (r.of > 0 ? `${r.n} of ${r.of} paired` : `n=${r.n}`) : r.na?.reason, usable && r.best ? '★ best' : null].filter(Boolean).join(' · ');
     cells.set(at(key, r.combo), { value: usable ? r.value : null, text: usable ? fmtRow(r) : 'n/a', note: note || undefined, na: !usable });
   }
   const present = new Set(rows.map(r => r.combo));

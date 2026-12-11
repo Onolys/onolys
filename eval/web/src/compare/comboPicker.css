@@ -1,8 +1,9 @@
 .compare-picker { margin-block: .75rem; min-width: 0; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-sm); }
 .compare-picker p { margin: 0 0 .75rem; }
-.compare-picker .picker-human-swatch { width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid var(--foreground); background: var(--background); flex: none; }
-.compare-picker .ui-toggle-chip { gap: .45rem; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
-.compare-picker .ui-toggle-chip[aria-pressed="true"] { background: var(--selected); border-color: var(--primary); }
-.compare-picker .ui-toggle-chip:disabled { cursor: default; }
-.compare-picker .ui-toggle-chip:has(.picker-fail) { background: var(--muted); color: var(--muted-foreground); border-style: dashed; border-color: var(--border); }
+.compare-choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.compare-choice { display: inline-flex; align-items: center; gap: .45rem; max-width: 100%; padding: .35rem .55rem; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; cursor: pointer; }
+.compare-choice [role="checkbox"] { flex: none; }
+.compare-choice:has([aria-checked="true"]) { background: var(--selected); border-color: var(--primary); }
+.compare-choice:has([disabled]) { cursor: default; }
+.compare-choice:has([disabled][aria-checked="false"]) { color: var(--muted-foreground); }
 .compare-picker .picker-fail { font-size: .75rem; font-weight: 500; }

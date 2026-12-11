@@ -3,15 +3,16 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Checkbox, DataTable, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, NOTE, SearchFilterBar, SlowStartNotice, useSearchFilter, type Column, type FilterColumn } from '@ds';
 import { CancelRunDialog, CancellationNote, canCancelRun, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
-import { canCompareRun, inputName, PartialBadge, partialStatusText, runName } from '../run/RunStatus';
+import { canCompareRun, inputName, PartialBadge, partialStatusText, runName, RunProgressBadge, runProgressText } from '../run/RunStatus';
 import { canDeleteRun, DeleteRunsDialog, isDeleting } from '../run/DeleteRunsDialog';
 import { savedConfiguration } from '../run/RunConfigDialog';
 import './history.css';
 import { useEvalNavigate } from '../compare/CompareLink';
 import { apiKey, runDirectoryKey, type RunDirectory } from '../queries';
+import { comparisonIssue } from '../compare/eligibility';
 import { engineVersionLabel } from '../run/engineVersion';
 import { useRerun } from '../run/useRerun';
-import { MAX_COMPARE_COMBOS, POLL_MS, isActiveStatus } from '../constants';
+import { POLL_MS } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
 import type { EvalApi, RunSummary } from '../api';
 import { isDetection } from '../tasks';
@@ -19,7 +20,7 @@ import { isDetection } from '../tasks';
 /** Show a deletion’s outcome or the current progress of evaluation work. */
 function statusLabel(run: RunSummary): string {
   if (run.status === 'deleting') return run.delete_error ? 'Deletion failed' : 'Deleting';
-  if (run.cancel_requested && isActiveStatus(run.status)) return 'cancelling';
+  if (isActiveRun(run)) return runProgressText(run);
   if (run.status === 'cancelled') return run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed';
   return partialStatusText(run) ?? run.status;
 }
@@ -55,13 +56,10 @@ function userLabels(runs: readonly RunSummary[]) {
   return labels;
 }
 
-/** Show completed and running unit counts alongside the badge while work is active. */
+/** Show active progress in one badge and retain detail for partial and cancelled runs. */
 function HistoryStatus({ run }: { run: RunSummary }) {
-  return <>
-    {run.status === 'partial' ? <PartialBadge run={run} short /> : <Badge variant="outline">{statusLabel(run)}</Badge>}
-    {isActiveRun(run) && <span className="block text-sm text-muted-foreground">{run.done_units} of {run.total_units} units done{run.running_units ? `, ${run.running_units} running` : ''}</span>}
-    <CancellationNote run={run} />
-  </>;
+  if (isActiveRun(run)) return <><RunProgressBadge run={run} /><CancellationNote run={run} /></>;
+  return run.status === 'partial' ? <PartialBadge run={run} short /> : <Badge variant="outline">{statusLabel(run)}</Badge>;
 }
 
 declare const __EVAL_MODEL_LABELS__: Readonly<Record<string, string>>;
@@ -150,7 +148,7 @@ function RunActions({ run, onOpen, onCompare, onRerun, rerunPending, onDialog }:
   };
 
   return <DropdownMenu>
-    <DropdownMenuTrigger ref={trigger} className="history-action rounded-md hover:bg-accent focus-visible:ring-inset focus-visible:ring-offset-0" aria-label={`Actions for ${runName(run)}`}>
+    <DropdownMenuTrigger ref={trigger} className="rounded-md hover:bg-accent focus-visible:ring-inset focus-visible:ring-offset-0" aria-label={`Actions for ${runName(run)}`}>
       <Ellipsis className="size-4" aria-hidden="true" />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" onClick={event => event.stopPropagation()} onCloseAutoFocus={event => {
@@ -218,15 +216,14 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     finally { setRetrying(false); }
   };
   const { query, setQuery, filterSpecs, visible } = useSearchFilter(runs, historyColumns, filtersFor(historyColumns, users),
-    run => [JSON.stringify(savedConfiguration(run)), engineVersionLabel(run.engine_version), shortEngineSha(run), ...Object.values(modelLabels(run.combo))].join(' '),
+    run => [run.status, JSON.stringify(savedConfiguration(run)), engineVersionLabel(run.engine_version), shortEngineSha(run), ...Object.values(modelLabels(run.combo))].join(' '),
     { initialSelections: { user: [MY_RUNS] } });
   // A run can be ticked when it can be compared or deleted. Compare and Delete then check the whole selection.
   const selectDisabled = (run: RunSummary) => canCompareRun(run) || canDeleteRun(run) ? undefined : isDeleting(run) ? 'Deletion in progress' : 'No finished results';
   const selectedRuns = runs.filter(run => selected.includes(run.run_id));
   const selectedRunIds = new Set(selectedRuns.map(run => run.run_id));
   const selection = selected.filter(id => selectedRunIds.has(id));
-  const compareReason = !selectedRuns.every(canCompareRun) ? 'Some selected runs have no finished results'
-    : selectedRuns.length > MAX_COMPARE_COMBOS ? `Compare up to ${MAX_COMPARE_COMBOS} runs` : undefined;
+  const compareReason = comparisonIssue(selectedRuns);
   const deleteReason = !selectedRuns.every(canDeleteRun) ? 'Only your finished runs can be deleted' : undefined;
   const columns: Column<RunSummary>[] = [
     { key: 'select', header: '', srHeader: 'Select', width: '4%', compact: true, value: () => null, sortable: false, render: run => {
@@ -252,9 +249,9 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {list.data && <>
       {runs.length > 0 && <div className="history-compare">
-        <Button type="button" size="xs" className="history-action" disabled={!selection.length || Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate({ view: 'compare', runs: selection })}>Compare</Button>
+        <Button type="button" size="xs" disabled={!selection.length || Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate({ view: 'compare', runs: selection })}>Compare</Button>
         {compareReason && <span id="history-compare-reason" className="text-xs text-muted-foreground">{compareReason}</span>}
-        <Button type="button" size="xs" className="history-action" variant="outline" disabled={!selection.length || Boolean(deleteReason)} title={deleteReason} aria-describedby={deleteReason ? 'history-delete-reason' : undefined} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
+        <Button type="button" size="xs" variant="outline" disabled={!selection.length || Boolean(deleteReason)} title={deleteReason} aria-describedby={deleteReason ? 'history-delete-reason' : undefined} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
         {deleteReason && <span id="history-delete-reason" className="text-xs text-muted-foreground">{deleteReason}</span>}
         <span className={NOTE} aria-live="polite">{selection.length} selected</span>
       </div>}

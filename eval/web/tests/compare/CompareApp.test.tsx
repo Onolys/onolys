@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ApiError, createEvalApi } from '@/api';
+import { ApiError, createEvalApi, type RunSummary } from '@/api';
 import { CompareApp } from '@/compare/CompareApp';
 import type { Report, ReportMeta, ReportRow, ReportSection } from '@/compare/report/types';
 import { parseCompareUrl } from '@/compare/compareUrl';
@@ -19,20 +19,16 @@ const withMeta = (patch: (meta: ReportMeta) => void): Report => { const report =
 const discovered = {evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]};
 const api = () => ({...createEvalApi('',vi.fn()), compareReports:vi.fn().mockResolvedValue(discovered), run:vi.fn().mockRejectedValue(new Error('detail unavailable')), compareReport:vi.fn(async(_r:string[],id:string)=>reportFixture(id==='more-analysis'?'analysis':id as 'overview')), compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'})});
 const calls = (client:ReturnType<typeof api>, id:string) => client.compareReport.mock.calls.filter(c=>c[1]===id);
-it('renders the overview header and cohorts',async()=>{
+it('renders the task and engine summary with the saved partial progress',async()=>{
  const partial=withMeta(meta=>{meta.header.progress={done_units:11,total_units:15};Object.assign(meta.coverage,{eval_status:'partial',runs_done:3,runs_total:8});meta.session_labels.s1='First interview';meta.excluded=[{session_id:'s1',combo_key:null,reason:'cancelled'}];});
  const client={...api(),compareReport:vi.fn().mockResolvedValue(partial)};
  render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
  expect(screen.getByRole('status').textContent).toContain('Loading');
  await screen.findByRole('heading',{name:'Compare runs'});
- expect(screen.getByText('2 runs compared')).toBeTruthy();
- expect(screen.getByText('All 10 counts')).toBeTruthy();
- expect(screen.getByText('4 globals')).toBeTruthy();
+ expect(screen.getByText('Task')).toBeTruthy();
+ expect(screen.getByText('Engine + version')).toBeTruthy();
  expect(screen.getByText(/Partial — 11 of 15 runs done/)).toBeTruthy();
- expect(screen.getByText('3 of 8 runs done')).toBeTruthy();
- expect(screen.getByText('First interview: cancelled')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Back to history'}).getAttribute('href')).toBe('/?view=history');
- expect(screen.getByText('20 of 20 complete')).toBeTruthy();
 });
 it('draws the overview through its report and fetches only that report on load',async()=>{
  const client=api();render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
@@ -96,10 +92,10 @@ it('retries an overview failure and uses the report model when saved details omi
  expect((await screen.findByRole('alert')).textContent).toContain('temporary');
  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
  const combo = overview().meta.combos[0];
- expect(await screen.findByRole('button',{name:new RegExp(combo.label)})).toBeTruthy();
+ expect(await screen.findByRole('checkbox',{name:new RegExp(combo.label)})).toBeTruthy();
  expect(client.run).not.toHaveBeenCalled();
 });
-it('uses saved progress for the cancelled partial badge while retaining AI coverage',async()=>{
+it('uses saved progress for the cancelled partial badge',async()=>{
  const cancelled_at='2026-11-25T01:00:00Z';
  const partial=withMeta(meta=>{meta.header.progress={done_units:11,total_units:15};Object.assign(meta.coverage,{eval_status:'partial',cancelled_at,runs_done:7,runs_total:10});});
  const client={...api(),compareReport:vi.fn().mockResolvedValue(partial)};
@@ -107,7 +103,6 @@ it('uses saved progress for the cancelled partial badge while retaining AI cover
  await screen.findByRole('heading',{name:'Compare runs'});
  const badge=view.container.querySelector('[data-partial-badge]')!;
  expect(badge.textContent).toContain(`Partial — cancelled at ${new Date(cancelled_at).toLocaleString()}, 11 of 15 runs done`);
- expect(screen.getByText('7 of 10 runs done')).toBeTruthy();
 });
 it('rejects malformed report payloads with local Retry and keeps other tabs usable',async()=>{
  const lines=structuredClone(linesFixture);let lineAttempts=0;
@@ -150,6 +145,49 @@ it('renders the combo picker once above the tabs on every tab and uses a wrappin
  expect(screen.getByRole('tab',{name:'Deep dive'}).getAttribute('aria-controls')).toBe('compare-panel');
  expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('compare-tab-deep-dive');
 });
+
+it('offers unvisited finished runs and disables choices with no session shared by the full selection', async () => {
+ const [first, second] = runs;
+ const summary = (id: string, name: string, sessions: string[], patch: Partial<RunSummary> = {}) => ({
+  run_id: id, name, input: { dataset_id: 'saved', session_ids: sessions }, task: 'coding',
+  status: 'done', done_units: 1, failed_units: 0, engine: 'miti', engine_version: 5,
+  combo: { model: 'example', tier: 'standard', effort: 'low' }, ...patch,
+ }) as RunSummary;
+ const directory = [
+  summary(first, 'First', ['s1', 's2']),
+  summary(second, 'Second', ['s1'], { engine: 'oneshot-single', engine_version: 6, repeats: 3 }),
+  summary('third', 'Third', ['s2']),
+  summary('other-task', 'Other task', ['s1'], { task: 'clinician_detection' }),
+  summary('other-source', 'Other source', ['s1'], { input: { dataset_id: 'other', session_ids: ['s1'] } }),
+  summary('active', 'Active', ['s1'], { status: 'running' }),
+ ];
+ const client = {
+  ...api(),
+  runs: vi.fn().mockResolvedValue({ runs: directory }),
+  compareReport: vi.fn(async (ids: string[]) => withMeta(meta => {
+   meta.run_ids = ids;
+   meta.combos = meta.combos.filter(combo => ids.includes(combo.combo_key));
+  })),
+ };
+ const navigate = vi.fn();
+ const view = render(<CompareApp api={client} state={state('overview', [first])} navigate={navigate} />);
+ const secondChoice = await screen.findByRole('checkbox', { name: /^Second/ });
+ const choice = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+ expect(secondChoice).toHaveProperty('disabled', false);
+ expect(choice('Third')).toHaveProperty('disabled', false);
+ expect(choice('Other task')).toHaveProperty('disabled', true);
+ expect(choice('Other source')).toHaveProperty('disabled', true);
+ expect(screen.queryByRole('checkbox', { name: /^Active/ })).toBeNull();
+ fireEvent.click(secondChoice);
+ expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ runs: [first, second] }));
+ view.rerender(<CompareApp api={client} state={state('overview', [first, second])} navigate={navigate} />);
+ expect(choice('Third')).toHaveProperty('disabled', true);
+ fireEvent.click(choice('Third'));
+ expect(navigate).toHaveBeenCalledTimes(1);
+ fireEvent.click(choice('Second'));
+ expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ runs: [first] }));
+});
+
 it('shows the picker chips on every tab',async()=>{
  const client={...api(),compareLines:vi.fn().mockResolvedValue(structuredClone(linesFixture)),compareGlobals:vi.fn().mockResolvedValue({sessions:[]})};
  const view=render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
@@ -157,7 +195,7 @@ it('shows the picker chips on every tab',async()=>{
  for(const tab of ['overview','deep-dive','more-analysis','lines','global']){
   view.rerender(<CompareApp api={client} state={{...state(tab),session:linesFixture.session_id}} navigate={vi.fn()}/>);await act(async()=>{});
   const group=screen.getByRole('group',{name:'Runs to compare'});
-  expect(within(group).getAllByRole('button')).toHaveLength(overview().meta.combos.length+1);
+  expect(within(group).getAllByRole('checkbox')).toHaveLength(overview().meta.combos.length);
  }
 });
 
@@ -241,9 +279,9 @@ it('refetches a narrowed cohort, keeps deselected chips and reuses the restored 
  const navigate=vi.fn();
  const view=render(<CompareApp api={client} state={state()} navigate={navigate}/>);
  const group=await screen.findByRole('group',{name:'Runs to compare'});
- const firstChip=()=>within(screen.getByRole('group',{name:'Runs to compare'})).getByRole('button',{name:/same model \(engine-v1\)/});
- const secondChip=()=>within(screen.getByRole('group',{name:'Runs to compare'})).getByRole('button',{name:/same model \(engine-v2\)/});
- expect(within(group).getAllByRole('button').map(chip=>chip.getAttribute('aria-pressed'))).toEqual(['true','true','true']);
+ const firstChip=()=>within(screen.getByRole('group',{name:'Runs to compare'})).getByRole('checkbox',{name:/same model \(engine-v1\)/});
+ const secondChip=()=>within(screen.getByRole('group',{name:'Runs to compare'})).getByRole('checkbox',{name:/same model \(engine-v2\)/});
+ expect(within(group).getAllByRole('checkbox').map(chip=>chip.getAttribute('aria-checked'))).toEqual(['true','true']);
  expect(screen.getByText('paired on 1 of 2 sessions')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Back to history'})).toBeTruthy();
  expect(client.run).not.toHaveBeenCalled();
@@ -253,14 +291,14 @@ it('refetches a narrowed cohort, keeps deselected chips and reuses the restored 
  await screen.findByRole('heading',{name:'Compare - Synthetic lines'});
  expect(client.compareReport).toHaveBeenLastCalledWith([second],'overview',expect.any(AbortSignal));
  expect(screen.queryByText(/paired on/)).toBeNull();
- expect(firstChip().getAttribute('aria-pressed')).toBe('false');
- expect(within(group).getByRole('button',{name:/same model$/})).toHaveProperty('disabled',true);
+ expect(firstChip().getAttribute('aria-checked')).toBe('false');
+ expect(within(group).getByRole('checkbox',{name:/same model$/})).toHaveProperty('disabled',true);
  expect(client.run).toHaveBeenCalledWith(second,expect.any(AbortSignal));
  fireEvent.click(firstChip());
  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs:[second,first]}));
  view.rerender(<CompareApp api={client} state={state('overview',[second,first])} navigate={navigate}/>);
  expect(await screen.findByText('paired on 1 of 2 sessions')).toBeTruthy();
- expect(secondChip().getAttribute('aria-pressed')).toBe('true');
+ expect(secondChip().getAttribute('aria-checked')).toBe('true');
  expect(client.compareReport).toHaveBeenCalledTimes(2);
 });
 
@@ -287,33 +325,34 @@ it('renumbers selected duplicate runs in chips and reports while keeping their m
  const original=[first,second,third];
  const view=render(<CompareApp api={client} state={state('overview',original)} navigate={navigate}/>);
  const group=await screen.findByRole('group',{name:'Runs to compare'});
- const chip=(letter:string)=>within(group).getByRole('img',{name:`Combo ${letter}`}).closest('button')!;
- expect(within(chip('A')).getByText(label(1))).toBeTruthy();
- expect(within(chip('B')).getByText(label(2))).toBeTruthy();
- expect(within(chip('C')).getByText(label(3))).toBeTruthy();
+ const choice=(letter:string)=>within(group).getByRole('img',{name:`Combo ${letter}`}).closest('label')!;
+ const chip=(letter:string)=>within(choice(letter)).getByRole('checkbox');
+ expect(within(choice('A')).getByText(label(1))).toBeTruthy();
+ expect(within(choice('B')).getByText(label(2))).toBeTruthy();
+ expect(within(choice('C')).getByText(label(3))).toBeTruthy();
 
  fireEvent.click(chip('A'));
  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs:[second,third]}));
  view.rerender(<CompareApp api={client} state={navigate.mock.lastCall![0]} navigate={navigate}/>);
  expect(await screen.findByText(`Lowest Count error: ${label(1)}.`)).toBeTruthy();
  expect(screen.getByTitle(`count_error: ${label(1)}`)).toBeTruthy();
- expect(within(chip('B')).getByText(label(1))).toBeTruthy();
- expect(within(chip('C')).getByText(label(2))).toBeTruthy();
+ expect(within(choice('B')).getByText(label(1))).toBeTruthy();
+ expect(within(choice('C')).getByText(label(2))).toBeTruthy();
  const table=within(screen.getByRole('table',{name:'Ranked combos'}));
  expect(within(table.getByText(label(1)).closest('td')!).getByRole('img',{name:'Combo B'})).toBeTruthy();
  expect(within(table.getByText(label(2)).closest('td')!).getByRole('img',{name:'Combo C'})).toBeTruthy();
- expect(chip('A').getAttribute('aria-pressed')).toBe('false');
- expect(within(chip('A')).getByText('same model (engine-v1)')).toBeTruthy();
+ expect(chip('A').getAttribute('aria-checked')).toBe('false');
+ expect(within(choice('A')).getByText('same model (engine-v1)')).toBeTruthy();
  expect(within(group).getAllByText(label(1))).toHaveLength(1);
 
  fireEvent.click(chip('A'));
  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs:[second,third,first]}));
  view.rerender(<CompareApp api={client} state={navigate.mock.lastCall![0]} navigate={navigate}/>);
  expect(await screen.findByText(`Lowest Count error: ${label(2)}.`)).toBeTruthy();
- expect(chip('A').getAttribute('aria-pressed')).toBe('true');
- expect(within(chip('A')).getByText(label(1))).toBeTruthy();
- expect(within(chip('B')).getByText(label(2))).toBeTruthy();
- expect(within(chip('C')).getByText(label(3))).toBeTruthy();
+ expect(chip('A').getAttribute('aria-checked')).toBe('true');
+ expect(within(choice('A')).getByText(label(1))).toBeTruthy();
+ expect(within(choice('B')).getByText(label(2))).toBeTruthy();
+ expect(within(choice('C')).getByText(label(3))).toBeTruthy();
  expect(client.compareReport).toHaveBeenCalledTimes(2);
 });
 
@@ -344,7 +383,7 @@ it('keeps the displayed interview when removing a run changes the default interv
  const view=render(<CompareApp api={client} state={state('lines')} navigate={navigate}/>);
  await screen.findByLabelText('Session');
  const chips=within(screen.getByRole('group',{name:'Runs to compare'}));
- fireEvent.click(chips.getByRole('button',{name:new RegExp(prior.meta.combos.find(combo=>combo.combo_key===runs[0])!.label)}));
+ fireEvent.click(chips.getByRole('checkbox',{name:new RegExp(prior.meta.combos.find(combo=>combo.combo_key===runs[0])!.label)}));
  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs:[runs[1]],session:selected}));
  view.rerender(<CompareApp api={client} state={navigate.mock.lastCall![0]} navigate={navigate}/>);
  await screen.findByLabelText('Session');
@@ -383,7 +422,10 @@ const detectionRow = (row: Partial<ReportRow>): ReportRow => ({
 function detectionReport() {
  const report = overview();
  const session = 'item:syn-01';
- const section = (fields: Pick<ReportSection, 'id' | 'title' | 'chart' | 'rows'>): ReportSection => ({
+ const unscored = 'item:syn-02';
+ report.meta.session_labels[session] = 'First session';
+ report.meta.session_labels[unscored] = 'Second session';
+ const section = (fields: Pick<ReportSection, 'id' | 'title' | 'chart' | 'rows'> & Partial<ReportSection>): ReportSection => ({
   caption: '', cohort: null, collapsed: false, notes: [], ...fields,
  });
  report.title = 'Clinician detection';
@@ -396,11 +438,16 @@ function detectionReport() {
    ],
   }),
   section({
-   id: 'sessions', title: 'Per session', chart: { use: 'heatmap.grid', with: { rows: 'session' } },
-   rows: [detectionRow({ session, value: 2, n: 3, of: 3, best: true }), detectionRow({ session, combo: runs[1], value: 1, n: 1, of: 3 })],
+   id: 'sessions', title: 'Per session', chart: { use: 'table.detection-session', with: {} }, collapsed: true,
+   rows: [
+    detectionRow({ session, value: 2, n: 3, of: 3, best: true, extra: { labels: ['clinician', 'client', 'clinician'] } }),
+    detectionRow({ session, combo: runs[1], value: 0, extra: { labels: ['client', 'client'] } }),
+    detectionRow({ session: unscored, extra: { labels: [] }, na: { reason: 'no scored repeats' } }),
+    detectionRow({ session: unscored, combo: runs[1], value: 2 }),
+   ],
   }),
   section({
-   id: 'session-cost', title: 'Cost by session', chart: { use: 'heatmap.grid', with: { rows: 'session' } },
+   id: 'session-cost', title: 'Cost by session', chart: { use: 'table.detection-session', with: { cost: true } }, collapsed: true,
    rows: [
     detectionRow({ metric: 'detection_cost', session, value: .000008, of: 0 }),
     detectionRow({ metric: 'detection_cost', session, combo: runs[1], na: { reason: 'no usage recorded' } }),
@@ -420,22 +467,38 @@ function renderDetection(report: Report) {
  return client;
 }
 
-it('shows detection counts over scored repeats and session costs in the detection tab', async () => {
- const client = renderDetection(detectionReport());
+it('shows labels and average costs in independently collapsed detection tables', async () => {
+ const report = detectionReport();
+ const client = renderDetection(report);
  await screen.findByRole('table', { name: 'Ranked combos' });
- expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Clinician detection']);
+ expect(screen.queryByRole('tablist')).toBeNull();
+ expect(screen.getAllByText('Clinician detection')).toHaveLength(1);
  expect(screen.getByText('75%')).toBeTruthy();
- const grid = screen.getByRole('table', { name: 'Detection by session' });
- expect(within(grid).getByText('2/3')).toBeTruthy();
- expect(within(grid).getByText('1/1')).toBeTruthy();
- expect(grid.querySelector('.is-best')).toBeNull();
- const data = within(screen.getByRole('region', { name: 'Per session' }));
- fireEvent.click(data.getByRole('button', { name: 'Show data' }));
- expect(within(data.getByRole('table', { name: 'Per session data' })).queryByText(/★ best/)).toBeNull();
+ const sessionToggle = screen.getByRole('button', { name: 'Show per session' });
+ const costToggle = screen.getByRole('button', { name: 'Show cost by session' });
+ expect(sessionToggle.getAttribute('aria-expanded')).toBe('false');
+ expect(costToggle.getAttribute('aria-expanded')).toBe('false');
+ expect(screen.queryByRole('table', { name: 'Per session' })).toBeNull();
+ expect(screen.queryByRole('table', { name: 'Cost by session' })).toBeNull();
+
+ fireEvent.click(sessionToggle);
+ const grid = within(screen.getByRole('table', { name: 'Per session' }));
+ expect(grid.getAllByRole('columnheader').map(heading => heading.textContent)).toEqual([
+  'Session', 'Human', ...report.meta.combos.map(combo => combo.label),
+ ]);
+ const row = within(grid.getByRole('row', { name: /First session/ }));
+ expect(row.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['clinician', 'clinician, client, clinician', 'client']);
+ const unscored = within(grid.getByRole('row', { name: /Second session/ }));
+ expect(unscored.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['clinician', 'n/a', 'n/a']);
+ expect(screen.queryByRole('table', { name: 'Cost by session' })).toBeNull();
+
+ fireEvent.click(costToggle);
  const costs = within(screen.getByRole('table', { name: 'Cost by session' }));
+ expect(costs.queryByRole('columnheader', { name: 'Human' })).toBeNull();
  expect(costs.getByText('$0.000008')).toBeTruthy();
- expect(costs.getByTitle(/failed or cancelled units/)).toBeTruthy();
- expect(costs.getByText('no usage recorded')).toBeTruthy();
+ expect(costs.getByTitle(/no usage recorded/).textContent).toBe('n/a');
+ expect(screen.getByRole('table', { name: 'Per session' })).toBeTruthy();
+ expect(screen.getAllByRole('button', { name: 'Show data' })).toHaveLength(1);
  expect(client.compareReport).toHaveBeenCalledExactlyOnceWith(runs, 'clinician-detection', expect.any(AbortSignal));
 });
 

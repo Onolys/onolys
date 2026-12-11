@@ -2,21 +2,16 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ComboSelector } from '@/compare/ComboSelector';
-import { reportFixture } from 'tests/helpers/testReports';
 afterEach(cleanup);
-const template = reportFixture('overview').meta.combos[0];
-const legend = ['a', 'b', 'c', 'd', 'e'].map((key, index) => ({
- letter: String.fromCharCode(65 + index), label: `model-${key}`, combo: { ...template, combo_key: key },
-}));
-const chip = (key: string) => screen.getByRole('button', { name: new RegExp(`model-${key}`) });
+const options = ['a', 'b', 'c', 'd', 'e'].map(key => ({ key, label: `model-${key}` }));
+const chip = (key: string) => screen.getByRole('checkbox', { name: new RegExp(`model-${key}`) });
 
-it('keeps Human on and prevents deselecting the final run', () => {
+it('describes Human without listing a choice and prevents deselecting the final run', () => {
  const onChange = vi.fn();
- render(<ComboSelector legend={legend} failed={[]} selected={['a']} onChange={onChange} />);
- const human = screen.getByRole('button', { name: 'Human' });
- expect(human.getAttribute('aria-pressed')).toBe('true');
- expect(human).toHaveProperty('disabled', true);
- expect(chip('a').getAttribute('aria-pressed')).toBe('true');
+ render(<ComboSelector options={options} selected={['a']} onChange={onChange} />);
+ expect(screen.queryByRole('checkbox', { name: 'Human' })).toBeNull();
+ expect(screen.getByText('Human is always shown. Pick up to 4 runs to compare.')).toBeTruthy();
+ expect(chip('a').getAttribute('aria-checked')).toBe('true');
  expect(chip('a')).toHaveProperty('disabled', true);
  fireEvent.click(chip('a'));
  expect(onChange).not.toHaveBeenCalled();
@@ -26,7 +21,7 @@ it('keeps Human on and prevents deselecting the final run', () => {
 
 it('blocks a fifth run while allowing a selected run to be removed', () => {
  const onChange = vi.fn();
- render(<ComboSelector legend={legend} failed={[]} selected={['a', 'b', 'c', 'd']} onChange={onChange} />);
+ render(<ComboSelector options={options} selected={['a', 'b', 'c', 'd']} onChange={onChange} />);
  expect(screen.getByRole('group', { name: 'Runs to compare' })).toBeTruthy();
  expect(chip('e')).toHaveProperty('disabled', true);
  fireEvent.click(chip('e'));
@@ -37,10 +32,10 @@ it('blocks a fifth run while allowing a selected run to be removed', () => {
 
 it('shows the failure on a selected run while allowing it to be removed', () => {
  const onChange = vi.fn();
- const failed = [{ combo_key: 'b', code: 'invalid_parameters', runs: 2, all: true }];
- render(<ComboSelector legend={legend} failed={failed} selected={['a', 'b']} onChange={onChange} />);
- expect(chip('b').textContent).toContain('failed: invalid_parameters');
- expect(chip('b').getAttribute('aria-pressed')).toBe('true');
+ const choices = options.map(option => option.key === 'b' ? { ...option, failure: 'invalid_parameters' } : option);
+ render(<ComboSelector options={choices} selected={['a', 'b']} onChange={onChange} />);
+ expect(screen.getByText('failed: invalid_parameters')).toBeTruthy();
+ expect(chip('b').getAttribute('aria-checked')).toBe('true');
  fireEvent.click(chip('b'));
  expect(onChange).toHaveBeenCalledWith(['a']);
 });

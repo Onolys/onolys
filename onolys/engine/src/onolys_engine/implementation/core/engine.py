@@ -152,17 +152,35 @@ class Engine:
         )
 
     def check_input(
-        self, transcript: Transcript, coded_span: CodedSpan | None
+        self, transcript: Transcript, coded_span: CodedSpan | None, *,
+        speaker_map: dict[str, str] | None = None, change_goal: str | None = None,
     ) -> list[TranscriptTurn]:
-        """Run the pipeline's `early` steps (span selection and the role-free checks), so bad
-        input fails before a run is reserved. Return the selected transcript turns.
-        Every turn counts as `other`: no roles are known."""
-        request = RunRequest(transcript=transcript, coded_span=coded_span)
+        """Run the pipeline's input checks and return the selected turns before any model call.
+
+        Supply a speaker map and change goal to also check readiness for MITI coding."""
+        request = RunRequest(
+            transcript=transcript, coded_span=coded_span,
+            speaker_map=speaker_map or {}, change_goal=change_goal,
+        )
         state = self._state(request, RunOptions(), None)
         for entry in self.pipeline.entries:
-            if isinstance(entry, StepCall) and entry.step.early:
+            if (
+                isinstance(entry, StepCall) and entry.step.early
+                and (speaker_map or not entry.step.known_roles)
+            ):
                 state = entry.step.fn(state, **entry.with_)
         return [rt.turn for rt in state.turns]
+
+    @staticmethod
+    def detection_speakers(turns: list[TranscriptTurn]) -> list[str]:
+        """Find the two main known speakers or reject a transcript with too few candidates."""
+        words: dict[str, int] = {}
+        for t in turns:
+            if t.speaker != UNKNOWN_SPEAKER:
+                words[t.speaker] = words.get(t.speaker, 0) + len(t.text.split())
+        if len(words) < 2:
+            raise InputError("clinician detection needs two distinct speakers")
+        return sorted(words, key=lambda s: -words[s])[:2]  # stable: ties by first seen
 
     async def detect_clinician(
         self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str = DETECT_CLINICIAN_TIER,
@@ -170,13 +188,7 @@ class Engine:
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
         """Identify the clinician from anonymized opening turns of the two main speakers."""
-        words: dict[str, int] = {}
-        for t in turns:
-            if t.speaker != UNKNOWN_SPEAKER:
-                words[t.speaker] = words.get(t.speaker, 0) + len(t.text.split())
-        if len(words) < 2:
-            raise InputError("clinician detection needs two distinct speakers")
-        pair = set(sorted(words, key=lambda s: -words[s])[:2])  # stable: ties by first seen
+        pair = set(self.detection_speakers(turns))
         window = [t for t in turns if t.speaker in pair][:DETECT_CLINICIAN_TURNS]
         names = list(dict.fromkeys(t.speaker for t in window))
         if len(names) < 2:  # the other speaker first appears after the window: still B

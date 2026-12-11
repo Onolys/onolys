@@ -117,6 +117,14 @@ The staging workflow admits the current main commit with successful CI for that 
 
 Staging uses the `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` repository variables. Production uses `PROD_LLM_PROVIDER`, `PROD_LLM_MODEL` and `PROD_LLM_EFFORT`. Set the provider and model together. Use a tier ID from the model catalog for the model value. You can set effort on its own when every effective text route supports it. Blank values clear overrides on the next deploy. Both workflows pass the validated settings to the API and worker. The route loader applies presets last. [Staging routes](../../../onolys/infra/staging/routes.yaml) · [Production routes](../../../onolys/infra/prod/routes.yaml) · [Model catalog](../../../onolys/infra/models.yaml) · [Route precedence](../implementation/llm-client.md)
 
+### Failed model output in staging and Eval
+
+The shared deploy workflow sets `LOG_FAILED_MODEL_OUTPUTS=true` for the staging and Eval services. Both use the `ENV=staging` profile, which the engine also requires. With the flag absent or false, or in any other profile, the capture is disabled.
+
+Search Cloud Logging for `jsonPayload.event="model_output_failed"`. Each entry carries the model, engine step or request unit, attempt, failure reason, and the run identifiers available on that request. The `model_output` field carries the rejected reply when the provider client made it available. For replies that span several entries, group by `diagnostic_id` and join `model_output` in `output_part` order.
+
+Capture applies to all staging and Eval runs. A reply can contain conversation excerpts. Logs carry no separate prompt, transcript, or request headers, and the capture redacts known provider credentials. Provider SDK validation can fail before the reply is available. [Deploy workflow](../../../.github/workflows/_deploy-cloudrun.yml) · [Reply diagnostics](../../../onolys/engine/src/onolys_engine/implementation/llm/failure_log.py)
+
 Staging validates the variables before cloud authentication. Production validates nonblank settings against the promoted image before deploying. A production rollback uses the current production variables. Clear them before dispatch if you want the selected image's route defaults. [Staging workflow](../../../.github/workflows/prod-deploy-staging.yml) · [Production workflow](../../../.github/workflows/prod-deploy-prod.yml) · [Validator](../../../scripts/ci/validate_staging_llm.py)
 
 ## If the prod tag is missing

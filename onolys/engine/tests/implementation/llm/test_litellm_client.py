@@ -84,6 +84,51 @@ async def test_reply_is_parsed_and_usage_comes_from_the_provider_response():
     assert "hello" not in json.dumps(snap)
 
 
+@pytest.mark.parametrize(("env", "enabled", "capture"), [
+    ("staging", "true", True),
+    ("staging", "", False),
+    ("prod", "true", False),
+    ("local", "true", False),
+])
+async def test_failed_chat_response_capture(monkeypatch, caplog, env, enabled, capture):
+    monkeypatch.setenv("ENV", env)
+    monkeypatch.setenv("LOG_FAILED_MODEL_OUTPUTS", enabled)
+    response = '{"answer": null, "diagnostic": "provider reply"}'
+    c = client(one(route(response)))
+    with pytest.raises(LLMBadOutput):
+        await c.send(req(retry_bad_output=False))
+    records = [r for r in caplog.records if r.getMessage() == "model_output_failed"]
+    if capture:
+        (record,) = records
+        assert record.failed_model_output == response
+        assert record.fields["unit"] == "u"
+        assert record.fields["attempt"] == 1
+        assert record.fields["reason"] == "schema_validation"
+        assert "hello" not in str(record.__dict__)
+    else:
+        assert records == []
+
+
+async def test_post_parse_failure_keeps_full_reply_in_ordered_parts(monkeypatch, caplog):
+    monkeypatch.setenv("ENV", "staging")
+    monkeypatch.setenv("LOG_FAILED_MODEL_OUTPUTS", "true")
+    monkeypatch.setenv("TEST_REPLY_KEY", "provider-test-secret")
+    response = json.dumps({"answer": "🌱" * 25_000 + "provider-test-secret"}, ensure_ascii=False)
+    c = client(one(route(mock_reply(response), api_key_env="TEST_REPLY_KEY")))
+    parsed = await c.send(req())
+    assert not [r for r in caplog.records if r.getMessage() == "model_output_failed"]
+
+    parsed.reject("part_coverage")
+
+    records = [r for r in caplog.records if r.getMessage() == "model_output_failed"]
+    assert [r.fields["output_part"] for r in records] == [1, 2, 3]
+    assert {r.fields["output_parts"] for r in records} == {3}
+    assert len({r.fields["diagnostic_id"] for r in records}) == 1
+    assert "".join(r.failed_model_output for r in records) == response.replace(
+        "provider-test-secret", "<redacted>",
+    )
+
+
 async def test_cost_is_priced_by_litellm_and_unknown_when_unpriced():
     priced = await client(one(route(litellm_id="openai/gpt-4o"))).send(req())
     assert priced.usage.cost_usd and priced.usage.cost_usd > 0
@@ -258,14 +303,22 @@ async def test_unusable_reply_never_leaks_into_the_error_or_metrics():
     assert "PRIVATE" not in str(exc.value) + json.dumps(m.records)
 
 
-async def test_truncated_reply_is_not_retried(call_log):
+async def test_truncated_reply_is_not_retried_and_logs_partial_reply(call_log, monkeypatch, caplog):
+    monkeypatch.setenv("ENV", "staging")
+    monkeypatch.setenv("LOG_FAILED_MODEL_OUTPUTS", "true")
+    monkeypatch.setenv("TEST_REPLY_TOKEN", "credential-value")
     m = MetricsCollector()
-    r = route(mock_reply('{"answer": "cut', finish_reason="length"))
+    body = '{"answer": "cut", "key": "keep this", "access_token": "credential-value", "last'
+    r = route(mock_reply(body, finish_reason="length"))
     with pytest.raises(LLMBadOutput, match="token limit") as exc:
         await client(one(r)).send(req(), m)
     await call_log.settle(1)
     assert len(call_log.calls) == 1 and exc.value.no_retry is True
     assert m.records[0]["attempts"] == 1 and m.records[0]["output_tokens"] == 4
+    (record,) = [r for r in caplog.records if r.getMessage() == "model_output_failed"]
+    assert record.fields["reason"] == "token_limit"
+    assert record.fields["finish_reason"] == "length"
+    assert record.failed_model_output == body.replace("credential-value", "<redacted>")
 
 
 # --- deadline awareness -------------------------------------------------------------------

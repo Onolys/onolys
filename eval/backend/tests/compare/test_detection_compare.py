@@ -4,7 +4,8 @@ import asyncio
 
 import pytest
 from helpers.app import AUTH, client
-from helpers.runs import SEL1, SEL2, SELECTION_JEV, add_second_session, start
+from helpers.native import manifest
+from helpers.runs import SEL1, SEL2, SELECTION_JEV, add_second_session, saved_upload, start
 from helpers.scheduler import tick
 from helpers.uploads import transcript
 from onolys_api.external.firestore.doc import BlobPointer
@@ -66,7 +67,9 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
         "status": "cancelled", "attempt_usage": {"1": {"calls": 1}},
         "usage_cost_usd": 0.25, "usage_unpriced": False,
     })
-    repo.cells.document(free.cell_id).update({"usage_cost_usd": 0.0, "usage_unpriced": False})
+    repo.cells.document(free.cell_id).update({
+        "attempt_usage": {"1": {"calls": 1}}, "usage_cost_usd": 0.0, "usage_unpriced": False,
+    })
     repo.update_run(ids[0], {
         "status": "partial", "done_units": 2, "completed_units": 2, "cancelled_units": 1,
     })
@@ -95,7 +98,10 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
     assert [s["id"] for s in out["sections"]] == ["leaderboard", "sessions", "session-cost"]
     board, grid, costs = out["sections"]
     assert board["chart"]["use"] == "table.ranked"
-    assert grid["chart"] == {"use": "heatmap.grid", "with": {"rows": "session", "cols": "combo"}}
+    assert not board["collapsed"]
+    assert grid["chart"] == {"use": "table.detection-session", "with": {}}
+    assert costs["chart"] == {"use": "table.detection-session", "with": {"cost": True}}
+    assert all(section["collapsed"] and section["caption"] == "" for section in (grid, costs))
     assert {(r["metric"], r["combo"]) for r in board["rows"]} == {
         (m, k) for m in ("clinician_detection_accuracy", "detection_cost", "ops_failures")
         for k in ids}
@@ -105,12 +111,14 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
     assert {(r["session"], r["combo"]) for r in grid["rows"]} == {
         (s, k) for s in out["meta"]["session_labels"] for k in ids}
     assert not any(row["best"] for row in grid["rows"])
+    assert all(len(row["extra"]["labels"]) == row["n"] for row in grid["rows"])
     assert {(r["session"], r["combo"]) for r in costs["rows"]} == {
         (s, k) for s in out["meta"]["session_labels"] for k in ids}
     (priced_run,) = [row for row in board["rows"]
                      if row["metric"] == "detection_cost" and row["combo"] == ids[0]]
     (priced_session,) = [row for row in costs["rows"] if row["combo"] == ids[0]]
-    assert priced_run["value"] == priced_session["value"] == pytest.approx(0.375)
+    assert priced_run["value"] == pytest.approx(0.375)
+    assert priced_session["n"] == 3 and priced_session["value"] == pytest.approx(0.125)
     meta = out["meta"]
     assert meta["run_ids"] == sorted(ids) or set(meta["run_ids"]) == set(ids)
     assert all(c["engine"] == DETECT_ENGINE for c in meta["combos"])
@@ -142,15 +150,73 @@ def test_detection_can_list_tabs_while_report_metrics_wait_for_completion(servic
     assert report.json()["error"]["code"] == ErrorCode.INVALID_STATE.code
 
 
-def test_detection_runs_on_different_session_sets_cannot_be_compared(services):
+@pytest.mark.parametrize("task_args", [{}, DETECT])
+def test_report_discovery_waits_for_background_input_preparation(services, task_args):
+    http = client(services=services)
+    queued = start(http, prepare=False, **task_args)
+    assert queued.status_code == 200, queued.text
+    ids = [row["run_id"] for row in queued.json()["runs"]]
+    report = get(http, ids, "")
+    assert report.status_code == 409, report.text
+    assert report.json()["error"]["code"] == ErrorCode.INVALID_STATE.code
+
+
+def test_detection_compares_only_shared_sessions(services):
     add_second_session(services)
     http = client(services=services)
     (one,) = launch(http, services, selection=SEL1, repeats=1)
     (both,) = launch(http, services, selection=SEL1, repeats=1, allow_duplicates=True,
                      input={"dataset_id": "synthetic", "session_ids": ["one", "two"]})
     response = get(http, [one, both])
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
+    assert response.status_code == 200, response.text
+    meta = response.json()["meta"]
+    assert meta["session_labels"] == {"item:one": "one"}
+    assert meta["header"]["progress"] == {"done_units": 2, "total_units": 2}
+    assert meta["pairing"] == {"paired": 1, "of": 1}
+    (two,) = launch(http, services, selection=SEL1, repeats=1,
+                    input={"dataset_id": "synthetic", "session_ids": ["two"]})
+    for selections in ([one, two], [both, one, two]):
+        for path in ("", "/clinician-detection"):
+            invalid = get(http, selections, path)
+            assert invalid.status_code == 422, invalid.text
+            assert invalid.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
+
+
+def test_compare_uses_the_saved_upload_identity_even_for_identical_content(services):
+    http = client(services=services)
+    saved_upload(services)
+    original = services.repository.get_upload("saved")
+    services.repository.create_upload("another", original)
+    upload = {"upload_id": "saved"}
+    (first,) = launch(http, services, selection=SEL1, repeats=1, input=upload)
+    (repeat,) = launch(http, services, selection=SEL1, repeats=1, input=upload,
+                       allow_duplicates=True)
+    same = get(http, [first, repeat])
+    assert same.status_code == 200, same.text
+    assert same.json()["meta"]["session_labels"] == {"item:saved": "saved"}
+
+    (other,) = launch(http, services, selection=SEL1, repeats=1, input={"upload_id": "another"})
+    (changed,) = launch(http, services, selection=SEL1, repeats=1, input=upload, language="fr")
+    for candidate in (other, changed):
+        invalid = get(http, [first, candidate], "")
+        assert invalid.status_code == 422, invalid.text
+        assert invalid.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
+
+
+def test_compare_rejects_different_datasets_with_the_same_item_id(services):
+    http = client(services=services)
+    other = {**manifest(), "dataset_id": "another"}
+    other["sessions"][0]["coded_span"]["end_turn"] = 2
+    write_json(services.datasets, "datasets/another/manifest.json", other)
+    write_json(services.datasets, "datasets/another/one/transcript.json", transcript())
+    selections = []
+    for dataset in ("synthetic", "another"):
+        response = start(http, **DETECT, input={"dataset_id": dataset, "session_ids": ["one"]})
+        assert response.status_code == 200, response.text
+        selections.append(response.json()["runs"][0]["run_id"])
+    invalid = get(http, selections, "")
+    assert invalid.status_code == 422, invalid.text
+    assert invalid.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
 
 
 def test_terminal_detection_without_two_known_speakers_has_failure_rows(services):

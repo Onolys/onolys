@@ -111,7 +111,8 @@ class EvalServices:
     def datasets(self) -> BlobStore:
         """Open the dedicated bucket that stores benchmark datasets."""
         return build_blobs(
-            bucket=self.config.datasets_bucket, project=self.config.project
+            bucket=self.config.datasets_bucket, project=self.config.project,
+            signer_email=self.config.blob_signer_email,
         )
 
     @cached_property
@@ -201,6 +202,7 @@ def create_app(
     from onolys_eval_backend.eval_delete import router as delete_router
     from onolys_eval_backend.read_runs import router as read_runs_router
     from onolys_eval_backend.reports_routes import compare_router
+    from onolys_eval_backend.runs.preparation import router as preparation_router
     from onolys_eval_backend.runs.routes import router as runs_router
     from onolys_eval_backend.scheduler.tasks import router as scheduler_router
     from onolys_eval_backend.uploads.audio import router as audio_upload_router
@@ -226,6 +228,7 @@ def create_app(
     app.include_router(upload_status_router)
     app.include_router(transcribe_router)
     app.include_router(runs_router)
+    app.include_router(preparation_router)
     app.include_router(read_runs_router)
     app.include_router(scheduler_router)
     app.include_router(delete_router)

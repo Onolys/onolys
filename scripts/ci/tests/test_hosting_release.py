@@ -243,7 +243,7 @@ class HostingConfigTests(unittest.TestCase):
             " frame-src 'self' https://accounts.google.com https://*.firebaseapp.com;"
             " img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com"
             " https://*.analytics.google.com https://stats.g.doubleclick.net;"
-            " style-src 'self'; frame-ancestors 'none'",
+            " media-src https://storage.googleapis.com; style-src 'self'; frame-ancestors 'none'",
         )
         directives = dict(directive.split(" ", 1) for directive in eval_csp.split("; "))
         self.assertFalse({
@@ -272,6 +272,7 @@ class HostingConfigTests(unittest.TestCase):
             csp = hosting["headers"][0]["headers"][0]["value"]
             self.assertIn("connect-src 'self' https://identitytoolkit.googleapis.com", csp)
             self.assertNotIn(".run.app", csp)
+            self.assertIn("media-src https://storage.googleapis.com", csp)
             with self.assertRaisesRegex(ValueError, "Unexpected Hosting site"):
                 prepare_hosting(root, "eval-preview", "other-site", "", publish)
 

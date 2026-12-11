@@ -37,6 +37,7 @@ function makeApi(sessionCount = 2) {
     options: vi.fn().mockResolvedValue(options),
     datasets: vi.fn().mockResolvedValue({ datasets: [{ dataset_id: 'sample', title: 'Sample dataset', source_media: ['video', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' }], errors: [] }),
     dataset: vi.fn().mockResolvedValue({ dataset_id: 'sample', title: 'Sample dataset', sessions: sessionCount === 2 ? [{ session_id: 's1', title: 'First session' }, { session_id: 's2', title: 'Second session' }] : Array.from({ length: sessionCount }, (_, i) => ({ session_id: i === 0 ? 's1' : `x${i}`, title: i === 0 ? 'First session' : `Session ${i}` })) }),
+    datasetPreview: vi.fn(),
     upload: vi.fn().mockResolvedValue({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] }),
     getUpload: vi.fn().mockResolvedValue({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] }),
     speakers: vi.fn().mockResolvedValue({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] }),
@@ -74,6 +75,58 @@ describe('new run', () => {
     expect(await within(group).findByRole('radio', { name: 'MITI coding' })).toBeTruthy();
     expect(within(group).getByRole('radio', { name: 'Find the clinician' })).toBeTruthy();
     expect(within(group).getAllByRole('radio')).toHaveLength(2);
+  });
+  it('resets a dataset that is unsupported for the new task and only submits supported sessions', async () => {
+    const api = makeApi();
+    api.datasets.mockResolvedValue({ datasets: [
+      { dataset_id: 'coding-only', title: 'Coding only', supported_tasks: ['coding'] },
+      { dataset_id: 'sample', title: 'Transcript only', supported_tasks: ['coding', 'clinician_detection'] },
+      { dataset_id: 'detection-only', title: 'Detection only', supported_tasks: ['clinician_detection'] },
+    ], errors: [] });
+    api.dataset.mockImplementation(async (id: string) => ({
+      dataset_id: id,
+      sessions: id === 'coding-only' ? [{ session_id: 'coding', supported_tasks: ['coding'] }] : [
+        { session_id: 'unsupported', supported_tasks: ['coding'] },
+        { session_id: 'both', supported_tasks: ['coding', 'clinician_detection'] },
+      ],
+    }));
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    const picker = await screen.findByLabelText('Choose dataset') as HTMLSelectElement;
+    await screen.findByRole('slider');
+    expect(picker.value).toBe('coding-only');
+    expect(screen.queryByRole('option', { name: /Detection only/ })).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Clinician detection'));
+    await screen.findByRole('slider');
+    expect(picker.value).toBe('sample');
+    expect(screen.queryByRole('option', { name: /Coding only/ })).toBeNull();
+    expect(screen.getByRole('option', { name: /Detection only/ })).toBeTruthy();
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith(expect.objectContaining({
+      input: { dataset_id: 'sample', session_ids: ['both'] }, task: 'clinician_detection',
+    })));
+  });
+  it('loads a dataset sample only when opened and restores focus on Escape', async () => {
+    const { api } = await mount();
+    api.datasetPreview.mockResolvedValue({
+      recording: { title: 'Recording sample', url: 'https://storage.googleapis.com/signed' },
+      transcript: { title: 'Transcript sample', turns: [
+        { id: 't1', speaker: 'I', role: 'clinician', text: 'Does this work for you?', truncated: false, codes: ['question'] },
+      ] },
+    });
+    expect(api.datasetPreview).not.toHaveBeenCalled();
+    const trigger = screen.getByRole('button', { name: 'Preview dataset' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Sample dataset' });
+    expect(await within(dialog).findByText('Question')).toBeTruthy();
+    expect(within(dialog).getByText('Does this work for you?')).toBeTruthy();
+    expect(dialog.querySelector('audio')?.getAttribute('src')).toBe('https://storage.googleapis.com/signed');
+    expect(api.datasetPreview).toHaveBeenCalledExactlyOnceWith('sample', expect.any(AbortSignal));
+    expect(api.start).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('shows the shared slow-start notice while choices stay loading', async () => {
     vi.useFakeTimers();
@@ -264,13 +317,14 @@ describe('new run', () => {
     fireEvent.click(screen.getByLabelText('claude-haiku-5-5')); // drops max again, effort pruned
     expect(screen.queryByLabelText('max')).toBeNull();
   });
-  it('shows the shared-fixture count, combo list and skipped combos', async () => {
+  it('shows the planned count and only runnable combos', async () => {
     await mount();
     fireEvent.click(screen.getByLabelText('Gemini')); fireEvent.click(screen.getByLabelText('gemini-4-neon'));
     fireEvent.click(screen.getByLabelText('low')); fireEvent.click(screen.getByLabelText('max'));
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
+    expect(screen.getByText('Combos (1)')).toBeTruthy();
     expect(screen.getByText('claude/claude-sonnet-5-5/max')).toBeTruthy();
-    expect(screen.getByText('skipped: gemini-4-neon has no max')).toBeTruthy();
+    expect(screen.queryByText(/skipped:|gemini\/gemini-4-neon\/max/)).toBeNull();
     fireEvent.click(screen.getByLabelText('One-shot single'));
     fireEvent.change(screen.getByLabelText('Runs per cell'), { target: { value: '3' } });
     expect(screen.getByText('12 units = 2 sessions x 2 engines x 1 combos x 3 repeats')).toBeTruthy();

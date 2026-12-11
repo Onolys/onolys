@@ -200,7 +200,7 @@ it('shows the cancelling note and hides Cancel when the run summary says cancel_
   await act(async () => {});
   expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
   expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy();
-  expect(screen.getByText('Cancelling')).toBeTruthy();
+  expect(screen.queryByText('Cancelling')).toBeNull();
 });
 it('stops polling a structured HTTP 404 until an explicit retry', async () => {
   vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"error":{"code":"not_found","message":"Resource not found."}}', { status: 404 }));
@@ -491,14 +491,14 @@ it.each(['done','partial','queued','running','failed','cancelled','deleting'] as
  view.unmount();
 });
 
-it('compares up to four finished runs and lets Compare validate session identity', async () => {
+it('compares up to four compatible runs and still allows bulk delete across datasets', async () => {
  const rows: RunSummary[] = [
   { ...summary(), run_id: 'a', name: 'a' },
   { ...summary(), run_id: 'b', name: 'b', status: 'partial', failed_units: 2 },
   { ...summary(), run_id: 'c', name: 'c', status: 'cancelled', done_units: 1, repeats: 1, engine_version: 4 },
   { ...summary(), run_id: 'd', name: 'd' },
   { ...summary(), run_id: 'e', name: 'e' },
-  { ...summary(), run_id: 'other', name: 'other', session_set_hash: 'different' },
+  { ...summary(), run_id: 'other', name: 'other', input: { dataset_id: 'other', session_ids: ['s1'] } },
   { ...summary(), run_id: 'active', name: 'active', status: 'running' },
   { ...summary(), run_id: 'empty', name: 'empty', done_units: 0 },
   { ...summary(), run_id: 'failed', name: 'failed', status: 'failed', done_units: 0 },
@@ -516,7 +516,11 @@ it('compares up to four finished runs and lets Compare validate session identity
  fireEvent.click(select('other'));
  expect(select('other').getAttribute('aria-checked')).toBe('true');
  expect(screen.getByText('2 selected')).toBeTruthy();
- for (const id of ['b', 'c']) fireEvent.click(select(id));
+ expect(compare).toHaveProperty('disabled', true);
+ expect(screen.getByText('Choose runs from the same dataset')).toBeTruthy();
+ expect(screen.getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', false);
+ fireEvent.click(select('other'));
+ for (const id of ['b', 'c', 'd']) fireEvent.click(select(id));
  expect(screen.getByText('4 selected')).toBeTruthy();
  fireEvent.click(select('e'));
  expect((compare as HTMLButtonElement).disabled).toBe(true);
@@ -528,7 +532,7 @@ it('compares up to four finished runs and lets Compare validate session identity
   fireEvent.click(compare);
   const params = new URLSearchParams(currentLocation().split('?')[1]);
   expect(params.get('view')).toBe('compare');
-  expect(params.get('runs')).toBe('a,other,b,e');
+  expect(params.get('runs')).toBe('a,b,d,e');
   expect(params.has('run')).toBe(false);
   expect(params.has('launch')).toBe(false);
  } finally {

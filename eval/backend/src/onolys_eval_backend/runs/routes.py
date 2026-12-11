@@ -4,16 +4,12 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
-from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import InputError, InvalidCodedSpan, SessionTooLong
+from onolys_engine import InputError
 
 from onolys_eval_backend.access import require_run
 from onolys_eval_backend.constants import MAX_UNITS
 from onolys_eval_backend.errors import error
-from onolys_eval_backend.eval_sessions import (
-    SessionImportError,
-)
 from onolys_eval_backend.matrix import (
     RunTooLarge,
     SelectionError,
@@ -37,7 +33,7 @@ logger = logging.getLogger(__name__)
     "/v1/runs", response_model=LaunchResult, responses={409: {"model": DuplicateRunsResponse}},
 )
 def post_run(request: Request, body: RunRequest):
-    """Start one run per evaluation and model configuration from the selected input."""
+    """Register one queued run per evaluation and model configuration."""
     try:
         launch_id, runs = create_run(
             request.app.state.services,
@@ -72,22 +68,16 @@ def post_run(request: Request, body: RunRequest):
             ErrorCode.INVALID_PARAMETERS,
             detail="run creation rejected: invalid coding settings", exc=exc,
         )
-    except SessionImportError as exc:
-        error(
-            ErrorCode.INVALID_PARAMETERS,
-            detail="run creation rejected: session import failed", exc=exc,
-        )
     except DuplicateRuns as exc:
         error(
             ErrorCode.CONFLICT,
             detail=f"{len(exc.matches)} existing runs match the requested settings",
             matches=exc.matches,
         )
-    except (ValueError, BlobNotFoundError, InputError, InvalidCodedSpan, SessionTooLong) as exc:
-        kind = "an input is absent" if isinstance(exc, BlobNotFoundError) else "invalid input"
+    except (ValueError, InputError) as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail=f"run creation rejected: {kind}", exc=exc,
+            detail="run creation rejected: invalid input", exc=exc,
         )
     except Exception as exc:
         error(

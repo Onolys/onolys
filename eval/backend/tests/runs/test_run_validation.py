@@ -4,7 +4,7 @@ import pytest
 from helpers.app import AUTH, client
 from helpers.errors import assert_registry_error
 from helpers.repository import list_runs
-from helpers.runs import SEL1, SEL2, SELECTION_JEV, queued, saved_upload, start
+from helpers.runs import SEL1, SEL2, SELECTION_JEV, preparation_error, queued, saved_upload, start
 from onolys_api.utils.error_codes import ErrorCode
 
 
@@ -15,7 +15,6 @@ from onolys_api.utils.error_codes import ErrorCode
         {"engines": ["human", "miti"]},
         {"selection": {"models": ["claude"], "tiers": ["claude-sonnet-5-5"], "efforts": ["xhigh"]}},
         {"repeats": 2},
-        {"input": {"dataset_id": "synthetic", "session_ids": ["missing"]}},
         {"coded_span": {"start_turn": 0, "end_turn": 1}},
         {"engines": ["miti", "miti"]},
         {"endpoint": "miti"},
@@ -27,6 +26,13 @@ def test_bad_selection_never_writes(services, overrides):
     assert response.status_code == 422
     assert list_runs(services.repository) == {} and queued(services) == []
     assert (services.session_bucket.list_keys(""), services.datasets.list_keys("")) == before
+
+
+def test_unknown_session_fails_the_saved_run(services):
+    response = start(client(services=services),
+                     input={"dataset_id": "synthetic", "session_ids": ["missing"]})
+    preparation_error(services, response, ErrorCode.INVALID_PARAMETERS)
+    assert queued(services) == []
 
 
 @pytest.mark.parametrize(

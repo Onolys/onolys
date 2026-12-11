@@ -31,7 +31,7 @@ it('detail guards duplicate cancel clicks, shows pending copy and clears it when
  render(<RunView api={api} runId="r1" />); await openCancel();
  const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); expect(confirm.getAttribute('aria-busy')).toBe('true'); fireEvent.click(confirm); expect(api.cancel).toHaveBeenCalledExactlyOnceWith('r1');
  await act(async () => { resolve({ run_id: 'r1', status: 'running' }); });
- expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy(); expect(screen.getByText(/^cancelling$/i)).toBeTruthy();
+ expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy(); expect(screen.getByText('3/7')).toBeTruthy();
  api.run.mockResolvedValue(run('done')); await act(async () => { await vi.advanceTimersByTimeAsync(3000); }); await waitFor(() => expect(screen.queryByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeNull());
 });
 it('detail retries cancellation errors and handles 409 with a fresh read', async () => {
@@ -76,9 +76,10 @@ it('history refreshes active rows through GETs every 3 seconds then stops', asyn
  expect(fetcher.mock.calls.every(([request]) => (request as Request).method === 'GET')).toBe(true);
  view.unmount();
 });
-it('shows cancelling for a requested cancellation and aborts an in-flight history refresh', async () => {
+it('shows progress for a requested cancellation and aborts an in-flight history refresh', async () => {
  vi.useFakeTimers(); const api = apiFor({ ...run(), cancel_requested: true }); api.run.mockImplementation(() => new Promise(() => {})); const view = render(<History api={api} onOpen={vi.fn()} />); await act(async () => {});
- expect(screen.getByText('cancelling')).toBeTruthy();
+ expect(screen.getByText('3/7')).toBeTruthy();
+ expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy();
  await act(async () => { await vi.advanceTimersByTimeAsync(3000); }); const signal = api.run.mock.calls[0][1] as AbortSignal; view.unmount(); expect(signal.aborted).toBe(true);
 });
 it('uses one cancel POST for duplicate confirm clicks and accepts a terminal no-op response', async () => {

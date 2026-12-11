@@ -127,6 +127,7 @@ jobs:
           image: ${{ inputs.image }}
           env_vars: |-
             GIT_SHA=${{ inputs.git_sha }}
+            LOG_FAILED_MODEL_OUTPUTS=${{ inputs.environment == 'staging' || inputs.environment == 'eval' }}
             ${{ inputs.env_vars }}
           flags: ${{ inputs.flags }}
           suffix: ${{ steps.rev.outputs.suffix }}

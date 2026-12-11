@@ -43,9 +43,13 @@ Use `fetch <dataset-id>`, then `convert <dataset-id>`, then `upload <dataset-id>
 
 | Bucket object | Contents |
 |---|---|
-| `datasets/<id>/manifest.json` | Resolved metadata, session list, dataset label coverage and notes, and a canonical gold hash per published item. |
+| `datasets/<id>/manifest.json` | Resolved metadata, session list, dataset label coverage and notes, and a canonical gold hash and task preflight metadata per published item. |
 | `datasets/<id>/<session>/transcript.json` | `transcript.v1` turns with speaker roles. |
 | `datasets/<id>/<session>/gold.json` | `gold.v1` with available counts, ratings, line labels, quality label and provenance. |
-| `datasets/<id>/<session>/raw/` | Paired PDFs and optional reference audio when applicable. |
+| `datasets/<id>/<session>/raw/` | Paired PDFs and `audio.mp3` when the session declares a recording. |
 
 The backend verifies declared hashes before pinning gold for a run. If the manifest omits the hash map, the backend discovers gold from object presence. If a published map declares gold and that object is missing or changed, the launch fails for that input. Give an item a new ID when its human labels or transcript change. Keep dataset material in the private cache and bucket. [Manifest model](../../../eval/core/src/onolys_eval/manifest.py), [publisher](../../../eval/core/src/onolys_eval/upload.py), [core rules](../../rules/core-rules.md).
+
+The catalog shows a dataset for a task when at least one published session can run it. Coding checks readiness inside the saved coded span. Clinician detection needs two known speakers in the full transcript. The session picker uses published transcript validation and object presence. Human labels and recording availability do not restrict task selection. A manifest that omits task preflight treats a session with a published transcript as potentially eligible and relies on launch and execution to check the transcript. After deploying a backend that reads task preflight metadata, publish the same converted assets again to add it while keeping the session IDs.
+
+The preview selects a transcript with human behavior codes when the published metadata identifies one. It joins codes by turn ID and returns at most 12 turns, with up to 500 characters per turn. The recording can come from another session in the same dataset. Playback uses a 15-minute signed URL for a declared, published audio object.

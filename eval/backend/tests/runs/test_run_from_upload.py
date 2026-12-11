@@ -4,9 +4,7 @@ import json
 
 import pytest
 from helpers.app import AUTH, client
-from helpers.errors import assert_registry_error
-from helpers.repository import list_runs
-from helpers.runs import queued, saved_upload, start
+from helpers.runs import preparation_error, queued, saved_upload, start
 from helpers.uploads import gold, transcript, upload
 from onolys_api.utils.error_codes import ErrorCode
 
@@ -63,8 +61,10 @@ def test_run_rejects_unresolved_or_conflicting_roles(services, invalid_speakers)
         data["turns"].append({**data["turns"][0], "id": "t3", "role": "client"})
     write_json(services.session_bucket, "uploads/saved/transcript.json", data)
     response = start(client(services=services), input={"upload_id": "saved"}, engines=["miti"])
-    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
-    assert list_runs(services.repository) == {} and queued(services) == []
+    code = (ErrorCode.TRANSCRIPT_INVALID if invalid_speakers == "contradictory"
+            else ErrorCode.SPEAKERS_NOT_SEPARATED)
+    preparation_error(services, response, code)
+    assert queued(services) == []
 
 
 @pytest.mark.parametrize("language,expected", [(None, "auto"), ("fr", "fr")])
@@ -113,7 +113,7 @@ def test_upload_readiness_and_override_snapshot(services):
     assert start(c, input={"upload_id": "saved"}, engines=["miti"]).status_code == 409
 
 
-def test_bad_upload_span_before_writes(services):
+def test_bad_upload_span_fails_the_saved_run_before_pinning(services):
     saved_upload(services)
     before = services.session_bucket.list_keys("")
     response = start(
@@ -122,5 +122,5 @@ def test_bad_upload_span_before_writes(services):
         engines=["miti"],
         coded_span={"start_turn": 0, "end_turn": 900},
     )
-    assert response.status_code == 422
-    assert services.session_bucket.list_keys("") == before and list_runs(services.repository) == {}
+    preparation_error(services, response, ErrorCode.INVALID_CODED_SPAN)
+    assert services.session_bucket.list_keys("") == before

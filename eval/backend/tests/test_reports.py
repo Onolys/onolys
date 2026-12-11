@@ -60,8 +60,9 @@ def test_shipped_reports_load():
     assert [s.id for s in detection.tabs[0].sections] == ["leaderboard", "sessions", "session-cost"]
     assert [m.use for m in detection.tabs[0].sections[0].metrics] == [
         "clinician_detection_accuracy", "detection_cost", "ops_failures"]
-    assert detection.tabs[0].sections[1].chart.model_dump(by_alias=True) == {
-        "use": "heatmap.grid", "with": {"rows": "session", "cols": "combo"}}
+    assert [s.chart.use for s in detection.tabs[0].sections] == [
+        "table.ranked", "table.detection-session", "table.detection-session"]
+    assert [s.collapsed for s in detection.tabs[0].sections] == [False, True, True]
     assert reports["miti"].id == "miti"
     assert reports["miti-parts"] is reports["miti"]
     assert reports["miti-jev"] is reports["miti"]

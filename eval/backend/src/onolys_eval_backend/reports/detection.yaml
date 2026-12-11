@@ -16,12 +16,13 @@ tabs:
         chart: {use: table.ranked, with: {sort: clinician_detection_accuracy, order: desc}}
       - id: sessions
         title: Per session
-        caption: Correct repeats out of scored repeats, for each session and run.
+        collapsed: true
         metrics: [detection_item]
-        chart: {use: heatmap.grid, with: {rows: session, cols: combo}}
+        chart: {use: table.detection-session}
       - id: session-cost
         title: Cost by session
+        collapsed: true
         metrics:
           - use: detection_cost
             with: {by_session: true}
-        chart: {use: heatmap.grid, with: {rows: session, cols: combo}}
+        chart: {use: table.detection-session, with: {cost: true}}
