@@ -12,7 +12,7 @@ function Harness({ onSearch = vi.fn() }: { onSearch?: (query: string) => void })
   const [model, setModel] = useState<string[]>([]);
   const filters: FilterSpec[] = [
     { key: 'engine', label: 'Engine', options: ['MITI 4.2.1'], selected: [], onChange: () => {} },
-    { key: 'model', label: 'Model', options: ['claude', 'gemini'], selected: model, onChange: setModel },
+    { key: 'model', label: 'Model', options: ['claude', 'gemini'], selected: model, onChange: setModel, formatOption: key => key === 'claude' ? 'Claude' : 'Gemini' },
   ];
   return <>
     <SearchFilterBar label="Search history" placeholder="Search runs" query={query} onSearch={next => { setQuery(next); onSearch(next); }} filters={filters} />
@@ -62,12 +62,12 @@ it('multi-selects options from a compact dropdown and shows the count', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
   const trigger = screen.getByRole('button', { name: 'Model' });
   fireEvent.keyDown(trigger, { key: 'Enter' });
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'claude' }));
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Claude' }));
   expect(screen.getByLabelText('applied').textContent).toBe('|claude');
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'gemini' }));
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Gemini' }));
   expect(screen.getByLabelText('applied').textContent).toBe('|claude,gemini');
-  expect(screen.getByRole('menuitemcheckbox', { name: 'claude' }).getAttribute('aria-checked')).toBe('true');
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'claude' }));
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Claude' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Claude' }));
   expect(screen.getByLabelText('applied').textContent).toBe('|gemini');
   expect(screen.getByRole('button', { name: /^Model/ }).textContent).toBe('Model 1');
 });

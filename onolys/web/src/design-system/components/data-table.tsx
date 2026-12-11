@@ -1,9 +1,11 @@
-import { ArrowDown, ArrowUp, Search } from "lucide-react";
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { MIN_PERCENT, KEY_STEP_PERCENT } from "../constants";
-import { useTableState, type Cell, type SortDir } from "../lib/use-table-state";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { KEY_STEP_PERCENT, MIN_PERCENT, TABLE_HIDE_LOW_COLUMNS } from "../constants";
+import type { Cell } from "../lib/use-search-filter";
+import { useTableState, type SortDir } from "../lib/use-table-state";
 import { Badge } from "../ui/badge";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../ui/table";
+import { SearchFilterBar } from "./search-filter-bar";
 
 export type RowTone = "danger";
 export type Column<T> = {
@@ -20,7 +22,21 @@ export type Column<T> = {
   priority?: "low";
   /** Optional CSS width for the column (fixed layout), e.g. "16%". */
   width?: string;
+  /** Reduce horizontal padding for a narrow column containing controls. */
+  compact?: boolean;
 };
+
+/** Observe the same viewport breakpoint that hides low-priority cells in the table layout. */
+function subscribeToColumnVisibility(onChange: () => void) {
+  const query = window.matchMedia?.(TABLE_HIDE_LOW_COLUMNS);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+
+/** Read column visibility initially and after a responsive layout change. */
+function hideLowColumns() {
+  return window.matchMedia?.(TABLE_HIDE_LOW_COLUMNS).matches ?? false;
+}
 
 const ROW_CONTROLS = "a, button, input, select, textarea, label, [role=checkbox], [role=menuitem], [data-no-row-click]";
 
@@ -31,13 +47,20 @@ function initialWidths(columns: readonly { width?: string }[]): number[] {
   const rest = Math.max(0, 100 - set.reduce<number>((sum, w) => sum + (w ?? 0), 0));
   const widths = set.map((w) => w ?? rest / unset);
   const total = widths.reduce((sum, w) => sum + w, 0);
-  return widths.map((w) => (w * 100) / total);
+  return widths.map((w) => total ? (w * 100) / total : 100 / columns.length);
 }
 
 /** Move width from one column to its neighbour, so the table's total stays 100% and neither falls below the minimum. */
 function shift(widths: readonly number[], index: number, neighbour: number, delta: number): number[] {
-  const bounded = Math.min(Math.max(delta, MIN_PERCENT - widths[index]), widths[neighbour] - MIN_PERCENT);
+  const min = Math.min(MIN_PERCENT, widths[index]);
+  const neighbourMin = Math.min(MIN_PERCENT, widths[neighbour]);
+  const bounded = Math.min(Math.max(delta, min - widths[index]), widths[neighbour] - neighbourMin);
   return widths.map((w, i) => (i === index ? w + bounded : i === neighbour ? w - bounded : w));
+}
+
+/** Apply the same column layout to its heading and cells. */
+function columnClass<T>(column: Column<T>) {
+  return [column.priority === "low" && "ui-col-low", column.compact && "ui-col-compact"].filter(Boolean).join(" ");
 }
 
 const /** Translate sort direction to the ARIA vocabulary, including the unsorted state. */ ariaSort = (dir: SortDir | undefined) => (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none");
@@ -67,8 +90,9 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, searchLabe
 }) {
   const tableId = useId();
   const table = useRef<HTMLTableElement>(null);
-  const { visible, search, setSearch, sort, toggleSort } = useTableState(rows, columns);
-  const showSearch = rows.length > searchThreshold || search !== "";
+  const { visible, query, setQuery, sort, toggleSort } = useTableState(rows, columns);
+  const showSearch = rows.length > searchThreshold || query !== "";
+  const hideLow = useSyncExternalStore(subscribeToColumnVisibility, hideLowColumns, () => false);
   const sortBy = (key: string) => { toggleSort(key); onSort?.(); };
   const onKey = (key: string) => (e: KeyboardEvent) => {
     if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); sortBy(key); }
@@ -76,41 +100,47 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, searchLabe
   const signature = columns.map((c) => c.key).join("|");
   const [custom, setCustom] = useState<{ signature: string; widths: number[] } | null>(null);
   const widths = custom?.signature === signature ? custom.widths : initialWidths(columns);
-  const drag = useRef<{ index: number; neighbour: number; startX: number; start: number[]; pixels: number } | null>(null);
-  const neighbourOf = (index: number) => (index < columns.length - 1 ? index + 1 : index - 1);
-  const resize = (index: number, start: number[], delta: number) => setCustom({ signature, widths: shift(start, index, neighbourOf(index), delta) });
-  const onHandleKey = (index: number) => (e: KeyboardEvent) => {
+  const visibleIndices = columns.flatMap((column, i) => hideLow && column.priority === "low" ? [] : [i]);
+  const visibleTotal = visibleIndices.reduce((total, index) => total + widths[index], 0);
+  const scale = visibleTotal > 0 ? 100 / visibleTotal : 1;
+  const drag = useRef<{ index: number; neighbour: number; signature: string; startX: number; start: number[]; unitsPerPixel: number } | null>(null);
+  const layoutSignature = `${signature}:${visibleIndices.join(',')}`;
+  const resize = (index: number, neighbour: number, start: number[], delta: number) => setCustom({ signature, widths: shift(start, index, neighbour, delta) });
+  const onHandleKey = (index: number, neighbour: number) => (e: KeyboardEvent) => {
     e.stopPropagation();
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    resize(index, widths, e.key === "ArrowRight" ? KEY_STEP_PERCENT : -KEY_STEP_PERCENT);
+    const direction = index < neighbour ? 1 : -1;
+    resize(index, neighbour, widths, (e.key === "ArrowRight" ? direction : -direction) * KEY_STEP_PERCENT / scale);
   };
-  const onHandleDown = (index: number) => (e: PointerEvent<HTMLElement>) => {
+  const onHandleDown = (index: number, neighbour: number) => (e: PointerEvent<HTMLElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { index, neighbour: neighbourOf(index), startX: e.clientX, start: widths, pixels: table.current?.getBoundingClientRect().width || 1 };
+    const pixels = table.current?.getBoundingClientRect().width || 1;
+    const direction = index < neighbour ? 1 : -1;
+    drag.current = { index, neighbour, signature: layoutSignature, startX: e.clientX, start: widths, unitsPerPixel: direction * visibleTotal / pixels };
   };
   const onHandleMove = (e: PointerEvent<HTMLElement>) => {
     const active = drag.current;
-    if (active) resize(active.index, active.start, ((e.clientX - active.startX) / active.pixels) * 100);
+    if (active?.signature === layoutSignature) resize(active.index, active.neighbour, active.start, (e.clientX - active.startX) * active.unitsPerPixel);
   };
+  const finishDrag = () => { drag.current = null; };
   const onRowKey = (row: T) => (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault();
     onRowClick?.(row);
   };
   return <div className="ui-table-wrap">
-    {showSearch ? <div className="ui-table-toolbar">
-      <label className="ui-table-search"><Search aria-hidden="true" />
-        <input type="search" value={search} placeholder={searchLabel} aria-label={searchLabel} onChange={(e) => setSearch(e.target.value)} />
-      </label>
-    </div> : null}
+    {showSearch && <SearchFilterBar mode="live" label={searchLabel} placeholder={searchLabel} query={query} onSearch={setQuery} />}
     <Table ref={table} className={`ui-data-table${resizable ? " ui-resizable-table" : ""}${wrapCells ? " ui-table-wrap-cells" : ""}${stickyHeader ? " ui-table-sticky" : ""}`} aria-label={ariaLabel}>
       <TableHeader><TableRow>
         {columns.map((c, i) => {
           const sortable = c.sortable !== false;
           const dir = sort?.key === c.key ? sort.dir : undefined;
-          return <TableHead key={c.key} id={`${tableId}-${i}`} style={resizable ? { width: `${widths[i]}%` } : c.width ? { width: c.width } : undefined} className={`${c.priority === "low" ? "ui-col-low " : ""}${sortable ? "ui-th-sortable" : ""}`}
+          const position = visibleIndices.indexOf(i);
+          const neighbour = position >= 0 ? visibleIndices[position + 1] ?? visibleIndices[position - 1] : undefined;
+          const width = resizable ? `${widths[i] * (position >= 0 ? scale : 1)}%` : c.width;
+          return <TableHead key={c.key} id={`${tableId}-${i}`} style={width ? { width } : undefined} className={`${columnClass(c)}${sortable ? " ui-th-sortable" : ""}`}
             aria-label={resizable ? c.header || c.srHeader : undefined} aria-sort={sortable ? ariaSort(dir) : undefined} tabIndex={sortable ? 0 : undefined}
             onClick={sortable ? () => sortBy(c.key) : undefined} onKeyDown={sortable ? onKey(c.key) : undefined}>
             <span className="ui-th-label">{c.header}</span>
@@ -118,13 +148,15 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, searchLabe
             {sortable ? <span className="ui-sort" aria-hidden="true">
               <ArrowUp className={dir === "asc" ? "is-active" : ""} /><ArrowDown className={dir === "desc" ? "is-active" : ""} />
             </span> : null}
-            {resizable ? (
+            {resizable && neighbour !== undefined ? (
               // A focusable separator is the ARIA window-splitter pattern.
               // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex
-              <span role="separator" aria-orientation="vertical" tabIndex={0} className="ui-resize-handle" aria-label={`Resize ${c.header || c.srHeader || c.key} column`}
-                aria-valuemin={MIN_PERCENT} aria-valuemax={100 - MIN_PERCENT} aria-valuenow={Math.round(widths[i])}
-                onClick={(e) => e.stopPropagation()} onKeyDown={onHandleKey(i)}
-                onPointerDown={onHandleDown(i)} onPointerMove={onHandleMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+              <span role="separator" aria-orientation="vertical" tabIndex={0} className="ui-resize-handle" data-edge={i < neighbour ? "right" : "left"} aria-label={`Resize ${c.header || c.srHeader || c.key} column`}
+                aria-valuemin={Math.round(Math.min(MIN_PERCENT, widths[i]) * scale)}
+                aria-valuemax={Math.round((widths[i] + widths[neighbour] - Math.min(MIN_PERCENT, widths[neighbour])) * scale)}
+                aria-valuenow={Math.round(widths[i] * scale)}
+                onClick={(e) => e.stopPropagation()} onKeyDown={onHandleKey(i, neighbour)}
+                onPointerDown={onHandleDown(i, neighbour)} onPointerMove={onHandleMove} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag} />
             ) : null}
           </TableHead>;
         })}
@@ -139,7 +171,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, searchLabe
             {columns.map((c, i) => {
               const v = c.value(row);
               const title = v == null || v === "" ? undefined : String(v);
-              return <TableCell key={c.key} label={c.header} headers={`${tableId}-${i}`} title={title} className={c.priority === "low" ? "ui-col-low" : undefined}>
+              return <TableCell key={c.key} label={c.header} headers={`${tableId}-${i}`} title={title} className={columnClass(c)}>
                 <span className="ui-cell">{c.render ? c.render(row) : typeof v === "number" ? <Badge variant="outline" className="ui-table-value">{v}</Badge> : v}</span>
               </TableCell>;
             })}

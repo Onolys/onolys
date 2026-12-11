@@ -15,7 +15,7 @@ const filterColumns: FilterColumn<Row>[] = [
   { key: 'status', label: 'Status', value: row => row.status },
 ];
 const hook = (data: readonly Row[], extraText?: (row: Row) => string) => renderHook(({ rows: current }) => useSearchFilter(current, searchColumns, filterColumns, extraText), { initialProps: { rows: data } });
-const spec = (view: ReturnType<typeof hook>, key: string) => view.result.current.filterSpecs.find(filter => filter.key === key)!;
+const spec = (view: Pick<ReturnType<typeof hook>, 'result'>, key: string) => view.result.current.filterSpecs.find(filter => filter.key === key)!;
 
 it('offers the sorted distinct values of every filter column and shows every row until something is chosen', () => {
   const view = hook(rows);
@@ -57,5 +57,27 @@ it('searches the search columns and any extra text, case-insensitively, and an e
   expect(view.result.current.visible.map(row => row.id)).toEqual(['c']);
   expect(view.result.current.active).toBe(true);
   act(() => view.result.current.setQuery(''));
+  expect(view.result.current.visible).toEqual(rows);
+});
+
+
+it('keeps a query inside a single cell, including extra searchable text', () => {
+  const view = hook(rows, row => row.note);
+  act(() => view.result.current.setQuery('claude done'));
+  expect(view.result.current.visible).toEqual([]);
+  act(() => view.result.current.setQuery('done alpha'));
+  expect(view.result.current.visible).toEqual([]);
+});
+
+it('starts with supplied selections and keeps user changes across later pages', () => {
+  const filters = [{ ...filterColumns[0], options: ['opus', 'gemini', 'claude'] }];
+  const view = renderHook(({ rows: current }: { rows: readonly Row[] }) => useSearchFilter(current, searchColumns, filters, undefined, { initialSelections: { model: ['claude'] } }), { initialProps: { rows: rows.slice(0, 1) } });
+  expect(spec(view, 'model').options).toEqual(['claude', 'gemini', 'opus']);
+  expect(spec(view, 'model').selected).toEqual(['claude']);
+  expect(view.result.current.active).toBe(true);
+  view.rerender({ rows });
+  expect(view.result.current.visible.map(row => row.id)).toEqual(['a', 'c']);
+  act(() => spec(view, 'model').onChange([]));
+  view.rerender({ rows: [...rows] });
   expect(view.result.current.visible).toEqual(rows);
 });

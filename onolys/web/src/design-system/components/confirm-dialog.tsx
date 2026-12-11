@@ -71,7 +71,7 @@ export function ConfirmDialog({
           <AlertDialogCancel variant="secondary" disabled={busy}>
             {cancelLabel}
           </AlertDialogCancel>
-          <Button type="button" variant={confirmVariant} onClick={onConfirm} disabled={busy}>
+          <Button type="button" variant={confirmVariant} onClick={onConfirm} pending={busy}>
             {confirmLabel}
           </Button>
         </AlertDialogFooter>

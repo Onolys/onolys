@@ -47,6 +47,21 @@ describe("ConfirmDialog", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep processing" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Cancel session" })).toBeDisabled();
+    const confirm = screen.getByRole("button", { name: "Cancel session" });
+    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAttribute("aria-busy", "true");
+    expect(confirm.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
   });
+});
+
+
+it("restores the confirmation label and re-enables it after pending work stops", () => {
+  const { rerender } = render(<Harness busy />);
+  const confirm = screen.getByRole("button", { name: "Cancel session" });
+  expect(confirm).toHaveClass("ui-button-pending");
+  rerender(<Harness busy={false} />);
+  expect(confirm).toBeEnabled();
+  expect(confirm).not.toHaveAttribute("aria-busy");
+  expect(confirm).not.toHaveClass("ui-button-pending");
+  expect(confirm.querySelector('[data-slot="spinner"]')).not.toBeInTheDocument();
 });

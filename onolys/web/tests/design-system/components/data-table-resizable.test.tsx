@@ -51,10 +51,12 @@ it('resizes by dragging the header edge in pixels and never shrinks a column bel
   expect(widthOf('Select') + widthOf('Name') + widthOf('Size')).toBeCloseTo(100);
 });
 
-it('the last column resizes against the column before it', () => {
+it('moves the last column’s left edge and borrows width from the column before it', () => {
   render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} />);
-  fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize Size column' }), { key: 'ArrowRight' });
+  const handle = screen.getByRole('separator', { name: 'Resize Size column' });
+  fireEvent.keyDown(handle, { key: 'ArrowLeft' });
   expect([widthOf('Name'), widthOf('Size')]).toEqual([48, 42]);
+  expect(handle.getAttribute('data-edge')).toBe('left');
 });
 
 it('opens the row from a click, Enter and Space but not from controls inside the row', () => {
@@ -135,4 +137,26 @@ it('keeps priority low columns hideable while resizable', () => {
   render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={low} rowKey={row => row.id} />);
   expect(screen.getByRole('columnheader', { name: 'Size' }).className).toContain('ui-col-low');
   expect(screen.getByText('Alpha').closest('tr')!.querySelectorAll('td.ui-col-low')).toHaveLength(1);
+});
+
+
+it('takes width from the next visible neighbour at the medium breakpoint', () => {
+  vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+    matches: query === '(max-width: 1000px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }) as unknown as MediaQueryList);
+  tableWidth(800);
+  const responsive: Column<Row>[] = [columns[0], columns[1], { ...columns[2], priority: 'low', width: '20%' },
+    { key: 'status', header: 'Status', width: '20%', value: () => 'Done' }];
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={responsive} rowKey={row => row.id} />);
+  const handle = screen.getByRole('separator', { name: 'Resize Name column' });
+  expect([widthOf('Select'), widthOf('Name'), widthOf('Status')]).toEqual([12.5, 62.5, 25]);
+  expect(screen.queryByRole('separator', { name: 'Resize Size column' })).toBeNull();
+  fireEvent.keyDown(handle, { key: 'ArrowRight' });
+  expect([widthOf('Name'), widthOf('Status')]).toEqual([64.5, 23]);
+  fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
+  fireEvent.pointerMove(handle, { clientX: 580, pointerId: 1 });
+  fireEvent.pointerUp(handle, { clientX: 580, pointerId: 1 });
+  expect(widthOf('Name')).toBeCloseTo(74.5);
+  expect(widthOf('Status')).toBeCloseTo(13);
+  expect(widthOf('Size')).toBe(20);
 });
