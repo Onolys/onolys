@@ -167,10 +167,12 @@ class CellWorker:
             model_kind=cell.model_kind, metrics=metrics,
             deadline=monotonic() + CELL_TIMEOUT_S,
         )
+        correct = detection.speaker == session.clinician_speaker
         output = {
-            "schema": DETECTION_SCHEMA, "predicted": detection.speaker,
-            "expected": session.clinician_speaker,
-            "correct": detection.speaker == session.clinician_speaker,
+            "schema": DETECTION_SCHEMA,
+            "expected": "clinician",
+            "predicted": "clinician" if correct else "client",
+            "correct": correct,
             "first_speaker_is": detection.first_speaker_is,
             "model": detection.model,
         }

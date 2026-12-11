@@ -96,18 +96,21 @@ To delete an owned run, send `{"confirm_run_id":"<run_id>"}`. `202` acknowledges
 
 Import requires one confirmed clinician speaker, at least one client turn and a role on each turn. Assigning the same speaker label to both roles is an input error. A transcript with distinct labels can still have a client labeled `unknown`. The detector skips unknown speaker turns, so a session with fewer than two known speakers fails with `speakers_not_separated` and contributes no accuracy. [Session import](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [speaker validation](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
 
-The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose one of two labels, `clinician` or `client`, for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares it with the confirmed clinician and saves a `detection.v1` output. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
+The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose `clinician` or `client` for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares that label with the confirmed clinician's speaker label, then saves the verdict and role labels. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
+
+The unit output endpoint returns the saved report. Chat and classifier reports use the same role labels.
 
 | Field | Meaning |
 |---|---|
 | `schema` | `detection.v1`. |
-| `predicted`, `expected` | The detected speaker and the session's confirmed clinician speaker. |
-| `correct` | Whether they match. |
-| `first_speaker_is` | Whether the model judged the first speaker to be the clinician. |
-| `probabilities` | Answer probabilities when the model uses native Decisions. |
+| `expected` | `clinician`. |
+| `predicted` | The role of the speaker the model selected as clinician. `clinician` for a correct selection and `client` for an incorrect one. |
+| `correct` | Whether the model picked the confirmed clinician. |
+| `first_speaker_is` | The model's verdict for the first speaker, either `clinician` or `client`. |
+| `probabilities` | Answer probabilities for `clinician` and `client` when the model uses native Decisions. |
 | `model` | The model that answered. |
 
-The detection tab reports accuracy, per-session verdict coverage, failure counts and estimated costs. The unit output endpoint returns the saved verdict. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn endpoints require coding runs.
+The detection tab reports accuracy, per-session verdict coverage, failure counts and estimated costs. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn endpoints require coding runs.
 
 ## Evaluation and model kinds
 
