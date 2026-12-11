@@ -8,7 +8,7 @@ import { MAX_POLL_MS, POLL_MS, isActiveStatus } from '../constants';
 import { apiKey } from '../queries';
 import { errorMessage } from '../ui/errorMessage';
 import { CancelRunDialog, mergeRunStatus } from './CancelRunDialog';
-import { DeleteRunsDialog } from './DeleteRunsDialog';
+import { DeleteRunsDialog, isDeleting } from './DeleteRunsDialog';
 import { RunConfigDialog } from './RunConfigDialog';
 import { RunHeader } from './RunHeader';
 import { RunStatusChips } from './RunStatusChips';
@@ -18,13 +18,14 @@ import { UsageTiles } from './UsageTiles';
 import { useRerun } from './useRerun';
 import './run.css';
 
-const /** Double the retry interval after each failure up to the polling ceiling. */ pollBackoff = (failures: number) => Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS);
+const /** Refresh active work and deletion in progress. */ canRefreshRun = (run: RunSummary) => isActiveStatus(run.status) || isDeleting(run);
 
-/** Refresh progress for active runs, stop retrying on a 404 and keep the last results visible during failures. */
+/** Refresh active runs and pending deletion, keeping the last results visible during temporary failures. */
 export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; onOpen?: (id: string) => void }) {
   const evalNavigate = useEvalNavigate();
   const rerun = useRerun(api, onOpen ?? (id => evalNavigate({ view: 'run', run: id })));
   const queryClient = useQueryClient();
+  const [retryingStatus, setRetryingStatus] = useState<string | null>(null);
   const [toCancel, setToCancel] = useState<RunSummary | null>(null);
   const cancelTrigger = useRef<HTMLElement | null>(null);
   const [toDelete, setToDelete] = useState<RunSummary | null>(null);
@@ -32,7 +33,7 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
   const [configuration, setConfiguration] = useState<RunSummary | null>(null);
   const configTrigger = useRef<HTMLElement | null>(null);
   const queryKey = ['run', apiKey(api), runId];
-  // Polls while the run is active. A 404 stops polling; any other failure backs off and keeps retrying.
+  // A 404 is terminal. Each status retry is one bounded request, with slower polling after a failure.
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
@@ -40,17 +41,22 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
       const previous = queryClient.getQueryData<RunDetail>(queryKey);
       return previous ? mergeRunStatus(previous, value) : value;
     },
-    refetchInterval: current => current.state.status === 'error' || (current.state.data && !isActiveStatus(current.state.data.status)) ? false : POLL_MS,
+    refetchInterval: ({ state: { data, error } }) => {
+      if ((error instanceof ApiError && error.status === 404) || (data && !canRefreshRun(data))) return false;
+      return error ? MAX_POLL_MS : POLL_MS;
+    },
     refetchIntervalInBackground: true,
-    retry: (_count, e) => !(e instanceof ApiError && e.status === 404),
-    retryDelay: failures => pollBackoff(failures),
     gcTime: 0,
   });
-  const run = query.data;
-  const failure = query.error ?? query.failureReason;
-  const error = failure ? errorMessage(failure) : '';
   const missing = query.error instanceof ApiError && query.error.status === 404;
-  return <section className="run-detail">{error && <div role="alert">{error}{!missing && run && isActiveStatus(run.status) && ' Still trying to refresh.'}<Button type="button" size="sm" onClick={() => void query.refetch()}>Retry run status</Button></div>}
+  const run = missing ? undefined : query.data;
+  const error = retryingStatus ?? (query.error ? errorMessage(query.error) : '');
+  const retryStatus = async () => {
+    setRetryingStatus(error);
+    try { await query.refetch(); }
+    finally { setRetryingStatus(null); }
+  };
+  return <section className="run-detail">{error && <div role="alert">{error}{run && canRefreshRun(run) && ' Still trying to refresh.'}<Button type="button" size="sm" pending={retryingStatus !== null || query.isFetching} onClick={() => void retryStatus()}>Retry run status</Button></div>}
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {!run ? (!error && <><h1>Run - {runId}</h1><p role="status">Loading run…</p></>) : <>
       <RunHeader run={run} onRerun={rerun.rerun} rerunPending={rerun.pending}

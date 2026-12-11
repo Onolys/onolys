@@ -14,7 +14,9 @@ const spin = <Spinner />;
 export function RunStatusChips({ run }: { run: RunSummary }) {
   const active = isActiveRun(run);
   const cancelling = active && run.cancel_requested === true;
-  const overall = cancelling ? { label: 'Cancelling', tone: 'wait' as const } : OVERALL[run.status] ?? { label: run.status, tone: 'neutral' as const };
+  const overall = run.status === 'deleting' && run.delete_error
+    ? { label: 'Deletion failed', tone: 'failed' as const }
+    : cancelling ? { label: 'Cancelling', tone: 'wait' as const } : OVERALL[run.status] ?? { label: run.status, tone: 'neutral' as const };
   const tone = (n: number, on: ChipTone): ChipTone => n === 0 ? 'muted' : on;
   const running = run.running_units ?? 0, queued = run.queued_units ?? 0;
   const percent = run.total_units > 0 ? Math.min(100, Math.round(run.completed_units / run.total_units * 100)) : 0;

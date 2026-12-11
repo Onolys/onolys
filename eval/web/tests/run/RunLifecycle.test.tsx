@@ -29,7 +29,7 @@ it('detail guards duplicate cancel clicks, shows pending copy and clears it when
  vi.useFakeTimers({ shouldAdvanceTime: true }); // real-time ticking for waitFor; the 3 s poll is advanced by hand
  const api = apiFor(); api.cancel.mockImplementation(() => new Promise(r => { resolve = r; }));
  render(<RunView api={api} runId="r1" />); await openCancel();
- const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm); expect(api.cancel).toHaveBeenCalledExactlyOnceWith('r1');
+ const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); expect(confirm.getAttribute('aria-busy')).toBe('true'); fireEvent.click(confirm); expect(api.cancel).toHaveBeenCalledExactlyOnceWith('r1');
  await act(async () => { resolve({ run_id: 'r1', status: 'running' }); });
  expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy(); expect(screen.getByText(/^cancelling$/i)).toBeTruthy();
  api.run.mockResolvedValue(run('done')); await act(async () => { await vi.advanceTimersByTimeAsync(3000); }); await waitFor(() => expect(screen.queryByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeNull());
@@ -76,4 +76,33 @@ it('uses one cancel POST for duplicate confirm clicks and accepts a terminal no-
  const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }); fireEvent.click(confirm); fireEvent.click(confirm);
  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
  const posts = fetcher.mock.calls.filter(call => call[0].method === 'POST'); expect(posts).toHaveLength(1); expect(new URL(posts[0][0].url).pathname).toBe('/v1/runs/r1/cancel'); expect(screen.getByText('Done')).toBeTruthy(); expect(screen.queryByRole('alert')).toBeNull();
+});
+
+
+it('keeps the run status retry busy until the read settles', async () => {
+ const api = apiFor();
+ let receive!: (value: RunDetail) => void;
+ api.run.mockRejectedValueOnce(new Error('offline')).mockImplementation(() => new Promise(resolve => { receive = resolve; }));
+ render(<RunView api={api} runId="r1" />);
+ const retry = await screen.findByRole('button', { name: 'Retry run status' });
+ fireEvent.click(retry);
+ await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
+ await act(async () => { receive(run('done')); });
+ expect(screen.queryByRole('button', { name: 'Retry run status' })).toBeNull();
+ expect(screen.getByText('Done')).toBeTruthy();
+});
+
+it('shows a busy rerun button until the newly created run opens', async () => {
+ const open = vi.fn();
+ let receive!: (value: { run_id: string }) => void;
+ const api = { ...apiFor(run('done')), rerun: vi.fn().mockImplementation(() => new Promise(resolve => { receive = resolve; })) };
+ render(<RunView api={api} runId="r1" onOpen={open} />);
+ const rerun = await screen.findByRole('button', { name: 'Rerun…' });
+ fireEvent.click(rerun);
+ expect(rerun.getAttribute('aria-busy')).toBe('true');
+ fireEvent.click(rerun);
+ expect(api.rerun).toHaveBeenCalledOnce();
+ await act(async () => { receive({ run_id: 'new-run' }); });
+ expect(open).toHaveBeenCalledExactlyOnceWith('new-run');
+ expect(rerun.getAttribute('aria-busy')).toBeNull();
 });

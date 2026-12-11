@@ -41,6 +41,6 @@ export function CancelRunDialog({ api, run, onClose, onUpdated, returnFocus }: {
     confirmLabel="Cancel run" cancelLabel="Keep running" confirmVariant="default"
     onConfirm={() => void confirm()} onCancel={close} onClosed={() => returnFocus.current?.focus()}>
     {pending && <p role="status">cancelling</p>}
-    {error && <div role="alert">{error}<Button disabled={pending} onClick={() => void confirm()}>Retry</Button></div>}
+    {error && <div role="alert">{error}<Button pending={pending} onClick={() => void confirm()}>Retry</Button></div>}
   </ConfirmDialog>;
 }

@@ -4,9 +4,11 @@ import { currentLocation, render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History } from '@/history/History';
 import { RunView } from '@/run/RunView';
-import { createEvalApi, type EvalApi, type RunDetail, type RunSummary } from '@/api';
+import { DELETE_OBSERVATION_MS, POLL_MS } from '@/constants';
+import { ApiError, createEvalApi, type EvalApi, type RunDetail, type RunSummary } from '@/api';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+const missing = () => new ApiError('Run not found', 404);
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
 const run = (id: string, patch: Partial<RunSummary> = {}): RunSummary => ({ can_manage: true, error_code: null, run_id: id, name: id, status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', task: 'coding', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha', ...patch });
 const detail = (patch: Partial<RunDetail> = {}): RunDetail => ({ ...run('r1'), units: [], ...patch });
@@ -14,7 +16,7 @@ const detail = (patch: Partial<RunDetail> = {}): RunDetail => ({ ...run('r1'), u
 /** Render History with the given rows and a deleteRun mock that succeeds unless overridden. */
 function renderHistory(rows: RunSummary[], deleteRun: EvalApi['deleteRun'] = vi.fn().mockResolvedValue({ run_id: 'x', status: 'deleting' })) {
   const runs = vi.fn().mockResolvedValue({ runs: rows });
-  const api = { ...createEvalApi('', vi.fn()), runs, deleteRun };
+  const api = { ...createEvalApi('', vi.fn()), runs, run: vi.fn().mockRejectedValue(missing()), deleteRun };
   render(<History api={api} onOpen={vi.fn()} />);
   return { api, runs, deleteRun };
 }
@@ -103,13 +105,14 @@ it('confirming deletes every selected run, refreshes the list and clears the sel
   fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(deleteRun).toHaveBeenCalledTimes(2);
-  expect(deleteRun).toHaveBeenCalledWith('a'); expect(deleteRun).toHaveBeenCalledWith('c');
+  expect(deleteRun).toHaveBeenCalledWith('a', expect.anything());
+  expect(deleteRun).toHaveBeenCalledWith('c', expect.anything());
   expect(screen.getByText('0 selected')).toBeTruthy();
   await waitFor(() => expect(runs).toHaveBeenCalledTimes(2));
 });
 it('reports a partial failure, keeps the failed runs in the dialog and retries only them', async () => {
   const deleteRun = vi.fn().mockImplementation(async (id: string) => {
-    if (id === 'b') throw new Error('Run is busy');
+    if (id === 'b') throw new ApiError('Run is busy', 409);
     return { run_id: id, status: 'deleting' };
   });
   const { runs } = renderHistory([run('a'), run('b')], deleteRun);
@@ -121,21 +124,20 @@ it('reports a partial failure, keeps the failed runs in the dialog and retries o
   expect(alert.textContent).toContain('Deleted 1 of 2');
   expect(alert.textContent).toContain('b: Run is busy');
   expect(deleteRun).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('0 selected')).toBeTruthy();
   await waitFor(() => expect(runs).toHaveBeenCalledTimes(2));
   expect(within(dialog()).getByText('Delete run b?')).toBeTruthy();
   deleteRun.mockResolvedValue({ run_id: 'b', status: 'deleting' });
-  fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Retry delete' }));
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(deleteRun).toHaveBeenCalledTimes(3);
-  expect(deleteRun).toHaveBeenLastCalledWith('b');
+  expect(deleteRun).toHaveBeenLastCalledWith('b', expect.anything());
 });
 
 /** Render the run page for one run with a deleteRun mock. */
 function renderRunPage(saved: RunDetail, deleteRun: EvalApi['deleteRun'] = vi.fn().mockResolvedValue({ run_id: saved.run_id, status: 'deleting' })) {
   const api = { ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(saved), deleteRun };
-  render(<RunView api={api} runId={saved.run_id} />, { route: '/?view=run&run=r1' });
-  return { api, deleteRun };
+  const view = render(<RunView api={api} runId={saved.run_id} />, { route: '/?view=run&run=r1' });
+  return { api, deleteRun, view };
 }
 it('run page: Delete is hidden for runs the user may not delete', async () => {
   renderRunPage(detail({ can_manage: false }));
@@ -155,19 +157,76 @@ it('run page: cancelling the confirmation deletes nothing', async () => {
   expect(deleteRun).not.toHaveBeenCalled();
   expect(currentLocation()).toBe('/?view=run&run=r1');
 });
-it('run page: confirming deletes the run and returns to History', async () => {
-  const { deleteRun } = renderRunPage(detail());
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-  fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
+it('run page stays busy after acceptance and returns to History only after a 404', async () => {
+  vi.useFakeTimers();
+  const { api, deleteRun } = renderRunPage(detail());
   await act(async () => {});
-  expect(deleteRun).toHaveBeenCalledExactlyOnceWith('r1');
-  await waitFor(() => expect(currentLocation()).toBe('/?view=history'));
+  fireEvent.click(button('Delete'));
+  api.run.mockResolvedValue(detail({ status: 'deleting' }));
+  const confirm = within(dialog()).getByRole('button', { name: 'Delete' });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await act(async () => {});
+  expect(confirm.getAttribute('aria-busy')).toBe('true');
+  expect((confirm as HTMLButtonElement).disabled).toBe(true);
+  expect(currentLocation()).toBe('/?view=run&run=r1');
+  expect(deleteRun).toHaveBeenCalledExactlyOnceWith('r1', expect.anything());
+  api.run.mockRejectedValue(missing());
+  await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
+  expect(currentLocation()).toBe('/?view=history');
 });
+
 it('run page: a failed delete shows the error and stays on the run', async () => {
-  const { deleteRun } = renderRunPage(detail(), vi.fn().mockRejectedValue(new Error('Run is busy')));
+  const { deleteRun } = renderRunPage(detail(), vi.fn().mockRejectedValue(new ApiError('Run is busy', 409)));
   fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
   fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
   expect((await within(dialog()).findByRole('alert')).textContent).toContain('Run is busy');
   expect(deleteRun).toHaveBeenCalledTimes(1);
   expect(currentLocation()).toBe('/?view=run&run=r1');
+});
+
+it('shows terminal deletion failure and lets the owner retry it', async () => {
+  const { api, deleteRun } = renderRunPage(detail());
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+  api.run.mockResolvedValue(detail({ status: 'deleting', delete_error: 'internal_error' }));
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
+  expect((await within(dialog()).findByRole('alert')).textContent).toContain('Deletion failed');
+  expect(currentLocation()).toBe('/?view=run&run=r1');
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(await screen.findByRole('button', { name: 'Retry delete' })).toBeTruthy();
+  expect(deleteRun).toHaveBeenCalledTimes(1);
+});
+
+it('offers a status check without another POST when deletion outlasts observation', async () => {
+  vi.useFakeTimers();
+  const { api, deleteRun } = renderRunPage(detail());
+  await act(async () => {});
+  fireEvent.click(button('Delete'));
+  api.run.mockResolvedValue(detail({ status: 'deleting' }));
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(DELETE_OBSERVATION_MS); });
+  const alert = within(dialog()).getByRole('alert');
+  expect(alert.textContent).toContain('still processing');
+  expect(alert.textContent).not.toContain('Deleted');
+  api.run.mockRejectedValue(missing());
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Check status' }));
+  await act(async () => {});
+  expect(deleteRun).toHaveBeenCalledTimes(1);
+  expect(currentLocation()).toBe('/?view=history');
+});
+
+
+it('aborts an in-progress deletion check when the run view unmounts', async () => {
+  const { api, view } = renderRunPage(detail());
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+  let signal: AbortSignal | undefined;
+  api.run.mockImplementation((_id, supplied: AbortSignal) => {
+    signal = supplied;
+    return new Promise(() => {});
+  });
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(signal?.aborted).toBe(false));
+  view.unmount();
+  expect(signal?.aborted).toBe(true);
 });
