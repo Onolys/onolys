@@ -272,7 +272,7 @@ export type paths = {
         put?: never;
         /**
          * Post Run
-         * @description Start one run per evaluation and model configuration from the selected input.
+         * @description Register one queued run per evaluation and model configuration.
          */
         post: operations["post_run_v1_runs_post"];
         delete?: never;

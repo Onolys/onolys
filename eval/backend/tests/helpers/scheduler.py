@@ -4,6 +4,7 @@ import asyncio
 from uuid import uuid4
 
 from helpers.dataset_seed import write_dataset
+from helpers.preparation import prepare_seeded_launch
 from helpers.scripted_reply import ScriptedFixture
 from helpers.scripted_reply import reply as scripted_reply
 from onolys_engine import fixture_transcript
@@ -37,7 +38,8 @@ def group(services, engine=DEFAULT_EVALUATION, *, sessions=1, repeats=1, model_i
         selection={"models": [model.id], "tiers": [tier.id], "efforts": [tier.default_effort]},
     )
     config = services.config.model_copy(update={"default_preset": "default"})
-    _, (run,) = create_run(services, config, body, "allowed@example.test", "alice")
+    launch_id, (run,) = create_run(services, config, body, "allowed@example.test", "alice")
+    prepare_seeded_launch(services, launch_id)
     return run["run_id"]
 
 

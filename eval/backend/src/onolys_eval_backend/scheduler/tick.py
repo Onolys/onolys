@@ -64,7 +64,7 @@ def run_tick(services, eval_run_id: str, n: int, *, continuation_key: str | None
     """One round; busy delivery queues a durable timer beyond the current owner's lease."""
     repository = services.repository
     doc = repository.get_run(eval_run_id)
-    if doc is None or doc.get("status") not in ACTIVE:
+    if doc is None or doc.get("status") not in ACTIVE or doc.get("preparation_id"):
         return "noop"
     if doc.get("tick_seq") != n:
         # Its predecessor enqueues first and may not yet have advanced the sequence.

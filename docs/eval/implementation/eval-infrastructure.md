@@ -2,7 +2,7 @@
 
 Audience: contributors and deployment maintainers.
 
-An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval`. The backend pins its inputs in eval storage and queues work for the private `onolys-worker-eval` service. Both services run the same image digest. The separate eval Terraform root accepts only the [eval project](../../../eval/infra/variables.tf).
+An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval`. The backend saves the run records and queues preparation for the private `onolys-worker-eval` service. The worker pins the inputs and queues model work. The periodic sweep can recover a stalled preparation task or scheduling round. Both services run the same image digest. The separate eval Terraform root accepts only the [eval project](../../../eval/infra/variables.tf).
 
 | Component | Ownership and behavior |
 |---|---|

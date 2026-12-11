@@ -7,6 +7,7 @@ import pytest
 from helpers.app import AUTH
 from helpers.native import manifest
 from helpers.paths import MODELS_YAML, PROD_ROUTES_YAML, ROUTES_YAML
+from helpers.preparation import take_preparation_task
 from helpers.uploads import gold, transcript
 from onolys_engine.support import load_models, load_registry
 
@@ -88,8 +89,8 @@ SEL2 = {"models": ["claude"], "tiers": ["claude-sonnet-5-5"], "efforts": ["low",
 SELECTION_JEV = {"models": ["typesafe"], "tiers": ["jev-1.14.0"], "efforts": ["none"]}
 
 
-def start(c, **overrides):
-    return c.post(
+def start(c, *, prepare=True, **overrides):
+    response = c.post(
         "/v1/runs",
         headers=AUTH,
         json={
@@ -101,6 +102,26 @@ def start(c, **overrides):
             **overrides,
         },
     )
+
+    if prepare and response.is_success:
+        services = c.app.state.services
+        launch_id = response.json()["launch_id"]
+        task = take_preparation_task(services, launch_id)
+        if task is not None:
+            services.enqueue_calls.remove({
+                "kind": "prepare", "payload": task.payload, "delay_seconds": 0,
+            })
+            assert services.queue.transport.deliver(task) == 200
+    return response
+
+
+def preparation_error(services, response, code):
+    """Assert an acknowledged launch failed preparation in each reserved history record."""
+    assert response.status_code == 200, response.text
+    for row in response.json()["runs"]:
+        doc = services.repository.get_run(row["run_id"])
+        assert doc["status"] == "failed" and doc["error_code"] == code.code
+        assert not doc["sessions"] and not services.repository.list_cells(row["run_id"])
 
 
 def saved_upload(services, *, ready=True, has_gold=False):
