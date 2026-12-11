@@ -43,12 +43,15 @@ it('shows running units with their stage, queued units without one, and live run
   { ...unitMetadata, unit_id: 'u3', session_id: 's2', engine: 'miti', status: 'queued' }] });
  const api = { ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(optionsFixture()), run: vi.fn().mockResolvedValue(run), runs: vi.fn().mockResolvedValue({ runs: [run] }) };
  const detail = render(<RunView api={api} runId="r1" />); await act(async () => {});
- expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Running1 of 3 done1 running1 queued2 failed3 cancelled');
+ expect(within(screen.getByRole('status', { name: 'Run status' })).getByText('1/3')).toBeTruthy();
  const running = screen.getByRole('cell', { name: 'running' }).closest('tr')!; expect(within(running).getByRole('cell', { name: 'coding' })).toBeTruthy();
  const queued = screen.getByRole('cell', { name: 'queued' }).closest('tr')!; expect(within(queued).queryByText('coding')).toBeNull();
  detail.unmount(); render(<History api={api} onOpen={vi.fn()} />);
  await screen.findByRole('table', { name: 'Run history' });
- expect(screen.getByText('1 of 3 units done, 1 running')).toBeTruthy();
+ const status = screen.getByRole('cell', { name: '1 of 3 units done' });
+ expect(status.title).toBe('1 of 3 units done');
+ expect(status.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
+ expect(within(status).getByText('1/3')).toBeTruthy();
 });
 it('shows a readable reason for a run that failed before starting (enqueue_failed)', async () => {
  const run = saved({ status: 'failed', done_units: 0, failed_units: 0, cancelled_units: 0, error_code: 'enqueue_failed' });

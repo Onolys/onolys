@@ -10,37 +10,36 @@ afterEach(cleanup);
 const run = (patch: Partial<RunDetail> = {}): RunDetail => ({ can_manage: true, error_code: null, run_id: 'r1', name: 'Pilot', status: 'running', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', task: 'coding', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 3, completed_units: 1, done_units: 1, running_units: 1, queued_units: 1, failed_units: 0, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [], ...patch });
 const chip = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-slot="badge"]')!;
 
-it('shows one chip per state with tone; zero counts are muted', () => {
-  render(<RunStatusChips run={run()} />);
+it.each(['queued', 'running'] as const)('shows only successful-unit progress while %s', status => {
+  render(<RunStatusChips run={run({ status, done_units: 10, completed_units: 11, total_units: 12, failed_units: 1 })} />);
   const group = screen.getByRole('status', { name: 'Run status' });
-  expect(group.textContent).toBe('Running1 of 3 done1 running1 queued0 failed0 cancelled');
-  expect(chip('Running').dataset.tone).toBe('progress');
+  expect(group.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
+  expect(chip('10/12').dataset.tone).toBe('progress');
+  expect(screen.getByText('10 of 12 units done')).toBeTruthy();
+});
+it('shows the finished counts with zero failures and cancellations muted', () => {
+  render(<RunStatusChips run={run({ status: 'done' })} />);
   expect(chip('1 of 3 done').dataset.tone).toBe('done');
-  expect(chip('1 running').dataset.tone).toBe('progress');
-  expect(chip('1 queued').dataset.tone).toBe('neutral');
   expect(chip('0 failed').dataset.tone).toBe('muted');
   expect(chip('0 cancelled').dataset.tone).toBe('muted');
 });
 it('non-zero failed is danger, non-zero cancelled is not muted', () => {
-  render(<RunStatusChips run={run({ failed_units: 2, cancelled_units: 1 })} />);
+  render(<RunStatusChips run={run({ status: 'partial', failed_units: 2, cancelled_units: 1 })} />);
   expect(chip('2 failed').dataset.tone).toBe('failed');
   expect(chip('1 cancelled').dataset.tone).not.toBe('muted');
 });
 it('zero done is muted', () => {
-  render(<RunStatusChips run={run({ done_units: 0 })} />);
+  render(<RunStatusChips run={run({ status: 'failed', done_units: 0 })} />);
   expect(chip('0 of 3 done').dataset.tone).toBe('muted');
 });
-it.each([['queued', 'Queued', 'neutral'], ['running', 'Running', 'progress'], ['done', 'Done', 'done'], ['partial', 'Partial', 'wait'], ['failed', 'Failed', 'failed'], ['cancelled', 'Cancelled', 'muted']] as const)('overall %s chip is %s / %s', (status, label, tone) => {
+it.each([['done', 'Done', 'done'], ['partial', 'Partial', 'wait'], ['failed', 'Failed', 'failed'], ['cancelled', 'Cancelled', 'muted']] as const)('overall %s chip is %s / %s', (status, label, tone) => {
   render(<RunStatusChips run={run({ status })} />);
   expect(chip(label).dataset.tone).toBe(tone);
 });
-it('running/queued chips only appear while the run is active', () => {
-  render(<RunStatusChips run={run({ status: 'done' })} />);
-  expect(screen.queryByText(/running$/)).toBeNull(); expect(screen.queryByText(/queued$/)).toBeNull();
-});
-it('cancel requested shows a Cancelling chip', () => {
+it('keeps a single progress chip when cancellation has been requested', () => {
   render(<RunStatusChips run={run({ cancel_requested: true })} />);
-  expect(chip('Cancelling').dataset.tone).toBe('wait'); expect(screen.queryByText('Running')).toBeNull();
+  expect(chip('1/3').dataset.tone).toBe('wait');
+  expect(screen.getByRole('status', { name: 'Run status' }).querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
 });
 it('progress bar value is finished units over total', () => {
   render(<RunStatusChips run={run({ completed_units: 1 })} />);
