@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import math
+import os
 from datetime import UTC, datetime, timedelta
 from threading import RLock
 from time import monotonic
@@ -124,7 +125,11 @@ class CellWorker:
         route, alias = cell.route_snapshot.route, cell.route_snapshot.alias
         params = {"model": route.litellm_id}
         if route.api_key_env:
-            params["api_key"] = f"os.environ/{route.api_key_env}"
+            # LiteLLM does not expand environment references in dynamic deployments.
+            api_key = os.environ.get(route.api_key_env)
+            if not api_key:
+                raise ConfigError(f"LLM API key environment variable not set: {route.api_key_env}")
+            params["api_key"] = api_key
         with self._router_lock:
             shared = self.llm_router
             shared.add_deployment(Deployment(
