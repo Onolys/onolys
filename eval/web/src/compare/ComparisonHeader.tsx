@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button, StatusChip, Disclosure } from '@ds';
+import { Button, StatusChip } from '@ds';
 import type { EvalApi, RunDetail } from '../api';
 import { engineVersionLabel } from '../run/engineVersion';
 import { PartialBadge } from '../run/RunStatus';
@@ -8,38 +8,12 @@ import { StatTile } from '../ui/StatTile';
 import type { ReportMeta } from './report/types';
 import { EvalLink } from './CompareLink';
 import { EngineChangesDialog } from './EngineChangesDialog';
-import { failedCombos } from './failedCombos';
-import { MITI_COUNT_CODES } from '../constants';
-import type { ComboLegendEntry } from './compareTypes';
-import { sessionLabel } from './sessionLabel';
+import { isDetection, type Task } from '../tasks';
 import './comparisonHeader.css';
 
-const SHOWN_INCOMPLETE = 3;
-
-/** Mark which human count and global labels are available, including full count coverage. */
-function Labels({ data }: { data: ReportMeta }) {
- const labels = data.header.label_coverage;
- if (!labels) return <StatusChip tone="muted">No human labels</StatusChip>;
- return <>{labels.counts.length > 0 && <StatusChip tone="done">{labels.counts.length === MITI_COUNT_CODES ? `All ${MITI_COUNT_CODES} counts` : `${labels.counts.length} counts`}</StatusChip>}
-  {labels.globals.length > 0 && <StatusChip tone="done">{labels.globals.length} globals</StatusChip>}</>;
-}
-
-/** Summarize paired coverage and surface the first three incomplete metrics before the full list. */
-function CoverageChips({ cohorts }: { cohorts: ReportMeta['cohorts'] }) {
- const rows = Object.entries(cohorts).map(([metric, cohort]) => ({ metric, ...cohort, ok: cohort.paired >= cohort.of }));
- const incomplete = rows.filter(row => !row.ok);
- const chip = (row: (typeof rows)[number]) => <StatusChip key={row.metric} tone={row.ok ? 'done' : 'wait'}>{row.metric}: paired {row.paired} of {row.of}</StatusChip>;
- const complete = rows.length - incomplete.length;
- return <>
-  <div className="compare-chips"><StatusChip tone={incomplete.length ? 'wait' : 'done'}>{complete} of {rows.length} complete</StatusChip>{incomplete.slice(0, SHOWN_INCOMPLETE).map(chip)}</div>
-  {incomplete.length > 0 && rows.length > Math.min(incomplete.length, SHOWN_INCOMPLETE) && <Disclosure label="Show all"><div className="compare-chips">{[...incomplete.slice(SHOWN_INCOMPLETE), ...rows.filter(row => row.ok)].map(chip)}</div></Disclosure>}
- </>;
-}
-
-/** Title, partial badge and four compact summary cards. Full coverage sits behind "Show all"; Config opens the saved-configuration popup. */
-export function ComparisonHeader({ api, data, run, runId, legend, cohorts }: {
- api: Pick<EvalApi, 'engineChangelog'>; data: ReportMeta; run?: RunDetail; runId?: string; legend: ComboLegendEntry[];
- cohorts?: ReportMeta['cohorts'];
+/** Show the saved task and engine revisions alongside comparison actions. */
+export function ComparisonHeader({ api, data, run, runId, task }: {
+ api: Pick<EvalApi, 'engineChangelog'>; data: ReportMeta; run?: RunDetail; runId?: string; task: Task;
 }) {
  const [config, setConfig] = useState<RunDetail | null>(null);
  const trigger = useRef<HTMLElement | null>(null);
@@ -48,34 +22,23 @@ export function ComparisonHeader({ api, data, run, runId, legend, cohorts }: {
  const versions = data.combos.map(combo => combo.engine_version);
  const after = Math.min(...versions);
  const upto = Math.max(...versions);
- const enginesDiffer = after < upto;
+ const versionsDiffer = after < upto;
  const cov = data.coverage;
- const failed = failedCombos(data);
- const letter = (key: string) => legend.find(item => item.combo.combo_key === key)?.letter ?? key;
- const otherExcluded = data.excluded.filter(item => !(item.combo_key && item.failed_code));
- const excludedItems = [...failed.map(item => ({ key: item.combo_key, text: `${letter(item.combo_key)}: ${item.code}`, tone: 'failed' as const })),
-  ...[...new Map(otherExcluded.map(item => [`${item.session_id}|${item.combo_key}|${item.reason}`, item])).values()].map(item => ({ key: `${item.session_id}|${item.combo_key}|${item.reason}`, text: `${item.combo_key ? `${letter(item.combo_key)}: ` : `${sessionLabel(data.session_labels, item.session_id)}: `}${item.reason}`, tone: 'muted' as const }))];
- const total = failed.length + otherExcluded.length;
- const sub = failed.length ? (failed.every(item => item.all) ? 'all runs failed' : 'some runs failed') : excludedItems.length ? 'not compared' : 'Nothing excluded';
+ const engines = [...new Set(data.combos.map(combo => `${combo.engine} · ${engineVersionLabel(combo.engine_version)}`))];
  return <header className="compare-header">
   <div className="compare-title">
    <div className="compare-title-row"><EvalLink state={runId ? { view: 'run', run: runId } : { view: 'history' }} className="compare-back"><span aria-hidden="true">←</span> {runId ? 'Back to run' : 'Back to history'}</EvalLink>
     <h1>{runId ? `Compare - ${data.header.name || runId}` : 'Compare runs'}</h1>
     <PartialBadge run={{ status: cov.eval_status, cancelled_at: cov.cancelled_at, ...data.header.progress }}/>
     {data.header.pairing.paired < data.header.pairing.of && <StatusChip tone="muted">paired on {data.header.pairing.paired} of {data.header.pairing.of} sessions</StatusChip>}
-    {enginesDiffer && <>
-     <StatusChip tone="wait">Engine differs: {engineVersionLabel(after)} to {engineVersionLabel(upto)}</StatusChip>
-     <Button type="button" variant="outline" size="sm" ref={changesTrigger} onClick={() => setShowChanges(true)}>Show changes</Button>
-    </>}
+    {versionsDiffer && <Button type="button" variant="outline" size="sm" ref={changesTrigger} onClick={() => setShowChanges(true)}>Show changes</Button>}
     {run && <Button type="button" variant="outline" size="sm" onClick={event => { trigger.current = event.currentTarget; setConfig(run); }}>Config</Button>}</div>
   </div>
   <div className="compare-cards">
-   <StatTile label="Sessions" value={data.header.sessions} sub={runId ? `${data.header.repeats} attempts each` : `${data.combos.length} runs compared`}/>
-   <StatTile label="Human labels" value={<span className="compare-chips"><Labels data={data}/></span>}/>
-   <StatTile label="Coverage" value={<CoverageChips cohorts={cohorts ?? data.cohorts}/>} sub={`${cov.runs_done} of ${cov.runs_total} runs done`}/>
-   <StatTile label="Excluded" value={total} sub={<>{excludedItems.length > 0 && <span className="compare-chips">{excludedItems.map(item => <StatusChip key={item.key} tone={item.tone}>{item.text}</StatusChip>)}</span>}<span>{sub}</span></>}/>
+   <StatTile label="Task" value={isDetection(task) ? 'Clinician detection' : 'MITI coding'}/>
+   <StatTile label="Engine + version" value={engines.join(', ')}/>
   </div>
-  {enginesDiffer && <EngineChangesDialog load={api.engineChangelog} after={after} upto={upto} open={showChanges}
+  {versionsDiffer && <EngineChangesDialog load={api.engineChangelog} after={after} upto={upto} open={showChanges}
    onClose={() => setShowChanges(false)} returnFocus={changesTrigger} />}
   <RunConfigDialog run={config} returnFocus={trigger} onClose={() => setConfig(null)}/>
  </header>;

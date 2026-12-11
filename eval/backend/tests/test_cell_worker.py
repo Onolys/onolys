@@ -320,15 +320,16 @@ def test_detection_cell_scores_prediction_against_clinician_speaker(
     saved = services.repository.get_cell(cell.cell_id)
     report = services.repository.get_report(cell.cell_id)
     assert saved.status == "done" and saved.usage["calls"] == 1
-    role = "client" if hint == "client" else "clinician"
+    first_role = "client" if hint == "client" else "clinician"
     expected_report = {
-        "schema": "detection.v1", "predicted": predicted, "expected": "A", "correct": correct,
-        "first_speaker_is": role, "model": "fixture",
+        "schema": "detection.v1", "expected": "clinician",
+        "predicted": "clinician" if correct else "client", "correct": correct,
+        "first_speaker_is": first_role, "model": "fixture",
     }
     (request,) = client.received
     if model_kind == "classifier":
         expected_report["probabilities"] = {
-            name: 0.9 if name == role else 0.1 for name in ("clinician", "client")
+            name: 0.9 if name == first_role else 0.1 for name in ("clinician", "client")
         }
         sent = json.dumps([request.input, [q.instructions for q in request.questions]])
     else:

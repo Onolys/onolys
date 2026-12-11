@@ -5,11 +5,12 @@ import { sourceFields, originalMedia } from '../sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from '../api';
 import { apiKey, evalOptionsQuery } from '../queries';
 import { AppDialog } from '../ui/AppDialog';
+import { DatasetPreviewDialog } from './DatasetPreviewDialog';
 import { DatasetErrorBanner } from '../DatasetErrorBanner';
 import { buildCompareUrl } from '../compare/compareUrl';
 import { CODING_TASK, DEFAULT_DATASET_ID, DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT, pollBackoff } from '../constants';
 import { isDetection, type Task } from '../tasks';
-import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
+import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
 type Action = 'prepare' | 'confirm' | 'start' | 'override' | 'retry';
 type LoadSource = 'options' | 'datasets' | 'dataset';
@@ -34,9 +35,16 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [datasets, setDatasets] = useState<DatasetMetadata[]>([]);
   const [datasetErrors, setDatasetErrors] = useState<DatasetError[]>([]);
-  const [datasetId, setDatasetId] = useState('');
+  const [pickedDatasetId, setPickedDatasetId] = useState('');
+  // Hosting previews can load a catalog from the deployed API during a rollout.
+  const availableDatasets = datasets.filter(item => item.supported_tasks?.includes(task) !== false);
+  const selectedDataset = availableDatasets.find(item => item.dataset_id === pickedDatasetId)
+    ?? availableDatasets.find(item => item.dataset_id === DEFAULT_DATASET_ID) ?? availableDatasets[0];
+  const datasetId = selectedDataset?.dataset_id ?? '';
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const [dataset, setDataset] = useState<Dataset>();
-  const [sessionLimit, setSessionLimit] = useState(0);
+  const [sessionLimit, setSessionLimit] = useState<number>();
   const [engines, setEngines] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection>(emptySelection);
   const [repeats, setRepeats] = useState<1 | 3>(1);
@@ -106,7 +114,6 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     api.datasets().then(result => {
       if (!active) return;
       setDatasets(result.datasets); setDatasetErrors(result.errors ?? []);
-      setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets.find(d => d.dataset_id === DEFAULT_DATASET_ID) ?? result.datasets[0])?.dataset_id ?? '');
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } })
       .finally(() => {
         if (!active) return;
@@ -122,7 +129,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     const request = datasetId ? api.dataset(datasetId) : Promise.resolve(undefined);
     request.then(result => {
       if (!active || !result) return;
-      setDataset(result); setSessionLimit(Math.min(DEFAULT_SESSIONS, result.sessions.length));
+      setDataset(result);
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } })
       .finally(() => { if (active) finishReload(loadAttempt, 'dataset'); });
     return () => { active = false; };
@@ -135,12 +142,13 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const changeMode = (next: Mode) => {
     if (mode === next) return;
     setMode(next); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setError('');
-    setDataset(undefined); setSessionLimit(0);
+    setDataset(undefined); setSessionLimit(undefined);
   };
   const datasetReady = !!dataset && dataset.dataset_id === datasetId;
-  const totalSessions = datasetReady ? dataset.sessions.length : 0;
-  const shownLimit = Math.min(sessionLimit, totalSessions);
-  const sessionIds = datasetReady ? dataset.sessions.slice(0, shownLimit).map(s => s.session_id) : [];
+  const sessions = datasetReady ? dataset.sessions.filter(session => session.supported_tasks?.includes(task) !== false) : [];
+  const totalSessions = sessions.length;
+  const shownLimit = Math.min(sessionLimit ?? DEFAULT_SESSIONS, totalSessions);
+  const sessionIds = sessions.slice(0, shownLimit).map(session => session.session_id);
   const startNumber = Number(spanStart), endNumber = Number(spanEnd);
   const spanValid = !overrideSpan || (spanStart !== '' && spanEnd !== '' && Number.isInteger(startNumber) && Number.isInteger(endNumber) && startNumber >= 0 && endNumber > startNumber);
   const codedSpan: CodedSpan | undefined = !overrideSpan || !spanValid ? undefined : spanUnit === 'turns' ? { start_turn: startNumber, end_turn: endNumber } : { start_ms: startNumber, end_ms: endNumber };
@@ -153,7 +161,6 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     ? { error: 'A chat evaluation and a classifier evaluation cannot use the same model. Start them as separate runs.' }
     : validateSelection(modelMap(models), selection);
   const combos = validation.error === undefined ? validation.combos : [];
-  const dropped = validation.error === undefined ? validation.dropped : [];
   const plan = planCount(sessionCount, detection ? null : engines, combos.length, repeats);
   const unitCount = plan.units;
   const tooLarge = unitCount > MAX_UNITS;
@@ -163,6 +170,12 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     if (task === next) return;
     const nextChoices = isDetection(next) ? taskModels(options, next) : modelChoices(options, engines).models;
     setTask(next);
+    if (selectedDataset?.supported_tasks?.includes(next) === false) {
+      setPickedDatasetId('');
+      setDataset(undefined);
+      setError('');
+    }
+    setSessionLimit(undefined);
     setSelection(cur => restrictSelection(nextChoices, cur));
   };
   const toggleEngine = (id: string) => {
@@ -226,7 +239,6 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     launchRun(input);
   };
 
-  const selectedDataset = datasets.find(d => d.dataset_id === datasetId);
   return <section className="new-run">
     <DatasetErrorBanner errors={datasetErrors} />
     <h1>New run</h1>
@@ -241,14 +253,17 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <fieldset disabled={busy || optionsLoading}><legend>Task</legend>
         <RadioGroup className="choice-row" aria-label="Task" value={task} onValueChange={value => changeTask(value as Task)}>{tasks.map(({ id, label }) => <label key={id}><RadioGroupItem value={id} />{label}</label>)}</RadioGroup>
       </fieldset>
-      <fieldset disabled={busy}><legend>Run details</legend><div className="run-details-fields">
+      <fieldset disabled={busy}><legend>Run details</legend>
         <label>Name (optional)<Input value={name} maxLength={MAX_NAME_CHARS} onChange={event => setName(event.target.value)} /></label>
         <label>Description (optional)<Textarea value={description} maxLength={MAX_DESCRIPTION_CHARS} rows={2} onChange={event => setDescription(event.target.value)} /></label>
-      </div></fieldset>
+      </fieldset>
       <fieldset disabled={busy}><legend>Input</legend>
         <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
         {mode === 'dataset' ? <>
-          <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
+          <div className="flex flex-wrap items-end gap-2">
+            <label>Choose dataset<Select value={datasetId} onChange={event => { setPickedDatasetId(event.target.value); setDataset(undefined); setSessionLimit(undefined); setError(''); }}><option value="" disabled>{datasets.length > 0 && !availableDatasets.length ? 'No datasets for this task' : 'Select a dataset'}</option>{availableDatasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
+            <Button size="sm" type="button" variant="outline" ref={previewButton} disabled={!selectedDataset} onClick={() => setPreviewOpen(true)}>Preview dataset</Button>
+          </div>
           {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceFields(selectedDataset).map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
           {datasetReady && totalSessions > 0 && <label className="session-limit">Sessions to run: {shownLimit} of {totalSessions}<input type="range" style={{ '--range-fill': `${totalSessions <= 1 ? 100 : (shownLimit - 1) / (totalSessions - 1) * 100}%` } as CSSProperties} min={1} max={totalSessions} step={1} value={shownLimit} aria-valuetext={`${shownLimit} of ${totalSessions} sessions`} onChange={event => setSessionLimit(Number(event.target.value))} /></label>}
         </> : <>
@@ -286,10 +301,11 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <p className={NOTE}>Each repeat codes the same session again with each selected engine and model configuration. Choose 3 to compare variation between attempts.</p>
       <p className="planned" aria-live="polite">{countText(plan)}</p>
       {combos.length > 0 && <details><summary>Combos ({combos.length})</summary><ul>{combos.map(c => <li key={comboKey(c)}>{comboKey(c)}</li>)}</ul></details>}
-      {dropped.length > 0 && <ul aria-label="Skipped combos" className="mb-4">{skippedText(dropped).map(t => <li key={t}>{t}</li>)}</ul>}
       {tooLarge ? <p role="status">{tooLargeMessage(unitCount)}</p> : options && validation.error !== undefined && <p role="status">{validation.error}</p>}
       <Button size="sm" ref={startButton} type="submit" disabled={!canStart} pending={pending === 'start'}>Start run</Button>
     </form>
+    {selectedDataset && <DatasetPreviewDialog api={api} dataset={selectedDataset} open={previewOpen}
+      onOpenChange={setPreviewOpen} returnFocus={previewButton} />}
     <AppDialog open={duplicates !== null} onOpenChange={open => { if (!open) closeDuplicates(); }} title="Duplicate runs" returnFocus={startButton}
       description="These runs already use the same sessions and settings. Open an existing run or start the entire launch again."
       footer={<>

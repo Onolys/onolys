@@ -8,6 +8,7 @@ from typing import Literal
 from onolys_api.external.firestore.doc import Doc
 from onolys_api.external.firestore.store import NotFoundError, get_unowned_doc, in_transaction, load
 from onolys_api.external.gcs.blobs import BlobNotFoundError
+from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.transcript_input import (
     TranscriptInputError,
     inferred_clinician_speaker,
@@ -25,7 +26,11 @@ from onolys_eval_backend.uploads.common import read_json
 
 
 class SessionImportError(ValueError):
-    """An input problem with a message safe to show."""
+    """A pinned input could not be validated for evaluation."""
+
+    def __init__(self, detail: str, code: ErrorCode = ErrorCode.INVALID_PARAMETERS):
+        super().__init__(detail)
+        self.code = code
 
 
 class BlobRef(BaseModel):
@@ -58,8 +63,8 @@ EXPERIMENT_INPUTS = ("engine", "combo", "repeats")
 def comparison_identity(session: EvalSession) -> dict:
     """The pinned inputs the cells actually use; the one projection behind run equivalence.
 
-    Two runs compare only when every session has equal identity here: item, transcript and
-    gold content, selected span, language, clinician speaker and change goal."""
+    A session is shared by a comparison only when every run pins the same item, transcript
+    and gold content, selected span, language, clinician speaker and change goal."""
     return {
         "source": session.source,
         "item": session.dataset_id if session.source == "dataset" else session.dataset_session_id,
@@ -144,10 +149,14 @@ def ensure_session(services, source: SessionSource) -> str:
     try:
         transcript = validate_transcript_input(read_json(reader, source.transcript_path))
         clinician = inferred_clinician_speaker(transcript)
+    except (BlobNotFoundError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise SessionImportError(
+            "Cannot read source transcript", ErrorCode.TRANSCRIPT_INVALID,
+        ) from error
     except TranscriptInputError as error:
-        raise SessionImportError(error.detail) from None
+        raise SessionImportError(error.detail, error.code) from None
     if clinician is None or not any(t.role == "client" for t in transcript.turns):
-        raise SessionImportError("Unresolved speakers")
+        raise SessionImportError("Unresolved speakers", ErrorCode.SPEAKERS_NOT_SEPARATED)
     span = CodedSpan.model_validate(source.coded_span) if source.coded_span else None
     Engine.load(DEFAULT_EVALUATION).check_input(transcript, span)
     gold = resolve_gold(reader, source, transcript, span)

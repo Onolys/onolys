@@ -27,8 +27,9 @@ The Firebase user owns each upload and run. Only the upload owner can read or mu
 | `GET` | `/healthz` | Read authenticated service status. |
 | `GET` | `/v1/me` | Confirm access. |
 | `GET` | `/v1/options` | List tasks and their labels, evaluations, model kinds, tiers, efforts and the production default selection. |
-| `GET` | `/v1/datasets` | List dataset metadata and per-dataset manifest errors. |
-| `GET` | `/v1/datasets/{dataset_id}` | Read ordered sessions, available gold and coded spans. |
+| `GET` | `/v1/datasets` | List dataset metadata, supported tasks and per-dataset manifest errors. |
+| `GET` | `/v1/datasets/{dataset_id}` | Read ordered sessions, supported tasks, available gold and coded spans.
+| `GET` | `/v1/datasets/{dataset_id}/preview` | Read one transcript excerpt with available human behavior codes and a 15-minute signed recording URL when published. |
 | `POST` | `/v1/uploads` | Upload a transcript and optional gold as multipart form data. |
 | `POST` | `/v1/uploads/audio` | Request a signed storage target for a recording. |
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify uploaded bytes and start transcription. |
@@ -51,12 +52,13 @@ The Firebase user owns each upload and run. Only the upload owner can read or mu
 | `GET` | `/v1/compare/turn` | Read saved human and engine output for a turn. |
 | `GET` | `/v1/engine/changelog` | Read engine release notes, with exclusive `after` and inclusive `upto` bounds. |
 | `POST` | `/tasks/cell` | Execute an admitted cell. |
+| `POST` | `/tasks/prepare` | Pin launch inputs and make its saved runs ready to schedule. |
 | `POST` | `/tasks/tick` | Update a run and admit eligible cells. |
 | `POST` | `/tasks/sweep` | Reconcile stale work in bounded batches. |
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
 | `POST` | `/tasks/transcribe` | Transcribe a saved recording for speaker confirmation. |
 
-Run summaries expose `can_manage` for ownership, a display label in `created_by`, an opaque `creator_key` for grouping users and `protocol_version` when saved. Creator fields can be null on a run without a saved creator. For Compare, `runs` takes up to four comma-separated IDs. An inaccessible run yields `404 not_found`. For detection, `GET /v1/compare/reports` lists the available tabs after checking access, even while the selected runs are active. Reading a tab's results checks pinned inputs for session-set compatibility and returns `409 invalid_state` while a selected run is active. Finished selections require at least one completed unit for coding or at least one completed or failed unit for detection. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code.
+Run summaries expose `can_manage` for ownership, a display label in `created_by`, an opaque `creator_key` for grouping users and `protocol_version` when saved. Creator fields can be null on a run without a saved creator. For Compare, `runs` takes up to four comma-separated IDs. An inaccessible run yields `404 not_found`. The runs must share a task, the same dataset or upload, and at least one matching pinned session across the selection. Compare computes results over the shared sessions. For detection, `GET /v1/compare/reports` lists the available tabs after checking access and matching pinned inputs, even while prepared runs are active. Compare returns `409 invalid_state` before input preparation finishes or when reading a tab while a selected run is active. Each finished coding run needs at least one completed unit. Each finished detection run needs at least one completed or failed unit. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code.
 
 ## Errors
 
@@ -79,7 +81,8 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 - The signed recording upload accepts up to 300 MiB. Upload to the returned URL with its required headers, then call `complete`. Optional audio gold goes in the signed-target request. The signed URL expires after 15 minutes. The browser allows a separate 12-minute transfer budget for the direct storage PUT.
 - A multipart request allows up to 1 MiB each for transcript and gold, plus up to 64 KiB for framing and fields. The JSON body limit is 1 MiB plus 64 KiB. Exceeding a limit yields `413`. Use a signed target for recordings.
 - When transcript language is omitted, eval uses the transcript language when available and `auto` otherwise. Conflicting roles for the same speaker return `422 invalid_parameters`. Speaker confirmation can fill in missing roles.
-- A launch returns `launch_id` and `runs`. A matching active or done run returns `409 conflict` with the matching runs in `matches`, unless the caller sets `allow_duplicates`. The execution grid accepts one or three repeats and up to 499 units.
+- A launch returns `200` with `launch_id` and its queued `runs` after saving the run records. The worker imports and validates the inputs before scheduling model calls. Input preparation errors appear on the same records as `failed` with an `error_code`. An upload must already be ready when the launch is submitted.
+- Preparation checks the pinned inputs against matching active or done runs. If it finds a duplicate, it saves `conflict` on the requested runs and queues no model calls. An identical request submitted shortly afterward returns `409 conflict` with the current matches in `matches`. A request with `allow_duplicates` can repeat the work intentionally. The execution grid accepts one or three repeats and up to 499 units.
 - For a labeled run, the gold and selected transcript span must match.
 
 ## Submission deadline and deletion
@@ -94,18 +97,21 @@ To delete an owned run, send `{"confirm_run_id":"<run_id>"}`. `202` acknowledges
 
 Import requires one confirmed clinician speaker, at least one client turn and a role on each turn. Assigning the same speaker label to both roles is an input error. A transcript with distinct labels can still have a client labeled `unknown`. The detector skips unknown speaker turns, so a session with fewer than two known speakers fails with `speakers_not_separated` and contributes no accuracy. [Session import](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [speaker validation](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
 
-The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose one of two labels, `clinician` or `client`, for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares it with the confirmed clinician and saves a `detection.v1` output. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
+The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose `clinician` or `client` for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares that label with the confirmed clinician's speaker label, then saves the verdict and role labels. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
+
+The unit output endpoint returns the saved report. Chat and classifier reports use the same role labels.
 
 | Field | Meaning |
 |---|---|
 | `schema` | `detection.v1`. |
-| `predicted`, `expected` | The detected speaker and the session's confirmed clinician speaker. |
-| `correct` | Whether they match. |
-| `first_speaker_is` | Whether the model judged the first speaker to be the clinician. |
-| `probabilities` | Answer probabilities when the model uses native Decisions. |
+| `expected` | `clinician`. |
+| `predicted` | The role of the speaker the model selected as clinician. `clinician` for a correct selection and `client` for an incorrect one. |
+| `correct` | Whether the model picked the confirmed clinician. |
+| `first_speaker_is` | The model's verdict for the first speaker, either `clinician` or `client`. |
+| `probabilities` | Answer probabilities for `clinician` and `client` when the model uses native Decisions. |
 | `model` | The model that answered. |
 
-The detection tab reports accuracy, per-session verdict coverage, failure counts and estimated costs. The unit output endpoint returns the saved verdict. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn endpoints require coding runs.
+The detection tab reports accuracy, per-session verdict coverage, failure counts and estimated costs. Selecting detection and coding runs together returns `422 invalid_parameters`. The line, globals, reasoning and turn endpoints require coding runs.
 
 ## Evaluation and model kinds
 

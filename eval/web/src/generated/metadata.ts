@@ -15,10 +15,20 @@ export const ERROR_CATALOG = {
     "fix": "Start a new run. If it repeats, contact the team with the unit id.",
     "title": "Configuration unavailable"
   },
+  "conflict": {
+    "explanation": "Conflict.",
+    "fix": "Submit the same settings again to open a matching run or repeat the launch.",
+    "title": "Matching run already exists"
+  },
   "deadline_exceeded": {
     "explanation": "This took too long. Try again, or start a new session.",
     "fix": "Rerun. If it repeats, try a smaller session or a faster model or effort.",
     "title": "Deadline exceeded"
+  },
+  "empty_transcript": {
+    "explanation": "The transcript is empty or too short.",
+    "fix": "Choose a transcript with more speech and start a new run.",
+    "title": "Transcript too short"
   },
   "enqueue_failed": {
     "explanation": "Run failed to start: could not queue it for processing.",
@@ -79,6 +89,11 @@ export const ERROR_CATALOG = {
     "explanation": "The speakers could not be told apart.",
     "fix": "Use a recording with clearer separate speakers, or upload a transcript.",
     "title": "Speakers not separated"
+  },
+  "transcript_invalid": {
+    "explanation": "The transcript could not be read.",
+    "fix": "Check the transcript source and start a new run.",
+    "title": "Could not read transcript"
   },
   "transcription_failed": {
     "explanation": "The recording could not be transcribed. Upload a different file.",

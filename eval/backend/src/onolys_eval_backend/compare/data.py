@@ -13,7 +13,6 @@ from onolys_eval.metrics.operations import (
     coverage,
     excluded,
     final_attempts,
-    gate,
     operational,
     split_parsed,
 )
@@ -94,10 +93,9 @@ def read_selected(run_ids: Sequence[str], read):
         ) from exc
 
 
-def require_ready(run_ids: Sequence[str], group: dict, attempts: Sequence[dict], *,
-                  compare_failed: bool = False) -> None:
+def require_ready(run_ids: Sequence[str], group: dict) -> None:
     """Raise unless every selected run has ended and can be compared."""
-    blocked = gate(group, attempts, compare_failed=compare_failed)
+    blocked = group["blocked"]
     if blocked:
         raise CompareError(
             ErrorCode.INVALID_STATE, f"runs {sorted(run_ids)} cannot be compared yet: {blocked}"
@@ -107,7 +105,7 @@ def require_ready(run_ids: Sequence[str], group: dict, attempts: Sequence[dict],
 def load_projection(loader: CompareLoader, run_ids: Sequence[str]) -> CompareProjection:
     """Load saved runs and check that the selection is ready for comparison."""
     projection = read_selected(run_ids, lambda: loader.load(run_ids))
-    require_ready(run_ids, projection.group, projection.attempts)
+    require_ready(run_ids, projection.group)
     return projection
 
 

@@ -6,23 +6,35 @@ from typing import Literal
 
 from fastapi import APIRouter, Request
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
+from onolys_api.utils.constants import TRANSCRIPT_MAX_SPEAKERS, TRANSCRIPT_MIN_WORDS
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import MODEL_KINDS, ConfigError, Engine
+from onolys_engine import MAX_CHANGE_GOAL_CHARS, MODEL_KINDS, ConfigError, Engine, Transcript
 from onolys_engine.support import find_model, resolve_preset
-from onolys_eval.constants import DEFAULT_EVALUATION, IDENTIFIER_PATTERN
+from onolys_eval.constants import (
+    DATASET_AUDIO,
+    DATASET_GOLD,
+    DATASET_TRANSCRIPT,
+    DEFAULT_EVALUATION,
+    IDENTIFIER_PATTERN,
+)
+from onolys_eval.gold import CountId
 from onolys_eval.manifest import DatasetManifest, PublishedManifest, SessionManifest
 from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.constants import (
     CODING_TASK,
+    DATASET_PREVIEW_TURN_CHARS,
+    DATASET_PREVIEW_TURNS,
     DATASETS_PREFIX,
     DETECTION_TASK,
     MANIFEST_FILENAME,
+    SIGNED_URL_TTL_S,
     ModelKind,
     RunTask,
 )
 from onolys_eval_backend.errors import error
+from onolys_eval_backend.eval_sessions import SessionSource, resolve_gold
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.uploads.common import read_json
 
@@ -100,6 +112,7 @@ DatasetMetadata = create_model(
     **{name: (info.annotation, info) for name, info in DatasetManifest.model_fields.items()
        if name in _CATALOG_FIELDS},
     session_count=(int, ...),
+    supported_tasks=(list[RunTask], ...),
 )
 
 
@@ -121,13 +134,42 @@ class DatasetListResponse(BaseModel):
 
 
 class DatasetSession(SessionManifest):
-    """Manifest entry with an indicator that reference labels are available."""
+    """Manifest entry with its reference labels and run availability."""
     has_gold: bool
+    supported_tasks: list[RunTask]
 
 
 class DatasetDetail(DatasetManifest):
     """Published manifest metadata with label availability for each session."""
     sessions: list[DatasetSession]
+
+
+class PreviewRecording(BaseModel):
+    """A short-lived player URL and the title of its source session."""
+    title: str
+    url: str
+
+
+class PreviewTurn(BaseModel):
+    """Published transcript text and the human behavior codes for this turn, if labeled."""
+    id: str
+    speaker: str
+    role: Literal["clinician", "client"] | None
+    text: str
+    truncated: bool
+    codes: list[CountId] | None
+
+
+class PreviewTranscript(BaseModel):
+    """One bounded excerpt from a published transcript."""
+    title: str
+    turns: list[PreviewTurn]
+
+
+class DatasetPreview(BaseModel):
+    """Published sample recording and transcript, where available."""
+    recording: PreviewRecording | None
+    transcript: PreviewTranscript | None
 
 
 def _upload(request: Request, upload_id: str) -> dict:
@@ -254,16 +296,36 @@ def read_dataset(bucket: BlobStore, dataset_id: str) -> PublishedManifest:
     return manifest
 
 
-def dataset_gold_hashes(bucket: BlobStore, manifest: PublishedManifest) -> dict[str, str | None]:
+def dataset_gold_hashes(
+    bucket: BlobStore, manifest: PublishedManifest, objects: set[str] | None = None,
+) -> dict[str, str | None]:
     """List labeled sessions and their published hashes, if available."""
     if "gold_sha256" in manifest.model_fields_set:
         return dict(manifest.gold_sha256)
 
     # Older manifests omitted the map, so discover gold by object presence for those only.
     prefix = f"{DATASETS_PREFIX}{manifest.dataset_id}/"
-    objects = set(bucket.list_keys(prefix))
+    if objects is None:
+        objects = set(bucket.list_keys(prefix))
     return {session.session_id: None for session in manifest.sessions
-            if f"{prefix}{session.session_id}/gold.json" in objects}
+            if f"{prefix}{session.session_id}/{DATASET_GOLD}" in objects}
+
+
+def _session_tasks(
+    manifest: PublishedManifest, session: SessionManifest, objects: set[str],
+) -> list[RunTask]:
+    """Use published validation, or fall back to transcript presence for unindexed sessions."""
+    prefix = f"{DATASETS_PREFIX}{manifest.dataset_id}/{session.session_id}"
+    if f"{prefix}/{DATASET_TRANSCRIPT}" not in objects:
+        return []
+    if len(session.change_goal) > MAX_CHANGE_GOAL_CHARS:
+        return []
+    if manifest.session_inputs is None:
+        return [CODING_TASK, DETECTION_TASK]
+    facts = manifest.session_inputs[session.session_id]
+    if facts.words < TRANSCRIPT_MIN_WORDS or facts.speakers > TRANSCRIPT_MAX_SPEAKERS:
+        return []
+    return facts.tasks
 
 
 @router.get("/datasets", response_model=DatasetListResponse)
@@ -271,7 +333,7 @@ def datasets(request: Request) -> DatasetListResponse:
     """List published datasets and identify catalog entries that could not be loaded."""
     try:
         bucket = request.app.state.services.datasets
-        keys = sorted(bucket.list_keys(DATASETS_PREFIX))
+        keys = set(bucket.list_keys(DATASETS_PREFIX))
     except Exception as exc:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
@@ -279,7 +341,7 @@ def datasets(request: Request) -> DatasetListResponse:
             exc=exc,
         )
     manifests, errors = [], []
-    for path in keys:
+    for path in sorted(keys):
         parts = path.split("/")
         if len(parts) != 3 or parts[2] != MANIFEST_FILENAME:
             continue
@@ -288,30 +350,43 @@ def datasets(request: Request) -> DatasetListResponse:
             if not IDENTIFIER.fullmatch(dataset_id):
                 raise DatasetInvalid("Invalid dataset identity")
             manifest = read_dataset(bucket, dataset_id)
+            tasks = {
+                task
+                for session in manifest.sessions
+                for task in _session_tasks(manifest, session, keys)
+            }
             manifests.append(DatasetMetadata(
-                **manifest.model_dump(exclude={"sessions"}),
+                **manifest.model_dump(include=set(_CATALOG_FIELDS)),
                 session_count=len(manifest.sessions),
+                supported_tasks=[task for task in (CODING_TASK, DETECTION_TASK) if task in tasks],
             ))
         except Exception as exc:
             errors.append(DatasetError(dataset_id=dataset_id, reason=log_failure(exc, dataset_id)))
     return DatasetListResponse(datasets=manifests, errors=errors)
 
 
-@router.get("/datasets/{dataset_id}", response_model=DatasetDetail)
-def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
-    """Show the sessions in a published dataset and which have reference labels."""
+def _require_dataset_id(dataset_id: str) -> None:
+    """Reject invalid bucket path components before reading a requested dataset."""
     if not IDENTIFIER.fullmatch(dataset_id):
         error(
             ErrorCode.NOT_FOUND,
             detail=f"a {len(dataset_id)}-char dataset id is not a valid identifier",
         )
+
+
+@router.get("/datasets/{dataset_id}", response_model=DatasetDetail)
+def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
+    """Show the sessions in a published dataset and which have reference labels."""
+    _require_dataset_id(dataset_id)
     try:
         bucket = request.app.state.services.datasets
         manifest = read_dataset(bucket, dataset_id)
-        labeled = dataset_gold_hashes(bucket, manifest)
+        objects = set(bucket.list_keys(f"{DATASETS_PREFIX}{dataset_id}/"))
+        labeled = dataset_gold_hashes(bucket, manifest, objects)
         sessions = [DatasetSession(
             **session.model_dump(),
             has_gold=session.session_id in labeled,
+            supported_tasks=_session_tasks(manifest, session, objects),
         ) for session in manifest.sessions]
         return DatasetDetail(
             **manifest.model_dump(exclude={"sessions", *PUBLISHED_ONLY_FIELDS}), sessions=sessions)
@@ -321,4 +396,76 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
         error(
             ErrorCode.UPSTREAM_UNAVAILABLE,
             detail="requested dataset could not be read", exc=exc,
+        )
+
+
+def _transcript_preview(
+    bucket: BlobStore, manifest: PublishedManifest, objects: set[str],
+) -> PreviewTranscript | None:
+    """Choose one transcript, favoring human-coded lines, and take an excerpt around a code."""
+    prefix = f"{DATASETS_PREFIX}{manifest.dataset_id}/"
+    hashes = dataset_gold_hashes(bucket, manifest, objects)
+    candidates = [
+        session for session in manifest.sessions
+        if f"{prefix}{session.session_id}/{DATASET_TRANSCRIPT}" in objects
+    ]
+    if not candidates:
+        return None
+    indexed = manifest.session_inputs
+    session = max(candidates, key=lambda candidate: (
+        indexed is not None and indexed[candidate.session_id].has_line_labels,
+        f"{prefix}{candidate.session_id}/{DATASET_GOLD}" in objects,
+    ))
+    base = f"{prefix}{session.session_id}"
+    transcript_path = f"{base}/{DATASET_TRANSCRIPT}"
+    transcript = Transcript.model_validate(read_json(bucket, transcript_path))
+    gold_path = f"{base}/{DATASET_GOLD}"
+    gold = resolve_gold(bucket, SessionSource(
+        dataset_id=manifest.dataset_id, dataset_session_id=session.session_id,
+        source="dataset", title=session.title, transcript_path=transcript_path,
+        gold_path=gold_path if gold_path in objects and session.session_id in hashes else None,
+        change_goal=session.change_goal, gold_sha256=hashes.get(session.session_id),
+        coded_span=session.coded_span.model_dump() if session.coded_span else None,
+    ), transcript, session.coded_span)
+    labels = {row.turn_id: row.codes for row in (gold.utterance_codes or [])} if gold else {}
+    first_label = next(
+        (index for index, turn in enumerate(transcript.turns) if labels.get(turn.id)), 0
+    )
+    start = min(max(0, first_label - 2), max(0, len(transcript.turns) - DATASET_PREVIEW_TURNS))
+    return PreviewTranscript(title=session.title, turns=[
+        PreviewTurn(
+            id=turn.id, speaker=turn.speaker, role=turn.role,
+            text=turn.text[:DATASET_PREVIEW_TURN_CHARS],
+            truncated=len(turn.text) > DATASET_PREVIEW_TURN_CHARS, codes=labels.get(turn.id),
+        )
+        for turn in transcript.turns[start:start + DATASET_PREVIEW_TURNS]
+    ])
+
+
+@router.get("/datasets/{dataset_id}/preview", response_model=DatasetPreview)
+def dataset_preview(request: Request, dataset_id: str) -> DatasetPreview:
+    """Return an authorized snapshot without creating or enqueueing a run."""
+    _require_dataset_id(dataset_id)
+    try:
+        bucket = request.app.state.services.datasets
+        manifest = read_dataset(bucket, dataset_id)
+        prefix = f"{DATASETS_PREFIX}{dataset_id}/"
+        objects = set(bucket.list_keys(prefix))
+        recording = None
+        for session in manifest.sessions:
+            key = f"{prefix}{session.session_id}/{DATASET_AUDIO}"
+            if session.audio_url and key in objects:
+                recording = PreviewRecording(
+                    title=session.title, url=bucket.signed_read_url(key, SIGNED_URL_TTL_S),
+                )
+                break
+        return DatasetPreview(
+            recording=recording, transcript=_transcript_preview(bucket, manifest, objects),
+        )
+    except BlobNotFoundError:
+        error(ErrorCode.NOT_FOUND, detail="requested dataset preview asset is unavailable")
+    except Exception as exc:
+        error(
+            ErrorCode.UPSTREAM_UNAVAILABLE,
+            detail="requested dataset preview could not be read", exc=exc,
         )

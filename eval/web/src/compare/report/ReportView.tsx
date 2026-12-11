@@ -11,7 +11,7 @@ import type { Report } from './types';
 import { Disclosure } from '@ds';
 
 /** Render each report section with its registered renderer and its configured disclosure. */
-export function ReportView({ report, legend, state, navigate, footer, linked = true }: { report: Report; legend: ComboLegendEntry[]; state: CompareUrlState; navigate: CompareNavigate; footer?: ReactNode; linked?: boolean }) {
+export function ReportView({ report, legend, state, navigate, footer, linked = true, showTitle = true }: { report: Report; legend: ComboLegendEntry[]; state: CompareUrlState; navigate: CompareNavigate; footer?: ReactNode; linked?: boolean; showTitle?: boolean }) {
   const { meta } = report;
   const ctx = useMemo<ReportContext>(() => ({
     state, navigate, labels: meta.session_labels, hasHuman: meta.has_human, linked,
@@ -20,7 +20,7 @@ export function ReportView({ report, legend, state, navigate, footer, linked = t
   }), [state, navigate, meta, linked]);
   useEffect(() => { if (state.metric) document.querySelector(`[data-item="${CSS.escape(state.metric)}"]`)?.scrollIntoView?.({ block: 'start' }); }, [state.metric, report]);
   return <ReportCtx.Provider value={ctx}><div className="report-view" data-report={report.title}>
-    <h2>{report.title}</h2>
+    {showTitle && <h2>{report.title}</h2>}
     {report.sections.map(section => {
       const chart = getChart(section.chart.use);
       if (!chart) return <p key={section.id} role="alert">Unknown chart {section.chart.use}</p>;

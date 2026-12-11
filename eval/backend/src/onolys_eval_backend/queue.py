@@ -12,7 +12,7 @@ from onolys_eval_backend.constants import TASK_DEADLINE_S
 
 class EvalTask(BaseModel):
     """Work item shared by local and cloud delivery, with an ID used for deduplication."""
-    kind: Literal["cell", "tick", "delete", "transcribe", "sweep"]
+    kind: Literal["cell", "tick", "delete", "transcribe", "sweep", "prepare"]
     payload: dict[str, Any]
     task_id: str = Field(default_factory=lambda: uuid4().hex)
 

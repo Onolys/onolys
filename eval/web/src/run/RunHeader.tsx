@@ -32,13 +32,13 @@ export function RunHeader({ run, onConfig, onRerun, rerunPending = false, onCanc
           ? <a className="run-logs" href={logs.url} target="_blank" rel="noopener noreferrer" title={logs.truncated ? `Showing logs for the first ${logs.used} of ${logs.total} units` : undefined}><SquareArrowOutUpRight aria-hidden="true" />Logs</a>
           : <span className="run-logs is-disabled" aria-disabled="true" title="No logs yet: units have not started"><SquareArrowOutUpRight aria-hidden="true" /><span>Logs</span></span>}
         <div className="run-actions">
-          <Button variant="outline" size="sm" className="run-compact" onClick={event => onConfig(run, event.currentTarget)}><Settings aria-hidden="true" />Config</Button>
+          <Button variant="outline" size="sm" onClick={event => onConfig(run, event.currentTarget)}><Settings aria-hidden="true" />Config</Button>
           {compareReady
-            ? <Button asChild variant="outline" size="sm" className={run.status === 'done' ? 'run-compact run-compare-go' : 'run-compact'}><CompareLink run={run} /></Button>
-            : <><Button variant="outline" size="sm" className="run-compact" disabled title={COMPARE_NOTE} aria-describedby={noteId}>Compare</Button><span id={noteId} hidden>{COMPARE_NOTE}</span></>}
-          {run.can_manage === true && <Button variant="outline" size="sm" className="run-compact" pending={rerunPending} disabled={run.status === 'deleting'} onClick={() => onRerun(run)}>Rerun…</Button>}
-          {run.can_manage === true && canCancelRun(run) && <Button variant="outline" size="sm" className="run-compact run-danger" onClick={event => onCancel(run, event.currentTarget)}>Cancel run</Button>}
-          {canDeleteRun(run) && <Button variant="outline" size="sm" className="run-compact run-danger" onClick={event => onDelete(run, event.currentTarget)}>{run.status === 'deleting' ? 'Retry delete' : 'Delete'}</Button>}
+            ? <Button asChild variant="outline" size="sm" className={run.status === 'done' ? 'run-compare-go' : undefined}><CompareLink run={run} /></Button>
+            : <><Button variant="outline" size="sm" disabled title={COMPARE_NOTE} aria-describedby={noteId}>Compare</Button><span id={noteId} hidden>{COMPARE_NOTE}</span></>}
+          {run.can_manage === true && <Button variant="outline" size="sm" pending={rerunPending} disabled={run.status === 'deleting'} onClick={() => onRerun(run)}>Rerun…</Button>}
+          {run.can_manage === true && canCancelRun(run) && <Button variant="outline" size="sm" className="run-danger" onClick={event => onCancel(run, event.currentTarget)}>Cancel run</Button>}
+          {canDeleteRun(run) && <Button variant="outline" size="sm" className="run-danger" onClick={event => onDelete(run, event.currentTarget)}>{run.status === 'deleting' ? 'Retry delete' : 'Delete'}</Button>}
         </div>
       </div>
       {children}

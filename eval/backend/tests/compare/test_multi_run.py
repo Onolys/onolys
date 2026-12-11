@@ -238,14 +238,21 @@ def test_compare_excludes_unreadable_cell_when_a_report_tip_is_invalid(native_se
     assert record.fields == {"run_id": cell_id, "exc_class": "InvalidReportTip"}
 
 
-@pytest.mark.parametrize("change", ["change_goal", "language", "coded_span"])
-def test_compare_rejects_runs_over_different_session_inputs(native_services, change):
+@pytest.mark.parametrize("change", ["change_goal", "language", "coded_span", "gold", "transcript"])
+def test_compare_only_matches_unchanged_session_inputs(native_services, change):
     scenario = load_scenario("lines")
     scenario["engines"] = ["miti"]
     scenario["combos"] = scenario["combos"][:1]
     if change == "coded_span":
         first = seed(native_services, scenario, eval_run_id="compare-original", with_gold=False)
         scenario["sessions"][0]["coded_span"] = {"start_turn": 2, "end_turn": 11}
+    elif change in {"gold", "transcript"}:
+        first = selections(native_services, 1)[0]
+        entry = scenario["sessions"][0]
+        if change == "gold":
+            entry["gold"]["source"]["sha256"] = "b" * 64
+        else:
+            entry["transcript"]["turns"][-1]["text"] += " An edited last turn."
     else:
         first = selections(native_services, 1)[0]
         scenario[change] = "a different goal" if change == "change_goal" else "fr"
@@ -254,7 +261,11 @@ def test_compare_rejects_runs_over_different_session_inputs(native_services, cha
     response = client(services=native_services).get(
         "/v1/compare/reports/overview",
         params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
-    assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
+    if change in {"coded_span", "gold", "transcript"}:
+        assert response.status_code == 200, response.text
+        assert list(response.json()["meta"]["session_labels"]) == first.items[1:]
+    else:
+        assert_registry_error(response, ErrorCode.INVALID_PARAMETERS)
 
 
 def test_compare_discloses_experiment_differences(native_services):
@@ -268,3 +279,55 @@ def test_compare_discloses_experiment_differences(native_services):
         params={"runs": f"{first.eval_run_id},{other.eval_run_id}"}, headers=AUTH)
     assert response.status_code == 200, response.text
     assert {c["engine"] for c in response.json()["meta"]["combos"]} == {"miti", "oneshot-single"}
+
+
+def test_coding_views_only_expose_shared_sessions(native_services):
+    scenario = load_scenario("lines")
+    scenario["engines"] = ["miti"]
+    scenario["combos"] = scenario["combos"][:1]
+    failed_item = scenario["sessions"][0]["dataset_session_id"]
+    full = seed(native_services, {
+        **scenario,
+        "status": "partial",
+        "cells": [dict(cell, status="failed", error="upstream_unavailable")
+                  if cell["session"] == failed_item else cell for cell in scenario["cells"]],
+    }, eval_run_id="compare-full")
+    scenario["sessions"] = scenario["sessions"][1:]
+    item = scenario["sessions"][0]["dataset_session_id"]
+    scenario["cells"] = [cell for cell in scenario["cells"] if cell["session"] == item]
+    subset = seed(native_services, scenario, eval_run_id="compare-subset", engine_version=2)
+    http = client(services=native_services)
+    params = {"runs": f"{subset.eval_run_id},{full.eval_run_id}"}
+    overview = http.get("/v1/compare/reports/overview", params=params, headers=AUTH)
+    assert overview.status_code == 200, overview.text
+    report = overview.json()
+    meta = report["meta"]
+    assert list(meta["session_labels"]) == subset.items
+    assert meta["header"]["sessions"] == 1
+    assert meta["header"]["progress"] == {"done_units": 6, "total_units": 6}
+    assert meta["pairing"] == {"paired": 1, "of": 1}
+    assert meta["coverage"] == {
+        "eval_status": "done", "cancelled_at": None, "runs_done": 6, "runs_total": 6,
+    }
+    assert all(combo["failed_units"] == 0 for combo in meta["combos"])
+    assert all(excluded["session_id"] == subset.items[0] for excluded in meta["excluded"])
+    leaderboard = next(section for section in report["sections"] if section["id"] == "leaderboard")
+    costs = [row for row in leaderboard["rows"] if row["metric"] == "ops_cost"]
+    assert len(costs) == 2
+    assert all(row["n"] == 3 and row["value"] > 0 for row in costs)
+    assert costs[0]["value"] == pytest.approx(costs[1]["value"])
+    # The terminal cache reuses the shared projection across requests and reversed run order.
+    reversed_runs = {"runs": f"{full.eval_run_id},{subset.eval_run_id}"}
+    reverse = http.get("/v1/compare/reports/overview", params=reversed_runs, headers=AUTH)
+    assert reverse.status_code == 200, reverse.text
+    assert reverse.json()["meta"]["header"] == meta["header"]
+    for view in ("line-matches", "lines", "globals"):
+        response = http.get(f"/v1/compare/{view}", params=params, headers=AUTH)
+        assert response.status_code == 200, response.text
+        assert [row["session_id"] for row in response.json()["sessions"]] == subset.items
+    table = http.get("/v1/compare/line-table", params=params, headers=AUTH)
+    assert table.status_code == 200, table.text
+    assert [row["session_id"] for row in table.json()["rows"]] == [*subset.items, "all"]
+    unavailable = http.get("/v1/compare/lines", params={**params, "session": full.items[0]},
+                           headers=AUTH)
+    assert_registry_error(unavailable, ErrorCode.NOT_FOUND)

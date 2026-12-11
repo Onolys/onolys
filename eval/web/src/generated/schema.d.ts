@@ -200,6 +200,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/datasets/{dataset_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dataset Preview
+         * @description Return an authorized snapshot without creating or enqueueing a run.
+         */
+        get: operations["dataset_preview_v1_datasets__dataset_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/engine/changelog": {
         parameters: {
             query?: never;
@@ -272,7 +292,7 @@ export type paths = {
         put?: never;
         /**
          * Post Run
-         * @description Start one run per evaluation and model configuration from the selected input.
+         * @description Register one queued run per evaluation and model configuration.
          */
         post: operations["post_run_v1_runs_post"];
         delete?: never;
@@ -924,6 +944,8 @@ export type components = {
             source_media: ("audio" | "video" | "transcript")[];
             /** Source Page */
             source_page: string;
+            /** Supported Tasks */
+            supported_tasks: ("coding" | "clinician_detection")[];
             /** Title */
             title: string;
             /** Transcript Origin */
@@ -940,8 +962,16 @@ export type components = {
             note: string;
         };
         /**
+         * DatasetPreview
+         * @description Published sample recording and transcript, where available.
+         */
+        DatasetPreview: {
+            recording: components["schemas"]["PreviewRecording"] | null;
+            transcript: components["schemas"]["PreviewTranscript"] | null;
+        };
+        /**
          * DatasetSession
-         * @description Manifest entry with an indicator that reference labels are available.
+         * @description Manifest entry with its reference labels and run availability.
          */
         DatasetSession: {
             /** Audio Url */
@@ -969,6 +999,8 @@ export type components = {
             session_id: string;
             /** Source Media */
             source_media?: ("audio" | "video" | "transcript")[] | null;
+            /** Supported Tasks */
+            supported_tasks: ("coding" | "clinician_detection")[];
             /** Title */
             title: string;
             uncoded_pdf_layout?: components["schemas"]["PDFLayout"];
@@ -1415,6 +1447,44 @@ export type components = {
             missing: string | null;
             /** Rationales */
             rationales: components["schemas"]["Snippet"][];
+        };
+        /**
+         * PreviewRecording
+         * @description A short-lived player URL and the title of its source session.
+         */
+        PreviewRecording: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * PreviewTranscript
+         * @description One bounded excerpt from a published transcript.
+         */
+        PreviewTranscript: {
+            /** Title */
+            title: string;
+            /** Turns */
+            turns: components["schemas"]["PreviewTurn"][];
+        };
+        /**
+         * PreviewTurn
+         * @description Published transcript text and the human behavior codes for this turn, if labeled.
+         */
+        PreviewTurn: {
+            /** Codes */
+            codes: ("gi" | "persuade" | "persuade_permission" | "question" | "sr" | "cr" | "affirm" | "seek_collab" | "emphasize_autonomy" | "confront")[] | null;
+            /** Id */
+            id: string;
+            /** Role */
+            role: ("clinician" | "client") | null;
+            /** Speaker */
+            speaker: string;
+            /** Text */
+            text: string;
+            /** Truncated */
+            truncated: boolean;
         };
         /**
          * Progress
@@ -2443,6 +2513,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dataset_preview_v1_datasets__dataset_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetPreview"];
                 };
             };
             /** @description Validation Error */

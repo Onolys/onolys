@@ -6,7 +6,8 @@ import yaml
 from onolys_engine import CodedSpan
 from pydantic import Field, StringConstraints, model_validator
 
-from .contracts import Contract, HttpURL, Identifier, Nonempty
+from .constants import RunTask
+from .contracts import Contract, HttpURL, Identifier, Nonempty, NonnegativeInt
 from .gold import CountId, GlobalId
 
 # Every ``convert.CONVERTERS`` key (a core test keeps the two equal). Listed here so the
@@ -142,6 +143,14 @@ class LabelCoverage(Contract):
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
+class PublishedSessionInput(Contract):
+    """Run support and preview facts computed from the published transcript and gold."""
+    tasks: list[RunTask]
+    words: NonnegativeInt
+    speakers: NonnegativeInt
+    has_line_labels: bool
+
+
 class PublishedManifest(DatasetManifest):
     """The bucket ``manifest.json``: the dataset manifest plus what upload derives.
 
@@ -154,3 +163,14 @@ class PublishedManifest(DatasetManifest):
     label_coverage: LabelCoverage | None = None
     dataset_notes: list[Nonempty] = Field(default_factory=list)
     gold_sha256: dict[Identifier, Sha256] = Field(default_factory=dict)
+
+    session_inputs: dict[Identifier, PublishedSessionInput] | None = None
+
+    @model_validator(mode="after")
+    def all_session_inputs(self):
+        """A capability index must describe exactly the sessions in the manifest."""
+        if self.session_inputs is not None and self.session_inputs.keys() != {
+            session.session_id for session in self.sessions
+        }:
+            raise ValueError("session_inputs must match the published session ids")
+        return self

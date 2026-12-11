@@ -2,7 +2,7 @@
 
 Audience: eval users.
 
-To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions in manifest order. Select compatible settings for both model combos within the same launch, then compare their saved runs from **History**.
+To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions available for the task in manifest order. **Preview dataset** opens a sample transcript with available human codes and a player when a recording is published. Select compatible settings for both model combos within the same launch, then compare their saved runs from **History**.
 
 ## Access and inputs
 
@@ -10,7 +10,7 @@ Sign in at [the eval site](https://onolys-eval-app.web.app) with a verified, all
 
 | Mode | What to provide |
 |---|---|
-| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. The picker starts on **CASAA MITI 4 coding-training practice sessions (role-plays)** when the catalog lists it. |
+| **Dataset** | Select a dataset and session count. The picker shows datasets available for the task, their source media and available labels. It starts on **CASAA MITI 4 coding-training practice sessions (role-plays)** when that dataset is available for the task. |
 | **Upload** | Choose a recording, `transcript.v1` JSON, or UTF-8 plain text. Enter the change goal. Supply optional `gold.v1` labels, language and coded span as needed. For plain text, prefix clinician and client lines with `T:` and `C:`. Confirm the clinician when prompted. |
 
 For signed recording uploads, keep the page open through upload and confirmation. This flow supports files up to 300 MiB. Choose **Prepare upload** to start. If you attach gold, keep the transcript selection and the gold's coded span the same. The upload record is accessible only to its owner. Saved run results can include content from the uploaded transcript. See [upload routes and limits](backend-api.md#upload-and-launch-details).
@@ -20,8 +20,8 @@ For signed recording uploads, keep the page open through upload and confirmation
 1. Choose a **Task**: **Coding** or **Clinician detection**. Detection has no **Engines** choice and accepts chat and classifier models, including Jev. It runs one run per model combo, with a unit for each session and repeat.
 2. For coding, select **Engines**, **Models**, **Tiers** and **Efforts**. Launch chat and classifier evaluations separately when their kinds are incompatible. The catalog marks the production default **(prod)**.
 3. Choose **1** or **3** under **Runs per cell**. The preview shows valid and skipped combinations and the planned units. A launch can have up to 499 units.
-4. Choose **Start run**. If **Duplicate runs** lists saved matches, open an existing run or choose **Run all anyway** to repeat the launch.
-5. A single saved run opens its details. A multi-run launch returns to **History**. The worker continues after the page closes.
+4. Choose **Start run**. The run appears in **History** as queued while the worker prepares the inputs. If it finds a matching run, the new history entry shows a conflict. Submit the same settings again to open **Duplicate runs**, where you can open an existing match or choose **Run all anyway**.
+5. A single saved run opens its details. A multi-run launch returns to **History**. Open a failed run for its error. The worker continues after the page closes.
 
 The button you used shows a spinner while the request is pending. The site gives ordinary API requests 30 seconds. A timeout after sending a request can leave its outcome unknown. Check **History** before retrying a timed-out launch.
 
@@ -32,7 +32,7 @@ The button you used shows a spinner while the request is pending. The site gives
 | Run row | Click the row or focus it and press Enter to open its details. |
 | Row action menu | Opens the run or its comparison when results are available. Owners can also re-run, cancel active runs and delete finished runs when those actions are available. |
 | Select box | Picks any run you can compare or delete. A finished coding run needs completed units to be compared. A finished detection run can also be compared if it has failed units. |
-| **Compare** | Opens Compare for the selection. Compare and Delete are disabled when the selection is empty. Compare requires finished results and allows up to four runs. The toolbar explains an invalid selection. |
+| **Compare** | Opens Compare for the selection. Compare and Delete are disabled when the selection is empty. Compare allows up to four finished runs of the same task and source with at least one common session. The toolbar explains invalid comparisons. The same checkboxes can select finished runs across datasets for Delete. |
 | **Delete** | Queues deletion for your selected finished runs and retries your failed deletions. The dialog waits for confirmation from the backend. It identifies failed or unconfirmed deletions so you can retry a failure or check the outcome again. Confirmed deletions are removed from the selection. |
 
 Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.
@@ -49,7 +49,7 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 
 ## Inspect a comparison
 
-Select up to four runs with finished results in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
+Select up to four runs with finished results in **History** and choose **Compare**. Change the selection using the run checkboxes. Compare shows results for the shared saved sessions. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
 Detection runs open a **Clinician detection** view with a leaderboard. Open **Per session** to see human and model labels, or **Cost by session** to see each run's average cost per repeat. Both tables start collapsed. Select runs of the same task.
 
