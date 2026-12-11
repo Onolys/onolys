@@ -1,5 +1,7 @@
 """Public saved configuration and the limited rerun request."""
 
+import json
+
 import pytest
 from helpers.app import AUTH, client
 from helpers.read_runs import detail, make_run
@@ -22,7 +24,13 @@ def test_public_summary_and_detail_keep_singular_run_settings(services):
         ):
             assert public[key] == saved[key]
         assert public["session_set_hash"]
-        assert "route_snapshot" not in public and "created_by" not in public
+        assert public["created_by"] == "alice"
+        assert public["creator_key"]
+        assert public["creator_key"] == summary["creator_key"]
+        assert public["can_manage"] is True
+        assert "route_snapshot" not in public
+        assert "owner_uid" not in public
+        assert "alice@example.com" not in json.dumps(public)
     assert "units" not in summary and "output" not in summary
     assert before == (len(queued(services)), len(list_runs(services.repository)))
 
