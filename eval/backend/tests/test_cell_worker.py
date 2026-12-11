@@ -368,4 +368,4 @@ def test_queued_detection_cell_fails_without_contacting_model_when_step_removed(
     assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
     saved = native_services.repository.get_cell(cell.cell_id)
     assert saved.error_code == ErrorCode.CONFIGURATION_ERROR.code
-    assert saved.usage["calls"] == 0 and client.received == []
+    assert saved.usage.get("calls", 0) == 0 and client.received == []
