@@ -28,7 +28,9 @@ For signed recording uploads, keep the page open through upload and confirmation
 | History action | Result |
 |---|---|
 | Click a row | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
-| Select box | Picks up to four finished runs to compare. |
+| Select box | Picks any run you can compare (finished with results) or delete (your own finished run). Running runs and other users' unfinished runs cannot be picked. |
+| **Compare** | Opens Compare for the selection. It is disabled, with the reason as hover text, unless every selected run has finished results and at most four are selected. |
+| **Delete** | Deletes every selected run after a confirmation that states how many runs go. It is disabled unless the selection is not empty and every selected run is your own and finished (done, partial, cancelled or failed). If some deletions fail, the dialog stays open and lists each failed run with its reason; confirm again to retry only those. The list refreshes and the selection clears. |
 
 Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.
 
@@ -40,11 +42,11 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 | Done | The unit output popup with codes and globals, and the raw JSON behind a disclosure. |
 | Queued, running or cancelled | Nothing. |
 
- **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available.
+ **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available. **Delete** appears for your own finished runs. It asks for confirmation, queues the deletion of the run's saved reports (datasets, gold and sessions stay) and returns to **History**. The backend accepts a delete only from the run's owner and only for a finished run (done, partial, cancelled or failed).
 
 ## Inspect a comparison
 
-Select up to four eligible runs in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
+Select up to four runs with finished results in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
 Detection runs open a **Clinician detection** view with a leaderboard, a correct-over-scored grid and cost by session. Select runs of the same task.
 

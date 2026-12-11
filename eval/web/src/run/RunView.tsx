@@ -8,6 +8,7 @@ import { MAX_POLL_MS, POLL_MS, isActiveStatus } from '../constants';
 import { apiKey } from '../queries';
 import { errorMessage } from '../ui/errorMessage';
 import { CancelRunDialog, mergeRunStatus } from './CancelRunDialog';
+import { DeleteRunsDialog } from './DeleteRunsDialog';
 import { RunConfigDialog } from './RunConfigDialog';
 import { RunHeader } from './RunHeader';
 import { RunStatusChips } from './RunStatusChips';
@@ -26,6 +27,8 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
   const queryClient = useQueryClient();
   const [toCancel, setToCancel] = useState<RunSummary | null>(null);
   const cancelTrigger = useRef<HTMLElement | null>(null);
+  const [toDelete, setToDelete] = useState<RunSummary | null>(null);
+  const deleteTrigger = useRef<HTMLElement | null>(null);
   const [configuration, setConfiguration] = useState<RunSummary | null>(null);
   const configTrigger = useRef<HTMLElement | null>(null);
   const queryKey = ['run', apiKey(api), runId];
@@ -52,10 +55,11 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
     {!run ? (!error && <><h1>Run - {runId}</h1><p role="status">Loading run…</p></>) : <>
       <RunHeader run={run} onRerun={rerun.rerun} rerunPending={rerun.pending}
         onConfig={(value, trigger) => { configTrigger.current = trigger; setConfiguration(value); }}
-        onCancel={(value, trigger) => { cancelTrigger.current = trigger; setToCancel(value); }}><RunStatusChips run={run} /></RunHeader>
+        onCancel={(value, trigger) => { cancelTrigger.current = trigger; setToCancel(value); }}
+        onDelete={(value, trigger) => { deleteTrigger.current = trigger; setToDelete(value); }}><RunStatusChips run={run} /></RunHeader>
       <UsageTiles run={run} />
       <AlertsStrip run={run} />
       <UnitTable api={api} runId={runId} run={run} />
-    </>}<CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => queryClient.setQueryData(queryKey, fresh)} /><RunConfigDialog returnFocus={configTrigger} run={configuration} onClose={() => setConfiguration(null)} />
+    </>}<CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)} onUpdated={fresh => queryClient.setQueryData(queryKey, fresh)} /><DeleteRunsDialog api={api} runs={toDelete && [toDelete]} returnFocus={deleteTrigger} onClose={() => setToDelete(null)} onDeleted={() => { queryClient.removeQueries({ queryKey }); evalNavigate({ view: 'history' }); }} /><RunConfigDialog returnFocus={configTrigger} run={configuration} onClose={() => setConfiguration(null)} />
   </section>;
 }

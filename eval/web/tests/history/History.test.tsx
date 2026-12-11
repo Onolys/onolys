@@ -430,7 +430,7 @@ it.each(['done','partial','queued','running','failed','cancelled','deleting'] as
  view.unmount();
 });
 
-it('selects up to four finished runs and lets Compare validate session identity', async () => {
+it('compares up to four finished runs and lets Compare validate session identity', async () => {
  const rows: RunSummary[] = [
   { ...summary(), run_id: 'a', name: 'a' },
   { ...summary(), run_id: 'b', name: 'b', status: 'partial', failed_units: 2 },
@@ -447,7 +447,8 @@ it('selects up to four finished runs and lets Compare validate session identity'
  const select = (name: string) => screen.getByRole('checkbox', { name: `Select ${name}` });
  const compare = await screen.findByRole('button', { name: 'Compare' });
  expect((compare as HTMLButtonElement).disabled).toBe(true);
- for (const id of ['active', 'empty', 'failed']) expect(select(id).getAttribute('aria-disabled')).toBe('true');
+ expect(select('active').getAttribute('aria-disabled')).toBe('true');
+ for (const id of ['empty', 'failed']) expect(select(id).getAttribute('aria-disabled')).toBe('false');
  fireEvent.click(select('a'));
  expect(select('other').getAttribute('aria-disabled')).toBe('false');
  expect(select('other').getAttribute('title')).toBeNull();
@@ -455,13 +456,12 @@ it('selects up to four finished runs and lets Compare validate session identity'
  expect(select('other').getAttribute('aria-checked')).toBe('true');
  expect(screen.getByText('2 selected')).toBeTruthy();
  for (const id of ['b', 'c']) fireEvent.click(select(id));
- expect(select('e').getAttribute('aria-disabled')).toBe('true');
- fireEvent.click(select('e'));
- expect(select('e').getAttribute('aria-checked')).toBe('false');
  expect(screen.getByText('4 selected')).toBeTruthy();
- fireEvent.click(select('c'));
- expect(select('e').getAttribute('aria-disabled')).not.toBe('true');
  fireEvent.click(select('e'));
+ expect((compare as HTMLButtonElement).disabled).toBe(true);
+ expect(compare.getAttribute('title')).toBe('Compare up to 4 runs');
+ fireEvent.click(select('c'));
+ expect((compare as HTMLButtonElement).disabled).toBe(false);
  const originalUrl = window.location.href;
  try {
   fireEvent.click(compare);

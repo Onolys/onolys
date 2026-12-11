@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Badge, Button, Checkbox, DataTable, NOTE, SlowStartNotice, type Column } from '@ds';
 import { CancellationNote, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
-import { canCompareRun, PartialBadge, partialStatusText } from '../run/RunStatus';
+import { canCompareRun, inputName, PartialBadge, partialStatusText, runName } from '../run/RunStatus';
+import { canDeleteRun, DeleteRunsDialog } from '../run/DeleteRunsDialog';
 import { savedConfiguration } from '../run/RunConfigDialog';
 import './history.css';
 import { useEvalNavigate } from '../compare/CompareLink';
@@ -15,10 +16,6 @@ import { useSearchFilter, type FilterColumn } from '../ui/useSearchFilter';
 import type { EvalApi, Options, RunSummary } from '../api';
 
 const /** Show cancellation in progress, partial completion or whether a cancelled run produced any units. */ statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && isActiveStatus(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
-const /** Identify a history row's source by its dataset or upload ID. */ inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
-
-const /** Fall back to the input ID when the launcher left the display name blank. */ runName = (run: RunSummary) => run.name || inputName(run);
-
 /** Name the engine as its protocol family and version from the catalog (for example "MITI 4.2.1"), or blank when the catalog has no protocol version for it, as for clinician detection. */
 function engineLabel(run: RunSummary, engines: Options['engines']): string {
   const version = engines.find(engine => engine.id === run.engine)?.version;
@@ -51,13 +48,15 @@ function dataColumns(engines: Options['engines']): Column<RunSummary>[] {
 }
 
 type RunsPage = Awaited<ReturnType<EvalApi['runs']>>;
-/** Page through runs, refresh active rows and let users select completed results to compare. */
+/** Page through runs, refresh active rows and let users select runs to compare or delete. */
 export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) => void }) {
   const evalNavigate = useEvalNavigate();
   const open = onOpen ?? (id => evalNavigate({ view: 'run', run: id }));
   const queryClient = useQueryClient();
   const [sorting, setSorting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [toDelete, setToDelete] = useState<RunSummary[] | null>(null);
+  const deleteTrigger = useRef<HTMLElement | null>(null);
   const listKey = ['runs', apiKey(api)];
   const list = useInfiniteQuery({
     queryKey: listKey,
@@ -108,11 +107,13 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   useEffect(() => {
     if (exhaustive && list.hasNextPage && !list.isFetching && !list.error) void fetchNext();
   }, [exhaustive, list.hasNextPage, list.isFetching, list.error, fetchNext]);
-  const selectDisabled = (run: RunSummary) => {
-    if (!canCompareRun(run)) return 'No finished results';
-    if (selected.length >= MAX_COMPARE_COMBOS && !selected.includes(run.run_id)) return `Compare up to ${MAX_COMPARE_COMBOS} runs`;
-    return undefined;
-  };
+  // A run can be ticked when it can be compared or deleted. Compare and Delete then check the whole selection.
+  const selectDisabled = (run: RunSummary) => canCompareRun(run) || canDeleteRun(run) ? undefined : 'No finished results';
+  const selectedRuns = (runs ?? []).filter(run => selected.includes(run.run_id));
+  const compareReason = !selectedRuns.length ? 'Select runs to compare'
+    : !selectedRuns.every(canCompareRun) ? 'Some selected runs have no finished results'
+    : selectedRuns.length > MAX_COMPARE_COMBOS ? `Compare up to ${MAX_COMPARE_COMBOS} runs` : undefined;
+  const deleteReason = !selectedRuns.length ? 'Select runs to delete' : !selectedRuns.every(canDeleteRun) ? 'Only your finished runs can be deleted' : undefined;
   // The table owns sorting. Load the full history when a header changes the sort.
   const openRun = (run: RunSummary) => canCompareRun(run) ? evalNavigate({ view: 'compare', runs: [run.run_id] }) : open(run.run_id);
   const columns: Column<RunSummary>[] = [
@@ -131,7 +132,8 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     {error && <div role="alert">{error}{exhaustive && ' Results are incomplete until history finishes loading.'}<Button disabled={loading} onClick={() => { if (list.error) void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch()); if (catalog.error) void catalog.refetch(); if (poll.error) void poll.refetch(); }}>Retry history</Button></div>}
     {runs && runs.length === 0 ? <p>No saved runs yet.</p> : runs && catalog.data && <>
       <div className="history-compare">
-        <Button type="button" disabled={!selected.length} onClick={() => evalNavigate({ view: 'compare', runs: selected })}>Compare</Button>
+        <Button type="button" disabled={Boolean(compareReason)} title={compareReason} onClick={() => evalNavigate({ view: 'compare', runs: selected })}>Compare</Button>
+        <Button type="button" variant="outline" disabled={Boolean(deleteReason)} title={deleteReason} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
         <span className={NOTE} aria-live="polite">{selected.length} selected</span>
       </div>
       <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={run => run.run_id} ariaLabel="Run history" onRowClick={openRun}
@@ -139,5 +141,6 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     </>}
     {loading && <p role="status">{exhaustive ? 'Loading full history for search, filters and sorting…' : 'Loading history…'}</p>}<SlowStartNotice pending={loading && !error && !catalog.data} />
     {list.hasNextPage && !error && <Button disabled={loading} onClick={() => void list.fetchNextPage()}>Load more</Button>}
+    <DeleteRunsDialog api={api} runs={toDelete} returnFocus={deleteTrigger} onClose={() => setToDelete(null)} onDeleted={() => setSelected([])} />
   </section>;
 }

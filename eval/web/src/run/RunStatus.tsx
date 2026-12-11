@@ -4,6 +4,9 @@ import { TERMINAL_RUN_STATES } from '../constants';
 import { isDetection } from '../tasks';
 import { describeError } from './errorCatalog';
 
+export const /** Identify a run's source by its dataset or upload ID. */ inputName = (run: RunSummary) => 'dataset_id' in run.input ? run.input.dataset_id : run.input.upload_id;
+export const /** Fall back to the input ID when the launcher left the display name blank. */ runName = (run: RunSummary) => run.name || inputName(run);
+
 /** Allow finished detection failures to be compared so users can inspect cost and failure counts. */
 export function canCompareRun(run: Pick<RunSummary, 'task' | 'status' | 'done_units' | 'failed_units'>): boolean {
   if (!TERMINAL_RUN_STATES.some(status => status === run.status)) return false;
