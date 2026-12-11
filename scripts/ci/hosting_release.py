@@ -30,12 +30,11 @@ ROOT_FILES = {"index.html", "theme-init.js", "boot-recovery.js"}
 ASSET = re.compile(r"assets/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:js|mjs|css|json|svg|png|jpe?g|webp|avif|ico|gif|woff2?|ttf|otf|mp3|ogg|wav|mp4|webm|wasm)")
 ORIGIN = re.compile(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.run\.app")
 EVAL_ORIGIN = "__EVAL_BACKEND_ORIGIN__"
-# Eval inputs to the shared Hosting policy: the browser may call its own backend, Firebase Auth and signed GCS
-# uploads. It has no Firestore listener, voice relay or audio playback.
+# Eval's browser calls its backend and Firebase Auth and uses signed GCS uploads and playback.
 EVAL_CSP_DIRECTIVES = {
     "connect-src": ["'self'", EVAL_ORIGIN, "https://identitytoolkit.googleapis.com",
                     "https://securetoken.googleapis.com", "https://storage.googleapis.com"],
-    "media-src": None,
+    "media-src": ["https://storage.googleapis.com"],
 }
 
 
@@ -142,10 +141,7 @@ def eval_policy(policy: dict, preview: bool = False) -> dict:
                 name, _, sources = part.partition(" ")
                 directives[name] = sources
             for name, sources in EVAL_CSP_DIRECTIVES.items():
-                if sources is None:
-                    directives.pop(name, None)
-                else:
-                    directives[name] = " ".join(source for source in sources if not preview or source != EVAL_ORIGIN)
+                directives[name] = " ".join(source for source in sources if not preview or source != EVAL_ORIGIN)
             header["value"] = "; ".join(f"{name} {sources}" for name, sources in directives.items())
             changed += 1
     if changed != 1:

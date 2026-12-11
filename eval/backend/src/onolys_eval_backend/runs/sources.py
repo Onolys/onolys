@@ -2,6 +2,7 @@
 
 from onolys_api.external.gcs.blobs import BlobNotFoundError
 from onolys_api.utils.error_codes import ErrorCode
+from onolys_eval.constants import DATASET_GOLD, DATASET_TRANSCRIPT
 
 from onolys_eval_backend.access import owned_upload
 from onolys_eval_backend.catalog import dataset_gold_hashes, read_dataset
@@ -34,8 +35,8 @@ def dataset_sources(services, body):
                 dataset_session_id=sid,
                 source="dataset",
                 title=session.title,
-                transcript_path=f"{base}/transcript.json",
-                gold_path=f"{base}/gold.json" if sid in gold_hashes else None,
+                transcript_path=f"{base}/{DATASET_TRANSCRIPT}",
+                gold_path=f"{base}/{DATASET_GOLD}" if sid in gold_hashes else None,
                 gold_sha256=gold_hashes.get(sid),
                 change_goal=session.change_goal,
                 coded_span=session.coded_span.model_dump() if session.coded_span else None,

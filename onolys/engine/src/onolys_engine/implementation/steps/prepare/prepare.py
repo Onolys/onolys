@@ -65,7 +65,8 @@ def language_of(state: State) -> str:
     return lang or "und"
 
 
-@step("prepare.mark_roles", reads={"request", "transcript"}, writes={"turns", "warnings"})
+@step("prepare.mark_roles", reads={"request", "transcript"}, writes={"turns", "warnings"},
+      early=True, known_roles=True)
 def mark_roles_step(state: State) -> State:
     """Use the request's speaker map and save warnings about unrecognized speakers."""
     turns, warnings = mark_roles(state.transcript, state.request.speaker_map)

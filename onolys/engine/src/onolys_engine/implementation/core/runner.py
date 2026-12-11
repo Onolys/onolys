@@ -39,7 +39,8 @@ class Step:
     fn: Callable[..., Any]
     reads: frozenset[str]
     writes: frozenset[str]
-    early: bool = False  # also run by `Engine.check_input`, before any model call
+    early: bool = False  # also used for preflight, before any model call
+    known_roles: bool = False  # early step needs a clinician speaker assignment
     needs: frozenset[str] = frozenset()  # slots an earlier step of the run scope must have written
     segment: str | None = None  # the segment kind this step produces (`volley`, `parts`)
     coder: bool = False  # codes the transcript; a pipeline has at most one
@@ -52,17 +53,19 @@ STEPS: dict[str, Step] = {}
 
 def step(name: str, reads: set[str] | frozenset[str] = frozenset(),
          writes: set[str] | frozenset[str] = frozenset(), early: bool = False, *,
+         known_roles: bool = False,
          needs: set[str] | frozenset[str] = frozenset(), segment: str | None = None,
          coder: bool = False, check_with: Callable[..., None] | None = None,
          requires_change_goal: bool = False):
-    """Register `fn(state, **with) -> state` as step `name`. `early` steps need no roles and no
-    model, so `Engine.check_input` runs them to reject bad input before a run. The loader reads
-    the rest: `needs` slots must be written by an earlier step, `segment` and `coder` place the
-    step in a (segment, coder) combination, `check_with` validates the step's `with:`."""
+    """Register `fn(state, **with) -> state` as step `name`.
+
+    Preflight runs `early` steps without a model and skips steps that require `known_roles`
+    when no clinician speaker is assigned. The loader checks prior writes to `needs` slots,
+    the `segment` and `coder` combination, and options validated by `check_with`."""
 
     def register(fn):
         STEPS[name] = Step(
-            name, fn, frozenset(reads), frozenset(writes), early,
+            name, fn, frozenset(reads), frozenset(writes), early, known_roles,
             frozenset(needs), segment, coder, check_with, requires_change_goal,
         )
         return fn

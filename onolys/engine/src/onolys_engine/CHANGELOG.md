@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v33 — 2026-12-11
+- [Engine] Offline input checks can validate coding readiness when the clinician speaker and change goal are known. Clinician detection shares its speaker selection with dataset preflight.
+
 ## engine-v32 — 2026-12-11
 - [Engine] Emit rejected model replies and validation diagnostics when the staging deployment opts in.
 
