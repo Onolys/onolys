@@ -52,10 +52,17 @@ async def oneshot(
         model=ctx.model, metrics=ctx.metrics, max_tokens=max_tokens, deadline=ctx.deadline,
         unit="oneshot", retry_bad_output=False,
     )
-    attempt = decode_codes(response.parsed, state.volleys, [
-        t["text"] for t in payload["turns"] if "volley_id" not in t
-    ])
+    try:
+        attempt = decode_codes(response.parsed, state.volleys, [
+            t["text"] for t in payload["turns"] if "volley_id" not in t
+        ])
+    except LLMBadOutput as exc:
+        response.reject("volley_coverage", exc)
+        raise
     if attempt.total and attempt.dropped / attempt.total > max_drop_rate:
+        response.reject(
+            f"quote_drop_rate: {attempt.dropped}/{attempt.total}, limit={max_drop_rate}"
+        )
         raise LLMBadOutput("oneshot: too many utterance quotes could not be located")
     apply_codes(state, [attempt])
     apply_globals(state, response.parsed)

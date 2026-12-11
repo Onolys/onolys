@@ -29,7 +29,6 @@ summary { cursor: pointer; padding: .5rem 0; }
 .new-run label { gap: .25rem; margin-block: .35rem; }
 .new-run label:has(> [role=checkbox], > [role=radio]) { gap: .45rem; margin-block: .25rem; }
 .new-run .choice-row { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
-.run-details-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; gap: .75rem; }
 .configuration-row { margin-block: .6rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
 .configuration-row fieldset { margin: 0; }
 .configuration-row label { overflow-wrap: anywhere; flex-wrap: nowrap; align-items: flex-start; }
@@ -42,12 +41,31 @@ summary { cursor: pointer; padding: .5rem 0; }
 .new-run input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--primary); }
 .new-run input[type=range]::-moz-range-thumb { width: 1.2rem; height: 1.2rem; border: 0; border-radius: 50%; background: var(--primary); }
 @media (max-width: 1100px) { .configuration-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .run-details-fields { grid-template-columns: 1fr; gap: 0; } .dataset-source > div { grid-template-columns: 1fr; gap: .2rem; } }
+@media (max-width: 600px) { .dataset-source > div { grid-template-columns: 1fr; gap: .2rem; } }
 }
 
-/* Override the shared touch-sized field and button utilities for precision pointers. */
+/* Eval loads this stylesheet on every page, including actions in dialogs portaled to the body. */
+:is([data-slot=button], [data-slot=dialog-close], [data-slot=dropdown-menu-trigger], .ui-disclosure-toggle, .ui-toggle-chip) {
+  block-size: auto;
+  min-block-size: var(--space-8);
+  min-inline-size: var(--space-8);
+  max-inline-size: 100%;
+}
+[data-slot=button] {
+  gap: calc(var(--space-1) * 1.5);
+  padding: var(--space-1) calc(var(--space-1) * 2.5);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is([data-slot=button][data-size^=icon], [data-slot=dialog-close]) {
+  inline-size: var(--space-8);
+  padding: 0;
+}
+
+/* Override the shared touch-sized field utilities for precision pointers. */
 @media (pointer: fine) {
-  .new-run [data-slot=button] { min-height: 2rem; height: 2rem; }
   .new-run [data-slot=input], .new-run [data-slot=select] { min-height: 2.125rem; padding-block: .25rem; }
   .new-run [data-slot=input]::file-selector-button { min-height: 1.5rem; }
   .new-run [data-slot=textarea] { min-height: 2.625rem; padding-block: .25rem; }

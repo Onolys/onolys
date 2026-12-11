@@ -6,14 +6,14 @@ import pytest
 from helpers.app import AUTH, client
 from helpers.read_runs import make_run, two_session_services
 from helpers.repository import list_runs
-from helpers.runs import SEL1, SEL2, queued, saved_upload, start
+from helpers.runs import SEL1, SEL2, preparation_error, queued, saved_upload, start
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend.runs import create
 from onolys_eval_backend.uploads.common import read_json, write_json
 
 
-def test_launch_collects_all_matches_before_writing_any_runs(services):
+def test_launch_records_conflict_before_returning_matches_on_resubmission(services):
     c = client(services=services)
     repo = services.repository
     rid, _ = make_run(c, selection={**SEL1, "efforts": ["high"]})
@@ -23,6 +23,8 @@ def test_launch_collects_all_matches_before_writing_any_runs(services):
     before = list_runs(repo)
     queue_before = list(queued(services))
 
+    rejected = start(c, selection=SEL2, allow_duplicates=False)
+    preparation_error(services, rejected, ErrorCode.CONFLICT)
     response = start(c, selection=SEL2, allow_duplicates=False)
     assert response.status_code == 409, response.text
     error = response.json()["error"]
@@ -34,24 +36,29 @@ def test_launch_collects_all_matches_before_writing_any_runs(services):
         }}
         for run_id, doc in before.items()
     }
-    assert list_runs(repo) == before and queued(services) == queue_before
+    assert len(list_runs(repo)) == 4 and queued(services) == queue_before
 
     allowed = start(c, selection=SEL2, allow_duplicates=True)
     assert allowed.status_code == 200, allowed.text
     assert len(allowed.json()["runs"]) == 2
-    assert len(list_runs(repo)) == 4 and len(queued(services)) == 4
+    assert len(list_runs(repo)) == 6 and len(queued(services)) == 4
 
 
-@pytest.mark.parametrize(("status", "expected"), [
-    ("queued", 409), ("running", 409), ("done", 409),
-    ("partial", 200), ("cancelled", 200), ("failed", 200), ("deleting", 200),
+@pytest.mark.parametrize(("status", "matches"), [
+    ("queued", True), ("running", True), ("done", True),
+    ("partial", False), ("cancelled", False), ("failed", False), ("deleting", False),
 ])
-def test_duplicate_check_filters_run_status(services, status, expected):
+def test_duplicate_check_filters_run_status(services, status, matches):
     c = client(services=services)
     rid, _ = make_run(c)
     services.repository.update_run(rid, {"status": status})
     response = start(c, name="different label")
-    assert response.status_code == expected, response.text
+    if matches:
+        preparation_error(services, response, ErrorCode.CONFLICT)
+    else:
+        assert response.status_code == 200, response.text
+        (row,) = response.json()["runs"]
+        assert services.repository.get_run(row["run_id"])["sessions"]
 
 
 @pytest.mark.parametrize(("field", "value"), [
@@ -135,12 +142,14 @@ def test_explicit_effective_settings_are_duplicates_of_omitted_defaults(services
     before = list_runs(services.repository)
     queue_before = list(queued(services))
 
+    rejected = start(c, **selection, **settings)
+    preparation_error(services, rejected, ErrorCode.CONFLICT)
     response = start(c, **selection, **settings)
     assert response.status_code == 409, response.text
     error = response.json()["error"]
     assert error["code"] == "conflict" and error["message"] == ErrorCode.CONFLICT.message
     assert [match["run_id"] for match in error["matches"]] == [first_id]
-    assert list_runs(services.repository) == before
+    assert len(list_runs(services.repository)) == len(before) + 1
     assert queued(services) == queue_before
 
 
@@ -167,6 +176,8 @@ def test_session_set_ignores_order_and_distinguishes_dataset_items(services):
         return {"dataset_id": "synthetic", "session_ids": ids}
 
     a, _ = make_run(c, input=selection(["one", "two"]))
+    reordered = start(c, input=selection(["two", "one"]))
+    preparation_error(services, reordered, ErrorCode.CONFLICT)
     response = start(c, input=selection(["two", "one"]))
     assert response.status_code == 409, response.text
     assert response.json()["error"]["matches"][0]["run_id"] == a

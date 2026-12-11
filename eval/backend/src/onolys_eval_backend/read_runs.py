@@ -107,7 +107,7 @@ def run_detail(request: Request, run_id: str):
                 logger, "tick_reenqueue_failed", logging.ERROR,
                 eval_run_id=run_id, exc=exc,
             )
-    units = eval_view.build_units(services, run)
+    units = [] if run.get("preparation_id") else eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.
     counts = eval_view.live_counts(units)
     if summary["status"] == "queued" and counts["running_units"]:

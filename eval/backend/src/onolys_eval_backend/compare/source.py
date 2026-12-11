@@ -56,6 +56,10 @@ class ServiceEvalRunSource:
         """Check the saved session set and pin the run data used by later reads in this request."""
         doc = self._selected.get(eval_run_id) or self._read_run(eval_run_id)
         sessions_raw = doc.get("sessions") or {}
+        if not sessions_raw and doc["session_set_hash"] == "":
+            raise CompareError(
+                ErrorCode.INVALID_STATE, f"run {eval_run_id} has no prepared inputs",
+            )
         planned = len(sessions_raw) * doc["repeats"]
         attempts = sum(len(s.get("runs") or []) for s in sessions_raw.values())
         if planned > self.max_runs or attempts > self.max_attempts:

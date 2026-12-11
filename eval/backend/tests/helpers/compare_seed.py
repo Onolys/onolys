@@ -10,6 +10,7 @@ import pytest
 from compare import builder
 from google.api_core.exceptions import ServiceUnavailable
 from helpers.dataset_seed import write_dataset
+from helpers.preparation import prepare_seeded_launch
 from helpers.scripted_reply import ScriptedFixture
 from onolys_engine import PriceBook
 
@@ -91,7 +92,7 @@ def _create_runs(services, scenario, prefix, engine_version):
     )
     n = len(combos) * len(body.engines)
     # Stable public ids and dates keep snapshots readable and exercise versioned compare labels.
-    ids = iter([prefix, prefix, *(f"{prefix}-{i}" for i in range(1, n))])
+    ids = iter([prefix, *(f"{prefix}-{i}" for i in range(1, n))])
     provenance = {**create.engine_identity(), "engine_git_sha": ENGINE_GIT_SHA}
     if engine_version is not None:
         provenance["engine_version"] = engine_version
@@ -101,7 +102,8 @@ def _create_runs(services, scenario, prefix, engine_version):
         patch.setattr(create, "now", lambda: CREATED_AT)
         patch.setattr(create, "engine_identity", lambda _git_sha: provenance)
         config = services.config.model_copy(update={"default_preset": "default"})
-        _, runs = create.create_run(services, config, body, "synthetic@example.test", "alice")
+        launch_id, runs = create.create_run(services, config, body, "synthetic@example.test", "alice")
+    prepare_seeded_launch(services, launch_id)
     return {(run["engine"], run["combo_key"]): run["run_id"] for run in runs}
 
 

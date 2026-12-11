@@ -2,7 +2,7 @@
 
 Audience: contributors and deployment maintainers.
 
-An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval`. The backend pins its inputs in eval storage and queues work for the private `onolys-worker-eval` service. Both services run the same image digest. The separate eval Terraform root accepts only the [eval project](../../../eval/infra/variables.tf).
+An eval launch starts at the public Cloud Run backend, `onolys-eval-backend-eval`. The backend saves the run records and queues preparation for the private `onolys-worker-eval` service. The worker pins the inputs and queues model work. The periodic sweep can recover a stalled preparation task or scheduling round. Both services run the same image digest. The separate eval Terraform root accepts only the [eval project](../../../eval/infra/variables.tf).
 
 | Component | Ownership and behavior |
 |---|---|
@@ -51,6 +51,8 @@ The eval release workflow verifies successful push CI for the exact current main
 The Firebase CLI version comes from [the repository pin](../../../.github/firebase-tools-version). Use the Terraform root's [plan and apply guide](../../../eval/infra/README.md#plan-and-apply) for owner-managed infrastructure. The release workflow and Terraform describe the authorized deployment steps and configuration.
 
 The services write structured logs with allowlisted fields. For example, a failed enqueue records the eval run ID, the exception class and release commit. Provider messages and request metadata are filtered. The deployed server disables Uvicorn access logs. [Eval log policy](../../../eval/backend/src/onolys_eval_backend/logs.py), [shared privacy filter](../../../onolys/api/src/onolys_api/utils/log.py).
+
+Eval captures rejected model replies for all datasets and uploads. Search for `model_output_failed` and filter by `eval_run_id` or the cell's `run_id`. [Failed model output in staging and Eval](../../onolys/reference/infra.md#failed-model-output-in-staging-and-eval)
 
 ## Frontend PR previews
 

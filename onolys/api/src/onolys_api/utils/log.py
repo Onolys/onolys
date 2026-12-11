@@ -1,4 +1,4 @@
-"""Structured, PHI-free API logs.
+"""Structured API logs with content filtered by default.
 
 Cloud Logging's `StructuredLogHandler` (google-cloud-logging) writes one JSON object per line on
 stderr: Cloud Logging reads `severity` and `message` and exposes the rest as `jsonPayload.*` (the
@@ -7,6 +7,7 @@ prod alert filters on `jsonPayload.status="failed"`, the runbook on `jsonPayload
 `PhiFilter` (a `logging.Filter` on that handler) is the PHI gate: a record's `fields` keep only
 `ALLOWED_FIELDS` names (the engine's `LOG_FIELDS` plus `API_FIELDS`; text-like names always drop),
 string values are capped, and the bound log ids ride along. Values are ids, codes and numbers only.
+The explicitly enabled staging model-failure event can also carry chunks of the rejected reply.
 """
 
 import contextlib
@@ -23,7 +24,7 @@ from types import MappingProxyType
 from typing import Any
 
 from google.cloud.logging_v2.handlers import StructuredLogHandler
-from onolys_engine import LITELLM_LOGGERS, LOG_FIELDS
+from onolys_engine import LITELLM_LOGGERS, LOG_FIELDS, model_failure_logging_enabled
 from starlette.requests import HTTPConnection
 
 from onolys_api.utils.config import Settings
@@ -56,7 +57,7 @@ _lock = threading.Lock()
 
 # ---- bound log ids (session, run, step, request, client version) ----
 
-CONTEXT_KEYS = ("session_id", "run_id", "step", "request_id", "client_version")
+CONTEXT_KEYS = ("session_id", "run_id", "step", "request_id", "client_version", "eval_run_id")
 _NONE: Mapping[str, str | None] = MappingProxyType({})
 _ids: ContextVar[Mapping[str, str | None]] = ContextVar("log_ids", default=_NONE)
 
@@ -306,6 +307,14 @@ class PhiFilter(logging.Filter):
         extra.setdefault("code_version", self.code_version)
         if revision := os.environ.get("K_REVISION"):
             extra.setdefault("revision", revision)
+        if (
+            record.name == "onolys_engine.model_failure"
+            and msg == "model_output_failed"
+            and model_failure_logging_enabled()
+        ):
+            extra = {**snapshot(), **extra}
+            if isinstance(output := getattr(record, "failed_model_output", None), str):
+                extra["model_output"] = output
         record.json_fields = {**out, **extra}
         return True
 

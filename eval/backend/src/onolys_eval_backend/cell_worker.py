@@ -20,6 +20,7 @@ from google.api_core.exceptions import (
 )
 from onolys_api.external.gcs.blobs import drop, pack
 from onolys_api.utils.error_codes import ErrorCode
+from onolys_api.utils.log import log_context
 from onolys_engine import (
     ConfigError,
     Engine,
@@ -166,10 +167,12 @@ class CellWorker:
             model_kind=cell.model_kind, metrics=metrics,
             deadline=monotonic() + CELL_TIMEOUT_S,
         )
+        correct = detection.speaker == session.clinician_speaker
         output = {
-            "schema": DETECTION_SCHEMA, "predicted": detection.speaker,
-            "expected": session.clinician_speaker,
-            "correct": detection.speaker == session.clinician_speaker,
+            "schema": DETECTION_SCHEMA,
+            "expected": "clinician",
+            "predicted": "clinician" if correct else "client",
+            "correct": correct,
             "first_speaker_is": detection.first_speaker_is,
             "model": detection.model,
         }
@@ -213,12 +216,13 @@ class CellWorker:
                     raise ValueError("Eval session not found")
                 transcript = await asyncio.to_thread(read_transcript, repo.db.blobs, session)
                 llm = await asyncio.to_thread(self._llm, cell)
-                if cell.engine == DETECT_ENGINE:
-                    output, usage, run_info = await self._detect(cell, session, transcript,
-                                                                 llm, metrics)
-                else:
-                    output, usage, run_info = await self._code(cell, session, transcript,
-                                                               llm, metrics)
+                with log_context(**fields):
+                    if cell.engine == DETECT_ENGINE:
+                        output, usage, run_info = await self._detect(cell, session, transcript,
+                                                                     llm, metrics)
+                    else:
+                        output, usage, run_info = await self._code(cell, session, transcript,
+                                                                   llm, metrics)
                 key = (f"{REPORT_PREFIX}/{cell.cell_id}/{cell.attempt}/"
                        f"{canonical_sha256(output)}.json")
                 pointer = await asyncio.to_thread(pack, repo.db.blobs, key, output)

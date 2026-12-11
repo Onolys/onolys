@@ -37,7 +37,6 @@ export function planCount(sessions: number, engines: string[] | null, combos: nu
   return { units: sessions * (engines?.length ?? 1) * combos * repeats, engines: engines?.length ?? null, combos, sessions, repeats };
 }
 export const /** Spell out the factors behind the unit total in the launch preview. */ countText = (p: Plan) => `${p.units} units = ${p.sessions} sessions x ${p.engines === null ? '' : `${p.engines} engines x `}${p.combos} combos x ${p.repeats} repeats`;
-export const /** Explain which tiers lack the effort for each skipped combination. */ skippedText = (dropped: Combo[]) => dropped.map(c => `skipped: ${c.tier} has no ${c.effort}`);
 
 /** Tiers offered for the selected models, and the union of their efforts (in catalog order). */
 export const /** Keep tiers belonging to the selected model IDs and carry their model IDs for display. */ tiersFor = (models: ModelOption[], selected: string[]) => models.filter(m => selected.includes(m.id)).flatMap(m => m.tiers.map(t => ({ ...t, model: m.id })));

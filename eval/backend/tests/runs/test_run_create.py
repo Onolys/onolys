@@ -78,16 +78,6 @@ def _two_sessions(services):
     return m
 
 
-def test_enqueue_failure_marks_the_run_failed(services):
-    def boom(*a, **k):
-        raise RuntimeError("queue down")
-
-    services.queue.enqueue = boom
-    c = client(services=services)
-    r = start(c)
-    assert r.status_code == 200 and r.json()["runs"][0]["status"] == "failed"
-
-
 def test_same_inputs_reuse_one_session_across_runs(services):
     c = client(services=services)
     a = start(c).json()["runs"][0]["run_id"]

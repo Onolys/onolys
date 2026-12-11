@@ -18,7 +18,7 @@
 
 .ui-copyfield { display: grid; gap: .25rem; min-width: 0; }
 .ui-copyfield-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground); font-weight: 600; }
-.ui-copyfield-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; min-width: 0; }
+.ui-copyfield-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
 .ui-copyfield-row > [role="status"]:not(.sr-only) { order: 1; flex-basis: 100%; }
 .ui-copyfield-value { flex: 1; min-width: 0; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 

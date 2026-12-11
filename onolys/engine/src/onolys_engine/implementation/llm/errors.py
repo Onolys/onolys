@@ -1,10 +1,13 @@
 """Typed LLM errors, provider failure mapping, and retry classification."""
 
 import logging
-import os
 
 from onolys_engine.implementation.utils.constants import TRANSIENT_ERROR_TYPES, TRANSIENT_STATUSES
-from onolys_engine.implementation.utils.safe_log import log_event, sanitize_provider_text
+from onolys_engine.implementation.utils.safe_log import (
+    environment_credentials,
+    log_event,
+    sanitize_provider_text,
+)
 
 from .routes import Route
 from .types import DecisionRequest, LLMRequest
@@ -105,18 +108,6 @@ def provider_status(exc: BaseException) -> int | None:
     return code if isinstance(code, int) else None
 
 
-def _request_secrets(req: LLMRequest, route: Route) -> list[str]:
-    """Texts that must never reach a log: the request messages and secret-looking env values."""
-    secrets = [m.content for m in req.messages]
-    secrets.extend(
-        value for name, value in os.environ.items()
-        if value and (name == route.api_key_env or any(
-            part in name.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
-        ))
-    )
-    return secrets
-
-
 def record_provider_error(
     exc: BaseException, req: LLMRequest | DecisionRequest, route: Route, raised: LLMError
 ) -> LLMError:
@@ -133,8 +124,9 @@ def record_provider_error(
         "error_type": type(exc).__name__,
     }
     if isinstance(req, LLMRequest):
+        secrets = [m.content for m in req.messages] + environment_credentials(route.api_key_env)
         fields["provider_error"] = sanitize_provider_text(
-            str(exc), secrets=_request_secrets(req, route)
+            str(exc), secrets=secrets,
         )
     for name, value in fields.items():
         setattr(raised, name, value)

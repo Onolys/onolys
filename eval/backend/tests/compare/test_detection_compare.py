@@ -143,6 +143,17 @@ def test_detection_can_list_tabs_while_report_metrics_wait_for_completion(servic
     assert report.json()["error"]["code"] == ErrorCode.INVALID_STATE.code
 
 
+@pytest.mark.parametrize("task_args", [{}, DETECT])
+def test_report_discovery_waits_for_background_input_preparation(services, task_args):
+    http = client(services=services)
+    queued = start(http, prepare=False, **task_args)
+    assert queued.status_code == 200, queued.text
+    ids = [row["run_id"] for row in queued.json()["runs"]]
+    report = get(http, ids, "")
+    assert report.status_code == 409, report.text
+    assert report.json()["error"]["code"] == ErrorCode.INVALID_STATE.code
+
+
 def test_detection_compares_only_shared_sessions(services):
     add_second_session(services)
     http = client(services=services)
