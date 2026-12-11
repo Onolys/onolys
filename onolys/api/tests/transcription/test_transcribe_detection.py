@@ -14,6 +14,7 @@ from onolys_api.runs.docs import list_runs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.lifecycle import cancel_session
 from onolys_api.sessions.sweep import settle_if_stale
+from onolys_api.tasks.errors import RetryableError
 from onolys_api.transcription import transcribe as stt_worker
 from onolys_api.usage.allowance import Usage
 from onolys_api.usage.limits import LimitDefaults
@@ -124,6 +125,30 @@ def test_direct_scoring_handoff_retries_without_reserving_twice(
     assert env.llm.calls == 0
 
 
+def test_interrupted_direct_handoff_keeps_the_published_phase_after_policy_changes(
+    blobs, monkeypatch, roled_stt, *, db_factory,
+):
+    env = Env(blobs, roled_stt, db_factory=db_factory)
+    dispatch = stt_worker.dispatch_first_run
+
+    def interrupt_dispatch(*args, **kwargs):
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
+
+    monkeypatch.setattr(stt_worker, "dispatch_first_run", interrupt_dispatch)
+    assert env.start().outcome == "done"
+    assert env.poll(1).outcome == "retry"
+    assert env.session.state == "transcribing" and env.session.transcript_ready
+    assert not list_runs(env.db, UID, SID)
+
+    monkeypatch.setattr(stt_worker, "dispatch_first_run", dispatch)
+    monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: True)
+    assert env.poll(1, 1).outcome == "done"
+    assert env.session.state == "running" and env.llm.calls == 0
+    assert not env.detection_tasks
+    (scoring,) = [task for task in env.queue.pending if task.kind == "run"]
+    assert scoring.run_id == env.session.first_run_id
+
+
 def test_omitted_detection_with_unknown_roles_fails_without_a_followup(make_env, monkeypatch):
     monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: False)
     env = make_env()
@@ -162,7 +187,10 @@ def test_late_stt_failure_cannot_stop_detection(make_env, monkeypatch):
     assert len(env.detection_tasks) == 1
 
 
-def test_transcribe_replay_recovers_dispatch_without_republishing(make_env, monkeypatch):
+@pytest.mark.parametrize("detection_removed", [False, True])
+def test_transcribe_replay_recovers_dispatch_without_republishing(
+    make_env, monkeypatch, detection_removed,
+):
     env = make_env()
     enqueue = env.queue.enqueue
 
@@ -177,9 +205,15 @@ def test_transcribe_replay_recovers_dispatch_without_republishing(make_env, monk
     published = sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID)
     assert env.session.state == "detecting" and env.detection_tasks == []
     monkeypatch.setattr(env.queue, "enqueue", enqueue)
+    if detection_removed:
+        monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: False)
     assert env.poll(1, 1).outcome == "done"
-    assert len(env.detection_tasks) == 1
+    (task,) = env.detection_tasks
     assert sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID) == published
+    if detection_removed:
+        assert env.runner.handle(task).outcome == "failed"
+        assert env.session.error.code == ErrorCode.CLINICIAN_DETECTION_FAILED.code
+        assert env.llm.calls == 0 and not list_runs(env.db, UID, SID)
 
 
 def test_detection_replay_recovers_run_dispatch_with_existing_live_claim(make_env, monkeypatch):

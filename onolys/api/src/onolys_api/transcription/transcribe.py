@@ -200,20 +200,23 @@ def make_transcribe_handler(
         if session.state == SESSION_RUNNING and session.first_run_id:
             dispatch_first_run(ctx, settings.git_sha)
             return
-        if session.state not in (SESSION_TRANSCRIBING, SESSION_DETECTING):
+        if session.state == SESSION_DETECTING:
+            # The transcript commit already chose detection. Its handler checks the current policy.
+            if session.transcript_ready:
+                handoff(ctx, None, detect=True)
+            return
+        if session.state != SESSION_TRANSCRIBING:
             return
         if not session.has_final_change_goal:
             raise PermanentError(
                 ErrorCode.INTERNAL_ERROR, detail="missing final change goal at transcription",
             )
         if session.transcript_ready:
-            # Resume after a successful transcript commit and an interrupted dispatch.
+            # A transcript published while still transcribing committed to direct scoring.
             doc = sessions_docs.get_transcript(ctx.db, uid, sid, TRANSCRIPT_ID)
             assert doc.transcript is not None
             clinician = inferred_clinician_speaker(doc.transcript)
-            handoff(ctx, clinician, miti_engine().should_detect_clinician(clinician))
-            return
-        if session.state == SESSION_DETECTING:
+            dispatch_first_run(ctx, settings.git_sha, clinician=clinician)
             return
         rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
         if rec.status == TASK_DONE:
