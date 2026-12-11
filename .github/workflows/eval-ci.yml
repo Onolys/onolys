@@ -31,6 +31,7 @@ jobs:
       eval-core: ${{ fromJSON(steps.changes.outputs.flags)['eval-core'] }}
       eval-backend: ${{ fromJSON(steps.changes.outputs.flags)['eval-backend'] }}
       eval-web: ${{ fromJSON(steps.changes.outputs.flags)['eval-web'] }}
+      eval-preview: ${{ steps.changes.outputs.pr-filter-ok == 'true' && fromJSON(steps.changes.outputs.flags)['eval-preview'] == 'true' }}
       eval-infra: ${{ fromJSON(steps.changes.outputs.flags)['eval-infra'] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +40,7 @@ jobs:
       - id: changes
         uses: ./.github/actions/ci-changes
         with:
-          flags: eval eval-core eval-backend eval-web eval-infra
+          flags: eval eval-core eval-backend eval-web eval-infra eval-preview
           workflow: eval-ci.yml
 
   eval-guards:
@@ -278,3 +279,43 @@ jobs:
           CI_NEEDS: ${{ toJSON(needs) }}
           CI_EVENT: ${{ github.event_name }}
         run: python3 scripts/ci/required_gate.py
+
+  eval-preview-artifact:
+    needs: [changes, eval-required]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      needs.changes.outputs.eval-preview == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    env:
+      VITE_EVAL_API_URL: /
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.EVAL_GCP_PROJECT }}
+      VITE_FIREBASE_API_KEY: ${{ vars.EVAL_VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.EVAL_VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_APP_ID: ${{ vars.EVAL_VITE_FIREBASE_APP_ID }}
+      VITE_EVAL_LOG_PROJECT: ${{ vars.EVAL_GCP_PROJECT }}
+      VITE_EVAL_WORKER_SERVICE: onolys-worker-eval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: eval/web/package-lock.json
+      - name: Build the Eval preview
+        working-directory: eval/web
+        run: |
+          npm ci
+          npm run build
+      - name: Upload only the built static files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-preview-hosting-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: eval/web/dist/
+          retention-days: 3
+          if-no-files-found: error

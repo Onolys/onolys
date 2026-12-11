@@ -29,10 +29,8 @@ describe('eval web build settings', () => {
     expect(parseConfig({ ...env, VITE_EVAL_API_URL: 'http://127.0.0.1:8000' }).evalApiUrl).toBe('http://127.0.0.1:8000');
   });
 
-  it('allows explicit same-origin routing only for local dev', () => {
-    const local = { ...env, VITE_EVAL_API_URL: '/' };
-    expect(parseConfig(local, true).evalApiUrl).toBe('');
-    expect(() => parseConfig(local)).toThrow('VITE_EVAL_API_URL');
+  it('allows explicit same-origin routing in a production build', () => {
+    expect(parseConfig({ ...env, VITE_EVAL_API_URL: '/' }).evalApiUrl).toBe('');
   });
 
   it.each(Object.keys(env))('requires %s', key => {

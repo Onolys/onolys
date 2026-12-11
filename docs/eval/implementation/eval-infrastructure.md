@@ -31,7 +31,7 @@ Product session fields such as upload states, rating cards and usage caps do not
 
 ## Browser access
 
-[Eval's Firestore rules](../../../eval/firebase/firestore.rules) deny every client read and write, so the browser never reads Firestore. The backend uses the Admin SDK, which skips rules. The eval web app is built with the backend's Cloud Run address (`VITE_EVAL_API_URL`) and calls it directly, so Hosting has no `/v1` rewrite and the backend allows the site's origins through `CORS_ORIGINS`. [Eval deploy build](../../../.github/workflows/eval-deploy.yml) · [Hosting policy](../../../scripts/ci/hosting_release.py)
+[Eval's Firestore rules](../../../eval/firebase/firestore.rules) deny every client read and write, so the browser never reads Firestore. The backend uses the Admin SDK, which skips rules. The live Eval site uses the backend's Cloud Run address (`VITE_EVAL_API_URL`) and calls it directly. The backend allows the live site's origins through `CORS_ORIGINS`. [Eval deploy build](../../../.github/workflows/eval-deploy.yml) · [Hosting policy](../../../scripts/ci/hosting_release.py)
 
 ## Authentication and allowlist
 
@@ -51,6 +51,26 @@ The eval release workflow verifies successful push CI for the exact current main
 The Firebase CLI version comes from [the repository pin](../../../.github/firebase-tools-version). Use the Terraform root's [plan and apply guide](../../../eval/infra/README.md#plan-and-apply) for owner-managed infrastructure. The release workflow and Terraform describe the authorized deployment steps and configuration.
 
 The services write structured logs with allowlisted fields. For example, a failed enqueue records the eval run ID, the exception class and release commit. Provider messages and request metadata are filtered. The deployed server disables Uvicorn access logs. [Eval log policy](../../../eval/backend/src/onolys_eval_backend/logs.py), [shared privacy filter](../../../onolys/api/src/onolys_api/utils/log.py).
+
+## Frontend PR previews
+
+After green Eval CI, a same-repository PR to `main` that changes the built Eval frontend gets an **Open the Eval frontend preview** link in a bot comment and the publisher's run summary. Each deploy refreshes the same Firebase Hosting channel (`pr-<number>`) for three days. The publisher checks the current PR head and verifies the static artifact before using its dedicated Hosting identity. [Eval CI](../../../.github/workflows/eval-ci.yml) · [Preview publisher](../../../.github/workflows/eval-preview.yml)
+
+Preview pages use the live Eval backend and live data. Sign in with an allowlisted Firebase email and password. Requests to `/v1/**` stay on the preview origin and Firebase Hosting forwards them to the existing Eval Cloud Run service. Audio uploads use signed URLs on Cloud Storage, whose CORS allowlist contains the live site's origins. Use the live site for audio uploads. [Hosting policy](../../../scripts/ci/hosting_release.py) · [Eval storage origins](../../../eval/infra/main.tf)
+
+After the preview workflow is on `main`, an infrastructure maintainer can enable its dedicated Hosting identity. From the repository root, plan the four preview resources. Confirm the changes apply to the preview identity before running the apply command. The publisher uses the existing main-only `eval` GitHub environment and the existing Eval repository variables. [Plan and apply](../../../eval/infra/README.md#plan-and-apply) · [Preview identity](../../../eval/infra/preview_deployer.tf)
+
+```bash
+preview_targets=(
+  -target=google_iam_workload_identity_pool_provider.github_preview
+  -target=google_service_account.preview_deployer
+  -target=google_service_account_iam_member.preview_deployer_wif
+  -target=google_project_iam_member.preview_deployer
+)
+onolys/infra/tf.sh eval plan "${preview_targets[@]}"
+# Review the plan before applying.
+onolys/infra/tf.sh eval apply "${preview_targets[@]}"
+```
 
 ## CI and local checks
 

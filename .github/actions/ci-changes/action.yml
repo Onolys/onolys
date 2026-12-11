@@ -16,6 +16,9 @@ outputs:
   flags:
     description: 'JSON object mapping every input flag to "true" or "false"'
     value: ${{ steps.flags.outputs.flags }}
+  pr-filter-ok:
+    description: Whether the PR file list was read successfully
+    value: ${{ github.event_name == 'pull_request' && steps.filter.outcome == 'success' }}
 runs:
   using: composite
   steps:

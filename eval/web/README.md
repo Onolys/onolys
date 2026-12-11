@@ -6,7 +6,7 @@ Set these public build settings in `.env.local` in this directory or export them
 
 | Setting | Value |
 | --- | --- |
-| `VITE_EVAL_API_URL` | Eval backend origin. Use HTTPS, an HTTP loopback origin, or `/` for same-origin API routing in Vite dev. |
+| `VITE_EVAL_API_URL` | Eval backend origin. Use HTTPS, an HTTP loopback origin, or `/` for same-origin API routing through a development proxy or a Hosting preview. |
 | `VITE_FIREBASE_API_KEY` | Eval Firebase web app API key |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Eval Firebase web app auth hostname |
 | `VITE_FIREBASE_PROJECT_ID` | Eval Firebase project ID |

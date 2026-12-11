@@ -2,7 +2,7 @@
 
 Audience: eval users and maintainers.
 
-An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same credential to list datasets, start a run or read Compare. The browser points to the Cloud Run backend through `VITE_EVAL_API_URL`. The worker receives its own authenticated task calls. [Eval infrastructure](../implementation/eval-infrastructure.md)
+An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same credential to list datasets, start a run or read Compare. The live site's browser uses the Cloud Run URL in `VITE_EVAL_API_URL`. Frontend previews send the same requests through their Firebase Hosting origin. The worker receives its own authenticated task calls. [Eval infrastructure](../implementation/eval-infrastructure.md)
 
 ## Authentication and access
 

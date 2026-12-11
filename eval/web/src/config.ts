@@ -13,11 +13,11 @@ function setting(env: BuildEnv, name: string, pattern: RegExp, expected: string)
   return value;
 }
 
-/** Accept an HTTPS origin, an HTTP loopback origin or the same-origin marker when enabled. */
-function apiOrigin(env: BuildEnv, allowSameOrigin: boolean): string {
+/** Accept an HTTPS origin, an HTTP loopback origin or the explicit same-origin marker. */
+function apiOrigin(env: BuildEnv): string {
   const name = 'VITE_EVAL_API_URL';
-  if (allowSameOrigin && env[name] === '/') return '';
-  const expected = 'an HTTPS origin or an HTTP loopback origin';
+  if (env[name] === '/') return '';
+  const expected = 'an HTTPS origin, an HTTP loopback origin, or /';
   const value = setting(env, name, /^https?:\/\/[^/?#\s]+\/?$/, expected);
   const url = URL.canParse(value) ? new URL(value) : null;
   const loopback = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -28,9 +28,9 @@ function apiOrigin(env: BuildEnv, allowSameOrigin: boolean): string {
 }
 
 /** Validate the API, Firebase and Cloud Logging settings together before the app starts. */
-export function parseConfig(env: BuildEnv, allowSameOrigin = false) {
+export function parseConfig(env: BuildEnv) {
   return {
-    evalApiUrl: apiOrigin(env, allowSameOrigin),
+    evalApiUrl: apiOrigin(env),
     firebase: {
       apiKey: setting(env, 'VITE_FIREBASE_API_KEY', /^\S+$/, 'the Firebase web API key'),
       authDomain: setting(env, 'VITE_FIREBASE_AUTH_DOMAIN', hostName, 'a hostname'),
@@ -44,7 +44,7 @@ export function parseConfig(env: BuildEnv, allowSameOrigin = false) {
   };
 }
 
-/** Read Vite's build settings and allow the same-origin API marker during development. */
+/** Read Vite's API, Firebase and logging settings. */
 export function getConfig() {
-  return parseConfig(import.meta.env, import.meta.env.DEV);
+  return parseConfig(import.meta.env);
 }
