@@ -4,7 +4,7 @@ import { ConfirmDialog } from '@ds';
 import { ApiErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { ApiError, type EvalApi, type RunSummary } from '../api';
 import { DELETE_OBSERVATION_MS, POLL_MS, TERMINAL_RUN_STATES } from '../constants';
-import { apiKey } from '../queries';
+import { apiKey, runDirectoryKey, type RunDirectory } from '../queries';
 import { withRequestDeadline } from '../requestDeadline';
 import { errorMessage } from '../ui/errorMessage';
 import { runName } from './RunStatus';
@@ -103,8 +103,15 @@ export function DeleteRunsDialog({ api, runs, onClose, onDeleted, returnFocus }:
       const deleted = targets.filter((_, index) => results[index] === null).map(run => run.run_id);
       const issues = results.filter(issue => issue !== null);
       if (report && !observeOnly) issues.push(...report.issues.filter(issue => issue.kind === 'unconfirmed'));
-      void queryClient.invalidateQueries({ queryKey: ['runs', apiKey(api)] });
+      const directoryKey = runDirectoryKey(api);
+      if (deleted.length) {
+        await queryClient.cancelQueries({ queryKey: directoryKey });
+        const removed = new Set(deleted);
+        queryClient.setQueryData<RunDirectory>(directoryKey, current => current && { ...current, runs: current.runs.filter(run => !removed.has(run.run_id)) });
+      }
+      void queryClient.invalidateQueries({ queryKey: directoryKey });
       for (const run of targets) void queryClient.invalidateQueries({ queryKey: ['run', apiKey(api), run.run_id] });
+      if (signal.aborted) return;
       if (deleted.length) onDeleted(deleted);
       if (issues.length) {
         setReport({ total: report?.total ?? targets.length, completed: (report?.completed ?? 0) + deleted.length, issues });

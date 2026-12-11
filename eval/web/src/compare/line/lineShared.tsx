@@ -6,8 +6,8 @@ import type { Snippet } from '../compareApi';
 export const changedInputsMessage = 'The saved inputs changed since this run.';
 
 /** Give a conflict a generic changed-inputs message (the code does not name the cause), show other request errors, and offer a retry. */
-export function ErrorNotice({ error, retry }: { error: unknown; retry: () => void }) {
- return <div role="alert">{error instanceof ApiError && error.code === ApiErrorCode.CONFLICT ? changedInputsMessage : error instanceof Error ? error.message : 'Could not load saved output.'}<Button onClick={retry}>Retry</Button></div>;
+export function ErrorNotice({ error, retry, pending }: { error: unknown; retry: () => void; pending: boolean }) {
+ return <div role="alert">{error instanceof ApiError && error.code === ApiErrorCode.CONFLICT ? changedInputsMessage : error instanceof Error ? error.message : 'Could not load saved output.'}<Button pending={pending} onClick={retry}>Retry</Button></div>;
 }
 /** Show verified evidence and, when supported, the saved rationale verbatim. */
 export function Snippets({ snippets, showRationale = true }: { snippets: Snippet[]; showRationale?: boolean }) {

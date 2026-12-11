@@ -7,7 +7,7 @@ import { canDeleteRun, DeleteRunsDialog, isDeleting } from '../run/DeleteRunsDia
 import { savedConfiguration } from '../run/RunConfigDialog';
 import './history.css';
 import { EvalLink, useEvalNavigate } from '../compare/CompareLink';
-import { apiKey } from '../queries';
+import { apiKey, runDirectoryKey, type RunDirectory } from '../queries';
 import { engineVersionLabel } from '../run/engineVersion';
 import { MAX_COMPARE_COMBOS, POLL_MS, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
@@ -82,7 +82,6 @@ function dataColumns(users: ReadonlyMap<string, string>, onOpen?: (id: string) =
   ];
 }
 
-type RunDirectory = Awaited<ReturnType<EvalApi['runs']>>;
 /** Load the complete run directory, refresh active rows and offer selection for compare and delete. */
 export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) => void }) {
   const evalNavigate = useEvalNavigate();
@@ -91,7 +90,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   const [selected, setSelected] = useState<string[]>([]);
   const [toDelete, setToDelete] = useState<RunSummary[] | null>(null);
   const deleteTrigger = useRef<HTMLElement | null>(null);
-  const listKey = ['runs', apiKey(api)];
+  const listKey = runDirectoryKey(api);
   const list = useQuery({
     queryKey: listKey,
     queryFn: ({ signal }) => api.runs(signal),
@@ -149,10 +148,11 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   const deleteReason = !selectedRuns.length ? 'Select runs to delete' : !selectedRuns.every(canDeleteRun) ? 'Only your finished runs can be deleted' : undefined;
   const columns: Column<RunSummary>[] = [
     { key: 'select', header: '', srHeader: 'Select', width: '4%', compact: true, value: () => null, sortable: false, render: run => {
-      const reason = selectDisabled(run);
-      return <Checkbox aria-label={`Select ${runName(run)}`} checked={selected.includes(run.run_id)}
+      const checked = selected.includes(run.run_id);
+      const reason = checked ? undefined : selectDisabled(run);
+      return <Checkbox aria-label={`Select ${runName(run)}`} checked={checked}
         className="history-select size-5 min-h-5 min-w-5" aria-disabled={Boolean(reason)} title={reason} onCheckedChange={checked => {
-          if (reason) return;
+          if (checked && selectDisabled(run)) return;
           setSelected(previous => checked ? [...previous, run.run_id] : previous.filter(id => id !== run.run_id));
         }} />;
     } },

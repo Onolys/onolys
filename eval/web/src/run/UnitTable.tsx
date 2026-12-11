@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ClientErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { DataTable, NOTE, SearchFilterBar, Spinner, StatusChip, useSearchFilter, type ChipTone, type Column } from '@ds';
 import type { EvalApi, RunDetail, RunUnit } from '../api';
 import { JsonDialog } from '../JsonViewer';
 import { CopyField } from '../ui/CopyField';
+import { apiKey, useQueryRetry } from '../queries';
 import { errorMessage } from '../ui/errorMessage';
 import { UnitOutputSummary, unitOutputEntries } from './UnitOutputSummary';
 import { UnitDetailsDialog } from './UnitDetailsDialog';
@@ -20,20 +22,21 @@ function unitKey(unit: RunUnit): string {
 
 /** Saved output of one unit in a popup, fetched on demand when the unit row omits it. Stays mounted after closing so focus can return to the row. */
 function UnitOutputDialog({ api, runId, unit, open, onOpenChange, returnFocus }: { api: EvalApi; runId: string; unit: RunUnit; open: boolean; onOpenChange: (open: boolean) => void; returnFocus: RefObject<HTMLElement | null> }) {
-  const [output, setOutput] = useState<unknown>(unit.output);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (output !== undefined) return;
-    const controller = new AbortController();
-    api.output(runId, unit.unit_id, controller.signal).then(value => { if (!controller.signal.aborted) setOutput(value); }).catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
-    return () => controller.abort();
-  }, [api, runId, unit.unit_id, output, attempt]);
+  const queryKey = ['unit-output', apiKey(api), runId, unit.unit_id];
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => api.output(runId, unit.unit_id, signal),
+    enabled: unit.output === undefined,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const { error, pending, retry } = useQueryRetry(queryKey, query);
+  const output = unit.output === undefined ? query.data : unit.output;
   const entries = unitOutputEntries(output);
   return <JsonDialog open={open} onOpenChange={onOpenChange} title="Unit output" returnFocus={returnFocus} extra={<CopyField label="Unit id" value={unit.unit_id} />}
     summary={entries.codes.length + entries.globals.length > 0 ? <UnitOutputSummary {...entries} /> : undefined}
-    value={output} loading={!error && output === undefined} error={error || undefined}
-    onRetry={() => { setError(''); setAttempt(n => n + 1); }} />;
+    value={output} loading={!error && output === undefined} error={error ? errorMessage(error) : undefined}
+    onRetry={() => void retry()} retryPending={pending} />;
 }
 
 /** Show progress and link each unit row to its details, error or output. */

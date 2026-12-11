@@ -20,19 +20,20 @@ type JsonDialogProps = {
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  retryPending?: boolean;
   /** Element to focus when the dialog closes (for a trigger that is not a Radix trigger). */
   returnFocus?: RefObject<HTMLElement | null>;
 };
 
 /** A modal for saved JSON with a wrapped, scrollable code block and a copy action. */
-export function JsonDialog({ open, onOpenChange, title, description, extra, summary, value, loading, error, onRetry, returnFocus }: JsonDialogProps) {
+export function JsonDialog({ open, onOpenChange, title, description, extra, summary, value, loading, error, onRetry, retryPending, returnFocus }: JsonDialogProps) {
   const json = loading || error ? '' : prettyJson(value);
   return <AppDialog open={open} onOpenChange={onOpenChange} title={title} wide returnFocus={returnFocus}
     description={description ?? 'Pretty-printed JSON. Scroll to read it, or copy it.'}
     footer={<CopyButton value={json} disabled={!json} feedback="status" size="default" showIcon={false}
       failureMessage="Could not copy. Select the JSON to copy it manually." />}>
     {extra}
-    {error ? <div role="alert" className="grid gap-2"><p>{error}</p>{onRetry && <div><Button type="button" onClick={onRetry}>Retry JSON</Button></div>}</div>
+    {error ? <div role="alert" className="grid gap-2"><p>{error}</p>{onRetry && <div><Button type="button" pending={retryPending} onClick={onRetry}>Retry JSON</Button></div>}</div>
       : loading ? <p role="status">Loading JSON…</p>
         : summary ? <>{summary}<Disclosure label="Raw JSON"><JsonBlock json={json} label={`${title} (JSON)`} testId="json-scroll" /></Disclosure></>
           : <JsonBlock json={json} label={`${title} (JSON)`} testId="json-scroll" />}

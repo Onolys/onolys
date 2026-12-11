@@ -76,6 +76,20 @@ it('loads spilled JSON lazily from the detail wire shape with output and private
   expect(output).toHaveBeenCalledExactlyOnceWith('r1', 'u1', expect.any(AbortSignal));
   expect(screen.getByText(/"stored": true/)).toBeTruthy();
 });
+it('keeps the unit output retry visible and disabled until it settles', async () => {
+  let finish!: (value: unknown) => void;
+  const output = vi.fn().mockRejectedValueOnce(new Error('Output unavailable')).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  renderRunView({ output });
+  await act(async () => {});
+  fireEvent.click(unitRow());
+  const retry = await screen.findByRole('button', { name: 'Retry JSON' }) as HTMLButtonElement;
+  fireEvent.click(retry);
+  expect(retry.getAttribute('aria-busy')).toBe('true');
+  expect(retry.disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Retry JSON' })).toBe(retry);
+  await act(async () => finish({ stored: true }));
+  expect(screen.getByText(/"stored": true/)).toBeTruthy();
+});
 it.each([null, false, 0, ''])('renders inline JSON %j without fetching', async inlineOutput => {
   const saved = detail();
   saved.units[0] = { ...saved.units[0], output: inlineOutput };
@@ -103,6 +117,21 @@ it('refreshes terminal cancellation details before stopping polling', async () =
   expect(unitRow().getAttribute('tabindex')).toBe('0');
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
   expect(run).toHaveBeenCalledTimes(2);
+});
+it('shows a pending cancellation retry on the confirmation button', async () => {
+  let finish!: (result: Awaited<ReturnType<EvalApi['cancel']>>) => void;
+  const cancel = vi.fn().mockRejectedValueOnce(new Error('Cancellation unavailable')).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  renderRunView({ saved: detail('running'), cancel });
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel run' }));
+  const dialog = within(screen.getByRole('alertdialog'));
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel run' }));
+  const retry = await dialog.findByRole('button', { name: 'Retry cancellation' }) as HTMLButtonElement;
+  fireEvent.click(retry);
+  expect(retry.getAttribute('aria-busy')).toBe('true');
+  expect(retry.disabled).toBe(true);
+  expect(dialog.getByRole('button', { name: 'Retry cancellation' })).toBe(retry);
+  await act(async () => finish({ run_id: 'r1', status: 'running' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 it('keeps polling after cancellation while in-flight work runs, then shows final outputs and costs', async () => {
   vi.useFakeTimers();

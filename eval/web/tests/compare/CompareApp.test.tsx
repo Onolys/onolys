@@ -47,7 +47,15 @@ it('navigates tabs by arrow key, caches completed tabs, and keeps tab errors loc
  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({tab:'deep-dive',runs}));
  view.rerender(<CompareApp api={client} state={state('deep-dive')} navigate={navigate}/>);
  expect((await screen.findByRole('alert')).textContent).toContain('deep failed');
- fireEvent.click(screen.getByRole('button',{name:'Retry'})); await act(async()=>{});
+ let finish!: (report: ReturnType<typeof reportFixture>) => void;
+ client.compareReport.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+ const retry = screen.getByRole('button',{name:'Retry'}) as HTMLButtonElement;
+ fireEvent.click(retry);
+ await act(async () => {});
+ expect(retry.disabled).toBe(true);
+ expect(retry.getAttribute('aria-busy')).toBe('true');
+ expect(screen.getByRole('button',{name:'Retry'})).toBe(retry);
+ await act(async () => finish(reportFixture('overview')));
  expect(screen.queryByRole('alert')).toBeNull(); expect(calls(client,'deep-dive')).toHaveLength(2);
  view.rerender(<CompareApp api={client} state={state('more-analysis')} navigate={navigate}/>);await act(async()=>{});
  view.rerender(<CompareApp api={client} state={state('deep-dive')} navigate={navigate}/>);await act(async()=>{});

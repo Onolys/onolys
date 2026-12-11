@@ -136,10 +136,25 @@ it('a late authentication rejection leaves the replacement account signed in', a
 });
 
 it('keeps New run hidden on server errors and offers Retry', async () => {
-  const baseFetch = vi.fn().mockResolvedValue(new Response('{}', { status: 500 }));
-  render(<Root service={await signedInService()} baseFetch={baseFetch} />);
-  expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
+  const service = signedOutService();
+  vi.spyOn(service, 'onAuthStateChanged').mockImplementation(callback => {
+    callback({ uid: 'retry-user', email: 'allowed@example.test', emailVerified: true, displayName: null });
+    return () => {};
+  });
+  vi.spyOn(service, 'getToken').mockResolvedValue('synthetic');
+  let finish!: (response: Response) => void;
+  const baseFetch = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 500 }))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<Root service={service} baseFetch={baseFetch} />);
+  const retry = await screen.findByRole('button', { name: 'Retry' }) as HTMLButtonElement;
+  fireEvent.click(retry);
+  await waitFor(() => expect(baseFetch).toHaveBeenCalledTimes(2));
+  expect(retry.getAttribute('aria-busy')).toBe('true');
+  expect(retry.disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBe(retry);
   expect(screen.queryByRole('heading', { name: 'New run' })).toBeNull();
+  await act(async () => finish(new Response('{}', { status: 500 })));
+  expect(retry.disabled).toBe(false);
 });
 it('restores an existing backend run from its URL after reload and handles browser navigation', async () => {
   window.history.replaceState({}, '', '/?run=saved%2Frun');

@@ -5,7 +5,7 @@ import { ApiError } from '../api';
 import type { EvalApi, RunDetail, RunSummary } from '../api';
 import { useEvalNavigate } from '../compare/CompareLink';
 import { isActiveStatus, pollBackoff } from '../constants';
-import { apiKey } from '../queries';
+import { apiKey, useQueryRetry } from '../queries';
 import { errorMessage } from '../ui/errorMessage';
 import { CancelRunDialog, mergeRunStatus } from './CancelRunDialog';
 import { DeleteRunsDialog, isDeleting } from './DeleteRunsDialog';
@@ -26,7 +26,6 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
   const rerun = useRerun(api, onOpen ?? (id => evalNavigate({ view: 'run', run: id })));
   const queryClient = useQueryClient();
   const failures = useRef(0);
-  const [retryingStatus, setRetryingStatus] = useState<string | null>(null);
   const [toCancel, setToCancel] = useState<RunSummary | null>(null);
   const cancelTrigger = useRef<HTMLElement | null>(null);
   const [toDelete, setToDelete] = useState<RunSummary | null>(null);
@@ -55,13 +54,9 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
   });
   const missing = query.error instanceof ApiError && query.error.status === 404;
   const run = missing ? undefined : query.data;
-  const error = retryingStatus ?? (query.error ? errorMessage(query.error) : '');
-  const retryStatus = async () => {
-    setRetryingStatus(error);
-    try { await query.refetch(); }
-    finally { setRetryingStatus(null); }
-  };
-  return <section className="run-detail">{error && <div role="alert">{error}{run && canRefreshRun(run) && ' Still trying to refresh.'}<Button type="button" size="sm" pending={retryingStatus !== null || query.isFetching} onClick={() => void retryStatus()}>Retry run status</Button></div>}
+  const retry = useQueryRetry(queryKey, query);
+  const error = retry.error ? errorMessage(retry.error) : '';
+  return <section className="run-detail">{error && <div role="alert">{error}{run && canRefreshRun(run) && ' Still trying to refresh.'}<Button type="button" size="sm" pending={retry.pending} onClick={() => void retry.retry()}>Retry run status</Button></div>}
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {!run ? (!error && <><h1>Run - {runId}</h1><p role="status">Loading run…</p></>) : <>
       <RunHeader run={run} onRerun={rerun.rerun} rerunPending={rerun.pending}

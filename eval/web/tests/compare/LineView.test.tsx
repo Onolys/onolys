@@ -2,7 +2,7 @@ import { humanLane } from '@/compare/compareApi';
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { currentLocation, render } from 'tests/helpers/testRender';
 import { buildCompareUrl } from '@/compare/compareUrl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -218,8 +218,25 @@ it('defaults to the most matched real uploaded session',async()=>{
  const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines'}} navigate={p.navigate}/>);await screen.findByRole('button',{name:'Inspect turn t5'});expect(p.api.compareLines).toHaveBeenCalledWith([...p.state.runs].sort(),'uploaded-real-id',expect.any(AbortSignal));
 });
 it('paginates global reasons once per page, preserves old pages and isolates a retry',async()=>{
- const p=props(),payload=await p.api.compareReasoning();p.api.compareReasoning.mockReset().mockRejectedValueOnce(new Error('Global reasons unavailable')).mockResolvedValueOnce({...payload,next_cursor:'page2'}).mockResolvedValueOnce({...payload,groups:[{code:'empathy',snippets:[{...payload.groups[0].snippets[0],rationale:'Second page'}]}]});
- render(<LineView {...p}/>);openRatings();expect(await screen.findByText('Global reasons unavailable')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Retry'}));await openReasoning();await screen.findByText(/Exact global reason/);fireEvent.click(screen.getByRole('button',{name:'Load more global reasons'}));await screen.findByText('Second page');expect(screen.getByText(/Exact global reason/)).toBeTruthy();expect(p.api.compareReasoning).toHaveBeenLastCalledWith(p.state.runs,expect.objectContaining({session:linesFixture.session_id,kind:'global',cursor:'page2'}),expect.any(AbortSignal));expect(p.api.compareTurn).not.toHaveBeenCalled();
+ const p=props(),payload=await p.api.compareReasoning();
+ let finishRetry!: (page: typeof payload) => void;
+ let finishPage!: (page: typeof payload) => void;
+ p.api.compareReasoning.mockReset().mockRejectedValueOnce(new Error('Global reasons unavailable'))
+  .mockImplementationOnce(() => new Promise(resolve => { finishRetry = resolve; }))
+  .mockImplementationOnce(() => new Promise(resolve => { finishPage = resolve; }));
+ render(<LineView {...p}/>);openRatings();expect(await screen.findByText('Global reasons unavailable')).toBeTruthy();
+ const retry = screen.getByRole('button',{name:'Retry'}) as HTMLButtonElement;
+ fireEvent.click(retry);
+ expect(retry.getAttribute('aria-busy')).toBe('true');
+ expect(retry.disabled).toBe(true);
+ await act(async () => finishRetry({...payload,next_cursor:'page2'}));
+ await openReasoning();await screen.findByText(/Exact global reason/);
+ const loadMore = screen.getByRole('button',{name:'Load more global reasons'}) as HTMLButtonElement;
+ fireEvent.click(loadMore);
+ await waitFor(() => expect(loadMore.getAttribute('aria-busy')).toBe('true'));
+ expect(loadMore.disabled).toBe(true);
+ await act(async () => finishPage({...payload,groups:[{code:'empathy',snippets:[{...payload.groups[0].snippets[0],rationale:'Second page'}]}]}));
+ await screen.findByText('Second page');expect(screen.getByText(/Exact global reason/)).toBeTruthy();expect(p.api.compareReasoning).toHaveBeenLastCalledWith(p.state.runs,expect.objectContaining({session:linesFixture.session_id,kind:'global',cursor:'page2'}),expect.any(AbortSignal));expect(p.api.compareTurn).not.toHaveBeenCalled();
 });
 it('filters none and multi against explicit Human labels and selected prediction repeats',()=>{
  const p=props();humanLane(p.data.lanes).t3=[];
