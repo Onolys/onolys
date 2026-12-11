@@ -62,7 +62,7 @@ def _require_turns(state: State, role: str, minimum: int) -> None:
 
 
 @step("checks.miti_readiness", reads={"request", "transcript", "turns"}, writes={"warnings"},
-      requires_change_goal=True)
+      early=True, known_roles=True, requires_change_goal=True)
 def miti_readiness(state: State) -> State:
     """Require a change goal and enough turns, then warn about unvalidated languages."""
     require_change_goal(state)

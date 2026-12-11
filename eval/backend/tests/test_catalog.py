@@ -10,6 +10,7 @@ from helpers.errors import assert_registry_error
 from helpers.native import manifest
 from helpers.paths import MODELS_YAML, PROD_ROUTES_YAML, ROUTES_YAML
 from helpers.runs import configure_services
+from helpers.uploads import gold
 from onolys_api.external.gcs.local import LocalBlobStore
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine, RouteRegistry
@@ -19,7 +20,13 @@ from onolys_eval_backend import create_app
 from onolys_eval_backend.app import EvalServices
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.config import EvalConfig
-from onolys_eval_backend.constants import CODING_TASK, DETECT_ENGINE, DETECTION_TASK
+from onolys_eval_backend.constants import (
+    CODING_TASK,
+    DATASET_PREVIEW_TURNS,
+    DETECT_ENGINE,
+    DETECTION_TASK,
+    SIGNED_URL_TTL_S,
+)
 from onolys_eval_backend.uploads.common import write_json
 
 
@@ -177,13 +184,14 @@ def test_dataset_list_detail_and_gold_presence(services):
     source = manifest()
     write_json(services.datasets, "datasets/synthetic/manifest.json", source)
     write_json(services.datasets, "datasets/synthetic/one/gold.json", {})
+    write_json(services.datasets, "datasets/synthetic/one/transcript.json", {})
     write_json(services.datasets, "datasets/ignored/nested/manifest.json", source)
     write_json(services.session_bucket, "eval-uploads/ignored/manifest.json", source)
     c = client(services)
     response = c.get("/v1/datasets", headers=AUTH)
     assert response.status_code == 200
     expected = {k: v for k, v in source.items() if k != "sessions"}
-    assert response.json() == {"datasets": [{"label_scheme": None, "language": "en", **expected, "session_count": 1}], "errors": []}
+    assert response.json() == {"datasets": [{"label_scheme": None, "language": "en", **expected, "session_count": 1, "supported_tasks": [CODING_TASK, DETECTION_TASK]}], "errors": []}
     row = response.json()["datasets"][0]
     assert row["source_media"] == ["video", "transcript"] and row["transcript_origin"] == "human"
     assert row["labels_summary"] == "MITI counts" and row["miti_version"] == "4.2.1"
@@ -449,3 +457,74 @@ def test_dataset_info_comes_from_the_published_manifest(catalog_services):
     assert source.dataset_info("older") == unknown   # published before coverage was recorded
     assert source.dataset_info("absent") == unknown
     assert source.dataset_info(None) == unknown
+
+
+
+def test_task_support_uses_published_inputs_and_legacy_transcript_presence(catalog_services):
+    bucket = catalog_services.datasets
+    source = manifest()
+    source["sessions"].append({**source["sessions"][0], "session_id": "two"})
+    source["session_inputs"] = {
+        "one": {"tasks": [DETECTION_TASK], "words": 80, "speakers": 2, "has_line_labels": False},
+        "two": {"tasks": [CODING_TASK, DETECTION_TASK], "words": 12, "speakers": 2, "has_line_labels": False},
+    }
+    write_json(bucket, "datasets/synthetic/manifest.json", source)
+    for session_id in ("one", "two"):
+        # Catalog enumeration needs object names, and never opens these transcripts.
+        bucket.put_bytes(f"datasets/synthetic/{session_id}/transcript.json", b"unread", "application/json")
+
+    legacy = manifest()
+    legacy["dataset_id"] = "legacy"
+    write_json(bucket, "datasets/legacy/manifest.json", legacy)
+    c = client(catalog_services)
+    rows = {row["dataset_id"]: row for row in c.get("/v1/datasets", headers=AUTH).json()["datasets"]}
+    assert rows["synthetic"]["supported_tasks"] == [DETECTION_TASK]
+    assert rows["legacy"]["supported_tasks"] == []
+    write_json(bucket, "datasets/legacy/one/transcript.json", {})
+    detail = c.get("/v1/datasets/legacy", headers=AUTH).json()
+    assert detail["sessions"][0]["supported_tasks"] == [CODING_TASK, DETECTION_TASK]
+    sessions = c.get("/v1/datasets/synthetic", headers=AUTH).json()["sessions"]
+    assert [session["supported_tasks"] for session in sessions] == [[DETECTION_TASK], []]
+
+
+def test_preview_requires_auth_and_joins_real_gold_by_turn_id(catalog_services, monkeypatch):
+    bucket = catalog_services.datasets
+    source = manifest()
+    source["sessions"][0]["audio_url"] = "https://example.org/recording.mp3"
+    source["sessions"].append({**source["sessions"][0], "session_id": "two", "audio_url": None})
+    write_json(bucket, "datasets/synthetic/manifest.json", source)
+    for session_id in ("one", "two"):
+        bucket.put_bytes(f"datasets/synthetic/{session_id}/raw/audio.mp3", b"test", "audio/mpeg")
+    write_json(bucket, "datasets/synthetic/one/transcript.json", {
+        "turns": [
+            {"id": f"t{index}", "speaker": "I", "role": "clinician", "text": "Actual sample."}
+            for index in range(30)
+        ],
+    })
+    reference = gold()
+    reference["coded_span"] = source["sessions"][0]["coded_span"]
+    reference["utterance_codes"] = [{"turn_id": "t2", "codes": ["question"]}]
+    write_json(bucket, "datasets/synthetic/one/gold.json", reference)
+    signed = []
+
+    def sign(key, expires_in):
+        signed.append((key, expires_in))
+        return "https://storage.googleapis.com/signed"
+
+    monkeypatch.setattr(bucket, "signed_read_url", sign)
+    c = client(catalog_services)
+    path = "/v1/datasets/synthetic/preview"
+    assert c.get(path).status_code == 401
+    assert signed == []
+    response = c.get(path, headers=AUTH)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert response.json()["recording"] == {"title": "One", "url": "https://storage.googleapis.com/signed"}
+    turns = response.json()["transcript"]["turns"]
+    assert len(turns) == DATASET_PREVIEW_TURNS
+    assert turns[2]["id"] == "t2" and turns[2]["codes"] == ["question"]
+    assert turns[0]["codes"] is None
+    assert signed == [("datasets/synthetic/one/raw/audio.mp3", SIGNED_URL_TTL_S)]
+    bucket.delete("datasets/synthetic/one/raw/audio.mp3")
+    assert c.get(path, headers=AUTH).json()["recording"] is None
+    assert len(signed) == 1

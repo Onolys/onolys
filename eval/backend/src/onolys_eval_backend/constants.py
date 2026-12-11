@@ -3,14 +3,14 @@
 from typing import Literal
 
 from onolys_engine import MODEL_KINDS
+from onolys_eval.constants import CODING_TASK as CODING_TASK
+from onolys_eval.constants import DETECTION_TASK as DETECTION_TASK
+from onolys_eval.constants import RunTask as RunTask
 
 ModelKind = Literal[*MODEL_KINDS]
-RunTask = Literal["coding", "clinician_detection"]
 # Reserved engine value of detection runs: not an evaluation folder, so outside
 # `Engine.evaluations()`. A run's task derives from it.
 DETECT_ENGINE = "clinician-detect"
-CODING_TASK: RunTask = "coding"
-DETECTION_TASK: RunTask = "clinician_detection"
 DETECTION_SCHEMA = "detection.v1"
 
 
@@ -70,6 +70,8 @@ MAX_RUN_NAME_CHARS = 200
 # Marks runs created by a local dev backend so they stand out in History.
 LOCAL_RUN_NAME_PREFIX = "[local]"
 SIGNED_URL_TTL_S = 900
+DATASET_PREVIEW_TURNS = 12
+DATASET_PREVIEW_TURN_CHARS = 500
 TRANSCRIBE_DEADLINE_S = 2 * 3600
 ZERO_USAGE = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
 

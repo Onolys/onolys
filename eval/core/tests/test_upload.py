@@ -77,7 +77,7 @@ def test_exact_layout_and_rendered_manifest(tmp_path):
         'manifest.json', 'one/transcript.json', 'one/gold.json',
         'one/raw/coded.pdf', 'one/raw/uncoded.pdf', 'one/raw/audio.mp3']}
     published = json.loads(client.objects[prefix + 'manifest.json'][0])
-    extra = {'label_coverage', 'dataset_notes', 'gold_sha256'}
+    extra = {'label_coverage', 'dataset_notes', 'gold_sha256', 'session_inputs'}
     assert {k: v for k, v in published.items() if k not in extra} == manifest.model_dump(mode='json')
     assert client.objects[prefix + 'one/raw/audio.mp3'][1] == 'audio/mpeg'
 
@@ -213,3 +213,36 @@ def test_changed_gold_is_caught_for_a_manifest_published_without_shas(tmp_path):
     gold_path.write_text(json.dumps(gold))
     with pytest.raises(ValueError, match='new session id'):
         upload_dataset(manifest, tmp_path, client=FakeClient(first.objects))
+
+
+
+def test_publish_checks_coding_span_without_requiring_gold_labels(tmp_path):
+    manifest = dataset(tmp_path, second=True)
+    from onolys_engine import CodedSpan
+
+    manifest.sessions[1].coded_span = CodedSpan(start_turn=0, end_turn=2)
+    # Both sessions have the same substantial dialogue. The second codes just two turns.
+    turns = [
+        {
+            "id": f"t{index}", "speaker": "I" if index % 2 == 0 else "P",
+            "role": "clinician" if index % 2 == 0 else "client",
+            "text": "We have enough words in this synthetic turn.",
+        }
+        for index in range(12)
+    ]
+    for session in manifest.sessions:
+        path = tmp_path / "synthetic" / session.session_id
+        (path / "transcript.json").write_text(json.dumps({"turns": turns}))
+        reference_path = path / "gold.json"
+        reference = json.loads(reference_path.read_text())
+        reference.update(
+            counts={}, globals=None, summaries=None,
+            coded_span=session.coded_span.model_dump(exclude_none=True) if session.coded_span else None,
+        )
+        reference_path.write_text(json.dumps(reference))
+
+    client = FakeClient()
+    upload_dataset(manifest, tmp_path, client=client)
+    published = json.loads(client.objects["datasets/synthetic/manifest.json"][0])
+    assert published["session_inputs"]["one"]["tasks"] == ["coding", "clinician_detection"]
+    assert published["session_inputs"]["two"]["tasks"] == ["clinician_detection"]

@@ -110,6 +110,8 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
     datasets: () => responseData(client.GET('/v1/datasets')),
     dataset: (dataset_id: string) =>
       responseData(client.GET('/v1/datasets/{dataset_id}', { params: { path: { dataset_id } } })),
+    datasetPreview: (dataset_id: string, signal?: AbortSignal) =>
+      responseData(client.GET('/v1/datasets/{dataset_id}/preview', { params: { path: { dataset_id } }, signal })),
     upload: async (input: UploadInput): Promise<Upload> => {
       if (!AUDIO_NAME_PATTERN.test(input.file.name)) {
         return responseData(client.POST('/v1/uploads', {

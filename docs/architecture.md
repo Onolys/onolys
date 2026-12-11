@@ -64,7 +64,7 @@ Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), 
 | [Eval web](eval/reference/eval-site.md) | Select sessions and run configurations, inspect progress, and compare saved results. |
 | [Eval backend](eval/reference/backend-api.md) | Serve the eval API, schedule cells, persist outputs, and check that compared runs used compatible pinned inputs. |
 | [Eval core](../eval/core/) | Read datasets and compute metrics over saved engine outputs and any compatible human labels. |
-| [Datasets](eval/reference/eval-datasets.md) | Manifests identify sessions and available reference labels. Coverage varies by dataset and metric. |
+| [Datasets](eval/reference/eval-datasets.md) | Manifests identify sessions, task eligibility and available reference labels. The eval backend serves bounded transcript excerpts and signed sample recording URLs. Coverage varies by dataset and metric. |
 
 ## Decisions
 

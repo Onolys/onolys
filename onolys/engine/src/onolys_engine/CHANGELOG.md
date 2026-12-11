@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v32 — 2026-12-11
+- [Engine] Offline input checks can validate coding readiness when the clinician speaker and change goal are known. Clinician detection shares its speaker selection with dataset preflight.
+
 ## engine-v31 — 2026-12-10
 - [Engine] Clinician detection accepts native classifier Decisions when explicitly selected. Chat models still return structured JSON, and both paths use the same role-blind opening turns and speaker mapping.
 - [Protocol] The classifier receives the shared detection instructions without the chat output schema.

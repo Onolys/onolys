@@ -2,7 +2,7 @@
 
 Audience: eval users.
 
-To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions in manifest order. Select compatible settings for both model combos within the same launch, then compare their saved runs from **History**.
+To compare two model settings on the same reference input, open **New run**, select a dataset and set **Sessions to run**. The slider selects the first N sessions available for the task in manifest order. **Preview dataset** opens a sample transcript with available human codes and a player when a recording is published. Select compatible settings for both model combos within the same launch, then compare their saved runs from **History**.
 
 ## Access and inputs
 
@@ -10,7 +10,7 @@ Sign in at [the eval site](https://onolys-eval-app.web.app) with a verified, all
 
 | Mode | What to provide |
 |---|---|
-| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. The picker starts on **CASAA MITI 4 coding-training practice sessions (role-plays)** when the catalog lists it. |
+| **Dataset** | Select a dataset and session count. The picker shows datasets available for the task, their source media and available labels. It starts on **CASAA MITI 4 coding-training practice sessions (role-plays)** when that dataset is available for the task. |
 | **Upload** | Choose a recording, `transcript.v1` JSON, or UTF-8 plain text. Enter the change goal. Supply optional `gold.v1` labels, language and coded span as needed. For plain text, prefix clinician and client lines with `T:` and `C:`. Confirm the clinician when prompted. |
 
 For signed recording uploads, keep the page open through upload and confirmation. This flow supports files up to 300 MiB. Choose **Prepare upload** to start. If you attach gold, keep the transcript selection and the gold's coded span the same. The upload record is accessible only to its owner. Saved run results can include content from the uploaded transcript. See [upload routes and limits](backend-api.md#upload-and-launch-details).

@@ -111,7 +111,8 @@ class EvalServices:
     def datasets(self) -> BlobStore:
         """Open the dedicated bucket that stores benchmark datasets."""
         return build_blobs(
-            bucket=self.config.datasets_bucket, project=self.config.project
+            bucket=self.config.datasets_bucket, project=self.config.project,
+            signer_email=self.config.blob_signer_email,
         )
 
     @cached_property

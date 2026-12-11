@@ -27,8 +27,9 @@ The Firebase user owns each upload and run. Only the upload owner can read or mu
 | `GET` | `/healthz` | Read authenticated service status. |
 | `GET` | `/v1/me` | Confirm access. |
 | `GET` | `/v1/options` | List tasks and their labels, evaluations, model kinds, tiers, efforts and the production default selection. |
-| `GET` | `/v1/datasets` | List dataset metadata and per-dataset manifest errors. |
-| `GET` | `/v1/datasets/{dataset_id}` | Read ordered sessions, available gold and coded spans. |
+| `GET` | `/v1/datasets` | List dataset metadata, supported tasks and per-dataset manifest errors. |
+| `GET` | `/v1/datasets/{dataset_id}` | Read ordered sessions, supported tasks, available gold and coded spans.
+| `GET` | `/v1/datasets/{dataset_id}/preview` | Read one transcript excerpt with available human behavior codes and a 15-minute signed recording URL when published. |
 | `POST` | `/v1/uploads` | Upload a transcript and optional gold as multipart form data. |
 | `POST` | `/v1/uploads/audio` | Request a signed storage target for a recording. |
 | `POST` | `/v1/uploads/{upload_id}/complete` | Verify uploaded bytes and start transcription. |
