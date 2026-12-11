@@ -23,14 +23,14 @@ For signed recording uploads, keep the page open through upload and confirmation
 4. Choose **Start run**. If **Duplicate runs** lists saved matches, open an existing run or choose **Run all anyway** to repeat the launch.
 5. A single saved run opens its details. A multi-run launch returns to **History**. The worker continues after the page closes.
 
+**History** lists saved runs with the columns Engine, Engine version, Dataset, Eval type, Model, Tier, Effort and Status. Drag a header edge, or focus it and press the left and right arrow keys, to resize a column. The table width stays fixed. Type in the search box and press Enter or the search button to search saved settings, names and descriptions. The filter button shows or hides a row of multi-select filters in the order Engine, Engine version, Dataset, Eval, Model, Tier, Effort and Status. The count of runs shown sits at the bottom right.
+
 | History action | Result |
 |---|---|
-| Run kind | **History** badges each run **Coding** or **Clinician detection**. |
-| **Open** | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
-| **Details** | Shows saved configuration, progress, unit outputs and usage. Open **Config** or **View JSON** to inspect saved values. |
-| **Re-run** | Starts a private run with the saved route, sessions and repeats using the installed engine. |
-| **Cancel run** | Stops units that have yet to start. Completed results remain available. |
-| **Delete** | Queues removal of the finished run and its outputs after confirmation. |
+| Click a row | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
+| Select box | Picks up to four finished runs to compare. |
+
+Run details show saved configuration, progress, unit outputs and usage. Open **Config** or **View JSON** to inspect saved values. **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available.
 
 ## Inspect a comparison
 

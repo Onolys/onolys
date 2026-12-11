@@ -6,7 +6,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History } from '@/history/History';
 import { RunView } from '@/run/RunView';
-import { ApiError, createEvalApi, type EvalApi, type RunDetail, type RunSummary } from '@/api';
+import { createEvalApi, type EvalApi, type RunDetail, type RunSummary } from '@/api';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
 const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error_code: null };
@@ -124,17 +124,6 @@ it('keeps polling after cancellation while in-flight work runs, then shows final
   await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
   expect(run).toHaveBeenCalledTimes(3);
 });
-it('history Re-run posts the saved id and opens the new run directly', async () => {
- const onOpen = vi.fn();
- const rerun = vi.fn().mockResolvedValue({ run_id: 'new', launch_id: 'next', status: 'queued', engine: 'miti', combo_key: 'claude/sonnet/low' });
- const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }), rerun };
- render(<History api={api} onOpen={onOpen} />);
- await openActions();
- fireEvent.click(await screen.findByRole('menuitem', { name: 'Re-run' }));
- await waitFor(() => expect(onOpen).toHaveBeenCalledExactlyOnceWith('new'));
- expect(rerun).toHaveBeenCalledExactlyOnceWith('r1');
- expect(screen.queryByRole('dialog')).toBeNull();
-});
 it.each(['done', 'partial', 'failed', 'cancelled'] as const)('does not poll terminal %s runs', async status => {
   vi.useFakeTimers();
   const run = vi.fn().mockResolvedValue(detail(status));
@@ -186,13 +175,13 @@ it('shows the cancelling note and hides Cancel when the run summary says cancel_
 it('history loads more using the server cursor, retains rows on failure and retries that page', async () => {
   const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'page2' }).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: null });
   renderHistory({ runs });
-  await screen.findByRole('link', { name: 'saved' });
+  await screen.findByText('saved');
   fireEvent.click(screen.getByRole('button', { name: 'Load more' })); await screen.findByText('offline');
-  expect(screen.getAllByRole('link', { name: 'saved' })[0]).toBeTruthy();
+  expect(screen.getAllByText('saved')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Retry history' })); await act(async () => {});
-  expect(screen.getAllByRole('link', { name: 'saved' }).map(link => link.getAttribute('href'))).toEqual(['/?run=r1', '/?run=r2']);
+  expect(screen.getAllByText('saved')).toHaveLength(2); expect(screen.getByText('2 runs')).toBeTruthy();
   expect(runs.mock.calls[1][1]).toBe('page2'); expect(runs.mock.calls[2][1]).toBe('page2');
-  expect(screen.getAllByRole('link', { name: 'saved' })[0]).toBeTruthy(); expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 });
 it('stops polling a structured HTTP 404 until an explicit retry', async () => {
   vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"error":{"code":"not_found","message":"Resource not found."}}', { status: 404 }));
@@ -206,18 +195,11 @@ it('aborts stale history requests on API change and ignores late results', async
   const old = { ...historyApi(), runs: vi.fn().mockImplementation(() => new Promise(r => { resolve = r; })) };
   const view = render(<History api={old} onOpen={vi.fn()} />);
   const fresh = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), run_id: 'fresh' }], next_cursor: null }) };
-  view.rerender(<History api={fresh} onOpen={vi.fn()} />); await screen.findByRole('link', { name: 'saved' });
+  view.rerender(<History api={fresh} onOpen={vi.fn()} />); await screen.findByText('saved');
   expect(old.runs.mock.calls[0][0].aborted).toBe(true);
-  await act(async () => { resolve({ runs: [summary()], next_cursor: null }); }); expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(1);
-  expect(screen.getByRole('link', { name: 'saved' }).getAttribute('href')).toBe('/?run=fresh');
+  await act(async () => { resolve({ runs: [summary()], next_cursor: null }); }); expect(screen.getAllByText('saved')).toHaveLength(1);
+  fireEvent.click(screen.getByText('saved')); expect(currentLocation()).toBe('/?view=compare&runs=fresh');
 });
-it('history formats the run date for the locale instead of showing raw ISO', async () => {
-  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) };
-  render(<History api={api} onOpen={vi.fn()} />);
-  expect(await screen.findByText(new Date('2026-11-23T10:00:00Z').toLocaleString())).toBeTruthy();
-  expect(screen.queryByText('2026-11-23T10:00:00Z')).toBeNull();
-});
-
 it('shows the engine version and short SHA with the full SHA in the tooltip', async () => {
  const sha = 'abcdef0123456789abcdef0123456789abcdef01';
  const runs = vi.fn().mockResolvedValue({ runs: [{ ...summary(), engine_git_sha: sha }] });
@@ -233,34 +215,96 @@ it('history searches the complete saved configuration across cursor pages withou
  const remote = { ...summary(), run_id: 'remote', name: 'Evening', description: 'Rare metadata', combo: { model: 'gemini', tier: 'pro', effort: 'high' }, combo_key: 'gemini/pro/high', eval_git_sha: 'different-eval-sha' };
  const api = { ...historyApi(), runs: vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'tail' }).mockResolvedValueOnce({ runs: [remote] }), run: vi.fn() };
  render(<History api={api} onOpen={vi.fn()} />);
- await screen.findByRole('link', { name: 'saved' });
- fireEvent.change(screen.getByLabelText('Search history'), { target: { value: 'RARE METADATA' } });
- await screen.findByRole('button', { name: 'Actions for Evening' });
+ await screen.findByText('saved');
+ searchFor('RARE METADATA');
+ await screen.findByRole('checkbox', { name: 'Select Evening' });
  expect(api.runs.mock.calls[1][1]).toBe('tail'); expect(api.run).not.toHaveBeenCalled();
- fireEvent.change(screen.getByLabelText('Search history'), { target: { value: 'different-eval-sha' } });
- expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(1);
- fireEvent.change(screen.getByLabelText('Search history'), { target: { value: '' } });
- for (const name of ['Date', 'Dataset', 'Sessions', 'Evaluation type', 'Model / tier', 'Settings', 'Engine version', 'Status', 'Failures', 'Cost']) {
-   if (name !== 'Date') expect(screen.getByLabelText(`Filter ${name}`)).toBeTruthy();
-   const column = screen.getByRole('columnheader', { name });
-   expect(within(column).queryByRole('button')).toBeNull();
-   fireEvent.click(column);
-   expect(column.getAttribute('aria-sort')).toBe('ascending');
-   fireEvent.keyDown(column, { key: 'Enter' });
-   expect(column.getAttribute('aria-sort')).toBe('descending');
- }
- fireEvent.change(screen.getByLabelText('Filter Model / tier'), { target: { value: 'claude' } });
- expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(1);
- fireEvent.change(screen.getByLabelText('Date from'), { target: { value: '2026-11-24' } });
- expect(screen.queryAllByRole('link')).toHaveLength(0);
+ expect(screen.getByText('1 run')).toBeTruthy();
+ searchFor('different-eval-sha');
+ expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+ searchFor('');
+ expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+ expect(screen.getByText('2 runs')).toBeTruthy();
 });
-it('history uses native run links with ordinary-click SPA navigation', async () => {
- render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} />);
- const link = await screen.findByRole('link', { name: 'saved' });
- expect(link.getAttribute('href')).toContain('?run=r1');
- fireEvent.click(link, { ctrlKey: true }); expect(currentLocation()).toBe('/');
- fireEvent.click(link); expect(currentLocation()).toBe('/?run=r1');
- expect(screen.queryByRole('columnheader', { name: 'ID' })).toBeNull();
+it('search runs on Enter and on the search button, not while typing', async () => {
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary(), { ...summary(), run_id: 'r2', name: 'other', input: { dataset_id: 'second', session_ids: ['s1'] } }] }) });
+ await screen.findByText('saved');
+ const box = screen.getByRole('searchbox', { name: 'Search history' });
+ fireEvent.change(box, { target: { value: 'second' } });
+ expect(screen.getByText('2 runs')).toBeTruthy();
+ fireEvent.keyDown(box, { key: 'Enter' });
+ expect(screen.getByText('1 run')).toBeTruthy();
+ fireEvent.change(box, { target: { value: 'saved' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+ expect(screen.queryByText('second')).toBeNull(); expect(screen.getByText('saved')).toBeTruthy();
+ expect(screen.queryByText('Search history')).toBeNull();
+});
+it('keeps the filters closed until the filter button is clicked and offers Engine, Engine version, Dataset, Eval, Model, Tier, Effort and Status in order', async () => {
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }) });
+ await screen.findByText('saved');
+ expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+ fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+ const group = screen.getByRole('group', { name: 'Filters' });
+ expect(within(group).getAllByRole('button').map(button => button.textContent)).toEqual(['Engine', 'Engine version', 'Dataset', 'Eval', 'Model', 'Tier', 'Effort', 'Status']);
+ expect(screen.queryByLabelText('Date from')).toBeNull(); expect(screen.queryByRole('textbox', { name: /Filter/ })).toBeNull();
+ fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+ expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+});
+it('multi-select filters combine options with OR within a filter and AND across filters, from the distinct loaded values', async () => {
+ const rows = [summary(), { ...summary(), run_id: 'g', input: { dataset_id: 'gem', session_ids: ['s1'] }, combo: { model: 'gemini', tier: 'pro', effort: 'high' } },
+  { ...summary(), run_id: 'o', input: { dataset_id: 'oth', session_ids: ['s1'] }, combo: { model: 'other', tier: 'pro', effort: 'low' }, status: 'failed' as const }];
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: rows }) });
+ await screen.findByText('saved');
+ expect(screen.getByText('3 runs')).toBeTruthy();
+ pickFilter('Model', 'claude');
+ expect(screen.getByText('1 run')).toBeTruthy(); expect(screen.queryByText('gem')).toBeNull();
+ expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['claude', 'gemini', 'other']);
+ pickFilter('Model', 'gemini');
+ expect(screen.getByText('2 runs')).toBeTruthy(); expect(screen.getByText('gem')).toBeTruthy();
+ pickFilter('Tier', 'pro');
+ expect(screen.getByText('1 run')).toBeTruthy(); expect(screen.queryByText('saved')).toBeNull();
+ expect(screen.getByRole('button', { name: 'Model 2' })).toBeTruthy();
+ pickFilter('Model', 'claude');
+ pickFilter('Model', 'gemini');
+ expect(screen.getByText('2 runs')).toBeTruthy();
+});
+it('opens the run result page when the whole row is clicked or activated by keyboard, but not from the select checkbox', async () => {
+ const onOpen = vi.fn();
+ render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary(), { ...summary(), run_id: 'r2', name: 'Second', status: 'running' as const }] }) }} onOpen={onOpen} />);
+ const row = (await screen.findAllByRole('row'))[1];
+ expect(row.className).toContain('cursor-pointer'); expect(row.getAttribute('tabindex')).toBe('0');
+ fireEvent.click(within(row).getByText('saved'));
+ expect(currentLocation()).toBe('/?view=compare&runs=r1');
+ fireEvent.click(within(screen.getAllByRole('row')[2]).getByText('running'));
+ expect(onOpen).toHaveBeenCalledExactlyOnceWith('r2');
+ onOpen.mockClear();
+ fireEvent.keyDown(screen.getAllByRole('row')[2], { key: 'Enter' }); expect(onOpen).toHaveBeenCalledExactlyOnceWith('r2');
+ onOpen.mockClear();
+ const select = screen.getByRole('checkbox', { name: 'Select saved' });
+ fireEvent.click(select); fireEvent.keyDown(select, { key: ' ' });
+ expect(onOpen).not.toHaveBeenCalled(); expect(screen.getByText('1 selected')).toBeTruthy();
+ expect(screen.queryByRole('link', { name: 'saved' })).toBeNull();
+});
+it('shows the columns in order, with plain dataset text and none of the removed ones', async () => {
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }) });
+ await screen.findByText('saved');
+ expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Select', 'Engine', 'Engine version', 'Dataset', 'Eval type', 'Model', 'Tier', 'Effort', 'Status']);
+ const cells = within(screen.getByText('saved').closest('tr')!).getAllByRole('cell').map(cell => cell.textContent);
+ expect(cells[1]).toBe('MITI 4.2.1'); expect(cells.slice(2, 4)).toEqual(['engine-v5abc123', 'saved']);
+ expect(cells.slice(4)).toEqual(['miti', 'claude', 'sonnet', 'low', 'done']);
+ expect(screen.getByText('saved').closest('a')).toBeNull();
+ for (const gone of ['Date', 'Sessions', 'Failures', 'Cost', 'Settings', 'Actions']) expect(screen.queryByRole('columnheader', { name: gone })).toBeNull();
+ expect(screen.queryByRole('button', { name: /Actions for/ })).toBeNull();
+ expect(screen.queryByText(/saved runs searched/)).toBeNull();
+});
+it('resizes the history columns and keeps a resize handle on each header', async () => {
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }) });
+ await screen.findByText('saved');
+ const dataset = screen.getByRole('columnheader', { name: 'Dataset' });
+ expect(screen.getAllByRole('separator')).toHaveLength(9);
+ const before = parseFloat(dataset.style.width);
+ fireEvent.keyDown(within(dataset).getByRole('separator'), { key: 'ArrowRight' });
+ expect(parseFloat(dataset.style.width)).toBeGreaterThan(before);
 });
 it('detail names runs and labels unit configuration and repeated attempts in a compact table', async () => {
  const run = { ...detail(), name: 'Morning', combo: { model: 'claude', tier: 'sonnet', effort: 'high' }, combo_key: 'claude/sonnet/high', units: detail().units.map(unit => ({ ...unit, combo: { model: 'claude', tier: 'sonnet', effort: 'high' }, combo_key: 'claude/sonnet/high' })) };
@@ -271,24 +315,37 @@ it('detail names runs and labels unit configuration and repeated attempts in a c
  expect(screen.queryByText('Saved configuration and versions', { selector: 'summary' })).toBeNull();
 });
 
-it('a keyboard sort loads all history pages and orders cost numerically', async () => {
- const runs = vi.fn().mockResolvedValueOnce({ runs: [{ ...summary(), cost_usd_est: 10 }], next_cursor: 'p2' })
-   .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2', cost_usd_est: 2 }] });
+it('a keyboard sort loads all history pages and orders the rows', async () => {
+ const runs = vi.fn().mockResolvedValueOnce({ runs: [{ ...summary(), combo: { model: 'zeta', tier: 'sonnet', effort: 'low' } }], next_cursor: 'p2' })
+   .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2', combo: { model: 'alpha', tier: 'sonnet', effort: 'low' } }] });
  render(<History api={{ ...historyApi(), runs }} />);
- const cost = await screen.findByRole('columnheader', { name: 'Cost' });
- fireEvent.keyDown(cost, { key: 'Enter' });
- await screen.findByText('All 2 saved runs searched.');
- const ordered = () => screen.getAllByRole('link', { name: 'saved' }).map(link => link.getAttribute('href'));
- expect(ordered()).toEqual(['/?run=r2', '/?run=r1']);
- fireEvent.keyDown(cost, { key: ' ' });
- expect(ordered()).toEqual(['/?run=r1', '/?run=r2']);
+ const model = await screen.findByRole('columnheader', { name: 'Model' });
+ fireEvent.keyDown(model, { key: 'Enter' });
+ await screen.findByText('2 runs');
+ const ordered = () => screen.getAllByRole('row').slice(1).map(row => within(row).getByText(/^(alpha|zeta)$/).textContent);
+ expect(ordered()).toEqual(['alpha', 'zeta']);
+ fireEvent.keyDown(model, { key: ' ' });
+ expect(ordered()).toEqual(['zeta', 'alpha']);
 });
 function historyApi() {
- return { ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(optionsFixture()) };
+ const options = optionsFixture();
+ options.engines[0].version = '4.2.1';
+ return { ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(options) };
 }
 
 function renderHistory(api: Partial<EvalApi>) {
  return render(<History api={{ ...historyApi(), ...api }} onOpen={vi.fn()} />);
+}
+/** Type a search and run it with Enter. */
+function searchFor(text: string) {
+ const box = screen.getByRole('searchbox', { name: 'Search history' });
+ fireEvent.change(box, { target: { value: text } }); fireEvent.keyDown(box, { key: 'Enter' });
+}
+/** Open the filter row if needed, then check one option of one filter. */
+function pickFilter(filter: string, option: string) {
+ if (!screen.queryByRole('group', { name: 'Filters' })) fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+ if (!screen.queryByRole('menuitemcheckbox', { name: option })) fireEvent.keyDown(screen.getByRole('button', { name: new RegExp(`^${filter}( \\d+)?$`) }), { key: 'Enter' });
+ fireEvent.click(screen.getByRole('menuitemcheckbox', { name: option }));
 }
 it('automatically drains every history page for a filter and aborts the active page on unmount', async () => {
  let pageSignal: AbortSignal | undefined;
@@ -296,8 +353,8 @@ it('automatically drains every history page for a filter and aborts the active p
    .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: 'p3' })
    .mockImplementationOnce((signal: AbortSignal) => { pageSignal = signal; return new Promise(() => {}); });
  const view = renderHistory({ runs });
- await screen.findByRole('link', { name: 'saved' });
- fireEvent.change(screen.getByLabelText('Filter Status'), { target: { value: 'DONE' } });
+ await screen.findByText('saved');
+ pickFilter('Status', 'done');
  await screen.findByText('Loading full history for search, filters and sorting…');
  await waitFor(() => expect(runs).toHaveBeenCalledTimes(3));
  expect(runs.mock.calls.map(call => call[1])).toEqual([undefined, 'p2', 'p3']);
@@ -308,13 +365,13 @@ it('full-history search keeps partial rows on a failed page and retries the same
    .mockRejectedValueOnce(new Error('Page unavailable'))
    .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: null });
  renderHistory({ runs });
- await screen.findByRole('link', { name: 'saved' });
- fireEvent.change(screen.getByLabelText('Search history'), { target: { value: 'saved' } });
+ await screen.findByText('saved');
+ searchFor('saved');
  expect((await screen.findByRole('alert')).textContent).toContain('Results are incomplete');
- expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(1);
+ expect(screen.getAllByText('saved')).toHaveLength(1);
  fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
- await screen.findByText('All 2 saved runs searched.');
- expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(2);
+ await screen.findByText('2 runs');
+ expect(screen.getAllByText('saved')).toHaveLength(2);
  expect(runs.mock.calls.map(call => call[1])).toEqual([undefined, 'p2', 'p2']);
 });
 it('config omits private run references and offers manual copying on clipboard failure', async () => {
@@ -341,80 +398,6 @@ it.each(['Escape', 'Close'])('restores focus to detail Config after %s dismissal
  else fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
  await waitFor(() => expect(document.activeElement).toBe(trigger));
-});
-it('opens Details by keyboard at the existing run detail route', async () => {
- const onOpen = vi.fn();
- render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} onOpen={onOpen} />);
- await openActions();
- const details = await screen.findByRole('menuitem', { name: 'Details' });
- details.focus();
- fireEvent.keyDown(details, { key: 'Enter' });
- expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1');
-});
-it('filters by the same local calendar date shown for a run near midnight', async () => {
- // Run this test in America/Los_Angeles too: local late evening is the next UTC day.
- const created_at = new Date(2026, 10, 23, 23, 30).toISOString();
- render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), created_at }] }) }} onOpen={vi.fn()} />);
- await screen.findByText(new Date(created_at).toLocaleString());
- fireEvent.change(screen.getByLabelText('Date from'), { target: { value: '2026-11-23' } });
- fireEvent.change(screen.getByLabelText('Date to'), { target: { value: '2026-11-23' } });
- expect(screen.getByRole('link', { name: 'saved' })).toBeTruthy();
- fireEvent.change(screen.getByLabelText('Date from'), { target: { value: '2026-11-24' } });
- expect(screen.queryByRole('link', { name: 'saved' })).toBeNull();
-});
-const openActions = async (name = 'saved') => {
- await screen.findByRole('link', { name });
- fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
-};
-it.each([false, undefined])('omits write actions without a true management capability (%s)', async can_manage => {
- const sources = ['running', 'done'].map(status => ({ ...summary(), status, can_manage }));
- const runs = vi.fn().mockResolvedValue({ runs: [sources[0]] });
- const view = renderHistory({ runs });
- await openActions();
- await screen.findByRole('menuitem', { name: 'Details' });
- expect(screen.queryByRole('menuitem', { name: 'Re-run' })).toBeNull();
- expect(screen.queryByRole('menuitem', { name: 'Cancel run' })).toBeNull();
- view.unmount();
- runs.mockResolvedValue({ runs: [sources[1]] });
- renderHistory({ runs });
- await openActions();
- await screen.findByRole('menuitem', { name: 'Details' });
- expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
-});
-it('shows Delete only for terminal runs', async () => {
- for (const [status, enabled] of [['done', true], ['partial', true], ['failed', true], ['cancelled', true], ['queued', false], ['running', false], ['deleting', false]] as const) {
-  const runs = vi.fn().mockResolvedValue({ runs: [{ ...summary(), status }] });
-  const view = renderHistory({ runs });
-  await openActions();
-  await screen.findByRole('menuitem', { name: 'Details' });
-  expect(Boolean(screen.queryByRole('menuitem', { name: 'Delete' }))).toBe(enabled);
-  view.unmount();
- }
-});
-it('Delete confirm states counts and what stays, posts the run id, then shows deleting', async () => {
- const deleteRun = vi.fn().mockResolvedValue({ run_id: 'r1', status: 'deleting' });
- renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }), deleteRun });
- await openActions();
- fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
- const dialog = await screen.findByRole('alertdialog', { name: /Delete run/ });
- expect(dialog.textContent).toContain('4 units, 3 saved reports (each is one output file); datasets, gold and sessions stay');
- expect(deleteRun).not.toHaveBeenCalled();
- fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
- expect(deleteRun).not.toHaveBeenCalled();
- await openActions();
- fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
- fireEvent.click(within(await screen.findByRole('alertdialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));
- await waitFor(() => expect(deleteRun).toHaveBeenCalledExactlyOnceWith('r1'));
- await waitFor(() => expect(screen.getByText('deleting')).toBeTruthy());
-});
-it('Delete shows a run_active refusal and keeps the row', async () => {
- const deleteRun = vi.fn().mockRejectedValue(new ApiError('Run is still active.', 409));
- renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }), deleteRun });
- await openActions();
- fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
- fireEvent.click(within(await screen.findByRole('alertdialog', { name: /Delete run/ })).getByRole('button', { name: 'Delete' }));
- expect((await screen.findByRole('alert')).textContent).toContain('Run is still active.');
- expect(screen.getByText('done')).toBeTruthy();
 });
 it('deleteRun posts confirm_run_id to /runs/{id}/delete', async () => {
  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ run_id: 'r 1', status: 'deleting' }, { status: 202 }));
@@ -483,14 +466,18 @@ it.each([
  ['done', 3, true], ['partial', 1, true], ['cancelled', 1, true], ['cancelled', 0, false],
  ['failed', 0, false], ['queued', 0, false], ['running', 1, false], ['deleting', 1, false],
 ] as const)('opens %s (%i done) at the appropriate destination', async (status, done_units, compare) => {
+ const onOpen = vi.fn();
  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status, done_units }] }) };
- render(<History api={api} onOpen={vi.fn()} />);
- const link = await screen.findByRole('link', { name: 'Open' });
- const params = new URL(link.getAttribute('href')!, 'http://eval.test').searchParams;
- expect(params.get(compare ? 'runs' : 'run')).toBe('r1');
- expect(params.get('view')).toBe(compare ? 'compare' : null);
- expect(params.has(compare ? 'run' : 'runs')).toBe(false);
- expect(params.has('launch')).toBe(false);
+ render(<History api={api} onOpen={onOpen} />);
+ fireEvent.click(await screen.findByText('saved'));
+ if (compare) {
+  const params = new URLSearchParams(currentLocation().split('?')[1]);
+  expect(params.get('view')).toBe('compare'); expect(params.get('runs')).toBe('r1');
+  expect(params.has('run')).toBe(false); expect(params.has('launch')).toBe(false);
+  expect(onOpen).not.toHaveBeenCalled();
+ } else {
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1'); expect(currentLocation()).toBe('/');
+ }
 });
 
 it('retries history and catalog failures through the History error state', async () => {
@@ -503,42 +490,48 @@ it('retries history and catalog failures through the History error state', async
   expect(await screen.findByText('Options unavailable')).toBeTruthy();
   expect(screen.queryByRole('table', { name: 'Run history' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
-  expect(await screen.findByRole('link', { name: 'saved' })).toBeTruthy();
-  expect(screen.getByText('Coding')).toBeTruthy();
+  expect(await screen.findByText('saved')).toBeTruthy();
+  expect(screen.getByText('1 run')).toBeTruthy();
   expect(runs).toHaveBeenCalledTimes(2);
   expect(options).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('uses catalog task labels in History badges and filters', async () => {
+it('maps Engine to the protocol of the run engine and Eval type to the run engine itself', async () => {
   const runs = [
     { ...summary(), run_id: 'c1' },
+    { ...summary(), run_id: 'j1', engine: 'miti-jev' },
     { ...summary(), run_id: 'd1', task: 'clinician_detection' as const, engine: 'clinician-detect' },
   ];
-  const catalog = optionsFixture();
-  catalog.tasks[0].label = 'MITI coding';
-  catalog.tasks[1].label = 'Speaker detection';
-  const options = vi.fn().mockResolvedValue(catalog);
-  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs }), options };
+  const catalog = optionsFixture(['miti', 'miti-jev']);
+  catalog.engines.forEach(engine => { engine.version = '4.2.1'; });
+  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs }), options: vi.fn().mockResolvedValue(catalog) };
   render(<History api={api} />);
-  expect(await screen.findByText('Speaker detection')).toBeTruthy();
-  expect(screen.getByText('MITI coding')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Filter Evaluation type'), { target: { value: 'Speaker detection' } });
-  expect(screen.queryByText('MITI coding')).toBeNull();
-  expect(screen.getByText('Speaker detection')).toBeTruthy();
+  await screen.findByText('3 runs');
+  const rowOf = (id: string) => screen.getAllByRole('row').slice(1)[['c1', 'j1', 'd1'].indexOf(id)];
+  expect(within(rowOf('c1')).getAllByRole('cell').slice(1, 5).map(cell => cell.textContent)).toEqual(['MITI 4.2.1', 'engine-v5abc123', 'saved', 'miti']);
+  expect(within(rowOf('j1')).getAllByRole('cell')[1].textContent).toBe('MITI 4.2.1');
+  expect(within(rowOf('j1')).getAllByRole('cell')[4].textContent).toBe('miti-jev');
+  expect(within(rowOf('d1')).getAllByRole('cell')[1].textContent).toBe('—');
+  expect(within(rowOf('d1')).getAllByRole('cell')[4].textContent).toBe('clinician-detect');
+  pickFilter('Eval', 'clinician-detect');
+  expect(screen.getByText('1 run')).toBeTruthy();
+  expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['clinician-detect', 'miti', 'miti-jev']);
 });
 
 it('opens and selects terminal detection failures while active detection stays in Run', async () => {
+  const onOpen = vi.fn();
   const detection = { ...summary(), task: 'clinician_detection' as const, engine: 'clinician-detect', done_units: 0, failed_units: 1 };
   const failed = { ...detection, run_id: 'failed-detection', name: 'Failed detection', status: 'failed' as const };
   const running = { ...detection, run_id: 'active-detection', name: 'Active detection', status: 'running' as const };
   const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [failed, running] }) };
-  render(<History api={api} />);
+  render(<History api={api} onOpen={onOpen} />);
   const failedSelect = await screen.findByRole('checkbox', { name: 'Select Failed detection' });
   const activeSelect = screen.getByRole('checkbox', { name: 'Select Active detection' });
-  const target = (row: HTMLElement) => within(row.closest('tr')!).getByRole('link', { name: 'Open' }).getAttribute('href');
-  expect(target(failedSelect)).toContain('view=compare');
-  expect(target(activeSelect)).toContain('run=active-detection');
+  fireEvent.click(failedSelect.closest('tr')!.querySelectorAll('td')[3]);
+  expect(currentLocation()).toContain('view=compare');
+  fireEvent.click(activeSelect.closest('tr')!.querySelectorAll('td')[3]);
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith('active-detection');
   expect(activeSelect.getAttribute('aria-disabled')).toBe('true');
   fireEvent.click(failedSelect);
   fireEvent.click(screen.getByRole('button', { name: 'Compare' }));

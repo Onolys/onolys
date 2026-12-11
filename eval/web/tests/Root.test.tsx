@@ -74,10 +74,10 @@ it('clears the previous user view and checks access again when the UID changes',
   });
   window.history.replaceState({}, '', '/?view=history');
   render(<Root service={service} baseFetch={baseFetch} />);
-  await screen.findByRole('button', { name: 'Actions for Private run' });
+  await screen.findByRole('checkbox', { name: 'Select Private run' });
   act(() => report(account('second')));
   expect(await screen.findByText('No access')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Actions for Private run' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Select Private run' })).toBeNull();
   expect(gateChecks).toBe(2);
 });
 

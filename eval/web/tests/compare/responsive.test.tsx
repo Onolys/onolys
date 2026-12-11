@@ -110,7 +110,7 @@ it('ComboValueTable: 4 combos keep item + first combo, mark the other combos low
  expect(base).toMatch(/\.ui-table td\.ui-col-low\s*\{\s*display:\s*grid/);
 });
 
-it('Run history keeps its core columns visible and uses the shared 1000px and 760px breakpoints', async () => {
+it('Run history keeps every column visible at any width and uses the shared 760px stacked breakpoint', async () => {
  const api = createEvalApi('', vi.fn<typeof fetch>(async input => {
   const path = new URL((input as Request).url).pathname;
   if (path === '/v1/options') return Response.json(optionsFixture());
@@ -126,20 +126,16 @@ it('Run history keeps its core columns visible and uses the shared 1000px and 76
  const view = render(<History api={api} />);
  const table = await view.findByRole('table', { name: 'Run history' });
  const heads = within(table).getAllByRole('columnheader');
- expect(heads.map(head => head.textContent)).toEqual(['Select', 'Date', 'Dataset', 'Sessions', 'Evaluation type', 'Model / tier', 'Settings', 'Engine version', 'Status', 'Failures', 'Cost', 'Actions']);
- const lowPriority = ['Dataset', 'Settings', 'Engine version', 'Failures', 'Cost'];
- expect(heads.filter(head => head.classList.contains('ui-col-low')).map(head => head.textContent)).toEqual(lowPriority);
+ expect(heads.map(head => head.textContent)).toEqual(['Select', 'Engine', 'Engine version', 'Dataset', 'Eval type', 'Model', 'Tier', 'Effort', 'Status']);
  const cells = within(table).getAllByRole('cell');
- expect(cells.filter(cell => cell.classList.contains('ui-col-low')).map(cell => cell.getAttribute('data-label'))).toEqual(lowPriority);
- expect(cells.every(cell => cell.getAttribute('data-label'))).toBe(true);
- expect(heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0)).toBe(100);
+ expect(cells.slice(1).filter((_, i) => i % 9 !== 8).every(cell => cell.getAttribute('data-label'))).toBe(true);
+ expect(heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0)).toBeCloseTo(100);
  expect(view.queryByRole('region')).toBeNull();
  const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');
  expect(base).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.ui-table \.ui-col-low\s*\{\s*display:\s*none/);
  expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*\.ui-table-cell-label::before\s*\{\s*content:\s*attr\(data-label\)/);
  const historyStyles = css('../history/history.css');
  expect(historyStyles).toMatch(/\.history \.ui-table thead \{[^}]*clip-path: none/);
- expect(historyStyles).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.history \.ui-table td\.ui-col-low\s*\{\s*display:\s*none/);
 });
 
 const fourRuns = ['r1', 'r2', 'r3', 'r4'];
