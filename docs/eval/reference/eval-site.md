@@ -51,6 +51,6 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 
 Select up to four runs with finished results in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
-Detection runs open a **Clinician detection** view with a leaderboard, a correct-over-scored grid and cost by session. Select runs of the same task.
+Detection runs open a **Clinician detection** view with a leaderboard. Open **Per session** to see human and model labels, or **Cost by session** to see each run's average cost per repeat. Both tables start collapsed. Select runs of the same task.
 
 The line table displays n/a with a reason when an output cannot be scored. Jev supplies classifier probabilities in saved unit output and leaves global reasons, evidence and tips empty. In a multi-version comparison, **Show changes** displays engine release notes. [Compare guide](../concepts/compare.md), [metrics](../concepts/metrics.md).

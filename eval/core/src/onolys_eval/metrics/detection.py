@@ -1,4 +1,4 @@
-"""Clinician-detection metrics: accuracy, the per-session right/wrong grid and cost.
+"""Clinician-detection metrics: accuracy, per-session labels and cost.
 
 Pure. `data` carries: `keys` (combo keys), `session_ids` (selected sessions), `cells` (cells of
 the detection run), `correct` ({(sid, combo_key, repeat): bool} read from each done cell's
@@ -51,24 +51,26 @@ def clinician_detection_accuracy(data, combos: Sequence[str], **opts) -> MetricR
 
 @metric("detection_item", better=None)
 def detection_item(data, combos: Sequence[str], **opts) -> MetricResult:
-    """Per session and combo: correct repeats (`value`) out of scored (`n`) and run (`of`)."""
+    """Per session and combo, expose the predicted roles in scored repeat order."""
     grouped = _by_combo_session(data)
     rows = []
     for sid in data.session_ids:
         for key in combos:
             cells = grouped.get(key, {}).get(sid, ())
-            verdicts = _verdicts(data, key, cells)
+            verdicts = _verdicts(data, key, sorted(cells, key=lambda cell: cell["repeat"]))
+            labels = ["clinician" if correct else "client" for correct in verdicts]
             rows.append(Row("detection_item", key, session=sid,
                             value=sum(verdicts) if verdicts else None, n=len(verdicts),
                             of=len(cells), repeats=len(cells),
-                            na=None if verdicts else {"reason": NO_SCORED}))
+                            na=None if verdicts else {"reason": NO_SCORED},
+                            extra={"labels": labels}))
     return MetricResult(rows)
 
 
 def _cost_row(key: str, session: str | None, cell: dict) -> Row:
-    """Show the saved cost as a per-session or total detection metric."""
-    return Row("detection_cost", key, session=session, value=cell["total_usd"], n=cell["n"],
-               na=cell["na"])
+    """Use the mean repeat cost for a session and the total for a run."""
+    amount = cell["total_usd"] if session is None else cell["per_run_usd"]
+    return Row("detection_cost", key, session=session, value=amount, n=cell["n"], na=cell["na"])
 
 
 @metric("detection_cost", better="lower")

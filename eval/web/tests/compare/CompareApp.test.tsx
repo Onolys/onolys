@@ -383,7 +383,10 @@ const detectionRow = (row: Partial<ReportRow>): ReportRow => ({
 function detectionReport() {
  const report = overview();
  const session = 'item:syn-01';
- const section = (fields: Pick<ReportSection, 'id' | 'title' | 'chart' | 'rows'>): ReportSection => ({
+ const unscored = 'item:syn-02';
+ report.meta.session_labels[session] = 'First session';
+ report.meta.session_labels[unscored] = 'Second session';
+ const section = (fields: Pick<ReportSection, 'id' | 'title' | 'chart' | 'rows'> & Partial<ReportSection>): ReportSection => ({
   caption: '', cohort: null, collapsed: false, notes: [], ...fields,
  });
  report.title = 'Clinician detection';
@@ -396,11 +399,16 @@ function detectionReport() {
    ],
   }),
   section({
-   id: 'sessions', title: 'Per session', chart: { use: 'heatmap.grid', with: { rows: 'session' } },
-   rows: [detectionRow({ session, value: 2, n: 3, of: 3, best: true }), detectionRow({ session, combo: runs[1], value: 1, n: 1, of: 3 })],
+   id: 'sessions', title: 'Per session', chart: { use: 'table.detection-session', with: {} }, collapsed: true,
+   rows: [
+    detectionRow({ session, value: 2, n: 3, of: 3, best: true, extra: { labels: ['clinician', 'client', 'clinician'] } }),
+    detectionRow({ session, combo: runs[1], value: 0, extra: { labels: ['client', 'client'] } }),
+    detectionRow({ session: unscored, extra: { labels: [] }, na: { reason: 'no scored repeats' } }),
+    detectionRow({ session: unscored, combo: runs[1], value: 2 }),
+   ],
   }),
   section({
-   id: 'session-cost', title: 'Cost by session', chart: { use: 'heatmap.grid', with: { rows: 'session' } },
+   id: 'session-cost', title: 'Cost by session', chart: { use: 'table.detection-session', with: { cost: true } }, collapsed: true,
    rows: [
     detectionRow({ metric: 'detection_cost', session, value: .000008, of: 0 }),
     detectionRow({ metric: 'detection_cost', session, combo: runs[1], na: { reason: 'no usage recorded' } }),
@@ -420,22 +428,37 @@ function renderDetection(report: Report) {
  return client;
 }
 
-it('shows detection counts over scored repeats and session costs in the detection tab', async () => {
- const client = renderDetection(detectionReport());
+it('shows labels and average costs in independently collapsed detection tables', async () => {
+ const report = detectionReport();
+ const client = renderDetection(report);
  await screen.findByRole('table', { name: 'Ranked combos' });
  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Clinician detection']);
  expect(screen.getByText('75%')).toBeTruthy();
- const grid = screen.getByRole('table', { name: 'Detection by session' });
- expect(within(grid).getByText('2/3')).toBeTruthy();
- expect(within(grid).getByText('1/1')).toBeTruthy();
- expect(grid.querySelector('.is-best')).toBeNull();
- const data = within(screen.getByRole('region', { name: 'Per session' }));
- fireEvent.click(data.getByRole('button', { name: 'Show data' }));
- expect(within(data.getByRole('table', { name: 'Per session data' })).queryByText(/★ best/)).toBeNull();
+ const sessionToggle = screen.getByRole('button', { name: 'Show per session' });
+ const costToggle = screen.getByRole('button', { name: 'Show cost by session' });
+ expect(sessionToggle.getAttribute('aria-expanded')).toBe('false');
+ expect(costToggle.getAttribute('aria-expanded')).toBe('false');
+ expect(screen.queryByRole('table', { name: 'Per session' })).toBeNull();
+ expect(screen.queryByRole('table', { name: 'Cost by session' })).toBeNull();
+
+ fireEvent.click(sessionToggle);
+ const grid = within(screen.getByRole('table', { name: 'Per session' }));
+ expect(grid.getAllByRole('columnheader').map(heading => heading.textContent)).toEqual([
+  'Session', 'Human', ...report.meta.combos.map(combo => combo.label),
+ ]);
+ const row = within(grid.getByRole('row', { name: /First session/ }));
+ expect(row.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['clinician', 'clinician, client, clinician', 'client']);
+ const unscored = within(grid.getByRole('row', { name: /Second session/ }));
+ expect(unscored.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['clinician', 'n/a', 'n/a']);
+ expect(screen.queryByRole('table', { name: 'Cost by session' })).toBeNull();
+
+ fireEvent.click(costToggle);
  const costs = within(screen.getByRole('table', { name: 'Cost by session' }));
+ expect(costs.queryByRole('columnheader', { name: 'Human' })).toBeNull();
  expect(costs.getByText('$0.000008')).toBeTruthy();
- expect(costs.getByTitle(/failed or cancelled units/)).toBeTruthy();
- expect(costs.getByText('no usage recorded')).toBeTruthy();
+ expect(costs.getByTitle(/no usage recorded/).textContent).toBe('n/a');
+ expect(screen.getByRole('table', { name: 'Per session' })).toBeTruthy();
+ expect(screen.getAllByRole('button', { name: 'Show data' })).toHaveLength(1);
  expect(client.compareReport).toHaveBeenCalledExactlyOnceWith(runs, 'clinician-detection', expect.any(AbortSignal));
 });
 
