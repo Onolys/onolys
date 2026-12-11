@@ -37,8 +37,19 @@ it('detail guards duplicate cancel clicks, shows pending copy and clears it when
 it('detail retries cancellation errors and handles 409 with a fresh read', async () => {
  const api = apiFor(); api.cancel.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new ApiError('Already finished', 409));
  render(<RunView api={api} runId="r1" />); await openCancel();
- fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel run' })); expect((await screen.findByRole('alert')).textContent).toContain('offline'); api.run.mockResolvedValue(run('done'));
- fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })); await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull()); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.queryByText(/cancelling/)).toBeNull(); expect(api.cancel).toHaveBeenCalledTimes(2);
+ const dialog = within(await screen.findByRole('alertdialog'));
+ const confirm = dialog.getByRole('button', { name: 'Cancel run' });
+ fireEvent.click(confirm);
+ expect((await dialog.findByRole('alert')).textContent).toContain('offline');
+ expect(dialog.getByRole('button', { name: 'Retry cancellation' })).toBe(confirm);
+ api.run.mockResolvedValue(run('done'));
+ fireEvent.click(confirm);
+ expect(confirm.getAttribute('aria-busy')).toBe('true');
+ await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.queryByText(/cancelling/)).toBeNull();
+ expect(screen.getByText('Done')).toBeTruthy();
+ expect(api.cancel).toHaveBeenCalledTimes(2);
 });
 it('history refreshes active rows through GETs every 3 seconds then stops', async () => {
  vi.useFakeTimers();

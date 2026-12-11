@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi, type RunDetail, type RunUnit } from '@/api';
 import { UnitTable } from '@/run/UnitTable';
