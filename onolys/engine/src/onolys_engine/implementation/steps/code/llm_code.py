@@ -333,12 +333,24 @@ class _Pass:
         )
         if isinstance(batch[0], Part):
             parts = cast(list[Part], batch)
-            return _PartAttempt(parts, decode_part_codes(res.parsed, parts))
+            try:
+                return _PartAttempt(parts, decode_part_codes(res.parsed, parts))
+            except LLMBadOutput as exc:
+                res.reject("part_coverage", exc)
+                raise
 
         context_texts = [t["text"] for t in payload["context"]] + [
             t["text"] for t in payload["turns"] if "volley_id" not in t
         ]
-        return decode_codes(res.parsed, cast(list[Volley], batch), context_texts)
+        try:
+            attempt = decode_codes(res.parsed, cast(list[Volley], batch), context_texts)
+        except LLMBadOutput as exc:
+            res.reject("volley_coverage", exc)
+            raise
+        rate = self.max_drop_rate
+        if rate is not None and attempt.total and attempt.dropped / attempt.total > rate:
+            res.reject(f"quote_drop_rate: {attempt.dropped}/{attempt.total}, limit={rate}")
+        return attempt
 
     async def _checked(self, batch: _Batch) -> _BatchAttempt:
         """One call; over the drop rate -> one more call of the same batch; still over -> fail."""

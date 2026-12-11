@@ -158,8 +158,11 @@ LOG_FIELDS: frozenset[str] = frozenset({
     "language", "speakers",
     "run_index", "n_runs", "runs_ok", "stage", "stage_status",
     "provider", "model", "http_status", "error_type", "provider_error",
+    "unit", "attempt", "reason", "finish_reason", "validation_issues",
+    "diagnostic_id", "output_part", "output_parts",
 })  # fmt: skip
 PROVIDER_ERROR_MAX_CHARS = 300
+MODEL_FAILURE_OUTPUT_PART_CHARS = 12_000  # Leaves room for JSON escaping in a Cloud Logging entry.
 MAX_FIRST_ISSUES = 10
 ROUTES_ENV = "ROUTES_FILE"
 PRICES_ENV = "PRICES_FILE"

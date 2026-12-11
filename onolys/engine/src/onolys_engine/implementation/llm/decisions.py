@@ -60,6 +60,8 @@ async def complete_decision(
     model: str,
     metrics: MetricsCollector | None,
     attempt: Callable[[], Awaitable[tuple[Mapping[str, object], Usage]]],
+    *,
+    on_bad_output: Callable[[int, LLMBadOutput], None] | None = None,
 ) -> DecisionResult:
     """Retry malformed output once and record the usage for the whole decision."""
     started = time.monotonic()
@@ -77,7 +79,9 @@ async def complete_decision(
                     responses.append(usage)
                     validated = _validate_answers(req, answers)
                     break
-                except LLMBadOutput:
+                except LLMBadOutput as error:
+                    if on_bad_output is not None:
+                        on_bad_output(attempts, error)
                     if attempts == 2:
                         raise
                     if req.deadline is not None and time.monotonic() >= req.deadline:

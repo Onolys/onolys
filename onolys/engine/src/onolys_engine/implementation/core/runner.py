@@ -22,6 +22,7 @@ from onolys_engine.implementation.utils.constants import (
 )
 
 from ..llm.errors import LLMError
+from ..llm.failure_log import model_stage
 from ..scoring.result import ResultWarning, RunResult
 from ..utils.errors import AllRunsFailed, InputError, RunAborted, StepFailed
 from ..utils.safe_log import log_event
@@ -133,8 +134,12 @@ class _Stages:
 
 async def _call(call: StepCall, state: State) -> State:
     """Invoke a registered operation and await its result when needed."""
-    out = call.step.fn(state, **call.with_)
-    return await out if inspect.isawaitable(out) else out
+    token = model_stage.set(call.step.name)
+    try:
+        out = call.step.fn(state, **call.with_)
+        return await out if inspect.isawaitable(out) else out
+    finally:
+        model_stage.reset(token)
 
 
 async def _parallel(entry: Parallel, state: State) -> State:

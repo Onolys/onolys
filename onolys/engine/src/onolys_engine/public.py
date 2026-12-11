@@ -57,7 +57,7 @@ from .implementation.utils.errors import (
     SessionTooLong,
     StepFailed,
 )
-from .implementation.utils.safe_log import log_event
+from .implementation.utils.safe_log import log_event, model_failure_logging_enabled
 
 
 @dataclass(frozen=True)
@@ -129,6 +129,7 @@ __all__ = [
     "LLMUnavailable",
     "LITELLM_LOGGERS",
     "LOG_FIELDS",
+    "model_failure_logging_enabled",
     "MAX_CHANGE_GOAL_CHARS",
     "MITI_MAX_CODED_MINUTES",
     "MODEL_KINDS",

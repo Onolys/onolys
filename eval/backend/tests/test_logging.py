@@ -6,6 +6,7 @@ import logging
 
 import pytest
 from helpers.app import ENV
+from onolys_api.utils.log import log_context
 
 from onolys_eval_backend.app import create_app
 from onolys_eval_backend.config import EvalConfig
@@ -65,6 +66,30 @@ def test_eval_event_keeps_only_safe_fields(configure, capsys):
     assert line["code_version"] == "abc123"
     assert line["revision"] == "eval-revision"
     assert "transcript" not in line and "untrusted" not in line
+
+
+@pytest.mark.parametrize(("env", "capture"), [("staging", True), ("prod", False)])
+def test_only_enabled_internal_model_failure_keeps_reply(configure, capsys, monkeypatch, env, capture):
+    monkeypatch.setenv("ENV", env)
+    monkeypatch.setenv("LOG_FAILED_MODEL_OUTPUTS", "true")
+    configure()
+    with log_context(run_id="cell-id", eval_run_id="parent-id"):
+        for name in ("onolys_engine.model_failure", "onolys_engine"):
+            logging.getLogger(name).error(
+                "model_output_failed",
+                extra={
+                    "fields": {"reason": "schema_validation", "transcript": "private request"},
+                    "failed_model_output": SENTINEL,
+                },
+            )
+    failure, ordinary = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    if capture:
+        assert failure["model_output"] == SENTINEL
+        assert failure["run_id"] == "cell-id" and failure["eval_run_id"] == "parent-id"
+    else:
+        assert "model_output" not in failure
+    assert "model_output" not in ordinary
+    assert "transcript" not in failure and "transcript" not in ordinary
 
 
 def test_exception_and_plain_library_messages_are_sanitized(configure, capsys):
