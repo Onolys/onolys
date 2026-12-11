@@ -19,6 +19,7 @@ from onolys_eval_backend.constants import (
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
+    comparison_identity,
     session_set_hash,
 )
 from onolys_eval_backend.runs.responses import InputRef, SavedInputUnavailable
@@ -81,6 +82,7 @@ class ServiceEvalRunSource:
         self._sessions.update((session.sid, session) for session in pinned)
         sessions = [{"session_id": session.sid, "dataset_session_id": session.dataset_session_id,
                      "gold_sha256": session.gold_ref.sha256 if session.gold_ref else None,
+                     "identity": canonical_sha256(comparison_identity(session)),
                      "transcript_sha256": session.transcript_ref.sha256}
                     for session in pinned]
         model = doc["route_snapshot"]["route"]["litellm_id"]
@@ -89,8 +91,8 @@ class ServiceEvalRunSource:
                  **{key: doc[key] for key in (
                      "engine", "engine_version", "status", "failed_units")}}
         keys = ("status", "session_count", "repeats", "cancelled_at")
-        return {**{key: doc[key] for key in keys}, "session_set_hash": set_hash,
-                "name": doc.get("name"), "dataset_id": doc["input"].get("dataset_id"),
+        return {**{key: doc[key] for key in keys},
+                "name": doc.get("name"), "dataset_id": ref.dataset_id, "upload_id": ref.upload_id,
                 "sessions": sessions, "combo": combo,
                 "progress": {key: doc[key] for key in ("done_units", "total_units")}}
 

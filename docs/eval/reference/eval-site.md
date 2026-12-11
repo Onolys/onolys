@@ -32,7 +32,7 @@ The button you used shows a spinner while the request is pending. The site gives
 | Run row | Click the row or focus it and press Enter to open its details. |
 | Row action menu | Opens the run or its comparison when results are available. Owners can also re-run, cancel active runs and delete finished runs when those actions are available. |
 | Select box | Picks any run you can compare or delete. A finished coding run needs completed units to be compared. A finished detection run can also be compared if it has failed units. |
-| **Compare** | Opens Compare for the selection. Compare and Delete are disabled when the selection is empty. Compare requires finished results and allows up to four runs. The toolbar explains an invalid selection. |
+| **Compare** | Opens Compare for the selection. Compare and Delete are disabled when the selection is empty. Compare allows up to four finished runs of the same task and source with at least one common session. The toolbar explains invalid comparisons. The same checkboxes can select finished runs across datasets for Delete. |
 | **Delete** | Queues deletion for your selected finished runs and retries your failed deletions. The dialog waits for confirmation from the backend. It identifies failed or unconfirmed deletions so you can retry a failure or check the outcome again. Confirmed deletions are removed from the selection. |
 
 Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.
@@ -49,7 +49,7 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 
 ## Inspect a comparison
 
-Select up to four runs with finished results in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
+Select up to four runs with finished results in **History** and choose **Compare**. Change the selection using the run checkboxes. Compare shows results for the shared saved sessions. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
 Detection runs open a **Clinician detection** view with a leaderboard, a correct-over-scored grid and cost by session. Select runs of the same task.
 

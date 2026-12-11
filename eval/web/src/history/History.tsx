@@ -9,9 +9,10 @@ import { savedConfiguration } from '../run/RunConfigDialog';
 import './history.css';
 import { useEvalNavigate } from '../compare/CompareLink';
 import { apiKey, runDirectoryKey, type RunDirectory } from '../queries';
+import { comparisonIssue } from '../compare/eligibility';
 import { engineVersionLabel } from '../run/engineVersion';
 import { useRerun } from '../run/useRerun';
-import { MAX_COMPARE_COMBOS, POLL_MS, isActiveStatus } from '../constants';
+import { POLL_MS, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
 import type { EvalApi, RunSummary } from '../api';
 import { isDetection } from '../tasks';
@@ -225,8 +226,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   const selectedRuns = runs.filter(run => selected.includes(run.run_id));
   const selectedRunIds = new Set(selectedRuns.map(run => run.run_id));
   const selection = selected.filter(id => selectedRunIds.has(id));
-  const compareReason = !selectedRuns.every(canCompareRun) ? 'Some selected runs have no finished results'
-    : selectedRuns.length > MAX_COMPARE_COMBOS ? `Compare up to ${MAX_COMPARE_COMBOS} runs` : undefined;
+  const compareReason = comparisonIssue(selectedRuns);
   const deleteReason = !selectedRuns.every(canDeleteRun) ? 'Only your finished runs can be deleted' : undefined;
   const columns: Column<RunSummary>[] = [
     { key: 'select', header: '', srHeader: 'Select', width: '4%', compact: true, value: () => null, sortable: false, render: run => {

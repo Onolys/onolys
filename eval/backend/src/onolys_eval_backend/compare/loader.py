@@ -8,7 +8,7 @@ from typing import Any
 
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import CostEstimate, PriceBook
-from onolys_eval.metrics.operations import final_attempts
+from onolys_eval.metrics.operations import final_attempts, gate
 from onolys_eval.summary.gold_view import GoldProjection, project_gold
 from onolys_eval.summary.run_report import (
     REASON_REPORT_MISSING,
@@ -22,6 +22,7 @@ from onolys_eval.summary.transcript_view import TranscriptChanged, TurnView, pro
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.constants import (
+    DETECT_ENGINE,
     MAX_COMPARE_ATTEMPTS,
     MAX_COMPARE_RUNS,
     MAX_RUN_ID_CHARS,
@@ -87,11 +88,6 @@ def _label_combos(combos):
         display = f"{label} · Run {seen[label]}" if counts[label] > 1 else label
         result.append({**combo, "label": display})
     return result
-
-
-def _item(entry):
-    """Match sessions across runs by dataset item ID and pinned transcript and label hashes."""
-    return (entry["dataset_session_id"], entry["transcript_sha256"], entry["gold_sha256"])
 
 
 def _group(snapshots):
@@ -160,41 +156,72 @@ class CompareLoader:
         self.cache = cache if cache is not None else CompareCache()
         self.max_runs, self.max_attempts = max_runs, max_attempts
 
-    def pin(self, run_ids: Sequence[str]):
-        """Match saved sessions across runs and project their cells under public item IDs."""
+    def match(self, run_ids: Sequence[str]):
+        """Verify each source and keep only saved session identities shared by all runs."""
         validate_run_ids(run_ids)
         # Keep projection order and duplicate labels independent of request order.
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}
-        statuses = {rid: run["status"] for rid, run in snapshots.items()}
-        if len({run["session_set_hash"] for run in snapshots.values()}) != 1:
+        if len({(run["dataset_id"], run["upload_id"]) for run in snapshots.values()}) != 1:
             raise CompareError(
                 ErrorCode.INVALID_PARAMETERS,
-                f"runs {sorted(run_ids)} were not run on the same session set",
+                f"runs {sorted(run_ids)} use different input sources",
             )
+        shared = set.intersection(*(
+            {entry["identity"] for entry in run["sessions"]} for run in snapshots.values()
+        ))
+        if not shared:
+            raise CompareError(
+                ErrorCode.INVALID_PARAMETERS, f"runs {sorted(run_ids)} share no pinned sessions",
+            )
+        return snapshots, shared
+
+    def pin(self, run_ids: Sequence[str]):
+        """Project cells from the matching sessions under public item IDs."""
+        snapshots, shared = self.match(run_ids)
+        statuses = {rid: run["status"] for rid, run in snapshots.items()}
         group = _group(snapshots)
         # Compare uses the requested item ID. Saved SIDs also depend on launch settings.
         item_ids = {
-            _item(entry): f"item:{entry['dataset_session_id']}" for entry in group["sessions"]
+            entry["identity"]: f"item:{entry['dataset_session_id']}"
+            for entry in group["sessions"] if entry["identity"] in shared
         }
-        group["sessions"] = [{**entry, "session_id": item_ids[_item(entry)]}
-                             for entry in group["sessions"]]
+        group["sessions"] = [{**entry, "session_id": item_ids[entry["identity"]]}
+                             for entry in group["sessions"] if entry["identity"] in shared]
+        group["session_count"] = len(shared)
+        group["blocked"] = None
+        scoped = any(len(run["sessions"]) != len(shared) for run in snapshots.values())
+        if scoped:
+            group["progress"] = {"done_units": 0, "total_units": 0}
+            group["cancelled_at"] = None
         cells = []
-        for rid, snapshot in snapshots.items():
-            session_ids = {_item(entry): entry["session_id"] for entry in snapshot["sessions"]}
-            if session_ids.keys() != item_ids.keys():
-                raise CompareError(
-                    ErrorCode.INVALID_PARAMETERS,
-                    f"run {rid} covers different sessions than the other selected runs",
-                )
-            canonical = {sid: item_ids[item] for item, sid in session_ids.items()}
+        for (rid, snapshot), combo in zip(snapshots.items(), group["combos"], strict=True):
+            session_ids = {entry["session_id"]: entry["identity"] for entry in snapshot["sessions"]}
+            canonical = {sid: item_ids[item] for sid, item in session_ids.items() if item in shared}
             attempts = self.source.cells(rid)
+            latest = final_attempts(attempts)
             if (len(snapshot["sessions"]) > self.max_runs or len(attempts) > self.max_attempts
-                    or len(final_attempts(attempts)) > self.max_runs):
+                    or len(latest) > self.max_runs):
                 raise ReadLimitExceeded(rid)
-            if any(c["sid"] not in canonical for c in attempts):
+            if any(c["sid"] not in session_ids for c in attempts):
                 raise SourceNotFound("cell outside eval run")
+            detection = snapshot["combo"]["engine"] == DETECT_ENGINE
+            blocked = gate(snapshot, attempts, compare_failed=detection)
+            if blocked and not group["blocked"]:
+                group["blocked"] = blocked
             cells.extend({**c, "sid": canonical[c["sid"]], "source_sid": c["sid"]}
-                         for c in attempts)
+                         for c in attempts if c["sid"] in canonical)
+            if scoped:
+                used = [cell for cell in latest if cell["sid"] in canonical]
+                done = sum(cell["status"] == "done" for cell in used)
+                group["progress"]["done_units"] += done
+                group["progress"]["total_units"] += len(used)
+                combo["failed_units"] = sum(cell["status"] == "failed" for cell in used)
+                if done == len(used) and snapshot["status"] in TERMINAL_RUN_STATES:
+                    combo["status"] = "done"
+                elif snapshot["cancelled_at"] and (
+                    not group["cancelled_at"] or snapshot["cancelled_at"] > group["cancelled_at"]
+                ):
+                    group["cancelled_at"] = snapshot["cancelled_at"]
         return statuses, group, cells
 
     def load(self, run_ids: Sequence[str]) -> CompareProjection:
@@ -203,7 +230,7 @@ class CompareLoader:
         cached = self.cache.get(statuses, cells)
         if cached is not None:
             return cached
-        if group["status"] == "running":
+        if group["blocked"]:
             projection = CompareProjection(group, {}, (), tuple(cells))
             self.cache.put(statuses, cells, projection)
             return projection
