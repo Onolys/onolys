@@ -124,10 +124,10 @@ it('Run history keeps every column visible at any width and uses the shared 760p
  const view = render(<History api={api} />);
  const table = await view.findByRole('table', { name: 'Run history' });
  const heads = within(table).getAllByRole('columnheader');
- expect(heads.map(head => head.textContent)).toEqual(['Select', 'Dataset', 'Engine', 'Engine version', 'Eval Type', 'Model', 'Tier', 'Effort', 'Status', 'User']);
+ expect(heads.map(head => head.textContent)).toEqual(['Select', 'Name', 'User', 'Dataset', 'Engine', 'Type', 'Model', 'Status', 'Actions']);
  const cells = within(table).getAllByRole('cell');
  expect(cells).toHaveLength(heads.length);
- expect(cells.slice(1).every(cell => cell.getAttribute('data-label'))).toBe(true);
+ expect(cells.slice(1, -1).every(cell => cell.getAttribute('data-label'))).toBe(true);
  expect(heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0)).toBeCloseTo(100);
  expect(view.queryByRole('region')).toBeNull();
  const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');

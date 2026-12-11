@@ -37,10 +37,25 @@ it('disables Delete and Compare while nothing is selected', async () => {
   renderHistory([run('a')]);
   await screen.findByRole('checkbox', { name: 'Select a' });
   expect(button('Delete').disabled).toBe(true);
-  expect(button('Delete').title).toBe('Select runs to delete');
-  expect(button('Delete').getAttribute('aria-describedby')).toBe(screen.getByText('Select runs to delete').id);
-  expect(screen.getByText('Select runs to compare').id).toBe(button('Compare').getAttribute('aria-describedby'));
+  expect(screen.queryByText('Select runs to delete')).toBeNull();
+  expect(screen.queryByText('Select runs to compare')).toBeNull();
   expect(button('Compare').disabled).toBe(true);
+});
+it('offers Delete in the owner menu and returns focus there after cancelling', async () => {
+  const { deleteRun } = renderHistory([run('mine'), run('shared', { can_manage: false })]);
+  const ownerActions = await screen.findByRole('button', { name: 'Actions for mine' });
+  showEveryone();
+  fireEvent.keyDown(button('Actions for shared'), { key: 'Enter' });
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open run', 'Compare']);
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  fireEvent.keyDown(ownerActions, { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+  const confirmation = await screen.findByRole('alertdialog');
+  expect(confirmation.textContent).toContain('mine');
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(document.activeElement).toBe(ownerActions));
+  expect(deleteRun).not.toHaveBeenCalled();
+  expect(screen.getByText('0 selected')).toBeTruthy();
 });
 it('lets users select a run they cannot compare when they can delete it, and keeps Compare disabled with the reason', async () => {
   renderHistory([run('a'), run('empty', { done_units: 0, failed_units: 4, status: 'failed' })]);
@@ -48,7 +63,7 @@ it('lets users select a run they cannot compare when they can delete it, and kee
   expect(select('empty').getAttribute('aria-disabled')).toBe('false');
   fireEvent.click(select('a')); fireEvent.click(select('empty'));
   expect(button('Compare').disabled).toBe(true);
-  expect(button('Compare').title).toBe('Some selected runs have no finished results');
+  expect(button('Compare').getAttribute('aria-describedby')).toBe(screen.getByText('Some selected runs have no finished results').id);
   expect(button('Delete').disabled).toBe(false);
   fireEvent.click(select('empty'));
   expect(button('Compare').disabled).toBe(false);

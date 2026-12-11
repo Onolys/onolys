@@ -234,17 +234,17 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     {!duplicates && (error || pending === 'retry' || reload) && <div role="alert">
       {error && <p>{error}</p>}
       {errorKind === 'action'
-        ? <Button type="button" disabled={busy} pending={pending === 'retry'} onClick={() => { const action = lastAction.current; if (action) void mutate('retry', action); }}>Retry</Button>
-        : <Button type="button" disabled={busy} pending={reload !== null} onClick={reloadChoices}>Reload choices</Button>}
+        ? <Button size="sm" type="button" disabled={busy} pending={pending === 'retry'} onClick={() => { const action = lastAction.current; if (action) void mutate('retry', action); }}>Retry</Button>
+        : <Button size="sm" type="button" disabled={busy} pending={reload !== null} onClick={reloadChoices}>Reload choices</Button>}
     </div>}
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
       <fieldset disabled={busy || optionsLoading}><legend>Task</legend>
         <RadioGroup className="choice-row" aria-label="Task" value={task} onValueChange={value => changeTask(value as Task)}>{tasks.map(({ id, label }) => <label key={id}><RadioGroupItem value={id} />{label}</label>)}</RadioGroup>
       </fieldset>
-      <fieldset disabled={busy}><legend>Run details</legend>
+      <fieldset disabled={busy}><legend>Run details</legend><div className="run-details-fields">
         <label>Name (optional)<Input value={name} maxLength={MAX_NAME_CHARS} onChange={event => setName(event.target.value)} /></label>
-        <label>Description (optional)<Textarea value={description} maxLength={MAX_DESCRIPTION_CHARS} rows={3} onChange={event => setDescription(event.target.value)} /></label>
-      </fieldset>
+        <label>Description (optional)<Textarea value={description} maxLength={MAX_DESCRIPTION_CHARS} rows={2} onChange={event => setDescription(event.target.value)} /></label>
+      </div></fieldset>
       <fieldset disabled={busy}><legend>Input</legend>
         <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
         {mode === 'dataset' ? <>
@@ -265,14 +265,14 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
             {!spanValid && <p>Enter whole numbers with end greater than start.</p>}
           </fieldset>}
           {gold && overrideSpan && <p className={NOTE}>Human scores keep the coded portion in the gold file if it differs from your chosen portion.</p>}
-          <Button type="button" disabled={!canPrepare} pending={pending === 'prepare'} onClick={saveUpload}>Prepare upload</Button>
+          <Button size="sm" type="button" disabled={!canPrepare} pending={pending === 'prepare'} onClick={saveUpload}>Prepare upload</Button>
           {upload?.status === 'transcribing' && <p role="status">Transcribing recording…</p>}{pollError && <p role="status">Could not check transcription status ({pollError}). Still trying…</p>}
           {upload?.status === 'ready' && <p role="status">Upload ready: {file?.name}</p>}
-          {upload?.status === 'failed' && <div role="alert"><p>{upload.error?.message || 'Could not prepare this recording. Please try again.'}</p><Button type="button" onClick={invalidateUpload}>Try upload again</Button></div>}
+          {upload?.status === 'failed' && <div role="alert"><p>{upload.error?.message || 'Could not prepare this recording. Please try again.'}</p><Button size="sm" type="button" onClick={invalidateUpload}>Try upload again</Button></div>}
           {upload?.status === 'awaiting_speakers' && <fieldset><legend>Pick the clinician</legend>
             <p>Choose the speaker who is the clinician in this session.</p>
             <RadioGroup className="grid gap-2" aria-label="Clinician speaker" value={clinician} onValueChange={setClinician}>{upload.speakers.map(s => <div key={s.speaker}><label><RadioGroupItem value={s.speaker} />{s.speaker}</label>{s.samples.map((sample, i) => <blockquote key={i}>{sample}</blockquote>)}</div>)}</RadioGroup>
-            <Button type="button" disabled={!clinician || busy} pending={pending === 'confirm'} onClick={() => void mutate('confirm', async () => { setUpload(await api.speakers(upload.upload_id, clinician)); })}>Confirm clinician</Button>
+            <Button size="sm" type="button" disabled={!clinician || busy} pending={pending === 'confirm'} onClick={() => void mutate('confirm', async () => { setUpload(await api.speakers(upload.upload_id, clinician)); })}>Confirm clinician</Button>
           </fieldset>}
         </>}
       </fieldset>
@@ -288,13 +288,13 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       {combos.length > 0 && <details><summary>Combos ({combos.length})</summary><ul>{combos.map(c => <li key={comboKey(c)}>{comboKey(c)}</li>)}</ul></details>}
       {dropped.length > 0 && <ul aria-label="Skipped combos" className="mb-4">{skippedText(dropped).map(t => <li key={t}>{t}</li>)}</ul>}
       {tooLarge ? <p role="status">{tooLargeMessage(unitCount)}</p> : options && validation.error !== undefined && <p role="status">{validation.error}</p>}
-      <Button ref={startButton} type="submit" disabled={!canStart} pending={pending === 'start'}>Start run</Button>
+      <Button size="sm" ref={startButton} type="submit" disabled={!canStart} pending={pending === 'start'}>Start run</Button>
     </form>
     <AppDialog open={duplicates !== null} onOpenChange={open => { if (!open) closeDuplicates(); }} title="Duplicate runs" returnFocus={startButton}
       description="These runs already use the same sessions and settings. Open an existing run or start the entire launch again."
       footer={<>
-        <Button type="button" variant="ghost" disabled={busy} onClick={closeDuplicates}>Cancel</Button>
-        <Button type="button" disabled={busy} pending={pending === 'override'} onClick={() => {
+        <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={closeDuplicates}>Cancel</Button>
+        <Button size="sm" type="button" disabled={busy} pending={pending === 'override'} onClick={() => {
           if (duplicates) launchRun({ ...duplicates.input, allow_duplicates: true });
         }}>Run all anyway</Button>
       </>}>
