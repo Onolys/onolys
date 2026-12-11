@@ -9,7 +9,6 @@ from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.summary.source import SourceNotFound
 
 from onolys_eval_backend import eval_view
-from onolys_eval_backend.access import can_read_run
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
 from onolys_eval_backend.constants import (
@@ -29,33 +28,32 @@ from onolys_eval_backend.runs.sources import saved_sessions
 class ServiceEvalRunSource:
     """Eval-run read adapter; a fresh instance per request keeps its group snapshot isolated."""
     def __init__(
-        self, services, uid: str,
+        self, services,
         max_runs: int = MAX_UNITS, max_attempts: int = MAX_COMPARE_ATTEMPTS,
     ):
         self.services = services
-        self.uid = uid
-        self._authorized: dict[str, dict] = {}
+        self._selected: dict[str, dict] = {}
         self.max_runs, self.max_attempts = max_runs, max_attempts
         self._groups: dict[str, dict] = {}
         self._cells: dict[str, list[dict]] = {}
         self._sessions: dict[str, EvalSession] = {}
 
-    def authorize_runs(self, run_ids: Sequence[str]) -> set[str]:
+    def load_run_engines(self, run_ids: Sequence[str]) -> set[str]:
         """Check every run before the first projected cell or blob read and return its engine."""
-        self._authorized = {rid: self._read_authorized(rid) for rid in run_ids}
+        self._selected = {rid: self._read_run(rid) for rid in run_ids}
         self._sessions.clear()
-        return {doc["engine"] for doc in self._authorized.values()}
+        return {doc["engine"] for doc in self._selected.values()}
 
-    def _read_authorized(self, run_id: str) -> dict:
-        """Read a run while giving missing and inaccessible runs the same result."""
+    def _read_run(self, run_id: str) -> dict:
+        """Resolve an existing run for the allowlisted request."""
         doc = self.services.repository.get_run(run_id)
-        if doc is None or not can_read_run(doc, self.uid):
+        if doc is None:
             raise SourceNotFound(run_id)
         return doc
 
     def eval_run(self, eval_run_id: str) -> dict[str, Any]:
         """Check the saved session set and pin the run data used by later reads in this request."""
-        doc = self._authorized.get(eval_run_id) or self._read_authorized(eval_run_id)
+        doc = self._selected.get(eval_run_id) or self._read_run(eval_run_id)
         sessions_raw = doc.get("sessions") or {}
         planned = len(sessions_raw) * doc["repeats"]
         attempts = sum(len(s.get("runs") or []) for s in sessions_raw.values())

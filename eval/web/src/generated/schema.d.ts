@@ -266,7 +266,7 @@ export type paths = {
         };
         /**
          * History
-         * @description Newest first. `next_cursor` (null on the last page) continues the listing.
+         * @description List all saved runs, newest first, for an allowlisted caller.
          */
         get: operations["history_v1_runs_get"];
         put?: never;
@@ -1638,6 +1638,10 @@ export type components = {
             cost_usd_est: number | null;
             /** Created At */
             created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            /** Creator Key */
+            creator_key?: string | null;
             /** Description */
             description?: string | null;
             /** Done Units */
@@ -1697,11 +1701,9 @@ export type components = {
         };
         /**
          * RunHistory
-         * @description One page of visible runs with a cursor when more results are available.
+         * @description The complete run directory ordered by creation time.
          */
         RunHistory: {
-            /** Next Cursor */
-            next_cursor?: string | null;
             /** Runs */
             runs: components["schemas"]["RunSummary"][];
         };
@@ -1739,11 +1741,6 @@ export type components = {
             repeats?: 1 | 3;
             selection?: components["schemas"]["Selection"];
             /**
-             * Share Reference
-             * @default false
-             */
-            share_reference?: boolean;
-            /**
              * Task
              * @enum {string}
              */
@@ -1774,6 +1771,10 @@ export type components = {
             cost_usd_est: number | null;
             /** Created At */
             created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            /** Creator Key */
+            creator_key?: string | null;
             /** Description */
             description?: string | null;
             /** Done Units */
@@ -2533,10 +2534,7 @@ export interface operations {
     };
     history_v1_runs_get: {
         parameters: {
-            query?: {
-                limit?: number;
-                cursor?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -2550,15 +2548,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunHistory"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

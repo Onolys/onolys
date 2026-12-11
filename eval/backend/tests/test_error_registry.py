@@ -274,7 +274,7 @@ def test_launch_failure_logs_context_without_exception_text(caplog, monkeypatch,
 def test_saved_run_exposes_only_a_registered_error_code(code):
     from onolys_eval_backend.read_runs import run_summary
 
-    summary = run_summary("saved", {"engine": "miti", "error_code": code}, "owner")
+    summary = run_summary("saved", {"engine": "miti", "error_code": code}, "owner", b"test-secret")
     assert summary["error_code"] == (code if code == ErrorCode.ENQUEUE_FAILED.code else None)
 
 

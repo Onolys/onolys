@@ -1,22 +1,5 @@
 {
-  "indexes": [
-    {
-      "collectionGroup": "eval_runs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {"fieldPath": "owner_uid", "order": "ASCENDING"},
-        {"fieldPath": "created_at", "order": "DESCENDING"}
-      ]
-    },
-    {
-      "collectionGroup": "eval_runs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {"fieldPath": "share_reference", "order": "ASCENDING"},
-        {"fieldPath": "created_at", "order": "DESCENDING"}
-      ]
-    }
-  ],
+  "indexes": [],
   "fieldOverrides": [
     {
       "collectionGroup": "eval_runs",

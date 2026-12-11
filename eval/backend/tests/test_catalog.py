@@ -441,7 +441,7 @@ def test_dataset_info_comes_from_the_published_manifest(catalog_services):
         "dataset_notes": ["A note."]})
     write_json(catalog_services.datasets, "datasets/older/manifest.json",
                {**manifest(), "dataset_id": "older"})
-    source = ServiceEvalRunSource(SimpleNamespace(datasets=catalog_services.datasets), "alice")
+    source = ServiceEvalRunSource(SimpleNamespace(datasets=catalog_services.datasets))
     assert source.dataset_info("synthetic") == {
         "label_coverage": {"counts": ["gi"], "globals": ["empathy"], "line_labels": False},
         "dataset_notes": ["A note."]}

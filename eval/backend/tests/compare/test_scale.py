@@ -16,8 +16,8 @@ def test_499_runs_payload_cache_and_cold_timing(native_services, monkeypatch):
     assert len(scenario["cells"]) == 499
     seed_started = perf_counter()
     run_id = seed_scale(native_services, scenario)
-    source = RecordingSource(ServiceEvalRunSource(native_services, "alice"))
-    monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services, uid: source)
+    source = RecordingSource(ServiceEvalRunSource(native_services))
+    monkeypatch.setattr(compare_request, "ServiceEvalRunSource", lambda services: source)
     c = client(services=native_services)
     path = f"/v1/compare/reports/overview?runs={run_id}"
     started = perf_counter()
@@ -49,7 +49,7 @@ def test_499_runs_payload_cache_and_cold_timing(native_services, monkeypatch):
     warm_elapsed = perf_counter() - warm_started
     assert cached.json() == response.json()
     assert [call[0] for call in source.calls[before:]] == [
-        "authorize_runs", "eval_run", "cells", "dataset_info",
+        "load_run_engines", "eval_run", "cells", "dataset_info",
     ]
     assert len(batches) == 1
     assert len(batches[0]) == len(set(batches[0])) == 499

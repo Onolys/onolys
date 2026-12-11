@@ -32,6 +32,15 @@ def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
         response = schema["paths"][path]["get"]["responses"]["200"]["content"]
         assert response["application/json"]["schema"]["$ref"].endswith(f"/{model}")
 
+    schemas = schema["components"]["schemas"]
+    assert not schema["paths"]["/v1/runs"]["get"].get("parameters")
+    assert set(schemas["RunHistory"]["properties"]) == {"runs"}
+    assert "share_reference" not in schemas["RunRequest"]["properties"]
+    for name in ("RunSummary", "RunDetail"):
+        fields = schemas[name]["properties"]
+        assert {"created_by", "creator_key", "can_manage"} <= fields.keys()
+        assert "owner_uid" not in fields
+
     duplicate = schema["components"]["schemas"]["DuplicateMatch"]
     assert set(duplicate["required"]) == {"code", "message", "matches"}
 

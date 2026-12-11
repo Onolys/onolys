@@ -138,7 +138,7 @@ def _run_doc(
     )
     return {
         **doc, "session_set_hash": session_set_hash, "dedupe_key": dedupe_key,
-        "owner_uid": owner_uid, "share_reference": settings["share_reference"],
+        "owner_uid": owner_uid,
     }
 
 
@@ -237,7 +237,7 @@ def create_run(services, config, body, created_by, owner_uid):
         keys = dict.fromkeys(doc["dedupe_key"] for doc in docs)
         matches = [
             match for key in keys
-            for match in services.repository.find_duplicate_runs(key, owner_uid)
+            for match in services.repository.find_duplicate_runs(key)
         ]
         if matches:
             raise DuplicateRuns(matches)
@@ -267,7 +267,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
         **_provenance(config.git_sha),
         "protocol_version": str(engine.protocol().version),
     }
-    settings = {**saved, "share_reference": False}
+    settings = dict(saved)
     if body is not None:
         settings.update(body.model_dump(exclude_unset=True))
     settings["name"] = run_name_for_environment(settings["name"], config.environment)

@@ -35,16 +35,16 @@ def select_runs(request: Request, runs: str = "") -> ComparisonSelection:
         )
     services = request.app.state.services
     run_ids = runs.split(",", MAX_COMPARE_RUNS)
-    source = ServiceEvalRunSource(services, request.state.user_uid)
+    source = ServiceEvalRunSource(services)
     try:
         validate_run_ids(run_ids)
-        engines = source.authorize_runs(run_ids)
+        engines = source.load_run_engines(run_ids)
     except CompareError as exc:
         error(exc.code, detail=exc.detail, exc=exc)
     except SourceNotFound as exc:
         error(
             ErrorCode.NOT_FOUND,
-            detail=f"at least one of the {len(run_ids)} selected runs is absent or inaccessible",
+            detail=f"at least one of the {len(run_ids)} selected runs does not exist",
             exc=exc,
         )
     tasks = {task_of_engine(engine) for engine in engines}
