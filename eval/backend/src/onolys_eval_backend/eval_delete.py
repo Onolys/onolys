@@ -36,10 +36,10 @@ def _delete_all(services, doc: dict) -> None:
     """Release provider slots before removing cells so failed releases can be retried."""
     repository = services.repository
     provider = provider_of(doc)
-    for cell in repository.list_cells(doc["eval_run_id"]):
+    for cell in repository.list_cell_artifacts(doc["eval_run_id"]):
         # Keep the cell available for retries until its slot is released.
-        repository.release_slot(provider, cell.cell_id)
-        repository.delete_cell(cell.cell_id)
+        repository.release_slot(provider, cell.id)
+        repository.delete_cell(cell)
 
 
 def run_delete(services, eval_run_id: str, n: int) -> str:

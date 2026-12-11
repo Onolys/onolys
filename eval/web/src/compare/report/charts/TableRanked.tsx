@@ -2,7 +2,7 @@ import { ComboTag } from '../../../ui/ComboTag';
 import { EvalLink } from '../../CompareLink';
 import type { CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
-import { comboIndex, comboLabelOf, comboLetterOf, fmtRow, itemLabel, metricLabel, num, pivotRows, round2, uniq } from '../helpers';
+import { DETECTION_COST_HINT, comboIndex, comboLabelOf, comboLetterOf, fmtRow, itemLabel, metricLabel, num, pivotRows, round2, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, PivotSpec, ReportRow } from '../types';
 import { StatusChip, DataTable, type Column } from '@ds';
@@ -20,7 +20,7 @@ function Cell({ row }: { row: ReportRow | undefined }) {
   if (row.na) return <><span className="chart-na-text">n/a</span><small>{row.na.reason}</small></>;
   const fails = row.metric === 'ops_failures' ? failureList(row) : [];
   return <>
-    {row.metric === 'ops_failures' ? (fails.length ? fails.map(f => <span key={f.code} className="chart-code" title={`${f.count} × ${f.code}`}>{f.count} × {f.code}</span>) : <span>0</span>) : <span>{fmtRow(row)}</span>}
+    {row.metric === 'ops_failures' ? (fails.length ? fails.map(f => <span key={f.code} className="chart-code" title={`${f.count} × ${f.code}`}>{f.count} × {f.code}</span>) : <span>0</span>) : <span title={row.metric === 'detection_cost' ? DETECTION_COST_HINT : undefined}>{fmtRow(row)}</span>}
     {row.best && <span className="chart-best">★ best</span>}
     <small>{row.of > 0 ? `${row.n} of ${row.of} paired` : `n=${row.n}`}</small>
   </>;
@@ -28,7 +28,9 @@ function Cell({ row }: { row: ReportRow | undefined }) {
 
 /** Rank combos by the requested metric, keeping failed or unscored rows at the end. */
 function ByCombo({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, state } = useReportContext();
+  const { failed, state, linked } = useReportContext();
+  const detection = rows.some(row => row.metric === 'clinician_detection_accuracy');
+  const hideScores = (combo: string) => !detection && failed.has(combo);
   const cols = uniq(rows.filter(r => r.combo).map(colKey));
   const head = new Map(rows.map(r => [colKey(r), r]));
   const keys = uniq(rows.map(r => r.combo).filter(Boolean));
@@ -42,13 +44,13 @@ function ByCombo({ rows, options, combos }: ChartProps<Options>) {
     { key: 'combo', header: 'Combo', value: r => comboLetterOf(combos, r.combo), render: r => {
       const tag = <ComboTag index={comboIndex(combos, r.combo)} letter={comboLetterOf(combos, r.combo)} />;
       const fail = failed.get(r.combo);
-      return <>{fail ? tag : <EvalLink state={drill(r.combo)}>{tag}</EvalLink>}<small className="chart-label" title={comboLabelOf(combos, r.combo)}>{comboLabelOf(combos, r.combo)}</small>
+      return <>{fail || !linked ? tag : <EvalLink state={drill(r.combo)}>{tag}</EvalLink>}<small className="chart-label" title={comboLabelOf(combos, r.combo)}>{comboLabelOf(combos, r.combo)}</small>
         {fail && <StatusChip tone="failed">failed</StatusChip>}</>;
     } },
     ...cols.map((c): Column<ComboRow> => {
       const first = head.get(c)!;
-      return { key: c, header: metricLabel(first), value: r => { const x = r.cells.get(c); return !x || x.na ? null : x.metric === 'ops_failures' ? failureList(x).reduce((n, f) => n + f.count, 0) : x.value; },
-        render: r => failed.has(r.combo) ? <span className="chart-na-text" title="n/a: all runs failed">—</span> : <Cell row={r.cells.get(c)} /> };
+      return { key: c, header: metricLabel(first), value: r => { const x = r.cells.get(c); return hideScores(r.combo) || !x || x.na ? null : x.metric === 'ops_failures' ? failureList(x).reduce((n, f) => n + f.count, 0) : x.value; },
+        render: r => hideScores(r.combo) ? <span className="chart-na-text" title="n/a: all runs failed">—</span> : <Cell row={r.cells.get(c)} /> };
     }),
   ];
   return <DataTable rows={data} columns={columns} rowKey={r => r.combo} rowTone={r => (failed.has(r.combo) ? 'danger' : undefined)} searchLabel="Search combos" ariaLabel="Ranked combos" />;

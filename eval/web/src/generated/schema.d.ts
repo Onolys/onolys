@@ -1376,6 +1376,8 @@ export type components = {
             engines: components["schemas"]["EngineOption"][];
             /** Models */
             models: components["schemas"]["ModelOption"][];
+            /** Tasks */
+            tasks: components["schemas"]["TaskOption"][];
         };
         /**
          * PDFLayout
@@ -1680,6 +1682,11 @@ export type components = {
              * @enum {string}
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "partial" | "deleting";
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "coding" | "clinician_detection";
             /** Total Units */
             total_units: number;
             /** Units */
@@ -1713,8 +1720,11 @@ export type components = {
             coded_span?: components["schemas"]["CodedSpan"] | null;
             /** Description */
             description?: string | null;
-            /** Engines */
-            engines: string[];
+            /**
+             * Engines
+             * @description Evaluations to run; required for coding and empty for clinician detection.
+             */
+            engines?: string[];
             input: components["schemas"]["InputRef"];
             /** Language */
             language?: string | null;
@@ -1733,6 +1743,11 @@ export type components = {
              * @default false
              */
             share_reference?: boolean;
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "coding" | "clinician_detection";
         };
         /**
          * RunSummary
@@ -1803,6 +1818,11 @@ export type components = {
              * @enum {string}
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "partial" | "deleting";
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "coding" | "clinician_detection";
             /** Total Units */
             total_units: number;
             /** Unpriced Units */
@@ -1939,6 +1959,23 @@ export type components = {
             turn_id?: string;
             /** Withheld */
             withheld: boolean;
+        };
+        /**
+         * TaskOption
+         * @description Run kind with the evaluations it takes and the model kinds it accepts.
+         */
+        TaskOption: {
+            /** Engines */
+            engines: string[];
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "coding" | "clinician_detection";
+            /** Label */
+            label: string;
+            /** Model Kinds */
+            model_kinds: ("chat" | "classifier")[];
         };
         /**
          * TierOption

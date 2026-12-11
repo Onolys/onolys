@@ -39,7 +39,7 @@ class MetricResult:
 class Metric:
     """Registered calculation with its ranking direction and data requirements."""
     id: str
-    better: Better
+    better: Better | None
     needs: tuple[str, ...]
     fn: Callable[..., MetricResult]
 
@@ -47,10 +47,10 @@ class Metric:
 METRICS: dict[str, Metric] = {}
 
 
-def metric(id: str, *, better: Better, needs: Sequence[str] = ()) -> Callable:
-    """Register `fn(data, combos, **opts) -> MetricResult` under `id`; duplicate ids fail."""
-    if better not in ("higher", "lower"):
-        raise ValueError(f"metric {id!r}: better must be 'higher' or 'lower', got {better!r}")
+def metric(id: str, *, better: Better | None, needs: Sequence[str] = ()) -> Callable:
+    """Register one calculation and its ranking direction, or pass None for unranked rows."""
+    if better not in ("higher", "lower", None):
+        raise ValueError(f"metric {id!r}: better must be 'higher', 'lower' or None, got {better!r}")
 
     def register(fn: Callable[..., MetricResult]) -> Callable[..., MetricResult]:
         if id in METRICS:
@@ -101,5 +101,6 @@ def run_metric(metric_id: str, data: Any, combos: Sequence[str], **opts: Any) ->
         if reason:
             return MetricResult(na_rows(metric_id, combos, reason))
     result = spec.fn(data, combos, **opts)
-    mark_best(result.rows, spec.better)
+    if spec.better is not None:
+        mark_best(result.rows, spec.better)
     return result

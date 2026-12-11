@@ -58,11 +58,12 @@ def test_unknown_model_cost_is_na_not_zero():
     assert out["miti|claude/synthetic-large/low"]["cost"]["total_usd"] > 0
 
 
-def test_failed_runs_still_cost_and_reported_cost_wins():
+def test_coding_cost_includes_failures_and_excludes_cancelled_usage():
     cells = [cell(usage={"input_tokens": 1_000_000, "output_tokens": 0}),
              cell(sid="s2", status="failed", error_code="output_invalid",
                   usage={"input_tokens": 1_000_000, "output_tokens": 0}),
-             cell(sid="s3", usage={"cost_usd": 0.5, "input_tokens": 9})]
+             cell(sid="s3", usage={"cost_usd": 0.5, "input_tokens": 9}),
+             cell(sid="s4", status="cancelled", usage={"cost_usd": 3.0})]
     book = PriceBook({"m": {"input_usd_per_million": 2.0, "output_usd_per_million": 4.0}})
     out = ops.operational(cells, [{"combo_key": "c", "litellm_id": "m"}], book)["c"]
     assert out["cost"]["total_usd"] == 4.5 and out["cost"]["n"] == 3

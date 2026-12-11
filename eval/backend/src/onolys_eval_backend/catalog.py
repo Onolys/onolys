@@ -7,14 +7,21 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import ConfigError, Engine
+from onolys_engine import MODEL_KINDS, ConfigError, Engine
 from onolys_engine.support import find_model, resolve_preset
 from onolys_eval.constants import DEFAULT_EVALUATION, IDENTIFIER_PATTERN
 from onolys_eval.manifest import DatasetManifest, PublishedManifest, SessionManifest
 from pydantic import BaseModel, ValidationError, create_model
 
 from onolys_eval_backend.access import owned_upload
-from onolys_eval_backend.constants import DATASETS_PREFIX, MANIFEST_FILENAME, ModelKind
+from onolys_eval_backend.constants import (
+    CODING_TASK,
+    DATASETS_PREFIX,
+    DETECTION_TASK,
+    MANIFEST_FILENAME,
+    ModelKind,
+    RunTask,
+)
 from onolys_eval_backend.errors import error
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.uploads.common import read_json
@@ -34,6 +41,14 @@ class EngineOption(BaseModel):
     note: str | None = None
     prod: bool = False
     version: str | None = None
+
+
+class TaskOption(BaseModel):
+    """Run kind with the evaluations it takes and the model kinds it accepts."""
+    id: RunTask
+    label: str
+    engines: list[str]
+    model_kinds: list[ModelKind]
 
 
 class TierOption(BaseModel):
@@ -69,6 +84,7 @@ class SelectionDefaults(BaseModel):
 
 class OptionsResponse(BaseModel):
     """Evaluation and model choices with the recommended starting selection."""
+    tasks: list[TaskOption]
     engines: list[EngineOption]
     models: list[ModelOption]
     defaults: SelectionDefaults
@@ -187,8 +203,15 @@ def options(
             exc=exc,
         )
     defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
+    # Detection has no evaluation folder and no coder, so it needs no coder model kind.
+    tasks = [
+        TaskOption(id=CODING_TASK, label="Coding", engines=[e.id for e in engines],
+                   model_kinds=sorted({e.model_kind for e in engines})),
+        TaskOption(id=DETECTION_TASK, label="Clinician detection", engines=[],
+                   model_kinds=list(MODEL_KINDS)),
+    ]
     return OptionsResponse(
-        engines=engines, models=models,
+        tasks=tasks, engines=engines, models=models,
         defaults=defaults,
     )
 

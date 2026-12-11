@@ -12,7 +12,11 @@ from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import can_read_run
 from onolys_eval_backend.catalog import read_dataset
 from onolys_eval_backend.compare.errors import CompareError, GoldHashMismatch, ReadLimitExceeded
-from onolys_eval_backend.constants import GOLD_PREFIX, MAX_COMPARE_ATTEMPTS, MAX_UNITS
+from onolys_eval_backend.constants import (
+    GOLD_PREFIX,
+    MAX_COMPARE_ATTEMPTS,
+    MAX_UNITS,
+)
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
@@ -36,10 +40,11 @@ class ServiceEvalRunSource:
         self._cells: dict[str, list[dict]] = {}
         self._sessions: dict[str, EvalSession] = {}
 
-    def authorize_runs(self, run_ids: Sequence[str]) -> None:
-        """Check every run before the first projected cell or blob read."""
+    def authorize_runs(self, run_ids: Sequence[str]) -> set[str]:
+        """Check every run before the first projected cell or blob read and return its engine."""
         self._authorized = {rid: self._read_authorized(rid) for rid in run_ids}
         self._sessions.clear()
+        return {doc["engine"] for doc in self._authorized.values()}
 
     def _read_authorized(self, run_id: str) -> dict:
         """Read a run while giving missing and inaccessible runs the same result."""
@@ -134,6 +139,16 @@ class ServiceEvalRunSource:
         if report is None:
             raise SourceNotFound(run_id)
         return {"report": report}
+
+    def detection_verdict(self, cell: dict) -> bool | None:
+        """Read a verdict from the authorized cell projection, fetching only overflow blobs."""
+        overflow_cell = cell.get("detection_overflow_cell")
+        if overflow_cell is None:
+            return cell.get("detection_verdict")
+        try:
+            return eval_view.detection_verdict(self.services.repository.get_report(overflow_cell))
+        except (BlobNotFoundError, ValueError):
+            return None
 
     def transcript(self, sid: str) -> dict[str, Any]:
         """Read the session's stored transcript and hash its current content for verification."""

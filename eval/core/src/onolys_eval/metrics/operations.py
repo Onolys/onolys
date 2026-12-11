@@ -65,21 +65,39 @@ def _error_code(c: Mapping[str, Any]) -> str:
 
 def cost_cell(costs: Sequence[float | None], unpriced_reason: str) -> dict[str, Any]:
     """Total and mean cost over runs; one unpriced run (None) makes the cell n/a."""
+    if not costs:
+        return {"total_usd": None, "per_run_usd": None, "n": 0,
+                "na": {"reason": "no usage recorded"}}
     unpriced = None in costs
     return {"total_usd": None if unpriced else sum(costs),
             "per_run_usd": None if unpriced else sum(costs) / len(costs),
             "n": len(costs), "na": {"reason": unpriced_reason} if unpriced else None}
 
 
+def cost_for_cells(cells: Iterable[Mapping[str, Any]], model: str,
+                   prices: PriceLookup | None = None, *,
+                   include_cancelled: bool = False) -> dict[str, Any]:
+    """Sum saved costs or estimates across eligible terminal cells with recorded usage."""
+    statuses = ("done", "failed", "cancelled") if include_cancelled else ("done", "failed")
+    info = [(c.get("run_info") or {}) for c in cells if c["status"] in statuses]
+    if prices is None:
+        costs = [row["cost_usd_est"] for row in info if "cost_usd_est" in row]
+    else:
+        costs = [prices.estimate(row["usage"], model).cost_usd for row in info
+                 if row.get("usage") is not None]
+    return cost_cell(costs, f"no price for {model}")
+
+
 def operational(cells: Sequence[Mapping[str, Any]], combos: Sequence[Mapping[str, Any]],
-                prices: PriceLookup, unparseable: Collection[CellKey] = ()
+                prices: PriceLookup | None = None, unparseable: Collection[CellKey] = (), *,
+                include_cancelled_cost: bool = False,
                 ) -> dict[str, dict[str, Any]]:
     """Per combo `{time, cost, failures}` from ALL attempts' cells (final attempts are picked here).
 
     time: mean `ended - started` over final done/failed runs with both set; `retried_runs` counts
-    (session, repeat) cells that needed more than one attempt. cost: sum over final done/failed
-    runs that have usage; one unpriced run makes it n/a "no price for <model>". failures: final
-    failed runs by error code plus unparseable done runs."""
+    (session, repeat) cells that needed more than one attempt. Cost sums usage across eligible
+    final cells, optionally including cancelled cells. Failures count final failed runs by
+    error code plus unparseable done runs."""
     attempts: dict[CellKey, int] = {}
     for c in cells:
         attempts[_key(c)] = attempts.get(_key(c), 0) + 1
@@ -87,24 +105,19 @@ def operational(cells: Sequence[Mapping[str, Any]], combos: Sequence[Mapping[str
     out: dict[str, dict[str, Any]] = {}
     for combo in combos:
         ck, model = combo["combo_key"], combo["litellm_id"]
-        mine = [c for c in final if c["combo_key"] == ck and c["status"] in ("done", "failed")]
-        secs = [s for s in map(_seconds, mine) if s is not None]
-        costs = [prices.estimate(c["run_info"]["usage"], model).cost_usd
-                 for c in mine if (c.get("run_info") or {}).get("usage") is not None]
-        cost = (cost_cell(costs, f"no price for {model}") if costs else
-                {"total_usd": None, "per_run_usd": None, "n": 0,
-                 "na": {"reason": "no usage recorded"}})
+        mine = [c for c in final if c["combo_key"] == ck]
+        observed = [c for c in mine if c["status"] in ("done", "failed")]
+        secs = [s for s in map(_seconds, observed) if s is not None]
         codes: dict[str, int] = {}
-        for c in mine:
+        for c in observed:
             code = _error_code(c) if c["status"] == "failed" else (
                 "unparseable" if _key(c) in unparseable else None)
             if code:
                 codes[code] = codes.get(code, 0) + 1
         out[ck] = {
             "time": {"mean_seconds": sum(secs) / len(secs) if secs else None, "n": len(secs),
-                     "retried_runs": sum(1 for c in final if c["combo_key"] == ck
-                                         and attempts[_key(c)] > 1)},
-            "cost": cost,
+                     "retried_runs": sum(1 for c in mine if attempts[_key(c)] > 1)},
+            "cost": cost_for_cells(mine, model, prices, include_cancelled=include_cancelled_cost),
             "failures": [{"code": k, "count": codes[k]} for k in sorted(codes)]}
     return out
 
@@ -144,11 +157,13 @@ def coverage(eval_run: Mapping[str, Any], final: Sequence[Mapping[str, Any]],
         "runs_total": len(final)}
 
 
-def gate(eval_run: Mapping[str, Any], cells: Sequence[Mapping[str, Any]]) -> str | None:
+def gate(eval_run: Mapping[str, Any], cells: Sequence[Mapping[str, Any]], *,
+         compare_failed: bool = False) -> str | None:
     """None = compare (200); else the 409 code: `not_finished` or `no_completed_runs`."""
     if eval_run["status"] in _UNFINISHED:
         return NOT_FINISHED
-    if not any(c["status"] == "done" for c in final_attempts(cells)):
+    statuses = {c["status"] for c in final_attempts(cells)}
+    if "done" not in statuses and not (compare_failed and "failed" in statuses):
         return NO_COMPLETED_RUNS
     return None
 
@@ -188,9 +203,8 @@ def frontier(errors: Mapping[str, Mapping[str, Any]],
     return {"points": kept, "dominated": dominated, "unpriced": unpriced, "unavailable": unavailable}
 
 
-def _operational_values(data) -> dict[str, dict[str, float | None]]:
-    """Observed failures, cost and time per combo; wholly failed and unmeasured combos are left
-    out so they can never win."""
+def _operational_values(data, *, include_failed: bool) -> dict[str, dict[str, float | None]]:
+    """Observed failures, cost and time per combo, optionally including wholly failed runs."""
     final = final_attempts(data.projection.attempts)
     finished = {c["combo_key"] for c in final if c["status"] in ("done", "failed")}
     succeeded = {c["combo_key"] for c in final if c["status"] == "done"}
@@ -200,12 +214,13 @@ def _operational_values(data) -> dict[str, dict[str, float | None]]:
         "cost": data.ops[key]["cost"]["per_run_usd"]
                 if data.ops[key]["cost"]["n"] and not data.ops[key]["cost"]["na"] else None,
         "time": data.ops[key]["time"]["mean_seconds"] if data.ops[key]["time"]["n"] else None}
-        for key in data.keys if key not in failed_only}
+        for key in data.keys if include_failed or key not in failed_only}
 
 
-def _operational_rows(name: str, data, combos: Sequence[str]) -> MetricResult:
+def _operational_rows(name: str, data, combos: Sequence[str], *,
+                      include_failed: bool = False) -> MetricResult:
     """Expose rankable values with their sample sizes and retain raw cells for display."""
-    values = _operational_values(data)
+    values = _operational_values(data, include_failed=include_failed)
     rows = []
     for key in combos:
         value = values.get(key, {}).get(name)
@@ -222,9 +237,9 @@ def _operational_rows(name: str, data, combos: Sequence[str]) -> MetricResult:
 
 
 @metric("ops_failures", better="lower")
-def ops_failures(data, combos: Sequence[str], **opts) -> MetricResult:
+def ops_failures(data, combos: Sequence[str], *, include_failed: bool = False, **opts) -> MetricResult:
     """Failed or unparseable final runs; lowest observed wins, ties kept."""
-    return _operational_rows("failures", data, combos)
+    return _operational_rows("failures", data, combos, include_failed=include_failed)
 
 
 @metric("ops_cost", better="lower")

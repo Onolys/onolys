@@ -13,7 +13,7 @@ from onolys_engine import (
     fixture_client,
 )
 from onolys_engine.implementation.core.transcript_v1 import TranscriptTurn
-from onolys_engine.implementation.llm import LLMRequest
+from onolys_engine.implementation.llm import DecisionRequest, LLMRequest
 from onolys_engine.implementation.utils.constants import MITI_EVALUATION
 
 pytestmark = pytest.mark.unit
@@ -136,6 +136,29 @@ async def test_stub_client_picks_first_speaker_unless_hinted(engine):
     ok = await engine.detect_clinician(turns, llm=fixture_client(MITI_EVALUATION))
     other = await engine.detect_clinician(turns, llm=fixture_client(MITI_EVALUATION, "client"))
     assert (ok.speaker, other.speaker) == ("S1", "S2")
+    assert ok.probabilities is None and other.probabilities is None
+
+
+async def test_classifier_uses_the_same_dialogue_without_the_chat_output_instructions(engine):
+    turns = [turn(1, "RealClinician", "would you like to talk?"), turn(2, "RealClient", "yes")]
+    chat, classifier = fixture_client(MITI_EVALUATION), fixture_client(MITI_EVALUATION, "client")
+    await engine.detect_clinician(turns, llm=chat)
+    metrics = MetricsCollector()
+    detection = await engine.detect_clinician(
+        turns, llm=classifier, model="jev", model_kind="classifier", metrics=metrics,
+    )
+    (request,) = classifier.received
+    assert isinstance(request, DecisionRequest)
+    assert request.model == "jev"
+    assert request.input.splitlines() == lines(chat)
+    (question,) = request.questions
+    assert [choice for choice, _ in question.choices] == ["clinician", "client"]
+    assert "JSON" not in question.instructions and "{{" not in question.instructions
+    assert "RealClinician" not in request.input and "RealClient" not in request.input
+    assert detection.speaker == "RealClient"
+    assert detection.first_speaker_is == "client" and detection.model == "fixture"
+    assert detection.probabilities == {"clinician": 0.1, "client": 0.9}
+    assert metrics.snapshot()["calls"] == 1
 
 
 async def test_speaker_first_heard_after_the_window_is_still_b(engine):

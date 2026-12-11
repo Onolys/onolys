@@ -1,5 +1,7 @@
 """Run detail reads: unit shape, outputs, cells and the compare split."""
 
+import asyncio
+
 import pytest
 from helpers.app import AUTH, client
 from helpers.read_runs import (
@@ -14,11 +16,37 @@ from helpers.read_runs import (
     two_session_services,
     units_of,
 )
+from helpers.runs import start
+from helpers.scheduler import tick
+from onolys_engine import fixture_client
 
 from onolys_eval_backend import eval_view
+from onolys_eval_backend.cell_worker import CellWorker
+from onolys_eval_backend.constants import CODING_TASK, DETECTION_SCHEMA, DETECTION_TASK
 from onolys_eval_backend.uploads.common import write_json
 
 pytestmark = pytest.mark.emulator
+
+
+def test_detection_unit_has_metrics_and_its_own_output_without_scoring_warning(services, caplog):
+    c = client(services=services)
+    start(c)
+    launch = start(c, task=DETECTION_TASK, engines=[])
+    assert launch.status_code == 200, launch.text
+    (created,) = launch.json()["runs"]
+    rid = created["run_id"]
+    tick(services, rid)
+    (cell,) = services.repository.list_cells(rid)
+    worker = CellWorker(services.repository, llm_factory=lambda _: fixture_client("miti"))
+    assert asyncio.run(worker.execute(cell.cell_id)) == "done"
+    (unit,) = detail(c, rid)["units"]
+    assert unit["run_info"]["metrics"]["calls"] == 1
+    assert "scores" not in unit and "warnings" not in unit
+    assert "scores_unavailable" not in caplog.text
+    output = c.get(f"/v1/runs/{rid}/units/{cell.cell_id}/output", headers=AUTH)
+    assert output.json()["schema"] == DETECTION_SCHEMA
+    summaries = c.get("/v1/runs", headers=AUTH).json()["runs"]
+    assert {row["task"] for row in summaries} == {CODING_TASK, DETECTION_TASK}
 
 
 def test_run_summary_exposes_the_single_engine_combo_and_identity_fields(services):
@@ -127,3 +155,10 @@ def test_detail_defers_compare_to_dedicated_routes(services):
     c = client(services=services)
     rid, _ = make_run(c)
     assert "compare" not in detail(c, rid)
+
+
+def test_run_summary_derives_task_from_engine():
+    from onolys_eval_backend.read_runs import run_summary
+
+    assert run_summary("r1", {"engine": "miti"}, "u")["task"] == "coding"
+    assert run_summary("r2", {"engine": "clinician-detect"}, "u")["task"] == "clinician_detection"

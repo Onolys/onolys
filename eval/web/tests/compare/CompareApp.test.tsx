@@ -5,9 +5,10 @@ import { render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, createEvalApi } from '@/api';
 import { CompareApp } from '@/compare/CompareApp';
-import type { Report, ReportMeta } from '@/compare/report/types';
+import type { Report, ReportMeta, ReportRow, ReportSection } from '@/compare/report/types';
 import { parseCompareUrl } from '@/compare/compareUrl';
 import { reportFixture } from 'tests/helpers/testReports';
+import { failAll } from 'tests/helpers/testChart';
 import linesFixture from 'tests/fixtures/lines.json';
 afterEach(cleanup);
 const css=readFileSync(`${import.meta.dirname}/../../src/compare/compare.css`,'utf8');
@@ -364,4 +365,88 @@ it('loads the Global view independently of reports and Line view with the shared
  view.rerender(<CompareApp api={client} state={{ ...selected, session: 'all', globals: undefined }} navigate={navigate} />);
  await screen.findByText('No sessions available');
  expect(client.compareGlobals).toHaveBeenLastCalledWith(runs, 'all', 'cct,sst,partnership,empathy', expect.any(AbortSignal));
+});
+
+const detectionRow = (row: Partial<ReportRow>): ReportRow => ({
+ best: false, extra: {}, item: null, n: 2, na: null, of: 2, repeats: 3, session: null,
+ metric: 'detection_item', combo: runs[0], value: null, ...row,
+});
+
+function detectionReport() {
+ const report = overview();
+ const session = 'item:syn-01';
+ const section = (fields: Pick<ReportSection, 'id' | 'title' | 'chart' | 'rows'>): ReportSection => ({
+  caption: '', cohort: null, collapsed: false, notes: [], ...fields,
+ });
+ report.title = 'Clinician detection';
+ report.sections = [
+  section({
+   id: 'leaderboard', title: 'Leaderboard', chart: { use: 'table.ranked', with: { sort: 'clinician_detection_accuracy', order: 'desc' } },
+   rows: [
+    detectionRow({ metric: 'clinician_detection_accuracy', value: .75 }),
+    detectionRow({ metric: 'clinician_detection_accuracy', combo: runs[1], value: .5 }),
+   ],
+  }),
+  section({
+   id: 'sessions', title: 'Per session', chart: { use: 'heatmap.grid', with: { rows: 'session' } },
+   rows: [detectionRow({ session, value: 2, n: 3, of: 3, best: true }), detectionRow({ session, combo: runs[1], value: 1, n: 1, of: 3 })],
+  }),
+  section({
+   id: 'session-cost', title: 'Cost by session', chart: { use: 'heatmap.grid', with: { rows: 'session' } },
+   rows: [
+    detectionRow({ metric: 'detection_cost', session, value: .000008, of: 0 }),
+    detectionRow({ metric: 'detection_cost', session, combo: runs[1], na: { reason: 'no usage recorded' } }),
+   ],
+  }),
+ ];
+ return report;
+}
+
+function renderDetection(report: Report) {
+ const client = {
+  ...api(),
+  compareReports: vi.fn().mockResolvedValue({ evaluation: 'detection', tabs: [{ id: 'clinician-detection', title: 'Clinician detection' }], codes: [] }),
+  compareReport: vi.fn().mockResolvedValue(report),
+ };
+ render(<CompareApp api={client} state={state('clinician-detection')} navigate={vi.fn()} />);
+ return client;
+}
+
+it('shows detection counts over scored repeats and session costs in the detection tab', async () => {
+ const client = renderDetection(detectionReport());
+ await screen.findByRole('table', { name: 'Ranked combos' });
+ expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Clinician detection']);
+ expect(screen.getByText('75%')).toBeTruthy();
+ const grid = screen.getByRole('table', { name: 'Detection by session' });
+ expect(within(grid).getByText('2/3')).toBeTruthy();
+ expect(within(grid).getByText('1/1')).toBeTruthy();
+ expect(grid.querySelector('.is-best')).toBeNull();
+ const data = within(screen.getByRole('region', { name: 'Per session' }));
+ fireEvent.click(data.getByRole('button', { name: 'Show data' }));
+ expect(within(data.getByRole('table', { name: 'Per session data' })).queryByText(/★ best/)).toBeNull();
+ const costs = within(screen.getByRole('table', { name: 'Cost by session' }));
+ expect(costs.getByText('$0.000008')).toBeTruthy();
+ expect(costs.getByTitle(/failed or cancelled units/)).toBeTruthy();
+ expect(costs.getByText('no usage recorded')).toBeTruthy();
+ expect(client.compareReport).toHaveBeenCalledExactlyOnceWith(runs, 'clinician-detection', expect.any(AbortSignal));
+});
+
+it('shows n/a accuracy, cost and failure counts for a failed detection combo', async () => {
+ const report = detectionReport();
+ const leaderboard = report.sections[0];
+ failAll(report, runs[0], 'speakers_not_separated');
+ const scored = leaderboard.rows[0];
+ leaderboard.rows = [
+  { ...scored, value: null, n: 0, na: { reason: 'no scored repeats' } },
+  detectionRow({ metric: 'detection_cost', value: .002, session: null }),
+  detectionRow({ metric: 'ops_failures', value: 3, extra: { cell: [{ code: 'speakers_not_separated', count: 3 }] } }),
+  leaderboard.rows[1],
+ ];
+ renderDetection(report);
+ const table = await screen.findByRole('table', { name: 'Ranked combos' });
+ const failed = within(within(table).getByText('failed').closest('tr')!);
+ expect(failed.getByText('n/a')).toBeTruthy();
+ expect(failed.getByText('no scored repeats')).toBeTruthy();
+ expect(failed.getByText('$0.002000')).toBeTruthy();
+ expect(failed.getByText('3 × speakers_not_separated')).toBeTruthy();
 });

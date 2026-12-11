@@ -427,7 +427,7 @@
   "protocol": {
    "id": "miti",
    "label": "MITI 4.2.1",
-   "pack_hash": "1cc509a4d0633c71",
+   "pack_hash": "509d8598236398d0",
    "version": "4.2.1"
   },
   "stt": null,
@@ -500,7 +500,7 @@
    "engine": "miti-jev",
    "n_runs": 1,
    "pack": {
-    "hash": "1cc509a4d0633c71",
+    "hash": "509d8598236398d0",
     "id": "miti",
     "version": "4.2.1"
    },
@@ -533,7 +533,7 @@
    "engine": "miti-jev",
    "n_runs": 1,
    "pack": {
-    "hash": "1cc509a4d0633c71",
+    "hash": "509d8598236398d0",
     "id": "miti",
     "version": "4.2.1"
    },

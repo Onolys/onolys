@@ -70,6 +70,15 @@ def queued(services):
     return services.enqueue_calls
 
 
+def add_second_session(services):
+    """Extend the configured synthetic dataset with one transcript-only session."""
+    data = manifest()
+    data["sessions"][0]["coded_span"]["end_turn"] = 2
+    data["sessions"].append({**data["sessions"][0], "session_id": "two", "title": "Two"})
+    write_json(services.datasets, "datasets/synthetic/two/transcript.json", transcript())
+    write_json(services.datasets, "datasets/synthetic/manifest.json", data)
+
+
 SEL1 = {"models": ["claude"], "tiers": ["claude-sonnet-5-5"], "efforts": ["low"]}
 
 
@@ -85,6 +94,7 @@ def start(c, **overrides):
         headers=AUTH,
         json={
             "input": {"dataset_id": "synthetic", "session_ids": ["one"]},
+            "task": "coding",
             "engines": ["miti"],
             "selection": SEL1,
             "repeats": 1,

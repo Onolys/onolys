@@ -1,12 +1,18 @@
 import { MAX_UPLOAD_BYTES } from './generated/metadata';
+import type { Task } from './tasks';
 export {
   ACTIVE_RUN_STATES, TERMINAL_RUN_STATES, MAX_UNITS, MAX_COMPARE_COMBOS,
   LINE_NONE, LINE_MULTI, LINE_TABLE_EVALUATION, NO_LINE_OUTPUT, GLOBAL_RATING_IDS,
 } from './generated/metadata';
 import { ACTIVE_RUN_STATES } from './generated/metadata';
 
-/** Comparable runs must also have a completed unit. */
-export const COMPARABLE_RUN_STATES: readonly string[] = ['done', 'partial', 'cancelled'];
+/** Report listing `evaluation` of clinician-detection runs: one tab, no coding views. */
+export const DETECTION_EVALUATION = 'detection';
+
+export const CODING_TASK = 'coding' satisfies Task;
+export const DETECTION_TASK = 'clinician_detection' satisfies Task;
+export const RUN_TASKS = [CODING_TASK, DETECTION_TASK] as const;
+
 export const /** Check the backend's active states to decide whether the run can still make progress. */ isActiveStatus = (status: string) => ACTIVE_RUN_STATES.some(value => value === status);
 
 /** Id of the human reference column. */

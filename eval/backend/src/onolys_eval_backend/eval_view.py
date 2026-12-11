@@ -5,7 +5,7 @@ import logging
 
 from onolys_eval.adapters import report_scores
 
-from onolys_eval_backend.constants import ZERO_USAGE
+from onolys_eval_backend.constants import DETECT_ENGINE, DETECTION_SCHEMA, ZERO_USAGE
 from onolys_eval_backend.errors import stored_error_code
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import plan_cells
@@ -35,10 +35,20 @@ def load_report(services, cell: dict) -> dict | None:
     return services.repository.get_report(cell["run_id"]) if cell.get("run_id") else None
 
 
+def detection_verdict(report: object) -> bool | None:
+    """Read the boolean verdict of a valid detection output."""
+    if not isinstance(report, dict) or report.get("schema") != DETECTION_SCHEMA:
+        return None
+    correct = report.get("correct")
+    return correct if isinstance(correct, bool) else None
+
+
 def _cells(services, doc, *, sessions=None):
     """Combine the plan and saved attempts so even unstarted repeats appear in the view."""
     native = {cell.cell_id: cell
               for cell in services.repository.list_cells(doc["eval_run_id"])}
+    detection = doc["engine"] == DETECT_ENGINE
+    litellm_id = doc["route_snapshot"]["route"]["litellm_id"]
     out = []
     for sid, entry in _ordered_sessions(doc):
         gold_ref = _gold_ref(services, sid, sessions)
@@ -50,12 +60,16 @@ def _cells(services, doc, *, sessions=None):
                 refs = [{"run_id": None, "attempt": 0, "status": "queued"}]
             for ref in refs:
                 cell = native.get(ref["run_id"])
+                if cell and cell.sid != sid:
+                    cell = None
                 usage = cell.usage if cell else None
-                litellm_id = doc["route_snapshot"]["route"]["litellm_id"]
-                if cell and cell.attempt_usage:
-                    price = None if cell.usage_unpriced else cell.usage_cost_usd
-                else:
-                    price = services.prices.estimate(usage or {}, litellm_id).cost_usd
+                info = None
+                if cell:
+                    info = {**cell.run_info, "usage": {**ZERO_USAGE, **usage}}
+                    if cell.attempt_usage:
+                        info["cost_usd_est"] = None if cell.usage_unpriced else cell.usage_cost_usd
+                    elif not detection:
+                        info["cost_usd_est"] = services.prices.estimate(usage, litellm_id).cost_usd
                 code = stored_error_code(cell.error_code if cell else ref.get("error_code"))
                 projected = {
                     "sid": sid, "dataset_session_id": entry["dataset_session_id"],
@@ -67,10 +81,14 @@ def _cells(services, doc, *, sessions=None):
                     "started": cell.started.isoformat() if cell and cell.started else None,
                     "ended": cell.ended.isoformat() if cell and cell.ended else None,
                     "error_code": code.code if code else None,
-                    "run_info": {**cell.run_info, "usage": {**ZERO_USAGE, **(usage or {})},
-                                 "cost_usd_est": price} if cell else None,
+                    "run_info": info,
                     "gold_ref": gold_ref,
                 }
+                if detection and cell and cell.status == "done":
+                    if cell.report_pointer is None:
+                        projected["detection_verdict"] = detection_verdict(cell.report)
+                    else:
+                        projected["detection_overflow_cell"] = cell
                 out.append((projected, plan, entry, cell))
     return out
 
@@ -117,7 +135,7 @@ def build_units(services, doc):
             }
             if cell["status"] == "running":
                 unit["stage"] = native.run_info.get("stage") or "starting"
-            if cell["status"] == "done":
+            if cell["status"] == "done" and cell["engine"] != DETECT_ENGINE:
                 unit["scores"], warnings = _scores(services, cell)
                 if warnings:
                     unit["warnings"] = warnings
@@ -131,4 +149,4 @@ def output_for(services, doc, unit_id):
     cell = services.repository.get_cell(unit_id)
     if cell is None or cell.eval_run_id != doc["eval_run_id"] or cell.sid not in sessions:
         return None
-    return services.repository.get_report(unit_id)
+    return services.repository.get_report(cell)

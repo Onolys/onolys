@@ -21,12 +21,14 @@ from onolys_eval_backend.constants import (
     ACTIVE_RUN_STATES,
     CELL_MAX_ATTEMPTS,
     CELLS_COLLECTION,
+    DETECT_ENGINE,
     REPORT_PREFIX,
     RUNS_COLLECTION,
     SESSIONS_COLLECTION,
     TERMINAL_CELL_STATES,
     TERMINAL_RUN_STATES,
     ZERO_USAGE,
+    ModelKind,
     StoredCellStatus,
 )
 from onolys_eval_backend.errors import failed_update
@@ -47,12 +49,19 @@ class RouteSnapshot(BaseModel):
         return f"eval-{canonical_sha256(self.model_dump(mode='json'))}"
 
 
-class EvalCell(Doc):
+class CellArtifacts(Doc):
+    """The stored report pointer and document ID needed to delete one cell."""
+
+    report_pointer: BlobPointer | None = None
+
+
+class EvalCell(CellArtifacts):
     """Fixed plan and execution record for one repeat of an evaluation."""
     cell_id: str
     eval_run_id: str
     sid: str
-    engine: Literal[*Engine.evaluations()]
+    engine: Literal[*Engine.evaluations(), DETECT_ENGINE]
+    model_kind: ModelKind
     combo_key: str
     repeat: int = Field(ge=0)
     route_snapshot: RouteSnapshot
@@ -74,7 +83,6 @@ class EvalCell(Doc):
     timing: dict[str, float] = Field(default_factory=dict)
     error_code: str | None = None
     report: dict[str, Any] | None = None
-    report_pointer: BlobPointer | None = None
     run_info: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -90,7 +98,8 @@ def create_cell(db: Db, cell: EvalCell, *, owner: str) -> bool:
         if existing.exists:
             saved = EvalCell.model_validate(existing.to_dict())
             pivots = (
-                "eval_run_id", "sid", "engine", "combo_key", "repeat", "route_snapshot", "git_sha"
+                "eval_run_id", "sid", "engine", "model_kind", "combo_key", "repeat",
+                "route_snapshot", "git_sha",
             )
             if any(getattr(saved, name) != getattr(cell, name) for name in pivots):
                 raise ValueError("Cell identity does not match the existing plan")
@@ -350,6 +359,13 @@ class CellOps:
             self.db, self.cells.id, EvalCell, where=(("eval_run_id", "==", eval_run_id),)
         ).items
 
+    def list_cell_artifacts(self, eval_run_id: str) -> list[CellArtifacts]:
+        """Read just the document IDs and report pointers for deletion."""
+        return query_unowned(
+            self.db, self.cells.id, CellArtifacts, where=(("eval_run_id", "==", eval_run_id),),
+            projection=("report_pointer",),
+        ).items
+
     def claim_cell(self, cell_id: str, owner: str, now: datetime, until: datetime) -> str:
         """Try to lease the next attempt, reporting busy or terminal cells to the caller."""
         return claim_cell(self.db, cell_id, owner, now, until)
@@ -367,17 +383,17 @@ class CellOps:
         """Release the current claim for another attempt and record any usage reported."""
         return retry_cell(self.db, cell_id, owner, attempt, usage, **kwargs)
 
-    def get_report(self, cell_id: str) -> dict | None:
+    def get_report(self, cell: EvalCell | str) -> dict | None:
         """Read the inline report or resolve its blob pointer when stored separately."""
-        cell = self.get_cell(cell_id)
+        if isinstance(cell, str):
+            cell = self.get_cell(cell)
         if cell is None:
             return None
         return unpack(self.db.blobs, cell.report_pointer) if cell.report_pointer else cell.report
 
-    def delete_cell(self, cell_id: str) -> None:
+    def delete_cell(self, cell: CellArtifacts) -> None:
         """Remove report objects for all attempts before deleting the cell document."""
-        cell = self.get_cell(cell_id)
-        if cell and cell.report_pointer:
+        if cell.report_pointer:
             self.db.blobs.delete(cell.report_pointer.key)
-        self.db.blobs.delete_prefix(f"{REPORT_PREFIX}/{cell_id}/")
-        self.cells.document(cell_id).delete()
+        self.db.blobs.delete_prefix(f"{REPORT_PREFIX}/{cell.id}/")
+        self.cells.document(cell.id).delete()

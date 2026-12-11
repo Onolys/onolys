@@ -5,7 +5,7 @@ import { createEvalApi, type RunDetail, type RunUnit } from '@/api';
 import { UnitTable } from '@/run/UnitTable';
 
 afterEach(cleanup);
-const base: Omit<RunDetail, 'units'> = { can_manage: true, error_code: null, run_id: 'r1', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'd', session_ids: ['s1'] }, launch_id: 'launch', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 2, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha' };
+const base: Omit<RunDetail, 'units'> = { can_manage: true, error_code: null, run_id: 'r1', status: 'partial', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'd', session_ids: ['s1'] }, launch_id: 'launch', task: 'coding', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 2, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha' };
 const combo = (model: string, tier: string, effort: string) => ({ model, tier, effort });
 const units: RunUnit[] = [
   { unit_id: 'u-b', session_id: 's2', engine: 'miti', combo: combo('claude', 'sonnet', 'high'), combo_key: 'claude/sonnet/high', error_code: null, repeat: 1, status: 'done', stage: 'saved' },

@@ -38,7 +38,9 @@ The sessions feature owns Firestore records for sessions, recordings, transcript
 
 ## Eval
 
-The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A launch creates one saved run per selected evaluation and compatible model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. The Jev evaluation uses native Decisions for its behavior coding and global ratings. Compare reads saved outputs and, when available, human reference labels. The walking fixture illustrates what a coded output looks like. In an eval comparison, the presence of that type of output and the available human labels determine which metrics can be shown. [Jev steps](../onolys/engine/src/onolys_engine/implementation/steps/code/jev.py)
+The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A coding launch creates one saved run per selected evaluation and compatible model combination. A detection launch creates one saved run per model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. The Jev evaluation uses native Decisions for behavior coding and global ratings.
+
+Eval and the product share `Engine.detect_clinician`, which selects opening turns from the two known speakers with the most words and replaces their labels with A and B. Chat models answer in structured JSON. Jev uses native Decisions to pick `clinician` or `client` for speaker A. The eval cell worker scores the answer against the session's pinned clinician. `load_detection_data` validates the selected runs and reads saved verdicts and costs for the detection report. Coding metrics use saved reports and any available human coding labels. [Engine detector](../onolys/engine/src/onolys_engine/implementation/core/engine.py), [eval cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py), [detection loader](../eval/backend/src/onolys_eval_backend/compare/detection.py), [detection metrics](eval/concepts/metrics.md#clinician-detection)
 
 ```mermaid
 flowchart TD
@@ -46,13 +48,14 @@ flowchart TD
     Source["Dataset or uploaded session"] -->|"sessions to pin"| Api
     Api -->|"queues a scheduling round"| Schedule["Scheduler"]
     Schedule -->|"queues one cell each"| Cell["Session, combination and repeat"]
-    Cell -->|"pinned inputs"| Engine["MITI engine"]
-    Engine -->|"codes and report"| Saved["Saved cell output"]
+    Cell -->|"pinned inputs"| Engine["Engine codes MITI or detects the clinician"]
+    Engine -->|"coding report or clinician detection"| Saved["Saved cell output"]
     Saved -->|"finished outputs"| Compare["Compare and metrics"]
-    Source -->|Human labels| Compare
+    Source -->|"Confirmed clinician for detection"| Cell
+    Source -->|"Human reference labels for coding"| Compare
     Compare -->|"metrics and evidence"| Web
 ```
-Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), [scheduler](../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py) and [compare loader](../eval/backend/src/onolys_eval_backend/compare/loader.py).
+Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), [scheduler](../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py), [engine detector](../onolys/engine/src/onolys_engine/implementation/core/engine.py), [coding comparison loader](../eval/backend/src/onolys_eval_backend/compare/loader.py) and [detection comparison loader](../eval/backend/src/onolys_eval_backend/compare/detection.py).
 
 | Component | Responsibility |
 | --- | --- |

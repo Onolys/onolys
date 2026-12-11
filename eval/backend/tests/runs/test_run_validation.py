@@ -91,6 +91,7 @@ def test_launch_and_history_use_miti_evaluations_without_an_endpoint(services):
         headers=AUTH,
         json={
             "input": {"dataset_id": "synthetic", "session_ids": ["one"]},
+            "task": "coding",
             "engines": ["miti"],
             "selection": SEL1,
         },

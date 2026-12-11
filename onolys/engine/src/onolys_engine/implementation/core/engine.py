@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from ..llm import LLMClient, Message, MetricsCollector, send_json
+from ..llm import DecisionQuestion, DecisionRequest, LLMClient, Message, MetricsCollector, send_json
 from ..scoring.provenance import RunUsage, usage_of
 from ..scoring.result import CodedSpan
 from ..steps.code.part_prompt import load_part_fewshot
@@ -15,11 +15,13 @@ from ..steps.common.prompt import output_format, render
 from ..utils.constants import (
     DEFAULT_TIER,
     DETECT_CLINICIAN_PROMPT,
+    DETECT_CLINICIAN_QUESTION,
     DETECT_CLINICIAN_TIER,
     DETECT_CLINICIAN_TURN_CHARS,
     DETECT_CLINICIAN_TURNS,
     DETECT_CLINICIAN_UNIT,
     EVALUATIONS_DIR,
+    MODEL_KINDS,
     PIPELINE_FILE,
     ROLE_OTHER,
     UNKNOWN_SPEAKER,
@@ -54,10 +56,11 @@ class ClinicianDetectionResponse(BaseModel):
 
 
 class ClinicianDetection(ClinicianDetectionResponse):
-    """The clinician's original speaker label, speaker A's role and the model used."""
+    """The original speaker label, speaker A's role, the model and any classifier probabilities."""
 
     speaker: str
     model: str
+    probabilities: dict[str, float] | None = None
 
 
 class EngineResult(BaseModel):
@@ -163,14 +166,10 @@ class Engine:
 
     async def detect_clinician(
         self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str = DETECT_CLINICIAN_TIER,
+        model_kind: Literal[*MODEL_KINDS] = "chat",
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
-        """Identify the clinician of the two main speakers with one structured model request.
-
-        Turns of unknown speakers are dropped; the two speakers with the most words are the
-        candidates; the model sees only their first turns, labeled A and B in order of first
-        appearance, and code maps its answer back to a real label. Fewer than two speakers
-        raises `InputError`."""
+        """Identify the clinician from anonymized opening turns of the two main speakers."""
         words: dict[str, int] = {}
         for t in turns:
             if t.speaker != UNKNOWN_SPEAKER:
@@ -188,16 +187,36 @@ class Engine:
             for t in window
         )
         instructions = self.protocol().data["instructions"][DETECT_CLINICIAN_PROMPT]
-        system = render(instructions, output_format=output_format(ClinicianDetectionResponse))
-        result = await send_json(
-            llm, [Message("system", system), Message("user", text)], ClinicianDetectionResponse,
-            model=model, metrics=metrics, deadline=deadline, unit=DETECT_CLINICIAN_UNIT,
-        )
-        first_speaker_is = result.parsed.first_speaker_is
+        probabilities = None
+        if model_kind == "classifier":
+            question = DecisionQuestion(
+                name=DETECT_CLINICIAN_QUESTION,
+                instructions=render(instructions, output_format=None).strip(),
+                choices=[
+                    ("clinician", "Speaker A is the clinician and speaker B is the client."),
+                    ("client", "Speaker A is the client and speaker B is the clinician."),
+                ],
+            )
+            decision = await llm.decide(DecisionRequest(
+                model=model, input=text, questions=[question],
+                unit=DETECT_CLINICIAN_UNIT, deadline=deadline,
+            ), metrics)
+            answer = decision.answers[question.name]
+            first_speaker_is, probabilities, used_model = (
+                answer.choice, answer.probabilities, decision.model,
+            )
+        else:
+            system = render(instructions, output_format=output_format(ClinicianDetectionResponse))
+            result = await send_json(
+                llm, [Message("system", system), Message("user", text)], ClinicianDetectionResponse,
+                model=model, metrics=metrics, deadline=deadline, unit=DETECT_CLINICIAN_UNIT,
+            )
+            first_speaker_is, used_model = result.parsed.first_speaker_is, result.model
         return ClinicianDetection(
             speaker=names[0] if first_speaker_is == "clinician" else names[1],
             first_speaker_is=first_speaker_is,
-            model=result.model,
+            model=used_model,
+            probabilities=probabilities,
         )
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:

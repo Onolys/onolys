@@ -160,8 +160,8 @@ class CompareLoader:
         self.cache = cache if cache is not None else CompareCache()
         self.max_runs, self.max_attempts = max_runs, max_attempts
 
-    def load(self, run_ids: Sequence[str]) -> CompareProjection:
-        """Match pinned session inputs and check saved outputs once all selected runs end."""
+    def pin(self, run_ids: Sequence[str]):
+        """Match saved sessions across runs and project their cells under public item IDs."""
         validate_run_ids(run_ids)
         # Keep projection order and duplicate labels independent of request order.
         snapshots = {rid: self.source.eval_run(rid) for rid in sorted(run_ids)}
@@ -195,6 +195,11 @@ class CompareLoader:
                 raise SourceNotFound("cell outside eval run")
             cells.extend({**c, "sid": canonical[c["sid"]], "source_sid": c["sid"]}
                          for c in attempts)
+        return statuses, group, cells
+
+    def load(self, run_ids: Sequence[str]) -> CompareProjection:
+        """Match pinned session inputs and check saved outputs once all selected runs end."""
+        statuses, group, cells = self.pin(run_ids)
         cached = self.cache.get(statuses, cells)
         if cached is not None:
             return cached

@@ -61,6 +61,7 @@ def put_run(
     doc = repo.get_run(rid)
     cell = EvalCell(
         cell_id=run_id, eval_run_id=rid, sid=sid, engine=engine, combo_key=combo_key,
+        model_kind=doc["model_kind"],
         repeat=repeat, git_sha=doc["engine_git_sha"],
         route_snapshot=RouteSnapshot.model_validate(doc["route_snapshot"]),
     )

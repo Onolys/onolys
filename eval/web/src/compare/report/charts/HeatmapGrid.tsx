@@ -4,7 +4,7 @@ import { EvalLink } from '../../CompareLink';
 import type { CompareUrlState } from '../../compareUrl';
 import { useReportContext } from '../context';
 import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
-import { comboIndex, comboLetterOf, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
+import { DETECTION_COST_HINT, comboIndex, comboLetterOf, fmtRow, hasBestMark, itemLabel, metricLabel, num, pivotRows, round2, signed, uniq } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps, ReportRow } from '../types';
 import { Button, StatusChip, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
@@ -17,10 +17,12 @@ const GROUPS: { title: string; kinds: string[] }[] = [
 const /** Average nonempty sets of human ratings for the heatmap reference column. */ mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 type Human = { values?: { session_id: string; value: number }[] };
 
-/** Show metric or session errors by combo, with links into the deep dive or line view. */
+/** Show coding errors, detection outcomes or session costs for each combo. */
 function Grid({ rows, options, combos }: ChartProps<Options>) {
-  const { failed, state, labels } = useReportContext();
+  const { failed, state, labels, linked } = useReportContext();
   const by = options.rows === 'session' ? 'session' : 'item';
+  const sessionMetric = by === 'session' ? rows[0]?.metric : undefined;
+  const detectionSession = sessionMetric === 'detection_item' || sessionMetric === 'detection_cost';
   const ids = uniq(rows.map(r => r[by]).filter((v): v is string => Boolean(v)));
   const cols = combos.filter(c => rows.some(r => r.combo === c.combo.combo_key));
   const cell = (id: string, key: string) => rows.find(r => r[by] === id && r.combo === key);
@@ -34,11 +36,12 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
   const groups = ids.some(kindOf) ? GROUPS.map(g => ({ title: g.title, ids: ids.filter(id => g.kinds.includes(kindOf(id) ?? ''))})).filter(g => g.ids.length)
     : [{ title: '', ids }];
   const label = (id: string) => (by === 'session' ? labels[id] : itemLabel(id));
+  const tableLabel = by === 'item' ? 'Metric heatmap' : sessionMetric === 'detection_cost' ? 'Cost by session' : detectionSession ? 'Detection by session' : 'Count error by interview';
   return <div className="chart-grid-wrap">
-    <Table className="chart-grid" aria-label={by === 'session' ? 'Count error by interview' : 'Metric heatmap'}>
+    <Table className="chart-grid" aria-label={tableLabel}>
       <TableHeader><TableRow><TableHead className="chart-row-label" scope="col">{by === 'session' ? 'Session' : 'Metric'}</TableHead>{showHuman && <TableHead scope="col">Human</TableHead>}
         {cols.map(c => { const key = c.combo.combo_key, fail = failed.get(key);
-          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' ? c.letter : <EvalLink state={drill(key)}>{c.letter}</EvalLink>}
+          return <TableHead scope="col" key={key} className={fail ? 'is-failed' : undefined}>{fail || by === 'session' || !linked ? c.letter : <EvalLink state={drill(key)}>{c.letter}</EvalLink>}
             {fail && <small>failed</small>}</TableHead>; })}</TableRow></TableHeader>
       <TableBody>{groups.map(g => [
         g.title ? <TableRow key={`g-${g.title}`} className="chart-group"><TableHead scope="rowgroup" colSpan={cols.length + 1 + (showHuman ? 1 : 0)}>{g.title}</TableHead></TableRow> : null,
@@ -50,13 +53,15 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
             {cols.map(c => {
               const key = c.combo.combo_key, r = cell(id, key), bad = failed.has(key);
               if (!r) return <TableCell key={key} className="chart-cell">n/a</TableCell>;
-              const best = r.best && !bad && !r.na, within = r.extra.within_tolerance === true && kindOf(id) !== 'ratio' && !r.na && !bad;
+              const hideScore = bad && !detectionSession;
+              const best = hasBestMark(r) && !bad && !r.na, within = r.extra.within_tolerance === true && kindOf(id) !== 'ratio' && !r.na && !bad;
               const bias = !bad && !r.na && num(r.extra.bias) !== null ? signed(num(r.extra.bias)!) : null;
               const next = open(key, id);
-              return <TableCell key={key} title={best ? 'Best in row' : r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
-                <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>
-                  {bad ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{String(round2(r.value))}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && <small>n={r.n} · {r.repeats} repeats</small>}</>}
-                </EvalLink>{best && <span className="ui-sr">best in row</span>}</TableCell>;
+              const shown = hideScore ? <strong title="n/a: all runs failed">—</strong> : r.na || r.value === null ? <><strong>n/a</strong><small>{r.na?.reason}</small></> : <><strong>{fmtRow(r)}</strong>{bias !== null && <span className="chart-bias"> ({bias})</span>}{by === 'session' && !detectionSession && <small>n={r.n} · {r.repeats} repeats</small>}</>;
+              const title = r.metric === 'detection_cost' && r.value !== null && !r.na ? DETECTION_COST_HINT
+                : best ? 'Best in row' : !detectionSession && r.of ? `paired ${r.n} of ${r.of} · ${r.repeats} repeats` : undefined;
+              return <TableCell key={key} title={title} className={`chart-cell${within ? ' within-tolerance' : ''}${best ? ' is-best' : ''}${bad ? ' is-failed' : ''}`}>
+                {linked ? <EvalLink state={next} aria-label={`${label(id)}, ${c.letter}: open ${by === 'session' ? 'Line view' : 'Deep dive'}`}>{shown}</EvalLink> : <span>{shown}</span>}{best && <span className="ui-sr">best in row</span>}</TableCell>;
             })}
           </TableRow>;
         })])}</TableBody>
@@ -65,7 +70,7 @@ function Grid({ rows, options, combos }: ChartProps<Options>) {
       <li>Number: average miss vs human</li><li>(±n): signed bias (+ over-counts, − under-counts)</li>
       <li><span className="chart-swatch within-tolerance" />within tolerance ({COUNT_TOLERANCE} lines / {GLOBAL_TOLERANCE} points)</li><li><span className="chart-swatch is-best" />green: best in row</li>
     </ul>}
-    {failed.size > 0 && <StatusChip tone="failed">Failed combos are excluded from best</StatusChip>}
+    {!detectionSession && failed.size > 0 && <StatusChip tone="failed">Failed combos are excluded from best</StatusChip>}
   </div>;
 }
 
@@ -102,7 +107,7 @@ function ConfusionGrid({ rows, combos }: ChartProps<Options>) {
   </div>;
 }
 
-/** Choose between the metric heatmap and the line confusion matrix from the section options. */
+/** Render the report section as a results grid or a line confusion matrix. */
 function HeatmapGrid(props: ChartProps<Options>) {
   return props.options.cell === 'confusion' ? <ConfusionGrid {...props} /> : <Grid {...props} />;
 }

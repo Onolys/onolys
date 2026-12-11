@@ -84,7 +84,7 @@ def build_run_doc(
     sessions: dict,
     total_units: int,
 ) -> dict:
-    """One run = one engine x one combo. All units start `pending`."""
+    """One run = one engine (or the detection task) x one combo. All units start `pending`."""
     doc = {
         "name": name,
         "description": description,

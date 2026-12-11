@@ -25,6 +25,10 @@ const options: Options = {
     { id: 'typesafe', label: 'TypeSafe', kind: 'classifier', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'jev-1.14.0', efforts: ['none'], default_effort: 'none' }] },
   ],
   defaults: { engines: ['miti'], selection: sonnetLow, label: 'Claude / claude-sonnet-5-5 / low (prod)' },
+  tasks: [
+    { id: 'coding', label: 'Coding', engines: ['miti', 'oneshot-single', 'oneshot-split', 'miti-jev'], model_kinds: ['chat', 'classifier'] },
+    { id: 'clinician_detection', label: 'Clinician detection', engines: [], model_kinds: ['chat', 'classifier'] },
+  ],
 };
 function makeApi(sessionCount = 2) {
   return {
@@ -61,6 +65,16 @@ const checked = (name: string) => screen.getByLabelText(name).getAttribute('aria
 const start = () => screen.getByRole('button', { name: 'Start run' }) as HTMLButtonElement;
 
 describe('new run', () => {
+  it('uses the catalog labels for both supported tasks', async () => {
+    const api = makeApi();
+    const tasks = options.tasks.map(task => ({ ...task, label: task.id === 'coding' ? 'MITI coding' : 'Find the clinician' }));
+    api.options.mockResolvedValue({ ...options, tasks });
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    const group = await screen.findByRole('radiogroup', { name: 'Task' });
+    expect(await within(group).findByRole('radio', { name: 'MITI coding' })).toBeTruthy();
+    expect(within(group).getByRole('radio', { name: 'Find the clinician' })).toBeTruthy();
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+  });
   it('shows the shared slow-start notice while choices stay loading', async () => {
     vi.useFakeTimers();
     const api = { ...makeApi(), options: vi.fn(() => new Promise<Options>(() => undefined)) };
@@ -99,6 +113,24 @@ describe('new run', () => {
     expect(screen.getByText('MITI version')).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Sample dataset (Video + transcript)' })).toBeTruthy();
   });
+  it('Task toggle hides engines for clinician detection and launches a detection run', async () => {
+    const { api } = await mount();
+    expect(screen.getByLabelText('Coding').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('group', { name: 'Engines' })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Clinician detection'));
+    expect(screen.queryByRole('group', { name: 'Engines' })).toBeNull();
+    expect(screen.queryByLabelText('MITI lean (prod)')).toBeNull();
+    for (const legend of ['Models', 'Tiers', 'Efforts']) expect(screen.getByRole('group', { name: legend })).toBeTruthy();
+    expect(screen.getByLabelText('Runs per cell')).toBeTruthy();
+    expect(screen.getByLabelText('Dataset').getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('2 units = 2 sessions x 1 combos x 1 repeats')).toBeTruthy();
+    expect(checked('TypeSafe')).toBe(false);
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'clinician_detection', engines: [], selection: sonnetLow, repeats: 1 }));
+    fireEvent.click(screen.getByLabelText('Coding'));
+    expect(screen.getByLabelText('MITI lean (prod)')).toBeTruthy();
+    expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
+  });
   it('loads configured dataset defaults, all sessions, prod labels and starts with a selection', async () => {
     const { api, onLaunchCreated } = await mount();
     expect(screen.getByLabelText(/Sessions to run: 2 of 2/)).toBeTruthy();
@@ -107,7 +139,7 @@ describe('new run', () => {
     expect(checked('Claude')).toBe(true); expect(checked('claude-sonnet-5-5')).toBe(true); expect(checked('low')).toBe(true);
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
     fireEvent.click(start());
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, engines: ['miti'], selection: sonnetLow, repeats: 1 }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'coding', engines: ['miti'], selection: sonnetLow, repeats: 1 }));
     expect(onLaunchCreated).toHaveBeenCalledWith(['run-1']);
   });
   it('shares reference results only after an opt-in for the current input source', async () => {

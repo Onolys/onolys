@@ -4,6 +4,7 @@ import type { AuthUser } from '@ds/auth';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Root } from '@/Root';
 import { signedInService, signedOutService } from 'tests/helpers/testAuth';
+import { optionsFixture } from 'tests/helpers/testOptions';
 
 /** The shared replay hands the base fetch a Request, not a URL string. */
 const reqUrl = (input: RequestInfo | URL) => (input instanceof Request ? input.url : String(input));
@@ -36,7 +37,7 @@ it('a repeated 401 offers sign-in recovery after exactly one token refresh', asy
   expect(signOut).toHaveBeenCalledOnce();
 });
 it('loads New run only after an allowed /me response', async () => {
-  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(reqUrl(input).endsWith('/me') ? {} : reqUrl(input).includes('/options') ? { engines: [], models: [], defaults: { engines: [], selection: { models: [], tiers: [], efforts: [] }, label: '' } } : { datasets: [], errors: [] })));
+  const baseFetch = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(reqUrl(input).endsWith('/me') ? {} : reqUrl(input).includes('/options') ? optionsFixture() : { datasets: [], errors: [] })));
   render(<Root service={await signedInService()} baseFetch={baseFetch} />);
   expect(await screen.findByRole('heading', { name: 'New run' })).toBeTruthy();
   await waitFor(() => expect(baseFetch.mock.calls.length).toBe(3));
@@ -56,17 +57,20 @@ it('clears the previous user view and checks access again when the UID changes',
   vi.spyOn(service, 'getToken').mockResolvedValue('synthetic');
   let gateChecks = 0;
   const baseFetch = vi.fn(async (input: RequestInfo | URL) => {
-    if (reqUrl(input).endsWith('/me')) {
+    const path = new URL(reqUrl(input), window.location.href).pathname;
+    if (path === '/v1/me') {
       gateChecks += 1;
       return new Response('{}', { status: gateChecks === 1 ? 200 : 403 });
     }
-    return new Response(JSON.stringify({
+    if (path === '/v1/options') return Response.json(optionsFixture());
+    if (path !== '/v1/runs') return new Response(null, { status: 404 });
+    return Response.json({
       runs: [{ run_id: 'private-run', can_manage: true, name: 'Private run', input: { upload_id: 'private-upload' },
         status: 'queued', created_at: '2026-01-01T00:00:00Z', session_count: 1, repeats: 1,
-        engine: 'miti', combo: { model: 'test', tier: 'test', effort: 'low' }, total_units: 1,
+        task: 'coding', engine: 'miti', combo: { model: 'test', tier: 'test', effort: 'low' }, total_units: 1,
         failed_units: 0, done_units: 0, usage: { calls: 0 }, cost_usd_est: 0,
         engine_version: 1, engine_git_sha: 'test-sha' }],
-    }));
+    });
   });
   window.history.replaceState({}, '', '/?view=history');
   render(<Root service={service} baseFetch={baseFetch} />);
@@ -145,7 +149,7 @@ it('restores an existing backend run from its URL after reload and handles brows
       run_id: 'saved/run', can_manage: true, status: 'done', completed_units: 0, total_units: 0, failed_units: 0, cancelled_units: 0,
       usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: 0, unpriced_units: 0, units: [],
       launch_id: 'launch', created_at: '2026-11-23T10:00:00Z', input: { upload_id: 'saved-upload' },
-      engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low',
+      task: 'coding', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low',
       session_count: 1, session_set_hash: 'hash', repeats: 1, done_units: 0, engine_version: 5, engine_git_sha: 'engine-sha', eval_git_sha: 'eval-sha',
     } : { runs: [] }));
   });
@@ -252,9 +256,8 @@ it.each([
   const receivedLaunch = vi.fn();
   let respond!: (response: Response) => void;
   const delayed = new Promise<Response>(resolve => { respond = resolve; });
-  const selection = { models: ['claude'], tiers: ['sonnet'], efforts: ['low'] };
-  const defaults = { engines: ['miti', 'oneshot-single'], selection, label: 'Default' };
-  const launch = { launch_id: 'launch', runs: defaults.engines.map((engine, index) => ({
+  const options = optionsFixture(['miti', 'oneshot-single']);
+  const launch = { launch_id: 'launch', runs: options.defaults.engines.map((engine, index) => ({
     run_id: `run-${index}`, status: 'queued', engine, combo_key: 'claude/sonnet/low',
   })) };
   const baseFetch = vi.fn<typeof fetch>(async input => {
@@ -265,11 +268,7 @@ it.each([
     }
     const data = {
       '/v1/me': {},
-      '/v1/options': {
-        engines: defaults.engines.map(id => ({ id, label: id, engine: id, prod: id === 'miti', model_kind: 'chat' })),
-        models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
-        defaults,
-      },
+      '/v1/options': options,
       '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }], errors: [] },
       '/v1/datasets/sample': { dataset_id: 'sample', title: 'Sample', sessions: [{ session_id: 's1' }] },
       '/v1/runs': { runs: [] },
@@ -278,7 +277,9 @@ it.each([
   });
   render(<Root service={service} baseFetch={baseFetch} />);
   await screen.findByRole('slider');
-  fireEvent.click(screen.getByRole('button', { name: 'Start run' }));
+  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start run' });
+  await waitFor(() => expect(start.disabled).toBe(false));
+  fireEvent.click(start);
   await waitFor(() => expect(receivedLaunch).toHaveBeenCalledOnce());
   if (accountChanges) {
     activeUid = 'second';
@@ -297,15 +298,9 @@ it('moves between pages with router links and the browser back button', async ()
     return () => {};
   });
   vi.spyOn(service, 'getToken').mockResolvedValue('first');
-  const selection = { models: ['claude'], tiers: ['sonnet'], efforts: ['low'] };
-  const defaults = { engines: ['miti'], selection, label: 'Default' };
   const data: Record<string, unknown> = {
     '/v1/me': {},
-    '/v1/options': {
-      engines: [{ id: 'miti', label: 'miti', engine: 'miti', prod: true, model_kind: 'chat' }],
-      models: [{ id: 'claude', label: 'Claude', kind: 'chat', context_tokens: 1000, max_output_tokens: 100, tiers: [{ id: 'sonnet', efforts: ['low'], default_effort: 'low' }] }],
-      defaults,
-    },
+    '/v1/options': optionsFixture(),
     '/v1/datasets': { datasets: [{ dataset_id: 'sample', title: 'Sample' }], errors: [] },
     '/v1/datasets/sample': { dataset_id: 'sample', title: 'Sample', sessions: [{ session_id: 's1' }] },
     '/v1/runs': { runs: [] },

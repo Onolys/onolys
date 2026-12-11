@@ -4,8 +4,10 @@ import hashlib
 import hmac
 
 import pytest
+from google.cloud.firestore import DELETE_FIELD
 from helpers.app import AUTH, client
 from helpers.scheduler import finish, group, provider, tick
+from pydantic import ValidationError
 
 from onolys_eval_backend.eval_delete import run_delete
 
@@ -104,12 +106,12 @@ def test_midway_failure_keeps_group_for_retry_and_group_is_deleted_last(native_s
     remove = s.repository.delete_cell
     calls = [0]
 
-    def crash(cell_id):
+    def crash(cell):
         assert s.repository.get_run(rid) is not None
         calls[0] += 1
         if calls[0] == 2:
             raise ConnectionError("Synthetic blob failure")
-        remove(cell_id)
+        remove(cell)
 
     monkeypatch.setattr(s.repository, "delete_cell", crash)
     assert run_delete(s, rid, 1) == "failed"
@@ -122,6 +124,26 @@ def test_midway_failure_keeps_group_for_retry_and_group_is_deleted_last(native_s
     assert run_delete(s, rid, 2) == "deleted"
     assert not s.repository.list_cells(rid)
     assert s.repository.get_slots(provider_name)["holders"] == {}
+
+
+def test_delete_needs_only_the_cell_id_and_report_pointer(native_services):
+    s = native_services
+    rid = finished(s)
+    cell = s.repository.list_cells(rid)[0]
+    blob_key = f"overflow/{cell.cell_id}.json"
+    s.blobs.put_bytes(blob_key, b"{}", "application/json")
+    s.repository.cells.document(cell.cell_id).update({
+        "model_kind": DELETE_FIELD,
+        "report_pointer": {"key": blob_key, "uri": s.blobs.uri(blob_key), "size_bytes": 2},
+    })
+    with pytest.raises(ValidationError, match="model_kind"):
+        s.repository.get_cell(cell.cell_id)
+
+    assert delete(s, rid).status_code == 202
+    assert run_delete(s, rid, 1) == "deleted"
+    assert s.repository.get_cell(cell.cell_id) is None
+    assert not s.blobs.exists(blob_key)
+    assert not s.blobs.exists(f"eval-reports/{cell.cell_id}/trace.json")
 
 
 def test_delete_request_can_be_retried_before_cleanup(native_services):
