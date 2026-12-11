@@ -51,6 +51,7 @@ The Firebase user owns each upload and run. Only the upload owner can read or mu
 | `GET` | `/v1/compare/turn` | Read saved human and engine output for a turn. |
 | `GET` | `/v1/engine/changelog` | Read engine release notes, with exclusive `after` and inclusive `upto` bounds. |
 | `POST` | `/tasks/cell` | Execute an admitted cell. |
+| `POST` | `/tasks/prepare` | Pin launch inputs and make its saved runs ready to schedule. |
 | `POST` | `/tasks/tick` | Update a run and admit eligible cells. |
 | `POST` | `/tasks/sweep` | Reconcile stale work in bounded batches. |
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
