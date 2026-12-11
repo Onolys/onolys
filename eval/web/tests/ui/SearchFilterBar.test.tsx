@@ -71,3 +71,15 @@ it('multi-selects options from a compact dropdown and shows the count', () => {
   expect(screen.getByLabelText('applied').textContent).toBe('|gemini');
   expect(screen.getByRole('button', { name: /^Model/ }).textContent).toBe('Model 1');
 });
+
+it('applies an emptied search box immediately, without Enter', () => {
+  const onSearch = vi.fn();
+  render(<Harness onSearch={onSearch} />);
+  const input = screen.getByRole('searchbox');
+  fireEvent.change(input, { target: { value: 'claude' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByLabelText('applied').textContent).toBe('claude|');
+  fireEvent.change(input, { target: { value: '' } });
+  expect(onSearch).toHaveBeenLastCalledWith('');
+  expect(screen.getByLabelText('applied').textContent).toBe('|');
+});

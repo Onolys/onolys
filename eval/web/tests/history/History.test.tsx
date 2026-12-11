@@ -202,15 +202,26 @@ it('aborts stale history requests on API change and ignores late results', async
   await act(async () => { resolve({ runs: [summary()], next_cursor: null }); }); expect(screen.getAllByText('saved')).toHaveLength(1);
   fireEvent.click(screen.getByText('saved')); expect(currentLocation()).toBe('/?view=compare&runs=fresh');
 });
-it('shows the engine version and short SHA with the full SHA in the tooltip', async () => {
+it('shows the engine version and short SHA with the full SHA as hover text, and clicking it still opens the run', async () => {
  const sha = 'abcdef0123456789abcdef0123456789abcdef01';
- const runs = vi.fn().mockResolvedValue({ runs: [{ ...summary(), engine_git_sha: sha }] });
- renderHistory({ runs });
+ const onOpen = vi.fn();
+ render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status: 'running' as const, engine_git_sha: sha }] }) }} onOpen={onOpen} />);
  const version = await screen.findByText('engine-v5');
  const cell = version.closest('td');
  expect(cell?.textContent).toContain('abcdef0');
- act(() => version.closest('button')?.focus());
- expect((await screen.findByRole('tooltip')).textContent).toBe(sha);
+ expect(cell?.querySelector('button')).toBeNull();
+ expect(version.closest('[title]')?.getAttribute('title')).toBe(sha);
+ fireEvent.click(version);
+ expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1');
+});
+
+it('offers the base run status in the Status filter, not the long partial label, and matches on it', async () => {
+ const rows = [summary(), { ...summary(), run_id: 'p', name: 'part', status: 'partial' as const, done_units: 1, total_units: 3, failed_units: 2 }];
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: rows }) });
+ await screen.findByRole('checkbox', { name: 'Select part' });
+ pickFilter('Status', 'partial');
+ expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['done', 'partial']);
+ expect(screen.getByText('1 run')).toBeTruthy(); expect(screen.getByRole('checkbox', { name: 'Select part' })).toBeTruthy(); expect(screen.queryByRole('checkbox', { name: 'Select saved' })).toBeNull();
 });
 
 it('history searches the complete saved configuration across cursor pages without fetching details', async () => {

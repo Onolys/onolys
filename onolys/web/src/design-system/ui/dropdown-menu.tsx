@@ -1,5 +1,6 @@
 // Adapted from shadcn/ui (MIT). See THIRD_PARTY_NOTICES.md.
 import * as React from "react";
+import { Check } from "lucide-react";
 import { cn } from "../lib/cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 
@@ -78,6 +79,29 @@ function DropdownMenuItem({
   );
 }
 
+/** A selectable row with a check mark when on; callers pass `onSelect` with `preventDefault()` to keep the menu open while several are toggled. */
+function DropdownMenuCheckboxItem({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+  return (
+    <DropdownMenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-checkbox-item"
+      className={cn(
+        "relative flex min-h-11 cursor-default items-center gap-2 rounded-sm py-1.5 pr-2 pl-8 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        className,
+      )}
+      {...props}
+    >
+      <DropdownMenuPrimitive.ItemIndicator className="absolute left-2 inline-flex">
+        <Check aria-hidden="true" className="size-3.5" />
+      </DropdownMenuPrimitive.ItemIndicator>
+      {children}
+    </DropdownMenuPrimitive.CheckboxItem>
+  );
+}
+
 /** Show non-interactive group text with optional indentation to align with inset items. */
 function DropdownMenuLabel({
   className,
@@ -119,5 +143,6 @@ export {
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
 };

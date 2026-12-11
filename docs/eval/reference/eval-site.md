@@ -39,6 +39,7 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 | Failed | The error popup with the error meaning, copyable unit, session and error ids, and a link to the unit logs. |
 | Done | The unit output popup with codes and globals, and the raw JSON behind a disclosure. |
 | Queued, running or cancelled | Nothing. |
+
  **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available.
 
 ## Inspect a comparison

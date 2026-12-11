@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Badge, Button, Checkbox, NOTE, SlowStartNotice, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, type Column } from '@ds';
+import { Badge, Button, Checkbox, DataTable, NOTE, SlowStartNotice, type Column } from '@ds';
 import { CancellationNote, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
 import { canCompareRun, PartialBadge, partialStatusText } from '../run/RunStatus';
 import { savedConfiguration } from '../run/RunConfigDialog';
@@ -10,8 +10,8 @@ import { apiKey, evalOptionsQuery } from '../queries';
 import { engineVersionLabel } from '../run/engineVersion';
 import { MAX_COMPARE_COMBOS, POLL_MS, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
-import { ResizableTable, type ResizableColumn } from '../ui/ResizableTable';
-import { SearchFilterBar, type FilterSpec } from '../ui/SearchFilterBar';
+import { SearchFilterBar } from '../ui/SearchFilterBar';
+import { useSearchFilter, type FilterColumn } from '../ui/useSearchFilter';
 import type { EvalApi, Options, RunSummary } from '../api';
 
 const /** Show cancellation in progress, partial completion or whether a cancelled run produced any units. */ statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && isActiveStatus(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
@@ -38,12 +38,9 @@ function HistoryStatus({ run }: { run: RunSummary }) {
 function dataColumns(engines: Options['engines']): Column<RunSummary>[] {
   return [
     { key: 'engine', header: 'Engine', width: '11%', value: run => engineLabel(run, engines), render: run => engineLabel(run, engines) || '—' },
-    { key: 'version', header: 'Engine version', width: '11%', value: run => engineVersionLabel(run.engine_version), render: run => <Tooltip>
-      <TooltipTrigger type="button" className="flex-col items-start text-left">
-        <span>{engineVersionLabel(run.engine_version)}</span><span className={NOTE}>{run.engine_git_sha.slice(0, 7)}</span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere]">{run.engine_git_sha}</TooltipContent>
-    </Tooltip> },
+    { key: 'version', header: 'Engine version', width: '11%', value: run => engineVersionLabel(run.engine_version), render: run => <span className="flex flex-col" title={run.engine_git_sha}>
+      <span>{engineVersionLabel(run.engine_version)}</span><span className={NOTE}>{run.engine_git_sha.slice(0, 7)}</span>
+    </span> },
     { key: 'dataset', header: 'Dataset', width: '14%', value: inputName },
     { key: 'eval', header: 'Eval type', width: '12%', value: run => run.engine },
     { key: 'model', header: 'Model', width: '14%', value: run => run.combo.model },
@@ -59,11 +56,8 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   const evalNavigate = useEvalNavigate();
   const open = onOpen ?? (id => evalNavigate({ view: 'run', run: id }));
   const queryClient = useQueryClient();
-  const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [sorting, setSorting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const exhaustive = Boolean(query.trim() || sorting || Object.values(filters).some(values => values.length));
   const listKey = ['runs', apiKey(api)];
   const list = useInfiniteQuery({
     queryKey: listKey,
@@ -105,22 +99,15 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   const failure = list.error ?? catalog.error ?? poll.error;
   const error = failure ? errorMessage(failure) : '';
   const fetchNext = list.fetchNextPage;
+  const loaded = catalog.data ? runs ?? [] : [];
+  // The Status filter offers the base run status (done, partial, …), not each run's long display label.
+  const filterColumns: FilterColumn<RunSummary>[] = historyColumns.map(column => ({ key: column.key, label: column.key === 'eval' ? 'Eval' : column.header, value: column.key === 'status' ? run => run.status : column.value }));
+  const { query, setQuery, filterSpecs, visible, active } = useSearchFilter(loaded, historyColumns, filterColumns, run => JSON.stringify(savedConfiguration(run)));
+  const exhaustive = active || sorting;
   // Search, filters and sorting must include the entire history, using summaries only.
   useEffect(() => {
     if (exhaustive && list.hasNextPage && !list.isFetching && !list.error) void fetchNext();
   }, [exhaustive, list.hasNextPage, list.isFetching, list.error, fetchNext]);
-  const loaded = catalog.data ? runs ?? [] : [];
-  const filterSpecs: FilterSpec[] = historyColumns.map(column => ({
-    key: column.key, label: column.key === 'eval' ? 'Eval' : column.header,
-    options: [...new Set(loaded.map(run => String(column.value(run) ?? '')).filter(Boolean))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true })),
-    selected: filters[column.key] ?? [], onChange: values => setFilters(previous => ({ ...previous, [column.key]: values })),
-  }));
-  const visible = loaded.filter(run => {
-    if (historyColumns.some(column => filters[column.key]?.length && !filters[column.key].includes(String(column.value(run) ?? '')))) return false;
-    if (!query.trim()) return true;
-    const haystack = `${JSON.stringify(savedConfiguration(run))} ${historyColumns.map(column => column.value(run)).join(' ')}`;
-    return haystack.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  });
   const selectDisabled = (run: RunSummary) => {
     if (!canCompareRun(run)) return 'No finished results';
     if (selected.length >= MAX_COMPARE_COMBOS && !selected.includes(run.run_id)) return `Compare up to ${MAX_COMPARE_COMBOS} runs`;
@@ -128,7 +115,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   };
   // The table owns sorting. Load the full history when a header changes the sort.
   const openRun = (run: RunSummary) => canCompareRun(run) ? evalNavigate({ view: 'compare', runs: [run.run_id] }) : open(run.run_id);
-  const columns: ResizableColumn<RunSummary>[] = [
+  const columns: Column<RunSummary>[] = [
     { key: 'select', header: '', srHeader: 'Select', width: '4%', value: () => null, sortable: false, render: run => {
       const reason = selectDisabled(run);
       return <Checkbox aria-label={`Select ${runName(run)}`} checked={selected.includes(run.run_id)}
@@ -147,8 +134,8 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
         <Button type="button" disabled={!selected.length} onClick={() => evalNavigate({ view: 'compare', runs: selected })}>Compare</Button>
         <span className={NOTE} aria-live="polite">{selected.length} selected</span>
       </div>
-      <TooltipProvider><ResizableTable rows={visible} columns={columns} rowKey={run => run.run_id} ariaLabel="Run history" onRowClick={openRun}
-        onSort={() => setSorting(true)} empty="No runs match these filters." footer={<span>{visible.length} {visible.length === 1 ? 'run' : 'runs'}</span>} /></TooltipProvider>
+      <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={run => run.run_id} ariaLabel="Run history" onRowClick={openRun}
+        onSort={() => setSorting(true)} empty="No runs match these filters." footer={<span>{visible.length} {visible.length === 1 ? 'run' : 'runs'}</span>} />
     </>}
     {loading && <p role="status">{exhaustive ? 'Loading full history for search, filters and sorting…' : 'Loading history…'}</p>}<SlowStartNotice pending={loading && !error && !catalog.data} />
     {list.hasNextPage && !error && <Button disabled={loading} onClick={() => void list.fetchNextPage()}>Load more</Button>}

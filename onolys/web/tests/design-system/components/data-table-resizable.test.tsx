@@ -1,14 +1,12 @@
-// @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Checkbox } from '@ds';
-import { ResizableTable, type ResizableColumn } from '@/ui/ResizableTable';
+import { Checkbox, DataTable, type Column } from '@ds';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 type Row = { id: string; name: string; size: number };
 const rows: Row[] = [{ id: 'a', name: 'Alpha', size: 3 }, { id: 'b', name: 'Beta', size: 1 }];
-const columns: ResizableColumn<Row>[] = [
+const columns: Column<Row>[] = [
   { key: 'pick', header: '', srHeader: 'Select', width: '10%', value: () => null, sortable: false, render: row => <Checkbox aria-label={`Pick ${row.name}`} /> },
   { key: 'name', header: 'Name', width: '50%', value: row => row.name },
   { key: 'size', header: 'Size', width: '40%', value: row => row.size },
@@ -17,7 +15,7 @@ const widthOf = (name: string) => parseFloat(screen.getByRole('columnheader', { 
 const tableWidth = (px: number) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: px } as DOMRect);
 
 it('keeps a fixed table layout and gives every column a resize handle', () => {
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} ariaLabel="Things" />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} ariaLabel="Things" />);
   expect(screen.getByRole('table', { name: 'Things' }).className).toContain('ui-resizable-table');
   expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Select', 'Name', 'Size']);
   expect(screen.getAllByRole('separator')).toHaveLength(3);
@@ -26,7 +24,7 @@ it('keeps a fixed table layout and gives every column a resize handle', () => {
 });
 
 it('widens a column from the keyboard and takes the width from its neighbour, keeping the total fixed', () => {
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} />);
   expect([widthOf('Name'), widthOf('Size')]).toEqual([50, 40]);
   const handle = screen.getByRole('separator', { name: 'Resize Name column' });
   fireEvent.keyDown(handle, { key: 'ArrowRight' });
@@ -40,7 +38,7 @@ it('widens a column from the keyboard and takes the width from its neighbour, ke
 
 it('resizes by dragging the header edge in pixels and never shrinks a column below the minimum', () => {
   tableWidth(1000);
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} />);
   const handle = screen.getByRole('separator', { name: 'Resize Name column' });
   fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
   fireEvent.pointerMove(handle, { clientX: 600, pointerId: 1 });
@@ -54,14 +52,14 @@ it('resizes by dragging the header edge in pixels and never shrinks a column bel
 });
 
 it('the last column resizes against the column before it', () => {
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} />);
   fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize Size column' }), { key: 'ArrowRight' });
   expect([widthOf('Name'), widthOf('Size')]).toEqual([48, 42]);
 });
 
 it('opens the row from a click, Enter and Space but not from controls inside the row', () => {
   const onRowClick = vi.fn();
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} onRowClick={row => onRowClick(row.id)} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} onRowClick={row => onRowClick(row.id)} />);
   const row = screen.getByText('Alpha').closest('tr')!;
   expect(row.getAttribute('tabindex')).toBe('0');
   expect(row.className).toContain('cursor-pointer');
@@ -78,7 +76,7 @@ it('opens the row from a click, Enter and Space but not from controls inside the
 });
 
 it('rows are plain and unfocusable without onRowClick', () => {
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} />);
   const row = screen.getByText('Alpha').closest('tr')!;
   expect(row.getAttribute('tabindex')).toBeNull();
   expect(row.className).not.toContain('cursor-pointer');
@@ -86,7 +84,7 @@ it('rows are plain and unfocusable without onRowClick', () => {
 
 it('sorts from the header but not from its resize handle, and reports the sort', () => {
   const onSort = vi.fn();
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} onSort={onSort} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} onSort={onSort} />);
   const name = screen.getByRole('columnheader', { name: 'Name' });
   fireEvent.click(within(name).getByRole('separator'));
   expect(name.getAttribute('aria-sort')).toBe('none');
@@ -100,15 +98,15 @@ it('sorts from the header but not from its resize handle, and reports the sort',
 });
 
 it('shows the footer and the empty message', () => {
-  const view = render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} footer={<span>2 things</span>} />);
+  const view = render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} footer={<span>2 things</span>} />);
   expect(screen.getByText('2 things')).toBeTruthy();
-  view.rerender(<ResizableTable rows={[]} columns={columns} rowKey={row => row.id} empty="Nothing here." footer={<span>0 things</span>} />);
+  view.rerender(<DataTable resizable searchThreshold={Infinity} rows={[]} columns={columns} rowKey={row => row.id} empty="Nothing here." footer={<span>0 things</span>} />);
   expect(screen.getByText('Nothing here.')).toBeTruthy();
 });
 
 it('makes only rows accepted by rowClickable clickable and focusable', () => {
   const onRowClick = vi.fn();
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} onRowClick={onRowClick} rowClickable={row => row.id === 'a'} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} onRowClick={onRowClick} rowClickable={row => row.id === 'a'} />);
   const alpha = screen.getByText('Alpha').closest('tr')!, beta = screen.getByText('Beta').closest('tr')!;
   expect(alpha.getAttribute('tabindex')).toBe('0'); expect(alpha.className).toContain('cursor-pointer');
   expect(beta.getAttribute('tabindex')).toBeNull(); expect(beta.className).not.toContain('cursor-pointer');
@@ -119,7 +117,22 @@ it('makes only rows accepted by rowClickable clickable and focusable', () => {
 });
 
 it('tones rows with rowTone', () => {
-  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} rowTone={row => row.id === 'b' ? 'danger' : undefined} />);
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={columns} rowKey={row => row.id} rowTone={row => row.id === 'b' ? 'danger' : undefined} />);
   expect(screen.getByText('Beta').closest('tr')!.className).toContain('ui-row-danger');
   expect(screen.getByText('Alpha').closest('tr')!.className).not.toContain('ui-row-danger');
+});
+
+it('is a plain fixed table without handles or clickable rows unless the optional props are used', () => {
+  render(<DataTable rows={rows} columns={columns} rowKey={row => row.id} searchThreshold={Infinity} />);
+  expect(screen.queryAllByRole('separator')).toHaveLength(0);
+  expect(screen.getByRole('table').className).not.toContain('ui-resizable-table');
+  expect(screen.getByRole('columnheader', { name: 'Name' }).style.width).toBe('50%');
+  expect(screen.getByText('Alpha').closest('tr')!.getAttribute('tabindex')).toBeNull();
+});
+
+it('keeps priority low columns hideable while resizable', () => {
+  const low: Column<Row>[] = [{ key: 'name', header: 'Name', width: '60%', value: row => row.name }, { key: 'size', header: 'Size', width: '40%', priority: 'low', value: row => row.size }];
+  render(<DataTable resizable searchThreshold={Infinity} rows={rows} columns={low} rowKey={row => row.id} />);
+  expect(screen.getByRole('columnheader', { name: 'Size' }).className).toContain('ui-col-low');
+  expect(screen.getByText('Alpha').closest('tr')!.querySelectorAll('td.ui-col-low')).toHaveLength(1);
 });

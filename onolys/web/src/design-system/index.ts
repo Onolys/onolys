@@ -20,7 +20,7 @@ export {
   DialogTitle,
 } from "./ui/dialog";
 export { Checkbox } from "./ui/checkbox";
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "./ui/dropdown-menu";
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem } from "./ui/dropdown-menu";
 export { Input } from "./ui/input";
 export { Label } from "./ui/label";
 export { Progress } from "./ui/progress";
