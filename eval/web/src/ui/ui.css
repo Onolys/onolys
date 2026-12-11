@@ -52,3 +52,14 @@
 .ui-search-row, .ui-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
 .ui-search-row input[type=search] { flex: 0 1 28rem; }
 .ui-filter-row { margin: 0; padding: 0; border: 0; }
+
+/* Run configuration popup: compact tiles, chips for sessions and combo. */
+.ui-config { display: grid; gap: 1rem; min-width: 0; }
+.ui-config-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .35rem; }
+.ui-config .ui-stat { padding: .3rem .5rem; gap: 0; }
+.ui-config .ui-stat-value { font-size: .875rem; font-weight: 400; }
+.ui-config-wide { grid-column: 1 / -1; }
+.ui-config-sessions { display: flex; flex-wrap: wrap; gap: .25rem; }
+.ui-config-sessions [data-slot=badge] { font-size: .7rem; padding: 0 .4rem; }
+.ui-config-heading { margin: 0 0 .4rem; font-size: .95rem; }
+.ui-config-combo { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }

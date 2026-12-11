@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Button, CopyButton, Disclosure } from '@ds';
 import { AppDialog } from './ui/AppDialog';
 import { JsonBlock } from './ui/JsonBlock';
@@ -20,12 +20,14 @@ type JsonDialogProps = {
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  /** Element to focus when the dialog closes (for a trigger that is not a Radix trigger). */
+  returnFocus?: RefObject<HTMLElement | null>;
 };
 
 /** A modal for saved JSON with a wrapped, scrollable code block and a copy action. */
-export function JsonDialog({ open, onOpenChange, title, description, extra, summary, value, loading, error, onRetry }: JsonDialogProps) {
+export function JsonDialog({ open, onOpenChange, title, description, extra, summary, value, loading, error, onRetry, returnFocus }: JsonDialogProps) {
   const json = loading || error ? '' : prettyJson(value);
-  return <AppDialog open={open} onOpenChange={onOpenChange} title={title} wide
+  return <AppDialog open={open} onOpenChange={onOpenChange} title={title} wide returnFocus={returnFocus}
     description={description ?? 'Pretty-printed JSON. Scroll to read it, or copy it.'}
     footer={<CopyButton value={json} disabled={!json} feedback="status" size="default" showIcon={false}
       failureMessage="Could not copy. Select the JSON to copy it manually." />}>

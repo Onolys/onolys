@@ -28,10 +28,14 @@ function shift(widths: readonly number[], index: number, neighbour: number, delt
 }
 
 /** Fixed-width sortable table whose columns are resized by dragging (or arrow keys on) the edge of their header; rows can be made clickable. */
-export function ResizableTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'No matching rows.', onRowClick, onSort, footer }: {
+export function ResizableTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'No matching rows.', onRowClick, rowClickable, rowTone, onSort, footer }: {
   rows: readonly T[]; columns: readonly ResizableColumn<T>[]; rowKey: (row: T) => string; ariaLabel?: string; empty?: string;
   /** Makes the whole row clickable and keyboard-operable (Enter or Space); controls inside the row keep their own behaviour. */
   onRowClick?: (row: T) => void;
+  /** Limits which rows react to `onRowClick` (default: all). Other rows are plain, not focusable and show no pointer. */
+  rowClickable?: (row: T) => boolean;
+  /** Tints a row, for example `danger` for a failed one. */
+  rowTone?: (row: T) => 'danger' | undefined;
   /** Called whenever a header changes the sort, e.g. to load every page first. */
   onSort?: () => void;
   /** Shown under the table, right-aligned (for example a row count). */
@@ -88,16 +92,16 @@ export function ResizableTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'N
         })}
       </TableRow></TableHeader>
       <TableBody>
-        {visible.map(row => <TableRow key={rowKey(row)} className={onRowClick ? 'cursor-pointer' : undefined} tabIndex={onRowClick ? 0 : undefined}
-          onClick={onRowClick ? event => { if (!(event.target instanceof Element && event.target.closest(ROW_CONTROLS))) onRowClick(row); } : undefined}
-          onKeyDown={onRowClick ? onRowKey(row) : undefined}>
+        {visible.map(row => { const clickable = Boolean(onRowClick) && (rowClickable?.(row) ?? true); return <TableRow key={rowKey(row)} className={[clickable && 'cursor-pointer', rowTone?.(row) && `ui-row-${rowTone(row)}`].filter(Boolean).join(' ') || undefined} tabIndex={clickable ? 0 : undefined}
+          onClick={clickable ? event => { if (!(event.target instanceof Element && event.target.closest(ROW_CONTROLS))) onRowClick!(row); } : undefined}
+          onKeyDown={clickable ? onRowKey(row) : undefined}>
           {columns.map((column, i) => {
             const value = column.value(row);
             return <TableCell key={column.key} label={column.header} headers={`${tableId}-${i}`} title={value == null || value === '' ? undefined : String(value)}>
               <span className="ui-cell">{column.render ? column.render(row) : value}</span>
             </TableCell>;
           })}
-        </TableRow>)}
+        </TableRow>; })}
         {visible.length === 0 ? <TableRow className="ui-table-empty"><TableCell colSpan={columns.length}>{empty}</TableCell></TableRow> : null}
       </TableBody>
     </Table>

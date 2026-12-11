@@ -22,6 +22,8 @@ function renderRunView({
   return render(<RunView api={api} runId={runId} />);
 }
 
+/** The done unit's row (stage "saved") is the click target that opens its output. */
+const unitRow = () => screen.getByText('saved').closest('tr')!;
 it('provenance shows identities and the saved combo', async () => {
  renderRunView();
  await act(async () => {});
@@ -46,7 +48,7 @@ it('polls at 3s, stops terminal, loads JSON lazily as escaped text and aborts un
   await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
   expect(run).toHaveBeenCalledTimes(2);
   expect(output).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'View JSON' }));
+  fireEvent.click(unitRow());
   await act(async () => {});
   expect(output).toHaveBeenCalledWith('r1', 'u1', expect.any(AbortSignal));
   expect(screen.getByText(/<img src=x/)).toBeTruthy();
@@ -70,7 +72,7 @@ it('loads spilled JSON lazily from the detail wire shape with output and private
   renderRunView({ saved, output });
   await act(async () => {});
   expect(output).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'View JSON' }));
+  fireEvent.click(unitRow());
   await act(async () => {});
   expect(output).toHaveBeenCalledExactlyOnceWith('r1', 'u1', expect.any(AbortSignal));
   expect(screen.getByText(/"stored": true/)).toBeTruthy();
@@ -81,7 +83,7 @@ it.each([null, false, 0, ''])('renders inline JSON %j without fetching', async i
   const output = vi.fn();
   renderRunView({ saved, output });
   await act(async () => {});
-  fireEvent.click(screen.getByRole('button', { name: 'View JSON' }));
+  fireEvent.click(unitRow());
   await act(async () => {});
   expect(output).not.toHaveBeenCalled();
   expect(within(screen.getByRole('dialog', { name: 'Unit output' })).getByTestId('json-scroll').textContent).toBe(JSON.stringify(inlineOutput, null, 2));
@@ -99,7 +101,7 @@ it('refreshes terminal cancellation details before stopping polling', async () =
   expect(cancel).toHaveBeenCalledWith('r1');
   expect(run).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Cancelled0 of 4 done1 failed2 cancelled');
-  expect(screen.queryByRole('button', { name: 'View JSON' })).toBeNull();
+  expect(unitRow().getAttribute('tabindex')).toBeNull();
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
   expect(run).toHaveBeenCalledTimes(2);
 });
@@ -111,7 +113,7 @@ it('keeps polling after cancellation while in-flight work runs, then shows final
   const cancel = vi.fn().mockResolvedValue({ run_id: 'r1', status: 'running' });
   renderRunView({ run, cancel });
   await act(async () => {});
-  expect(screen.queryByRole('button', { name: 'View JSON' })).toBeNull();
+  expect(unitRow().getAttribute('tabindex')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }));
   await act(async () => {});
@@ -119,7 +121,7 @@ it('keeps polling after cancellation while in-flight work runs, then shows final
   await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
   expect(run).toHaveBeenCalledTimes(3);
   expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Done3 of 4 done1 failed0 cancelled');
-  expect(screen.getByRole('button', { name: 'View JSON' })).toBeTruthy();
+  expect(unitRow().getAttribute('tabindex')).toBe('0');
   expect(screen.getByText(/~\$0.2500/)).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
   expect(run).toHaveBeenCalledTimes(3);

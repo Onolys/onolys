@@ -10,7 +10,7 @@ Sign in at [the eval site](https://onolys-eval-app.web.app) with a verified, all
 
 | Mode | What to provide |
 |---|---|
-| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. Use **Share run results with other eval users** only when the reference run should be visible to other allowlisted accounts. |
+| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. The picker starts on **CASAA MITI 4 coding-training practice sessions (role-plays)** when the catalog lists it. **Share run results with other eval users** is checked by default, so other allowlisted accounts can see the reference run. Clear it to keep the run private. |
 | **Upload** | Choose a recording, `transcript.v1` JSON, or UTF-8 plain text. Enter the change goal. Supply optional `gold.v1` labels, language and coded span as needed. For plain text, prefix clinician and client lines with `T:` and `C:`. Confirm the clinician when prompted. |
 
 For signed recording uploads, keep the page open through upload and confirmation. This flow supports files up to 300 MiB. Choose **Prepare upload** to start. If you attach gold, keep the transcript selection and the gold's coded span the same. Runs from uploads are private. See [upload routes and limits](backend-api.md#upload-and-launch-details).
@@ -30,7 +30,16 @@ For signed recording uploads, keep the page open through upload and confirmation
 | Click a row | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
 | Select box | Picks up to four finished runs to compare. |
 
-Run details show saved configuration, progress, unit outputs and usage. Open **Config** or **View JSON** to inspect saved values. **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available.
+Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.
+
+**Unit progress** is a table with the columns Session, Engine, Model, Tier, Effort, Attempt, Status, Stage and Result. Drag a header edge, or focus it and press the left and right arrow keys, to resize a column. The table width stays fixed. Type in the search box and press Enter or the search button to search every column. The filter button shows or hides a row of multi-select filters in the order Status, Engine, Model, Tier, Effort and Session.
+
+| Unit row | Click opens |
+|---|---|
+| Failed | The error popup with the error meaning, copyable unit, session and error ids, and a link to the unit logs. |
+| Done | The unit output popup with codes and globals, and the raw JSON behind a disclosure. |
+| Queued, running or cancelled | Nothing. |
+ **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available.
 
 ## Inspect a comparison
 

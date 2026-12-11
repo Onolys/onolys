@@ -105,3 +105,21 @@ it('shows the footer and the empty message', () => {
   view.rerender(<ResizableTable rows={[]} columns={columns} rowKey={row => row.id} empty="Nothing here." footer={<span>0 things</span>} />);
   expect(screen.getByText('Nothing here.')).toBeTruthy();
 });
+
+it('makes only rows accepted by rowClickable clickable and focusable', () => {
+  const onRowClick = vi.fn();
+  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} onRowClick={onRowClick} rowClickable={row => row.id === 'a'} />);
+  const alpha = screen.getByText('Alpha').closest('tr')!, beta = screen.getByText('Beta').closest('tr')!;
+  expect(alpha.getAttribute('tabindex')).toBe('0'); expect(alpha.className).toContain('cursor-pointer');
+  expect(beta.getAttribute('tabindex')).toBeNull(); expect(beta.className).not.toContain('cursor-pointer');
+  fireEvent.click(beta); fireEvent.keyDown(beta, { key: 'Enter' });
+  expect(onRowClick).not.toHaveBeenCalled();
+  fireEvent.click(alpha);
+  expect(onRowClick).toHaveBeenCalledExactlyOnceWith(rows[0]);
+});
+
+it('tones rows with rowTone', () => {
+  render(<ResizableTable rows={rows} columns={columns} rowKey={row => row.id} rowTone={row => row.id === 'b' ? 'danger' : undefined} />);
+  expect(screen.getByText('Beta').closest('tr')!.className).toContain('ui-row-danger');
+  expect(screen.getByText('Alpha').closest('tr')!.className).not.toContain('ui-row-danger');
+});

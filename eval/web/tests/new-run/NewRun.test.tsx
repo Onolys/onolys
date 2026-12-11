@@ -126,7 +126,7 @@ describe('new run', () => {
     expect(screen.getByText('2 units = 2 sessions x 1 combos x 1 repeats')).toBeTruthy();
     expect(checked('TypeSafe')).toBe(false);
     fireEvent.click(start());
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'clinician_detection', engines: [], selection: sonnetLow, repeats: 1 }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'clinician_detection', engines: [], selection: sonnetLow, repeats: 1, share_reference: true }));
     fireEvent.click(screen.getByLabelText('Coding'));
     expect(screen.getByLabelText('MITI lean (prod)')).toBeTruthy();
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
@@ -139,25 +139,60 @@ describe('new run', () => {
     expect(checked('Claude')).toBe(true); expect(checked('claude-sonnet-5-5')).toBe(true); expect(checked('low')).toBe(true);
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
     fireEvent.click(start());
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'coding', engines: ['miti'], selection: sonnetLow, repeats: 1 }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'coding', engines: ['miti'], selection: sonnetLow, repeats: 1, share_reference: true }));
     expect(onLaunchCreated).toHaveBeenCalledWith(['run-1']);
   });
-  it('shares reference results only after an opt-in for the current input source', async () => {
+  it('shares reference results by default, lets the user opt out, and resets to checked for each input source', async () => {
     const { api } = await mount();
     const label = 'Share run results with other eval users';
-    expect(checked(label)).toBe(false);
-    fireEvent.click(screen.getByLabelText(label));
     expect(checked(label)).toBe(true);
+    fireEvent.click(screen.getByLabelText(label));
+    expect(checked(label)).toBe(false);
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalledTimes(1));
+    expect(api.start.mock.calls[0][0]).not.toHaveProperty('share_reference');
     fireEvent.click(screen.getByLabelText('Upload'));
     expect(screen.queryByLabelText(label)).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Dataset' }));
     await screen.findByRole('slider');
-    expect(checked(label)).toBe(false);
-    fireEvent.click(screen.getByLabelText(label));
+    expect(checked(label)).toBe(true);
     fireEvent.click(start());
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith(
-      expect.objectContaining({ share_reference: true }),
-    ));
+    await waitFor(() => expect(api.start).toHaveBeenCalledTimes(2));
+    expect(api.start.mock.calls[1][0]).toEqual(expect.objectContaining({ share_reference: true }));
+  });
+  it('keeps sharing checked after choosing another dataset', async () => {
+    const api = makeApi();
+    const other = { dataset_id: 'other', title: 'Other dataset', source_media: ['audio', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' };
+    api.datasets.mockResolvedValue({ datasets: [...(await api.datasets()).datasets, other], errors: [] });
+    api.dataset.mockImplementation(async (id: string) => ({ dataset_id: id, title: id, sessions: [{ session_id: `${id}-1`, title: 'One' }] }));
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    await screen.findByRole('slider');
+    const label = 'Share run results with other eval users';
+    expect(checked(label)).toBe(true);
+    fireEvent.change(screen.getByLabelText('Choose dataset'), { target: { value: 'other' } });
+    await waitFor(() => expect(api.dataset).toHaveBeenCalledWith('other'));
+    expect(checked(label)).toBe(true);
+    await screen.findByLabelText('Sessions to run: 1 of 1');
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith(expect.objectContaining({ input: { dataset_id: 'other', session_ids: ['other-1'] }, share_reference: true })));
+  });
+  it('preselects the CASAA practice dataset and loads its sessions as if picked', async () => {
+    const api = makeApi();
+    const casaa = { dataset_id: 'casaa-miti-practice', title: 'CASAA MITI 4 coding-training practice sessions (role-plays)', source_media: ['audio', 'transcript'], transcript_origin: 'human', labels_summary: 'MITI counts', miti_version: '4.2.1' };
+    api.datasets.mockResolvedValue({ datasets: [(await api.datasets()).datasets[0], casaa], errors: [] });
+    api.dataset.mockImplementation(async (id: string) => ({ dataset_id: id, title: id, sessions: [{ session_id: `${id}-1`, title: 'One' }, { session_id: `${id}-2`, title: 'Two' }, { session_id: `${id}-3`, title: 'Three' }] }));
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    await screen.findByLabelText('Sessions to run: 3 of 3');
+    expect((screen.getByLabelText('Choose dataset') as HTMLSelectElement).value).toBe('casaa-miti-practice');
+    expect(screen.getByRole('option', { name: 'CASAA MITI 4 coding-training practice sessions (role-plays) (Audio + transcript)' })).toBeTruthy();
+    expect(api.dataset).toHaveBeenCalledWith('casaa-miti-practice');
+    expect(api.dataset).not.toHaveBeenCalledWith('sample');
+    fireEvent.click(start());
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith(expect.objectContaining({ input: { dataset_id: 'casaa-miti-practice', session_ids: ['casaa-miti-practice-1', 'casaa-miti-practice-2', 'casaa-miti-practice-3'] } })));
+  });
+  it('keeps the first dataset selected when the CASAA practice dataset is not listed', async () => {
+    await mount();
+    expect((screen.getByLabelText('Choose dataset') as HTMLSelectElement).value).toBe('sample');
   });
   it('blocks mixed engine kinds and keeps the chat choices when the classifier is removed', async () => {
     const { api } = await mount();

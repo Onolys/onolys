@@ -7,7 +7,7 @@ import { apiKey, evalOptionsQuery } from '../queries';
 import { AppDialog } from '../ui/AppDialog';
 import { DatasetErrorBanner } from '../DatasetErrorBanner';
 import { buildCompareUrl } from '../compare/compareUrl';
-import { CODING_TASK, DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_POLL_MS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT } from '../constants';
+import { CODING_TASK, DEFAULT_DATASET_ID, DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_POLL_MS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT } from '../constants';
 import { isDetection, type Task } from '../tasks';
 import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
@@ -27,7 +27,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [task, setTask] = useState<Task>(CODING_TASK);
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>('dataset');
-  const [shareReference, setShareReference] = useState(false);
+  const [shareReference, setShareReference] = useState(true);
   const [options, setOptions] = useState<Options>();
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [datasets, setDatasets] = useState<DatasetMetadata[]>([]);
@@ -93,7 +93,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     api.datasets().then(result => {
       if (!active) return;
       setDatasets(result.datasets); setDatasetErrors(result.errors ?? []);
-      setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets[0]?.dataset_id ?? ''));
+      setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets.find(d => d.dataset_id === DEFAULT_DATASET_ID) ?? result.datasets[0])?.dataset_id ?? '');
     }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } });
     return () => { active = false; };
   }, [api, loadAttempt]);
@@ -114,7 +114,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   };
   const changeMode = (next: Mode) => {
     if (mode === next) return;
-    setMode(next); setShareReference(false); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setError('');
+    setMode(next); setShareReference(true); setOptions(undefined); setOptionsLoading(true); setEngines([]); setSelection(emptySelection); setError('');
     setDataset(undefined); setSessionLimit(0);
   };
   const datasetReady = !!dataset && dataset.dataset_id === datasetId;
@@ -215,7 +215,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
         <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
         {mode === 'dataset' ? <>
           <Check checked={shareReference} onChange={setShareReference}>Share run results with other eval users</Check>
-          <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setShareReference(false); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
+          <label>Choose dataset<Select value={datasetId} onChange={event => { setDatasetId(event.target.value); setShareReference(true); setDataset(undefined); setSessionLimit(0); setError(''); }}><option value="" disabled>Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
           {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceFields(selectedDataset).map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
           {datasetReady && totalSessions > 0 && <label className="session-limit">Sessions to run: {shownLimit} of {totalSessions}<input type="range" style={{ '--range-fill': `${totalSessions <= 1 ? 100 : (shownLimit - 1) / (totalSessions - 1) * 100}%` } as CSSProperties} min={1} max={totalSessions} step={1} value={shownLimit} aria-valuetext={`${shownLimit} of ${totalSessions} sessions`} onChange={event => setSessionLimit(Number(event.target.value))} /></label>}
         </> : <>

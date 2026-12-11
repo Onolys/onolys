@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi, type RunDetail, type RunUnit } from '@/api';
 import { UnitTable } from '@/run/UnitTable';
@@ -33,46 +33,93 @@ it('headers are plain headers (no buttons) and every column is sortable both way
   fireEvent.click(heads[0]); expect(sessions()).toEqual(['s1', 's2', 's3', 's4']);
   fireEvent.click(heads[0]); expect(sessions()).toEqual(['s4', 's3', 's2', 's1']);
 });
-it('hides the search box on a small table', () => {
+const rowOf = (session: string) => screen.getAllByRole('row').find(r => r.textContent?.includes(session))!;
+const openFilters = () => fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+const pick = (filter: string, option: string) => {
+  fireEvent.keyDown(within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: new RegExp(`^${filter}`) }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: option }));
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+};
+
+it('uses the shared search bar with the filters closed by default and no native selects', () => {
   show();
-  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('searchbox', { name: 'Search units' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Filters' }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+  expect(document.querySelector('select')).toBeNull();
+  expect(screen.getByRole('table', { name: 'Unit progress' }).className).toContain('ui-resizable-table');
+  expect(screen.getAllByRole('separator')).toHaveLength(9);
 });
-it('filters by status, engine and model', () => {
+it('searches on Enter and on the search button, not while typing', () => {
   show();
-  fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'done' } });
+  const box = screen.getByRole('searchbox', { name: 'Search units' });
+  fireEvent.change(box, { target: { value: 'gemini' } });
+  expect(sessions()).toEqual(['s2', 's1', 's3', 's4']);
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(sessions()).toEqual(['s1']);
+  fireEvent.change(box, { target: { value: 'opus' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(sessions()).toEqual(['s4']);
+});
+it('filter button toggles Status, Engine, Model, Tier, Effort and Session filters', () => {
+  show();
+  openFilters();
+  const group = screen.getByRole('group', { name: 'Filters' });
+  expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Status', 'Engine', 'Model', 'Tier', 'Effort', 'Session']);
+  openFilters();
+  expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+});
+it('filters are multi-select and combine across filters', () => {
+  show(); openFilters();
+  pick('Status', 'done');
   expect(sessions()).toEqual(['s2', 's3']);
-  fireEvent.change(screen.getByLabelText('Filter by engine'), { target: { value: 'miti' } });
+  pick('Status', 'failed');
+  expect(sessions()).toEqual(['s2', 's1', 's3']);
+  expect(within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: /^Status/ }).textContent).toBe('Status 2');
+  pick('Model', 'claude');
   expect(sessions()).toEqual(['s2', 's3']);
-  fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: '' } });
-  fireEvent.change(screen.getByLabelText('Filter by engine'), { target: { value: '' } });
-  fireEvent.change(screen.getByLabelText('Filter by model'), { target: { value: 'claude' } });
-  expect(sessions()).toEqual(['s2', 's3', 's4']);
+  pick('Session', 's3');
+  expect(sessions()).toEqual(['s3']);
+  pick('Tier', 'opus');
+  expect(screen.getByText('No units match.')).toBeTruthy();
+  expect(screen.queryByText('s3')).toBeNull();
 });
 it('shows statuses as chips, truncates with a title, and tones failed rows', () => {
   show();
-  const failed = screen.getAllByRole('row').find(r => r.textContent?.includes('s1'))!;
+  const failed = rowOf('s1');
   expect(failed.className).toContain('ui-row-danger');
   expect(failed.querySelector('[data-tone="failed"]')).toBeTruthy();
   expect(within(failed).getAllByRole('cell')[2].getAttribute('title')).toBe('gemini');
   expect(screen.getAllByRole('table')[0].textContent).toContain('2 / 3');
 });
-it('result cell: failed shows an error-code badge; done shows View JSON with no id', () => {
+it('result column shows the error code as a chip (not a button) and has no per-row buttons', () => {
   show();
-    expect(screen.getByText('invalid_parameters').closest('[data-tone="failed"]')).toBeTruthy();
-  const buttons = screen.getAllByRole('button', { name: 'View JSON' });
-  expect(buttons).toHaveLength(2);
-  for (const b of buttons) expect(b.textContent).not.toMatch(/u-b|u-single/);
+  const chip = within(rowOf('s1')).getByText('invalid_parameters');
+  expect(chip.closest('[data-tone="failed"]')).toBeTruthy();
+  expect(chip.closest('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'View JSON' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /error details/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
 });
-it('keeps error details available when a failed unit has no code', () => {
+it('only failed and done rows are clickable', () => {
+  show();
+  for (const s of ['s1', 's2', 's3']) { expect(rowOf(s).getAttribute('tabindex')).toBe('0'); expect(rowOf(s).className).toContain('cursor-pointer'); }
+  expect(rowOf('s4').getAttribute('tabindex')).toBeNull();
+  fireEvent.click(rowOf('s4'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+it('clicking a failed row opens the error dialog, which works without an error code', () => {
   show({ ...run(), units: units.map(unit => ({ ...unit, error_code: null })) });
-  fireEvent.click(screen.getByRole('button', { name: 'View error details' }));
-  expect(within(screen.getByRole('dialog')).getByText('Unknown error')).toBeTruthy();
+  fireEvent.click(rowOf('s1'));
+  const dialog = screen.getByRole('dialog', { name: 'Unit u-a failed' });
+  expect(within(dialog).getByText('Unknown error')).toBeTruthy();
 });
-it('View JSON opens a popup that shows the unit id (copyable) and the output', async () => {
+it('clicking a done row opens the unit output popup with the unit id (copyable) and the output', async () => {
   const api = { ...createEvalApi('', vi.fn()), output: vi.fn().mockResolvedValue({ stored: true }) };
   show(run(), api);
-  const row = screen.getAllByRole('row').find(r => r.textContent?.includes('s2'))!;
-  fireEvent.click(within(row).getByRole('button', { name: 'View JSON' }));
+  expect(api.output).not.toHaveBeenCalled();
+  fireEvent.click(rowOf('s2'));
   await act(async () => {});
   expect(api.output).toHaveBeenCalledWith('r1', 'u-b', expect.any(AbortSignal));
   const dialog = screen.getByRole('dialog', { name: 'Unit output' });
@@ -80,10 +127,28 @@ it('View JSON opens a popup that shows the unit id (copyable) and the output', a
   expect(within(dialog).getByRole('button', { name: 'Copy unit id' })).toBeTruthy();
   expect(within(dialog).getByText(/"stored": true/)).toBeTruthy();
 });
+it('Enter on a focused row opens its details', async () => {
+  const api = { ...createEvalApi('', vi.fn()), output: vi.fn().mockResolvedValue({ stored: true }) };
+  show(run(), api);
+  fireEvent.keyDown(rowOf('s3'), { key: 'Enter' });
+  await act(async () => {});
+  expect(api.output).toHaveBeenCalledWith('r1', 'u-single', expect.any(AbortSignal));
+  expect(screen.getByRole('dialog', { name: 'Unit output' })).toBeTruthy();
+});
+it('inline output opens without fetching, and closing returns focus to the row', async () => {
+  const api = { ...createEvalApi('', vi.fn()), output: vi.fn() };
+  show({ ...run(), units: units.map(unit => unit.unit_id === 'u-b' ? { ...unit, output: { inline: 1 } } : unit) }, api);
+  const row = rowOf('s2'); row.focus(); fireEvent.click(row);
+  await act(async () => {});
+  expect(api.output).not.toHaveBeenCalled();
+  expect(screen.getByText(/"inline": 1/)).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(document.activeElement).toBe(row));
+});
 it('has an explainer and a muted footnote, and a fixed-layout table with no scroll wrapper', () => {
   show();
   expect(screen.getByRole('heading', { name: 'Unit progress' })).toBeTruthy();
-  expect(document.querySelector('.run-units p.text-muted-foreground')?.textContent).toContain('error code');
+  expect(document.querySelector('.run-units p.text-muted-foreground')?.textContent).toContain('click a row');
   expect(document.querySelector('.run-units-explainer')?.textContent).toContain('Each unit is one attempt for a session.');
   expect(document.querySelector('.run-units')?.textContent).not.toMatch(/runs done/);
   expect(document.querySelector('.ui-table')).toBeTruthy();
@@ -97,12 +162,11 @@ it('gives short sortable headers enough width not to truncate (Tier, Effort, Att
   const total = screen.getAllByRole('columnheader').reduce((sum, h) => sum + parseFloat(h.style.width), 0);
   expect(total).toBe(100);
 });
-it('View JSON shows codes and globals formatted, with raw JSON behind a disclosure', async () => {
+it('the output popup shows codes and globals formatted, with raw JSON behind a disclosure', async () => {
   const output = { behaviours: [{ item_id: 'RE', instances_total: 4 }], globals: [{ item_id: 'empathy', onolys: { score: 3 } }, { item_id: 'evoc', onolys: { score: null } }] };
   const api = { ...createEvalApi('', vi.fn()), output: vi.fn().mockResolvedValue(output) };
   show(run(), api);
-  const row = screen.getAllByRole('row').find(r => r.textContent?.includes('s2'))!;
-  fireEvent.click(within(row).getByRole('button', { name: 'View JSON' }));
+  fireEvent.click(rowOf('s2'));
   await act(async () => {});
   const dialog = screen.getByRole('dialog', { name: 'Unit output' });
   expect(within(within(dialog).getByRole('region', { name: 'Codes' })).getByText('RE').nextSibling?.textContent).toBe('4');

@@ -25,6 +25,8 @@ export const MAX_POLL_MS = 30000;
 export const MAX_GOAL_CHARS = 4000;
 export const MAX_NAME_CHARS = 200;
 export const MAX_DESCRIPTION_CHARS = 4000;
+/** Dataset selected on New run when it is in the catalog (CASAA MITI 4 coding-training practice sessions). */
+export const DEFAULT_DATASET_ID = 'casaa-miti-practice';
 /** Sessions pre-selected when a dataset is chosen. */
 export const DEFAULT_SESSIONS = 50;
 /** Accepted upload extensions; the audio list must match the server's recording types. */
