@@ -1666,6 +1666,8 @@ export type components = {
             launch_id: string;
             /** Name */
             name?: string | null;
+            /** Protocol Version */
+            protocol_version?: string | null;
             /** Queued Units */
             queued_units?: number;
             /**
@@ -1799,6 +1801,8 @@ export type components = {
             launch_id: string;
             /** Name */
             name?: string | null;
+            /** Protocol Version */
+            protocol_version?: string | null;
             /** Queued Units */
             queued_units?: number;
             /**

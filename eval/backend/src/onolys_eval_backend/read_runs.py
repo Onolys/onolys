@@ -50,6 +50,7 @@ SUMMARY_FIELDS = (
     "usage",
     "cost_usd_est",
     "unpriced_units",
+    "protocol_version",
     "engine_version",
     "engine_git_sha",
     "eval_git_sha",

@@ -86,6 +86,7 @@ class RunSummary(SavedRun):
     cost_usd_est: float | None
     unpriced_units: int
     error_code: str | None
+    protocol_version: NotRequired[str | None]
     engine_version: int
     engine_git_sha: str
     eval_git_sha: str

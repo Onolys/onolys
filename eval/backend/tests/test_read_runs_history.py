@@ -21,7 +21,7 @@ def test_history_provenance_and_private_snapshot_paths(services):
     saved = services.repository.get_run(rid)
     summary = c.get("/v1/runs", headers=AUTH).json()["runs"][0]
     assert summary["run_id"] == rid
-    for field in ["input", "engine_version", "engine_git_sha", "created_at", "usage",
+    for field in ["input", "protocol_version", "engine_version", "engine_git_sha", "created_at", "usage",
                   "cost_usd_est", "unpriced_units", "total_units", "done_units"]:
         assert summary[field] == saved[field]
     body = detail(c, rid)
