@@ -25,13 +25,14 @@ For signed recording uploads, keep the page open through upload and confirmation
 
 The button you used shows a spinner while the request is pending. The site gives ordinary API requests 30 seconds. A timeout after sending a request can leave its outcome unknown. Check **History** before retrying a timed-out launch.
 
-**History** loads the complete list of saved runs. **User** starts with **My runs** selected. Clear it to see everyone’s runs, or select individual creators. The filters offer values from the full list and the count at the bottom right shows how many runs match. The columns after the select box are Dataset, Engine, Engine version, Eval Type, Model, Tier, Effort, Status and User. Engine shows the saved protocol version when the run has one. Type in the search box and press Enter or the search button to search saved settings, names and descriptions. Use the filter button to show or hide the multi-select filters. Drag a header edge or use its arrow keys to resize a column within the fixed table width. On small screens the rows stack.
+**History** loads the complete list of saved runs. **User** starts with **My runs** selected. Clear it to see everyone’s runs, or select individual creators. The filters offer values from the full list and the count at the bottom right shows how many runs match. The columns after the select box are Name, User, Dataset, Engine, Type, Model and Status, followed by the row action menu. Engine shows the saved protocol and short commit SHA. Model stacks the model, tier and effort. Engine version, tier and effort each have a filter. Type in the search box and press Enter or the search button to search saved settings, names and descriptions. Use the filter button to show or hide the multi-select filters. Drag a header edge or use its arrow keys to resize a column within the fixed table width. On small screens the rows stack.
 
 | History action | Result |
 |---|---|
-| **Dataset** | Opens the run’s details. |
+| Run row | Click the row or focus it and press Enter to open its details. |
+| Row action menu | Opens the run or its comparison when results are available. Owners can also re-run, cancel active runs and delete finished runs when those actions are available. |
 | Select box | Picks any run you can compare or delete. A finished coding run needs completed units to be compared. A finished detection run can also be compared if it has failed units. |
-| **Compare** | Opens Compare for the selection. It is disabled, with the reason shown beside the button, unless every selected run has finished results and at most four are selected. |
+| **Compare** | Opens Compare for the selection. Compare and Delete are disabled when the selection is empty. Compare requires finished results and allows up to four runs. The toolbar explains an invalid selection. |
 | **Delete** | Queues deletion for your selected finished runs and retries your failed deletions. The dialog waits for confirmation from the backend. It identifies failed or unconfirmed deletions so you can retry a failure or check the outcome again. Confirmed deletions are removed from the selection. |
 
 Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.

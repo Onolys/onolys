@@ -15,9 +15,7 @@ fieldset { border: 1px solid var(--border); border-radius: var(--radius); backgr
 legend { font-weight: 600; padding: 0 .3rem; }
 label { display: grid; gap: .35rem; margin: .75rem 0; font-weight: 500; }
 label:has(> input[type=checkbox], > input[type=radio], > [role=checkbox], > [role=switch], > [role=radio]) { display: flex; align-items: center; gap: .6rem; font-weight: 400; margin: .5rem 0; }
-.choice-row { display: flex; gap: 2rem; }
 [role=alert] { border-left: 3px solid var(--destructive); background: var(--muted); color: var(--foreground); padding: .5rem 1rem; }
-.planned { font-size: 1.125rem; font-weight: 600; }
 blockquote { border-left: 2px solid var(--border); margin: .5rem 0 1rem 1.75rem; padding-left: .8rem; white-space: pre-wrap; }
 @media (max-width: 540px) { .eval-main { padding-left: .75rem; padding-right: .75rem; } }
 
@@ -25,15 +23,32 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; font-size
 summary { cursor: pointer; padding: .5rem 0; }
 [role=tablist] { margin: .5rem 0; }
 
-.configuration-row { margin: 1rem 0 1.5rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; align-items: start; }
-.configuration-row fieldset { height: 100%; }
+.new-run h1 { margin-bottom: .4rem; }
+.new-run form > fieldset { margin-block: .6rem; }
+.new-run fieldset { padding: .35rem .75rem .6rem; }
+.new-run label { gap: .25rem; margin-block: .35rem; }
+.new-run label:has(> [role=checkbox], > [role=radio]) { gap: .45rem; margin-block: .25rem; }
+.new-run .choice-row { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+.run-details-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; gap: .75rem; }
+.configuration-row { margin-block: .6rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
+.configuration-row fieldset { margin: 0; }
 .configuration-row label { overflow-wrap: anywhere; flex-wrap: nowrap; align-items: flex-start; }
-.dataset-source > div { display: grid; grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr); gap: 1rem; margin: .75rem 0; }
+.dataset-source > div { display: grid; grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr); gap: .6rem; margin: .3rem 0; }
 .dataset-source dt { font-weight: 650; }
 .dataset-source dd { margin: 0; overflow-wrap: anywhere; }
+.new-run .planned { margin-block: .4rem; font-weight: 600; }
+.new-run [type=submit] { margin-top: .4rem; }
 .new-run input[type=range] { appearance: none; width: 100%; flex-basis: 100%; height: .6rem; padding: 0; border: 0; border-radius: 1rem; background: linear-gradient(to right, var(--primary) 0%, var(--primary) var(--range-fill), var(--border) var(--range-fill), var(--border) 100%); }
 .new-run input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--primary); }
 .new-run input[type=range]::-moz-range-thumb { width: 1.2rem; height: 1.2rem; border: 0; border-radius: 50%; background: var(--primary); }
 @media (max-width: 1100px) { .configuration-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .configuration-row { grid-template-columns: 1fr; } .dataset-source > div { grid-template-columns: 1fr; gap: .2rem; } }
+@media (max-width: 600px) { .run-details-fields { grid-template-columns: 1fr; gap: 0; } .dataset-source > div { grid-template-columns: 1fr; gap: .2rem; } }
+}
+
+/* Override the shared touch-sized field and button utilities for precision pointers. */
+@media (pointer: fine) {
+  .new-run [data-slot=button] { min-height: 2rem; height: 2rem; }
+  .new-run [data-slot=input], .new-run [data-slot=select] { min-height: 2.125rem; padding-block: .25rem; }
+  .new-run [data-slot=input]::file-selector-button { min-height: 1.5rem; }
+  .new-run [data-slot=textarea] { min-height: 2.625rem; padding-block: .25rem; }
 }

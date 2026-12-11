@@ -1,14 +1,16 @@
+import { Ellipsis } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, Checkbox, DataTable, LINK, NOTE, SearchFilterBar, SlowStartNotice, useSearchFilter, type Column, type FilterColumn } from '@ds';
-import { CancellationNote, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
+import { Badge, Button, Checkbox, DataTable, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, NOTE, SearchFilterBar, SlowStartNotice, useSearchFilter, type Column, type FilterColumn } from '@ds';
+import { CancelRunDialog, CancellationNote, canCancelRun, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
 import { canCompareRun, inputName, PartialBadge, partialStatusText, runName } from '../run/RunStatus';
 import { canDeleteRun, DeleteRunsDialog, isDeleting } from '../run/DeleteRunsDialog';
 import { savedConfiguration } from '../run/RunConfigDialog';
 import './history.css';
-import { EvalLink, useEvalNavigate } from '../compare/CompareLink';
+import { useEvalNavigate } from '../compare/CompareLink';
 import { apiKey, runDirectoryKey, type RunDirectory } from '../queries';
 import { engineVersionLabel } from '../run/engineVersion';
+import { useRerun } from '../run/useRerun';
 import { MAX_COMPARE_COMBOS, POLL_MS, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
 import type { EvalApi, RunSummary } from '../api';
@@ -62,33 +64,118 @@ function HistoryStatus({ run }: { run: RunSummary }) {
   </>;
 }
 
-/** Render the History fields and give the Dataset cell the link to its run. */
-function dataColumns(users: ReadonlyMap<string, string>, onOpen?: (id: string) => void): Column<RunSummary>[] {
+declare const __EVAL_MODEL_LABELS__: Readonly<Record<string, string>>;
+
+/** Capitalize the first character without changing the rest of a saved setting. */
+function capitalize(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+/** Format the saved settings for display and search. */
+function modelLabels(combo: RunSummary['combo']) {
+  const tier = combo.tier ?? '';
+  const prefix = `${combo.model}-`;
+  const shortTier = tier.startsWith(prefix) ? tier.slice(prefix.length) : tier;
+  const tierLabel = combo.model === 'claude'
+    ? shortTier.replace(/^(opus|sonnet|haiku)-(\d+)-(\d+)$/, '$1-$2.$3')
+    : shortTier.replace(/^gpt-/, 'GPT-');
+  return {
+    model: Object.hasOwn(__EVAL_MODEL_LABELS__, combo.model) ? __EVAL_MODEL_LABELS__[combo.model] : combo.model,
+    tier: capitalize(tierLabel),
+    effort: capitalize(combo.effort ?? ''),
+  };
+}
+
+/** Show the commit prefix when the run recorded a SHA. */
+function shortEngineSha(run: RunSummary) {
+  return run.engine_git_sha ? `#${run.engine_git_sha.slice(0, 7)}` : '';
+}
+
+/** Stack the saved model settings and leave missing values blank. */
+function HistoryModel({ combo }: { combo: RunSummary['combo'] }) {
+  const { model, tier, effort } = modelLabels(combo);
+  return <span className="history-stack">
+    <span>{model}</span>
+    {tier && <span className={NOTE} title={combo.tier}>{tier}</span>}
+    {effort && <span className={NOTE}>{effort}</span>}
+  </span>;
+}
+
+/** Put the name and owner first and group the saved protocol and model settings. */
+function dataColumns(users: ReadonlyMap<string, string>): Column<RunSummary>[] {
   return [
-    { key: 'dataset', header: 'Dataset', width: '16%', value: inputName, render: run => <EvalLink className={`${LINK} history-dataset`} state={{ view: 'run', run: run.run_id }}
-      onClick={onOpen ? event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onOpen(run.run_id); } } : undefined}>
-      {inputName(run)}
-    </EvalLink> },
-    { key: 'engine', header: 'Engine', width: '10%', value: engineLabel },
-    { key: 'version', header: 'Engine version', width: '11%', value: run => engineVersionLabel(run.engine_version), render: run => <span className="flex flex-col" title={run.engine_git_sha}>
-      <span>{engineVersionLabel(run.engine_version)}</span><span className={NOTE}>{run.engine_git_sha.slice(0, 7)}</span>
+    { key: 'name', header: 'Name', width: '16%', value: run => run.name, render: run => run.name || '—' },
+    { key: 'user', header: 'User', width: '13%', value: run => run.can_manage ? run.created_by ?? 'My runs' : users.get(userKey(run)) },
+    { key: 'dataset', header: 'Dataset', width: '16%', value: inputName },
+    { key: 'engine', header: 'Engine', width: '15%', value: engineLabel, render: run => <span className="history-stack">
+      <span>{engineLabel(run)}</span>
+      {run.engine_git_sha && <span className={NOTE} title={run.engine_git_sha}>{shortEngineSha(run)}</span>}
     </span> },
-    { key: 'eval', header: 'Eval Type', width: '12%', value: run => run.engine },
-    { key: 'model', header: 'Model', width: '12%', value: run => run.combo.model },
-    { key: 'tier', header: 'Tier', width: '7%', value: run => run.combo.tier },
-    { key: 'effort', header: 'Effort', width: '7%', value: run => run.combo.effort },
-    { key: 'status', header: 'Status', width: '12%', value: run => statusLabel(run), render: run => <HistoryStatus run={run} /> },
-    { key: 'user', header: 'User', width: '9%', value: run => run.can_manage ? run.created_by ?? 'My runs' : users.get(userKey(run)) },
+    { key: 'eval', header: 'Type', width: '10%', value: run => run.engine },
+    { key: 'model', header: 'Model', width: '11%', value: run => run.combo.model, render: run => <HistoryModel combo={run.combo} /> },
+    { key: 'status', header: 'Status', width: '9%', value: run => statusLabel(run), render: run => <HistoryStatus run={run} /> },
   ];
+}
+
+/** Keep each saved setting independently filterable when multiple settings share a cell. */
+function filtersFor(columns: readonly Column<RunSummary>[], users: ReadonlyMap<string, string>): FilterColumn<RunSummary>[] {
+  return columns.filter(column => column.key !== 'name').flatMap<FilterColumn<RunSummary>>(column => {
+    const base = { key: column.key, label: column.header, value: column.value };
+    switch (column.key) {
+      case 'user': return [{ ...base, value: userKey, options: [...users.keys()], formatOption: key => users.get(key) ?? 'Unknown user' }];
+      case 'engine': return [base, { key: 'version', label: 'Engine version', value: run => engineVersionLabel(run.engine_version) }];
+      case 'model': return [base, { key: 'tier', label: 'Tier', value: run => run.combo.tier }, { key: 'effort', label: 'Effort', value: run => run.combo.effort }];
+      case 'status': return [{ ...base, value: run => run.status === 'deleting' ? statusLabel(run) : run.status }];
+      default: return [base];
+    }
+  });
+}
+
+type RunDialog = 'cancel' | 'delete';
+
+/** Offer shortcuts for this run and leave focus management to the opened dialog. */
+function RunActions({ run, onOpen, onCompare, onRerun, rerunPending, onDialog }: {
+  run: RunSummary;
+  onOpen: () => void;
+  onCompare: () => void;
+  onRerun: () => void;
+  rerunPending: boolean;
+  onDialog: (dialog: RunDialog, trigger: HTMLButtonElement | null) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openingDialog = useRef(false);
+  const openDialog = (dialog: RunDialog) => {
+    openingDialog.current = true;
+    onDialog(dialog, trigger.current);
+  };
+
+  return <DropdownMenu>
+    <DropdownMenuTrigger ref={trigger} className="history-action rounded-md hover:bg-accent focus-visible:ring-inset focus-visible:ring-offset-0" aria-label={`Actions for ${runName(run)}`}>
+      <Ellipsis className="size-4" aria-hidden="true" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" onClick={event => event.stopPropagation()} onCloseAutoFocus={event => {
+      if (openingDialog.current) { openingDialog.current = false; event.preventDefault(); }
+    }}>
+      <DropdownMenuItem onSelect={onOpen}>Open run</DropdownMenuItem>
+      {canCompareRun(run) && <DropdownMenuItem onSelect={onCompare}>Compare</DropdownMenuItem>}
+      {run.can_manage && <DropdownMenuItem disabled={rerunPending || run.status === 'deleting'} onSelect={onRerun}>Re-run</DropdownMenuItem>}
+      {run.can_manage && canCancelRun(run) && <DropdownMenuItem onSelect={() => openDialog('cancel')}>Cancel run</DropdownMenuItem>}
+      {canDeleteRun(run) && <DropdownMenuItem variant="destructive" onSelect={() => openDialog('delete')}>Delete</DropdownMenuItem>}
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
 /** Load the complete run directory, refresh active rows and offer selection for compare and delete. */
 export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) => void }) {
   const evalNavigate = useEvalNavigate();
+  const openRun = onOpen ?? (id => evalNavigate({ view: 'run', run: id }));
+  const rerun = useRerun(api, openRun);
   const queryClient = useQueryClient();
   const [retrying, setRetrying] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [toDelete, setToDelete] = useState<RunSummary[] | null>(null);
+  const [toCancel, setToCancel] = useState<RunSummary | null>(null);
+  const cancelTrigger = useRef<HTMLElement | null>(null);
   const deleteTrigger = useRef<HTMLElement | null>(null);
   const listKey = runDirectoryKey(api);
   const list = useQuery({
@@ -100,7 +187,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   });
   const runs = list.data?.runs ?? [];
   const users = userLabels(runs);
-  const historyColumns = dataColumns(users, onOpen);
+  const historyColumns = dataColumns(users);
   const patchRuns = (patch: (run: RunSummary) => RunSummary) => queryClient.setQueryData<RunDirectory>(listKey, previous => previous && { runs: previous.runs.map(patch) });
   // Run details reflect live counts and can restart a stalled worker. The first refresh waits one interval.
   const activeIds = JSON.stringify(runs.filter(isActiveRun).map(run => run.run_id));
@@ -130,22 +217,17 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     try { await Promise.all([list.error && list.refetch(), poll.error && poll.refetch()]); }
     finally { setRetrying(false); }
   };
-  const filterColumns: FilterColumn<RunSummary>[] = historyColumns.map(column => {
-    const base = { key: column.key, label: column.header, value: column.value };
-    if (column.key === 'status') return { ...base, value: run => run.status === 'deleting' ? statusLabel(run) : run.status };
-    if (column.key === 'user') return { ...base, value: userKey, options: [...users.keys()], formatOption: key => users.get(key) ?? 'Unknown user' };
-    return base;
-  });
-  const { query, setQuery, filterSpecs, visible } = useSearchFilter(runs, historyColumns, filterColumns, run => JSON.stringify(savedConfiguration(run)), { initialSelections: { user: [MY_RUNS] } });
+  const { query, setQuery, filterSpecs, visible } = useSearchFilter(runs, historyColumns, filtersFor(historyColumns, users),
+    run => [JSON.stringify(savedConfiguration(run)), engineVersionLabel(run.engine_version), shortEngineSha(run), ...Object.values(modelLabels(run.combo))].join(' '),
+    { initialSelections: { user: [MY_RUNS] } });
   // A run can be ticked when it can be compared or deleted. Compare and Delete then check the whole selection.
   const selectDisabled = (run: RunSummary) => canCompareRun(run) || canDeleteRun(run) ? undefined : isDeleting(run) ? 'Deletion in progress' : 'No finished results';
   const selectedRuns = runs.filter(run => selected.includes(run.run_id));
   const selectedRunIds = new Set(selectedRuns.map(run => run.run_id));
   const selection = selected.filter(id => selectedRunIds.has(id));
-  const compareReason = !selectedRuns.length ? 'Select runs to compare'
-    : !selectedRuns.every(canCompareRun) ? 'Some selected runs have no finished results'
+  const compareReason = !selectedRuns.every(canCompareRun) ? 'Some selected runs have no finished results'
     : selectedRuns.length > MAX_COMPARE_COMBOS ? `Compare up to ${MAX_COMPARE_COMBOS} runs` : undefined;
-  const deleteReason = !selectedRuns.length ? 'Select runs to delete' : !selectedRuns.every(canDeleteRun) ? 'Only your finished runs can be deleted' : undefined;
+  const deleteReason = !selectedRuns.every(canDeleteRun) ? 'Only your finished runs can be deleted' : undefined;
   const columns: Column<RunSummary>[] = [
     { key: 'select', header: '', srHeader: 'Select', width: '4%', compact: true, value: () => null, sortable: false, render: run => {
       const checked = selected.includes(run.run_id);
@@ -157,22 +239,31 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
         }} />;
     } },
     ...historyColumns,
+    { key: 'actions', header: '', srHeader: 'Actions', width: '6%', compact: true, value: () => null, sortable: false, render: run =>
+      <RunActions run={run} onOpen={() => openRun(run.run_id)} onCompare={() => evalNavigate({ view: 'compare', runs: [run.run_id] })}
+        onRerun={() => void rerun.rerun(run)} rerunPending={rerun.pending} onDialog={(dialog, trigger) => {
+          if (dialog === 'cancel') { cancelTrigger.current = trigger; setToCancel(run); }
+          else { deleteTrigger.current = trigger; setToDelete([run]); }
+        }} /> },
   ];
   return <section className="history"><h1>History</h1>
     <SearchFilterBar label="Search history" placeholder="Search saved settings, names, descriptions…" query={query} onSearch={setQuery} filters={filterSpecs} />
     {(error || retrying) && <div role="alert">{error}<Button pending={retrying} disabled={list.isFetching || poll.isFetching} onClick={() => void retryHistory()}>Retry history</Button></div>}
+    {rerun.error && <p role="alert">{rerun.error}</p>}
     {list.data && <>
       {runs.length > 0 && <div className="history-compare">
-        <Button type="button" disabled={Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate({ view: 'compare', runs: selection })}>Compare</Button>
+        <Button type="button" size="xs" className="history-action" disabled={!selection.length || Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate({ view: 'compare', runs: selection })}>Compare</Button>
         {compareReason && <span id="history-compare-reason" className="text-xs text-muted-foreground">{compareReason}</span>}
-        <Button type="button" variant="outline" disabled={Boolean(deleteReason)} title={deleteReason} aria-describedby={deleteReason ? 'history-delete-reason' : undefined} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
+        <Button type="button" size="xs" className="history-action" variant="outline" disabled={!selection.length || Boolean(deleteReason)} title={deleteReason} aria-describedby={deleteReason ? 'history-delete-reason' : undefined} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
         {deleteReason && <span id="history-delete-reason" className="text-xs text-muted-foreground">{deleteReason}</span>}
         <span className={NOTE} aria-live="polite">{selection.length} selected</span>
       </div>}
-      <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={run => run.run_id} ariaLabel="Run history"
+      <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={run => run.run_id} onRowClick={run => openRun(run.run_id)} ariaLabel="Run history"
         empty={runs.length ? "No runs match these filters." : "No saved runs yet."} footer={<span aria-live="polite">{visible.length} {visible.length === 1 ? 'run' : 'runs'}</span>} />
     </>}
     {list.isPending && !error && <p role="status">Loading history…</p>}<SlowStartNotice pending={list.isPending && !error} />
+    <CancelRunDialog api={api} run={toCancel} returnFocus={cancelTrigger} onClose={() => setToCancel(null)}
+      onUpdated={fresh => patchRuns(old => old.run_id === fresh.run_id ? mergeRunStatus(old, fresh) : old)} />
     <DeleteRunsDialog api={api} runs={toDelete} returnFocus={deleteTrigger} onClose={() => setToDelete(null)} onDeleted={ids => setSelected(previous => previous.filter(id => !ids.includes(id)))} />
   </section>;
 }

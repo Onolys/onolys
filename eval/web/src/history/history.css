@@ -1,18 +1,23 @@
 @layer components {
 .history { min-width: 0; overflow-wrap: anywhere; }
 .history-compare { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.history-stack > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .history-select[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
 }
 /* Keep history-specific overrides with the shared table's unlayered styles. */
 .history .ui-th-label { white-space: normal; }
-.history .ui-data-table td[data-label="Dataset"] { position: relative; }
-.history-dataset { display: block; overflow: hidden; text-overflow: ellipsis; }
-.history-dataset::after { content: ""; position: absolute; inset: 0; }
-.history-dataset:focus-visible { outline-offset: -2px; }
+.history .ui-data-table tbody tr[tabindex]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.history .ui-data-table tbody td:last-child:not([colspan]) .ui-cell { text-align: end; }
+.history .ui-table td[data-label="Engine"] .history-stack > :first-child { white-space: normal; }
+@media (pointer: fine) {
+  .history .history-action { height: 2rem; min-height: 2rem; min-width: 2rem; }
+}
 .history .ui-table [data-slot=badge],
 .history .ui-table td[data-label="Status"] .ui-cell { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .history .ui-table thead { display: block; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .history .ui-table thead tr { display: flex; flex-wrap: wrap; width: auto; }
   .history .ui-table th[aria-sort] { flex: 0 1 max-content; }
+  .history .ui-table tbody td[data-label=""]:last-child:not([colspan]) { display: flex; justify-content: flex-end; }
+  .history .ui-table tbody td[data-label=""]:last-child .ui-table-cell-label { display: none; }
 }
