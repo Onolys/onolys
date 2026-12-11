@@ -5,6 +5,10 @@
 }
 /* Keep history-specific overrides with the shared table's unlayered styles. */
 .history .ui-th-label { white-space: normal; }
+.history .ui-data-table td[data-label="Dataset"] { position: relative; }
+.history-dataset { display: block; overflow: hidden; text-overflow: ellipsis; }
+.history-dataset::after { content: ""; position: absolute; inset: 0; }
+.history-dataset:focus-visible { outline-offset: -2px; }
 .history .ui-table [data-slot=badge],
 .history .ui-table td[data-label="Status"] .ui-cell { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) {

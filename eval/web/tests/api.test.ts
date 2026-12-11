@@ -60,11 +60,7 @@ it('uses encoded saved-run, cancel, output and rerun endpoints with abort signal
   expect((fetcher.mock.calls[4][0] as Request).method).toBe('POST');
 });
 
-it('retains HTTP status and pages history using the opaque cursor', async () => {
-  const fetcher = vi.fn<typeof fetch>(async () => new Response('{}'));
-  const api = createEvalApi('', fetcher); const signal = new AbortController().signal;
-  await api.runs(signal, 'opaque/+=');
-  expect(requestPath(fetcher.mock.calls[0])).toBe('/v1/runs?cursor=opaque%2F%2B%3D');
+it('retains the HTTP status when a saved run is unavailable', async () => {
   const missing = createEvalApi('', vi.fn().mockResolvedValue(new Response('{}', { status: 404 })));
   await expect(missing.run('gone')).rejects.toMatchObject({ status: 404 });
 });

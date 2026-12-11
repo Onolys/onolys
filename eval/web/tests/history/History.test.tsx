@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { currentLocation, render } from 'tests/helpers/testRender';
-import { optionsFixture } from 'tests/helpers/testOptions';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History } from '@/history/History';
@@ -10,7 +9,7 @@ import { createEvalApi, type EvalApi, type RunDetail, type RunSummary } from '@/
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
 const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error_code: null };
-const summary = (): RunSummary => ({ can_manage: true, error_code: null, run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', task: 'coding', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
+const summary = (): RunSummary => ({ can_manage: true, created_by: 'owner', creator_key: 'private-digest', protocol_version: '4.2.1', error_code: null, run_id: 'r1', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', task: 'coding', engine: 'miti', combo, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 3, total_units: 4, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: .012, unpriced_units: 1, engine_version: 5, engine_git_sha: 'abc123', eval_git_sha: 'eval-sha' });
 const detail = (status: RunDetail['status'] = 'done'): RunDetail => ({ ...summary(), status, units: [{ ...unitMetadata, unit_id: 'u1', session_id: 's1', engine: 'miti', repeat: 0, status: 'done', stage: 'saved' }, { ...unitMetadata, unit_id: 'u3', session_id: 's1', engine: 'miti', repeat: 2, status: 'failed', error_code: 'internal_error' }] });
 
 function renderRunView({
@@ -101,7 +100,7 @@ it('refreshes terminal cancellation details before stopping polling', async () =
   expect(cancel).toHaveBeenCalledWith('r1');
   expect(run).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('status', { name: 'Run status' }).textContent).toBe('Cancelled0 of 4 done1 failed2 cancelled');
-  expect(unitRow().getAttribute('tabindex')).toBeNull();
+  expect(unitRow().getAttribute('tabindex')).toBe('0');
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
   expect(run).toHaveBeenCalledTimes(2);
 });
@@ -113,7 +112,7 @@ it('keeps polling after cancellation while in-flight work runs, then shows final
   const cancel = vi.fn().mockResolvedValue({ run_id: 'r1', status: 'running' });
   renderRunView({ run, cancel });
   await act(async () => {});
-  expect(unitRow().getAttribute('tabindex')).toBeNull();
+  expect(unitRow().getAttribute('tabindex')).toBe('0');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel run' }));
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel run' }));
   await act(async () => {});
@@ -174,17 +173,6 @@ it('shows the cancelling note and hides Cancel when the run summary says cancel_
   expect(screen.getByText('Cancelled — runs already in progress will finish; no new runs start.')).toBeTruthy();
   expect(screen.getByText('Cancelling')).toBeTruthy();
 });
-it('history loads more using the server cursor, retains rows on failure and retries that page', async () => {
-  const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'page2' }).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: null });
-  renderHistory({ runs });
-  await screen.findByText('saved');
-  fireEvent.click(screen.getByRole('button', { name: 'Load more' })); await screen.findByText('offline');
-  expect(screen.getAllByText('saved')).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Retry history' })); await act(async () => {});
-  expect(screen.getAllByText('saved')).toHaveLength(2); expect(screen.getByText('2 runs')).toBeTruthy();
-  expect(runs.mock.calls[1][1]).toBe('page2'); expect(runs.mock.calls[2][1]).toBe('page2');
-  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
-});
 it('stops polling a structured HTTP 404 until an explicit retry', async () => {
   vi.useFakeTimers(); const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{"error":{"code":"not_found","message":"Resource not found."}}', { status: 404 }));
   renderRunView({ ...createEvalApi('', fetcher), runId: 'missing' }); await act(async () => {});
@@ -193,16 +181,16 @@ it('stops polling a structured HTTP 404 until an explicit retry', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Retry run status' })); await act(async () => {}); expect(fetcher).toHaveBeenCalledTimes(2);
 });
 it('aborts stale history requests on API change and ignores late results', async () => {
-  let resolve!: (value: { runs: RunSummary[]; next_cursor: null }) => void;
+  let resolve!: (value: { runs: RunSummary[] }) => void;
   const old = { ...historyApi(), runs: vi.fn().mockImplementation(() => new Promise(r => { resolve = r; })) };
-  const view = render(<History api={old} onOpen={vi.fn()} />);
-  const fresh = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), run_id: 'fresh' }], next_cursor: null }) };
-  view.rerender(<History api={fresh} onOpen={vi.fn()} />); await screen.findByText('saved');
+  const view = render(<History api={old} />);
+  const fresh = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), run_id: 'fresh' }] }) };
+  view.rerender(<History api={fresh} />); await screen.findByText('saved');
   expect(old.runs.mock.calls[0][0].aborted).toBe(true);
-  await act(async () => { resolve({ runs: [summary()], next_cursor: null }); }); expect(screen.getAllByText('saved')).toHaveLength(1);
-  fireEvent.click(screen.getByText('saved')); expect(currentLocation()).toBe('/?view=compare&runs=fresh');
+  await act(async () => { resolve({ runs: [summary()] }); }); expect(screen.getAllByText('saved')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('link', { name: 'saved' })); expect(currentLocation()).toBe('/?run=fresh');
 });
-it('shows the engine version and short SHA with the full SHA as hover text, and clicking it still opens the run', async () => {
+it('shows the engine version and short SHA with the full SHA as hover text and leaves it inert', async () => {
  const sha = 'abcdef0123456789abcdef0123456789abcdef01';
  const onOpen = vi.fn();
  render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status: 'running' as const, engine_git_sha: sha }] }) }} onOpen={onOpen} />);
@@ -212,7 +200,7 @@ it('shows the engine version and short SHA with the full SHA as hover text, and 
  expect(cell?.querySelector('button')).toBeNull();
  expect(version.closest('[title]')?.getAttribute('title')).toBe(sha);
  fireEvent.click(version);
- expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1');
+ expect(onOpen).not.toHaveBeenCalled();
 });
 
 it('offers the base run status in the Status filter, not the long partial label, and matches on it', async () => {
@@ -224,14 +212,14 @@ it('offers the base run status in the Status filter, not the long partial label,
  expect(screen.getByText('1 run')).toBeTruthy(); expect(screen.getByRole('checkbox', { name: 'Select part' })).toBeTruthy(); expect(screen.queryByRole('checkbox', { name: 'Select saved' })).toBeNull();
 });
 
-it('history searches the complete saved configuration across cursor pages without fetching details', async () => {
+it('history searches the complete saved configuration for every returned run without fetching details', async () => {
  const remote = { ...summary(), run_id: 'remote', name: 'Evening', description: 'Rare metadata', combo: { model: 'gemini', tier: 'pro', effort: 'high' }, combo_key: 'gemini/pro/high', eval_git_sha: 'different-eval-sha' };
- const api = { ...historyApi(), runs: vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'tail' }).mockResolvedValueOnce({ runs: [remote] }), run: vi.fn() };
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary(), remote] }), run: vi.fn() };
  render(<History api={api} onOpen={vi.fn()} />);
- await screen.findByText('saved');
+ await screen.findByText('2 runs');
  searchFor('RARE METADATA');
  await screen.findByRole('checkbox', { name: 'Select Evening' });
- expect(api.runs.mock.calls[1][1]).toBe('tail'); expect(api.run).not.toHaveBeenCalled();
+ expect(api.runs).toHaveBeenCalledTimes(1); expect(api.run).not.toHaveBeenCalled();
  expect(screen.getByText('1 run')).toBeTruthy();
  searchFor('different-eval-sha');
  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
@@ -252,13 +240,13 @@ it('search runs on Enter and on the search button, not while typing', async () =
  expect(screen.queryByText('second')).toBeNull(); expect(screen.getByText('saved')).toBeTruthy();
  expect(screen.queryByText('Search history')).toBeNull();
 });
-it('keeps the filters closed until the filter button is clicked and offers Engine, Engine version, Dataset, Eval, Model, Tier, Effort and Status in order', async () => {
+it('keeps the filters closed until the filter button is clicked and offers Dataset, Engine, Engine version, Eval Type, Model, Tier, Effort, Status and User in order', async () => {
  renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }) });
  await screen.findByText('saved');
  expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
  fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
  const group = screen.getByRole('group', { name: 'Filters' });
- expect(within(group).getAllByRole('button').map(button => button.textContent)).toEqual(['Engine', 'Engine version', 'Dataset', 'Eval', 'Model', 'Tier', 'Effort', 'Status']);
+ expect(within(group).getAllByRole('button').map(button => button.textContent)).toEqual(['Dataset', 'Engine', 'Engine version', 'Eval Type', 'Model', 'Tier', 'Effort', 'Status', 'User 1']);
  expect(screen.queryByLabelText('Date from')).toBeNull(); expect(screen.queryByRole('textbox', { name: /Filter/ })).toBeNull();
  fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
  expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
@@ -281,31 +269,31 @@ it('multi-select filters combine options with OR within a filter and AND across 
  pickFilter('Model', 'gemini');
  expect(screen.getByText('2 runs')).toBeTruthy();
 });
-it('opens the run result page when the whole row is clicked or activated by keyboard, but not from the select checkbox', async () => {
+it('opens Run details from the Dataset link and keeps other cells and the row inert', async () => {
  const onOpen = vi.fn();
- render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary(), { ...summary(), run_id: 'r2', name: 'Second', status: 'running' as const }] }) }} onOpen={onOpen} />);
- const row = (await screen.findAllByRole('row'))[1];
- expect(row.className).toContain('cursor-pointer'); expect(row.getAttribute('tabindex')).toBe('0');
- fireEvent.click(within(row).getByText('saved'));
- expect(currentLocation()).toBe('/?view=compare&runs=r1');
- fireEvent.click(within(screen.getAllByRole('row')[2]).getByText('running'));
- expect(onOpen).toHaveBeenCalledExactlyOnceWith('r2');
- onOpen.mockClear();
- fireEvent.keyDown(screen.getAllByRole('row')[2], { key: 'Enter' }); expect(onOpen).toHaveBeenCalledExactlyOnceWith('r2');
- onOpen.mockClear();
+ render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} onOpen={onOpen} />);
+ const dataset = await screen.findByRole('link', { name: 'saved' });
+ const row = dataset.closest('tr')!;
+ expect(row.getAttribute('tabindex')).toBeNull();
+ fireEvent.click(within(row).getByText('done'));
+ fireEvent.keyDown(row, { key: 'Enter' });
+ expect(onOpen).not.toHaveBeenCalled();
+ fireEvent.click(dataset);
+ expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1');
+ dataset.focus();
+ expect(document.activeElement).toBe(dataset);
+ expect(dataset.getAttribute('href')).toBe('/?run=r1');
  const select = screen.getByRole('checkbox', { name: 'Select saved' });
- fireEvent.click(select); fireEvent.keyDown(select, { key: ' ' });
- expect(onOpen).not.toHaveBeenCalled(); expect(screen.getByText('1 selected')).toBeTruthy();
- expect(screen.queryByRole('link', { name: 'saved' })).toBeNull();
+ fireEvent.click(select);
+ expect(onOpen).toHaveBeenCalledTimes(1);
+ expect(screen.getByText('1 selected')).toBeTruthy();
 });
-it('shows the columns in order, with plain dataset text and none of the removed ones', async () => {
+it('shows Dataset first and preserves the remaining History columns', async () => {
  renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }) });
- await screen.findByText('saved');
- expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Select', 'Engine', 'Engine version', 'Dataset', 'Eval type', 'Model', 'Tier', 'Effort', 'Status']);
- const cells = within(screen.getByText('saved').closest('tr')!).getAllByRole('cell').map(cell => cell.textContent);
- expect(cells[1]).toBe('MITI 4.2.1'); expect(cells.slice(2, 4)).toEqual(['engine-v5abc123', 'saved']);
- expect(cells.slice(4)).toEqual(['miti', 'claude', 'sonnet', 'low', 'done']);
- expect(screen.getByText('saved').closest('a')).toBeNull();
+ const dataset = await screen.findByRole('link', { name: 'saved' });
+ expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Select', 'Dataset', 'Engine', 'Engine version', 'Eval Type', 'Model', 'Tier', 'Effort', 'Status', 'User']);
+ const cells = within(dataset.closest('tr')!).getAllByRole('cell').map(cell => cell.textContent);
+ expect(cells.slice(1)).toEqual(['saved', 'MITI 4.2.1', 'engine-v5abc123', 'miti', 'claude', 'sonnet', 'low', 'done', 'owner']);
  for (const gone of ['Date', 'Sessions', 'Failures', 'Cost', 'Settings', 'Actions']) expect(screen.queryByRole('columnheader', { name: gone })).toBeNull();
  expect(screen.queryByRole('button', { name: /Actions for/ })).toBeNull();
  expect(screen.queryByText(/saved runs searched/)).toBeNull();
@@ -314,7 +302,7 @@ it('resizes the history columns and keeps a resize handle on each header', async
  renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [summary()] }) });
  await screen.findByText('saved');
  const dataset = screen.getByRole('columnheader', { name: 'Dataset' });
- expect(screen.getAllByRole('separator')).toHaveLength(9);
+ expect(screen.getAllByRole('separator')).toHaveLength(10);
  const before = parseFloat(dataset.style.width);
  fireEvent.keyDown(within(dataset).getByRole('separator'), { key: 'ArrowRight' });
  expect(parseFloat(dataset.style.width)).toBeGreaterThan(before);
@@ -328,22 +316,19 @@ it('detail names runs and labels unit configuration and repeated attempts in a c
  expect(screen.queryByText('Saved configuration and versions', { selector: 'summary' })).toBeNull();
 });
 
-it('a keyboard sort loads all history pages and orders the rows', async () => {
- const runs = vi.fn().mockResolvedValueOnce({ runs: [{ ...summary(), combo: { model: 'zeta', tier: 'sonnet', effort: 'low' } }], next_cursor: 'p2' })
-   .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2', combo: { model: 'alpha', tier: 'sonnet', effort: 'low' } }] });
+it('a keyboard sort orders all returned runs without extra requests', async () => {
+ const runs = vi.fn().mockResolvedValue({ runs: [{ ...summary(), combo: { model: 'zeta', tier: 'sonnet', effort: 'low' } }, { ...summary(), run_id: 'r2', combo: { model: 'alpha', tier: 'sonnet', effort: 'low' } }] });
  render(<History api={{ ...historyApi(), runs }} />);
  const model = await screen.findByRole('columnheader', { name: 'Model' });
  fireEvent.keyDown(model, { key: 'Enter' });
- await screen.findByText('2 runs');
  const ordered = () => screen.getAllByRole('row').slice(1).map(row => within(row).getByText(/^(alpha|zeta)$/).textContent);
  expect(ordered()).toEqual(['alpha', 'zeta']);
  fireEvent.keyDown(model, { key: ' ' });
  expect(ordered()).toEqual(['zeta', 'alpha']);
+ expect(runs).toHaveBeenCalledTimes(1);
 });
 function historyApi() {
- const options = optionsFixture();
- options.engines[0].version = '4.2.1';
- return { ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(options) };
+ return { ...createEvalApi('', vi.fn()), options: vi.fn() };
 }
 
 function renderHistory(api: Partial<EvalApi>) {
@@ -360,32 +345,35 @@ function pickFilter(filter: string, option: string) {
  if (!screen.queryByRole('menuitemcheckbox', { name: option })) fireEvent.keyDown(screen.getByRole('button', { name: new RegExp(`^${filter}( \\d+)?$`) }), { key: 'Enter' });
  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: option }));
 }
-it('automatically drains every history page for a filter and aborts the active page on unmount', async () => {
- let pageSignal: AbortSignal | undefined;
- const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'p2' })
-   .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: 'p3' })
-   .mockImplementationOnce((signal: AbortSignal) => { pageSignal = signal; return new Promise(() => {}); });
- const view = renderHistory({ runs });
- await screen.findByText('saved');
- pickFilter('Status', 'done');
- await screen.findByText('Loading full history for search, filters and sorting…');
- await waitFor(() => expect(runs).toHaveBeenCalledTimes(3));
- expect(runs.mock.calls.map(call => call[1])).toEqual([undefined, 'p2', 'p3']);
- view.unmount(); expect(pageSignal?.aborted).toBe(true);
-});
-it('full-history search keeps partial rows on a failed page and retries the same cursor', async () => {
- const runs = vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'p2' })
-   .mockRejectedValueOnce(new Error('Page unavailable'))
-   .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2' }], next_cursor: null });
+it('includes late directory entries and other creators in filter choices and count', async () => {
+ const firstRuns = Array.from({ length: 101 }, (_, i) => ({ ...summary(), run_id: `r${i}`, name: `Mine ${i}` }));
+ const rows = [...firstRuns, { ...summary(), run_id: 'external', name: 'Other run', can_manage: false, created_by: 'sam', creator_key: 'opaque-a', combo: { model: 'unique', tier: 'pro', effort: 'low' } },
+  { ...summary(), run_id: 'same-name', name: 'Another run', can_manage: false, created_by: 'sam', creator_key: 'opaque-b' }];
+ const runs = vi.fn().mockResolvedValue({ runs: rows });
  renderHistory({ runs });
- await screen.findByText('saved');
- searchFor('saved');
- expect((await screen.findByRole('alert')).textContent).toContain('Results are incomplete');
- expect(screen.getAllByText('saved')).toHaveLength(1);
- fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
- await screen.findByText('2 runs');
- expect(screen.getAllByText('saved')).toHaveLength(2);
- expect(runs.mock.calls.map(call => call[1])).toEqual([undefined, 'p2', 'p2']);
+ await screen.findByText('101 runs');
+ expect(screen.queryByRole('checkbox', { name: 'Select Other run' })).toBeNull();
+ pickFilter('Model', 'unique');
+ expect(screen.getByText('0 runs')).toBeTruthy();
+ pickFilter('User', 'sam (1)');
+ expect(screen.getByRole('checkbox', { name: 'Select Other run' })).toBeTruthy();
+ pickFilter('User', 'My runs');
+ expect(screen.getByText('1 run')).toBeTruthy();
+ pickFilter('Model', 'unique');
+ expect(screen.queryByRole('checkbox', { name: 'Select Another run' })).toBeNull();
+ pickFilter('User', 'sam (1)');
+ expect(screen.getByText('103 runs')).toBeTruthy();
+ expect(screen.getByRole('checkbox', { name: 'Select Another run' })).toBeTruthy();
+ expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+ expect(runs).toHaveBeenCalledTimes(1);
+});
+it('keeps the My runs option selected when the signed-in user owns zero runs', async () => {
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), can_manage: false, created_by: 'Other user', creator_key: 'opaque-key' }] }) });
+ await screen.findByText('0 runs');
+ pickFilter('User', 'My runs');
+ expect(screen.getByText('1 run')).toBeTruthy();
+ expect(screen.getByRole('link', { name: 'saved' })).toBeTruthy();
+ expect(document.body.textContent).not.toContain('opaque-key');
 });
 it('config omits private run references and offers manual copying on clipboard failure', async () => {
  const run = { ...detail(), output_ref: 'private-storage-location', description: '<script>unsafe</script>' };
@@ -475,59 +463,44 @@ it('compares up to four finished runs and lets Compare validate session identity
  }
 });
 
-it.each([
- ['done', 3, true], ['partial', 1, true], ['cancelled', 1, true], ['cancelled', 0, false],
- ['failed', 0, false], ['queued', 0, false], ['running', 1, false], ['deleting', 1, false],
-] as const)('opens %s (%i done) at the appropriate destination', async (status, done_units, compare) => {
- const onOpen = vi.fn();
- const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status, done_units }] }) };
- render(<History api={api} onOpen={onOpen} />);
- fireEvent.click(await screen.findByText('saved'));
- if (compare) {
-  const params = new URLSearchParams(currentLocation().split('?')[1]);
-  expect(params.get('view')).toBe('compare'); expect(params.get('runs')).toBe('r1');
-  expect(params.has('run')).toBe(false); expect(params.has('launch')).toBe(false);
-  expect(onOpen).not.toHaveBeenCalled();
- } else {
-  expect(onOpen).toHaveBeenCalledExactlyOnceWith('r1'); expect(currentLocation()).toBe('/');
- }
+it.each(['done', 'partial', 'cancelled', 'failed', 'queued', 'running', 'deleting'] as const)('opens Run details directly from Dataset for a %s run', async status => {
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status }] }) };
+ render(<History api={api} />);
+ const link = await screen.findByRole('link', { name: 'saved' });
+ fireEvent.click(link);
+ const params = new URLSearchParams(currentLocation().split('?')[1]);
+ expect(params.get('run')).toBe('r1');
+ expect(params.has('runs')).toBe(false);
 });
 
-it('retries history and catalog failures through the History error state', async () => {
+it('retries a failed directory request without loading the options catalog', async () => {
   const runs = vi.fn().mockRejectedValueOnce(new Error('History unavailable')).mockResolvedValue({ runs: [summary()] });
-  const options = vi.fn().mockRejectedValueOnce(new Error('Options unavailable')).mockResolvedValue(optionsFixture());
-  render(<History api={{ ...historyApi(), runs, options }} />);
+  const api = { ...historyApi(), runs };
+  render(<History api={api} />);
   expect(await screen.findByText('History unavailable')).toBeTruthy();
-  expect(options).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
-  expect(await screen.findByText('Options unavailable')).toBeTruthy();
-  expect(screen.queryByRole('table', { name: 'Run history' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
-  expect(await screen.findByText('saved')).toBeTruthy();
+  expect(await screen.findByRole('link', { name: 'saved' })).toBeTruthy();
   expect(screen.getByText('1 run')).toBeTruthy();
   expect(runs).toHaveBeenCalledTimes(2);
-  expect(options).toHaveBeenCalledTimes(2);
+  expect(api.options).not.toHaveBeenCalled();
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('maps Engine to the protocol of the run engine and Eval type to the run engine itself', async () => {
+it('uses saved versions and makes detection and missing protocol versions filterable', async () => {
   const runs = [
     { ...summary(), run_id: 'c1' },
-    { ...summary(), run_id: 'j1', engine: 'miti-jev' },
-    { ...summary(), run_id: 'd1', task: 'clinician_detection' as const, engine: 'clinician-detect' },
+    { ...summary(), run_id: 'j1', protocol_version: null, engine: 'miti-jev' },
+    { ...summary(), run_id: 'd1', protocol_version: null, task: 'clinician_detection' as const, engine: 'clinician-detect' },
   ];
-  const catalog = optionsFixture(['miti', 'miti-jev']);
-  catalog.engines.forEach(engine => { engine.version = '4.2.1'; });
-  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs }), options: vi.fn().mockResolvedValue(catalog) };
+  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs }) };
   render(<History api={api} />);
   await screen.findByText('3 runs');
-  const rowOf = (id: string) => screen.getAllByRole('row').slice(1)[['c1', 'j1', 'd1'].indexOf(id)];
-  expect(within(rowOf('c1')).getAllByRole('cell').slice(1, 5).map(cell => cell.textContent)).toEqual(['MITI 4.2.1', 'engine-v5abc123', 'saved', 'miti']);
-  expect(within(rowOf('j1')).getAllByRole('cell')[1].textContent).toBe('MITI 4.2.1');
-  expect(within(rowOf('j1')).getAllByRole('cell')[4].textContent).toBe('miti-jev');
-  expect(within(rowOf('d1')).getAllByRole('cell')[1].textContent).toBe('—');
-  expect(within(rowOf('d1')).getAllByRole('cell')[4].textContent).toBe('clinician-detect');
-  pickFilter('Eval', 'clinician-detect');
+  const engines = screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[2].textContent);
+  expect(engines).toEqual(['MITI 4.2.1', 'Unknown version', 'Clinician detection']);
+  pickFilter('Engine', 'Unknown version');
+  expect(screen.getByText('1 run')).toBeTruthy();
+  pickFilter('Engine', 'Unknown version');
+  pickFilter('Eval Type', 'clinician-detect');
   expect(screen.getByText('1 run')).toBeTruthy();
   expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['clinician-detect', 'miti', 'miti-jev']);
 });
@@ -541,12 +514,18 @@ it('opens and selects terminal detection failures while active detection stays i
   render(<History api={api} onOpen={onOpen} />);
   const failedSelect = await screen.findByRole('checkbox', { name: 'Select Failed detection' });
   const activeSelect = screen.getByRole('checkbox', { name: 'Select Active detection' });
-  fireEvent.click(failedSelect.closest('tr')!.querySelectorAll('td')[3]);
-  expect(currentLocation()).toContain('view=compare');
-  fireEvent.click(activeSelect.closest('tr')!.querySelectorAll('td')[3]);
-  expect(onOpen).toHaveBeenCalledExactlyOnceWith('active-detection');
+  fireEvent.click(within(failedSelect.closest('tr')!).getByRole('link'));
+  fireEvent.click(within(activeSelect.closest('tr')!).getByRole('link'));
+  expect(onOpen.mock.calls).toEqual([['failed-detection'], ['active-detection']]);
   expect(activeSelect.getAttribute('aria-disabled')).toBe('true');
   fireEvent.click(failedSelect);
   fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
   expect(currentLocation()).toContain('runs=failed-detection');
+});
+
+
+it('shows a zero footer after an empty directory loads', async () => {
+ renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [] }) });
+ await screen.findByText('0 runs');
+ expect(screen.getByText('No saved runs yet.')).toBeTruthy();
 });

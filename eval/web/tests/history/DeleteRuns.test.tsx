@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { currentLocation, render } from 'tests/helpers/testRender';
-import { optionsFixture } from 'tests/helpers/testOptions';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History } from '@/history/History';
 import { RunView } from '@/run/RunView';
@@ -14,16 +13,23 @@ const detail = (patch: Partial<RunDetail> = {}): RunDetail => ({ ...run('r1'), u
 
 /** Render History with the given rows and a deleteRun mock that succeeds unless overridden. */
 function renderHistory(rows: RunSummary[], deleteRun: EvalApi['deleteRun'] = vi.fn().mockResolvedValue({ run_id: 'x', status: 'deleting' })) {
-  const options = optionsFixture();
-  options.engines[0].version = '4.2.1';
   const runs = vi.fn().mockResolvedValue({ runs: rows });
-  const api = { ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(options), runs, deleteRun };
+  const api = { ...createEvalApi('', vi.fn()), runs, deleteRun };
   render(<History api={api} onOpen={vi.fn()} />);
   return { api, runs, deleteRun };
 }
 const select = (name: string) => screen.getByRole('checkbox', { name: `Select ${name}` });
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const dialog = () => screen.getByRole('alertdialog');
+
+/** Clear the default ownership filter so shared runs are available in these cases. */
+function showEveryone() {
+  fireEvent.click(button('Filters'));
+  fireEvent.keyDown(button('User 1'), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'My runs' }));
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+}
+
 
 it('disables Delete and Compare while nothing is selected', async () => {
   renderHistory([run('a')]);
@@ -50,6 +56,7 @@ it('lets users select a run they cannot compare when they can delete it, and kee
 it('keeps Delete disabled when a selected run is not owned, but still lets it be compared', async () => {
   renderHistory([run('mine'), run('shared', { can_manage: false })]);
   await screen.findByRole('checkbox', { name: 'Select mine' });
+  showEveryone();
   fireEvent.click(select('mine')); fireEvent.click(select('shared'));
   expect(button('Compare').disabled).toBe(false);
   expect(button('Delete').disabled).toBe(true);
@@ -60,6 +67,7 @@ it('keeps Delete disabled when a selected run is not owned, but still lets it be
 it('does not offer selection for runs that are neither comparable nor deletable', async () => {
   renderHistory([run('active', { status: 'running' }), run('theirs', { can_manage: false, status: 'failed', done_units: 0 })]);
   await screen.findByRole('checkbox', { name: 'Select active' });
+  showEveryone();
   expect(select('active').getAttribute('aria-disabled')).toBe('true');
   expect(select('theirs').getAttribute('aria-disabled')).toBe('true');
 });

@@ -4,16 +4,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RunUnit } from '@/api';
 import { unitLogsUrl } from '@/run/logsUrl';
-import { UnitErrorDialog } from '@/run/UnitErrorDialog';
+import { UnitDetailsDialog } from '@/run/UnitDetailsDialog';
 
 afterEach(cleanup);
 const combo = { model: 'claude', tier: 'sonnet', effort: 'low' };
 const unitMetadata = { combo, combo_key: 'claude/sonnet/low', repeat: 0, error_code: null };
 const unit = (patch: Partial<RunUnit> = {}): RunUnit => ({ ...unitMetadata, unit_id: 'abc123', session_id: 's1', engine: 'miti', status: 'failed', stage: 'coding', error_code: 'invalid_parameters', ...patch });
-const show = (u = unit(), onOpenChange = vi.fn(), returnFocus = createRef<HTMLElement>()) => render(<UnitErrorDialog unit={u} open onOpenChange={onOpenChange} returnFocus={returnFocus} />);
+const show = (u = unit(), onOpenChange = vi.fn(), returnFocus = createRef<HTMLElement>()) => render(<UnitDetailsDialog attempt="1 / 1" unit={u} open onOpenChange={onOpenChange} returnFocus={returnFocus} />);
 
 it('is closed when open is false and renders no trigger button of its own', () => {
-  render(<UnitErrorDialog unit={unit()} open={false} onOpenChange={vi.fn()} returnFocus={createRef()} />);
+  render(<UnitDetailsDialog attempt="1 / 1" unit={unit()} open={false} onOpenChange={vi.fn()} returnFocus={createRef()} />);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
 });
@@ -70,7 +70,7 @@ it('Escape asks the parent to close it, and focus returns to the given element',
   const { rerender } = show(unit(), onOpenChange, { current: target });
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   expect(onOpenChange).toHaveBeenCalledWith(false);
-  rerender(<UnitErrorDialog unit={unit()} open={false} onOpenChange={onOpenChange} returnFocus={{ current: target }} />);
+  rerender(<UnitDetailsDialog attempt="1 / 1" unit={unit()} open={false} onOpenChange={onOpenChange} returnFocus={{ current: target }} />);
   await waitFor(() => expect(document.activeElement).toBe(target));
   target.remove();
 });

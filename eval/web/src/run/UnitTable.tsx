@@ -6,12 +6,17 @@ import { JsonDialog } from '../JsonViewer';
 import { CopyField } from '../ui/CopyField';
 import { errorMessage } from '../ui/errorMessage';
 import { UnitOutputSummary, unitOutputEntries } from './UnitOutputSummary';
-import { UnitErrorDialog } from './UnitErrorDialog';
+import { UnitDetailsDialog } from './UnitDetailsDialog';
 import './run.css';
 
 /** Filters offered for the unit columns, in display order. */
 const FILTER_ORDER = ['status', 'engine', 'model', 'tier', 'effort', 'session'];
 const STATUS_TONE: Record<string, ChipTone> = { done: 'done', failed: 'failed', running: 'progress', queued: 'neutral', cancelled: 'muted' };
+
+/** Keep a planned unit’s row and details stable when its worker ID becomes available. */
+function unitKey(unit: RunUnit): string {
+  return JSON.stringify([unit.session_id, unit.combo_key, unit.repeat]);
+}
 
 /** Saved output of one unit in a popup, fetched on demand when the unit row omits it. Stays mounted after closing so focus can return to the row. */
 function UnitOutputDialog({ api, runId, unit, open, onOpenChange, returnFocus }: { api: EvalApi; runId: string; unit: RunUnit; open: boolean; onOpenChange: (open: boolean) => void; returnFocus: RefObject<HTMLElement | null> }) {
@@ -31,9 +36,9 @@ function UnitOutputDialog({ api, runId, unit, open, onOpenChange, returnFocus }:
     onRetry={() => { setError(''); setAttempt(n => n + 1); }} />;
 }
 
-/** Unit progress: searchable, filterable, sortable fixed-layout table with resizable columns. Clicking a failed unit's row opens its error details; clicking a done unit's row opens its output. */
+/** Show progress and link each unit row to its details, error or output. */
 export function UnitTable({ api, runId, run }: { api: EvalApi; runId: string; run: RunDetail }) {
-  const [active, setActive] = useState<{ id: string; open: boolean } | null>(null);
+  const [active, setActive] = useState<{ id: string; open: boolean; output: boolean } | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const attempt = (unit: RunUnit) => `${unit.repeat + 1} / ${run.repeats}`;
   const result = (unit: RunUnit) => unit.status === 'failed' ? unit.error_code ?? ClientErrorCode.UNKNOWN : unit.status === 'done' ? 'Output' : null;
@@ -51,17 +56,18 @@ export function UnitTable({ api, runId, run }: { api: EvalApi; runId: string; ru
   ];
   const filterColumns = FILTER_ORDER.map(key => columns.find(column => column.key === key)!).map(({ key, header, value }) => ({ key, label: header, value }));
   const { query, setQuery, filterSpecs, visible } = useSearchFilter(run.units, columns, filterColumns);
-  const open = (unit: RunUnit) => { trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setActive({ id: unit.unit_id, open: true }); };
-  const selected = run.units.find(unit => unit.unit_id === active?.id);
+  const open = (unit: RunUnit) => { trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setActive({ id: unitKey(unit), open: true, output: unit.status === 'done' }); };
+  const selected = run.units.find(unit => unitKey(unit) === active?.id);
   const onOpenChange = (next: boolean) => setActive(previous => previous && { ...previous, open: next });
   return <section className="run-units" aria-label="Unit progress">
     <h2 className="run-units-heading">Unit progress</h2>
     <p className="run-units-explainer">Each unit is one attempt for a session.</p>
     <SearchFilterBar label="Search units" placeholder="Search sessions, engines, models, status, error codes…" query={query} onSearch={setQuery} filters={filterSpecs} />
-    <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={u => u.unit_id} ariaLabel="Unit progress" empty="No units match."
-      rowTone={u => u.status === 'failed' ? 'danger' : undefined} rowClickable={u => u.status === 'failed' || u.status === 'done'} onRowClick={open} />
-    <p className={`${NOTE} mt-2`}>Click a column header to sort; click a row to open its output or error details.</p>
-    {selected?.status === 'failed' && <UnitErrorDialog key={selected.unit_id} unit={selected} open={active!.open} onOpenChange={onOpenChange} returnFocus={trigger} />}
-    {selected?.status === 'done' && <UnitOutputDialog key={selected.unit_id} api={api} runId={runId} unit={selected} open={active!.open} onOpenChange={onOpenChange} returnFocus={trigger} />}
+    <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={unitKey} ariaLabel="Unit progress" empty="No units match."
+      rowTone={u => u.status === 'failed' ? 'danger' : undefined} onRowClick={open} />
+    <p className={`${NOTE} mt-2`}>Click a column header to sort; click a row to open its details.</p>
+    {active && selected && (active.output
+      ? <UnitOutputDialog key={active.id} api={api} runId={runId} unit={selected} open={active.open} onOpenChange={onOpenChange} returnFocus={trigger} />
+      : <UnitDetailsDialog key={active.id} unit={selected} attempt={attempt(selected)} open={active.open} onOpenChange={onOpenChange} returnFocus={trigger} />)}
   </section>;
 }

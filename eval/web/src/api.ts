@@ -93,8 +93,7 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
     me: () => responseData(client.GET('/v1/me')),
     engineChangelog: (after: number, upto: number, signal?: AbortSignal) =>
       responseData(client.GET('/v1/engine/changelog', { params: { query: { after, upto } }, signal })),
-    runs: (signal?: AbortSignal, cursor?: string) =>
-      responseData(client.GET('/v1/runs', { params: { query: { cursor } }, signal })),
+    runs: (signal?: AbortSignal) => responseData(client.GET('/v1/runs', { signal })),
     run: (run_id: string, signal?: AbortSignal) =>
       responseData(client.GET('/v1/runs/{run_id}', { params: { path: { run_id } }, signal })),
     output: (run_id: string, unit_id: string, signal?: AbortSignal) =>

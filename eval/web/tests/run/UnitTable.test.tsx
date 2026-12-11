@@ -102,12 +102,30 @@ it('result column shows the error code as a chip (not a button) and has no per-r
   expect(screen.queryByRole('button', { name: /error details/i })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
 });
-it('only failed and done rows are clickable', () => {
-  show();
-  for (const s of ['s1', 's2', 's3']) { expect(rowOf(s).getAttribute('tabindex')).toBe('0'); expect(rowOf(s).className).toContain('cursor-pointer'); }
-  expect(rowOf('s4').getAttribute('tabindex')).toBeNull();
+it.each(['queued', 'running', 'cancelled'] as const)('opens keyboard-accessible details for a %s unit', status => {
+  const output = vi.fn();
+  const api = { ...createEvalApi('', vi.fn()), output };
+  const user = { ...units[3], status, unit_id: status === 'queued' ? 'cell-test' : 'u-c' };
+  show({ ...run(), units: [...units.slice(0, 3), user] }, api);
+  for (const session of ['s1', 's2', 's3', 's4']) expect(rowOf(session).getAttribute('tabindex')).toBe('0');
+  const row = rowOf('s4');
+  fireEvent.keyDown(row, { key: 'Enter' });
+  const dialog = screen.getByRole('dialog', { name: 'Unit details' });
+  for (const text of [status, 'coding', '3 / 3', user.unit_id, 's4']) expect(within(dialog).getByText(text)).toBeTruthy();
+  expect(Boolean(within(dialog).queryByRole('link', { name: 'Logs' }))).toBe(status !== 'queued');
+  expect(output).not.toHaveBeenCalled();
+});
+it('keeps the open details and updates status when a queued placeholder gains a worker ID', () => {
+  const queued = { ...units[3], unit_id: 'cell-test', status: 'queued' as const };
+  const api = createEvalApi('', vi.fn());
+  const view = show({ ...run(), units: [queued] }, api);
   fireEvent.click(rowOf('s4'));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  const dialog = screen.getByRole('dialog', { name: 'Unit details' });
+  expect(within(dialog).getByText('queued')).toBeTruthy();
+  view.rerender(<UnitTable api={api} runId="r1" run={{ ...run(), units: [units[3]] }} />);
+  expect(screen.getByRole('dialog', { name: 'Unit details' })).toBe(dialog);
+  expect(within(dialog).getByText('running')).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name: 'Logs' })).toBeTruthy();
 });
 it('clicking a failed row opens the error dialog, which works without an error code', () => {
   show({ ...run(), units: units.map(unit => ({ ...unit, error_code: null })) });
