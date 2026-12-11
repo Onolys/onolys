@@ -47,8 +47,13 @@ run "eval_project_with_own_identity" {
     error_message = "The general deployer trusts only eval jobs from the eval release workflow on main."
   }
   assert {
-    condition     = endswith(google_service_account_iam_member.deployer_wif.member, "/attribute.workflow_file/Onolys/onolys/.github/workflows/eval-deploy.yml")
-    error_message = "Only the eval-deploy workflow may impersonate the deployer, not every workflow in the repository."
+    condition = (
+      google_iam_workload_identity_pool_provider.github.workload_identity_pool_provider_id == "github" &&
+      google_service_account.deployer.account_id == "deployer-eval" &&
+      google_service_account_iam_member.deployer_wif.member == "principalSet://iam.googleapis.com/projects/976672392004/locations/global/workloadIdentityPools/github/attribute.workflow_file/Onolys/onolys/.github/workflows/eval-deploy.yml" &&
+      google_service_account_iam_member.deployer_wif.role == "roles/iam.workloadIdentityUser"
+    )
+    error_message = "Only the eval-deploy workflow may impersonate the live deployer in the Eval pool."
   }
   assert {
     condition = toset(keys(module.deployer_access.project_grants)) == toset([
@@ -58,6 +63,60 @@ run "eval_project_with_own_identity" {
       "roles/serviceusage.serviceUsageConsumer",
     ])
     error_message = "The eval deployer must have the project roles for Firestore and Hosting releases."
+  }
+}
+
+run "preview_deployer_trusts_only_main_preview_workflow" {
+  command = plan
+  assert {
+    condition = (
+      google_iam_workload_identity_pool_provider.github_preview.project == "onolys-eval" &&
+      google_iam_workload_identity_pool_provider.github_preview.workload_identity_pool_id == "github" &&
+      google_iam_workload_identity_pool_provider.github_preview.workload_identity_pool_provider_id == "github-preview" &&
+      one(google_iam_workload_identity_pool_provider.github_preview.oidc).issuer_uri == "https://token.actions.githubusercontent.com"
+    )
+    error_message = "Preview deployment uses a GitHub OIDC provider in the Eval pool with its own audience."
+  }
+  assert {
+    condition = google_iam_workload_identity_pool_provider.github_preview.attribute_condition == join(" && ", [
+      "assertion.repository == 'Onolys/onolys'",
+      "assertion.ref == 'refs/heads/main'",
+      "assertion.workflow_ref == 'Onolys/onolys/.github/workflows/eval-preview.yml@refs/heads/main'",
+      "assertion.event_name == 'workflow_run'",
+      "assertion.environment == 'eval'",
+    ])
+    error_message = "Only trusted Eval preview jobs triggered by workflow_run on main can federate."
+  }
+  assert {
+    condition = google_iam_workload_identity_pool_provider.github_preview.attribute_mapping == tomap({
+      "google.subject"          = "'preview:' + assertion.sub"
+      "attribute.workflow_file" = "assertion.workflow_ref.extract('{file}@')"
+    })
+    error_message = "Preview claims use a separate subject namespace and identify only the workflow file for IAM."
+  }
+  assert {
+    condition = (
+      google_service_account.preview_deployer.project == "onolys-eval" &&
+      google_service_account.preview_deployer.account_id == "deployer-eval-preview" &&
+      google_service_account_iam_member.preview_deployer_wif.service_account_id == "projects/onolys-eval/serviceAccounts/deployer-eval-preview@onolys-eval.iam.gserviceaccount.com" &&
+      google_service_account_iam_member.preview_deployer_wif.member == "principalSet://iam.googleapis.com/projects/976672392004/locations/global/workloadIdentityPools/github/attribute.workflow_file/Onolys/onolys/.github/workflows/eval-preview.yml" &&
+      google_service_account_iam_member.preview_deployer_wif.role == "roles/iam.workloadIdentityUser"
+    )
+    error_message = "Only the Eval preview workflow can impersonate the dedicated Eval preview deployer."
+  }
+  assert {
+    condition = (
+      toset(keys(google_project_iam_member.preview_deployer)) == toset([
+        "roles/firebasehosting.admin",
+        "roles/serviceusage.apiKeysViewer",
+        "roles/serviceusage.serviceUsageConsumer",
+      ]) &&
+      alltrue([
+        for role, grant in google_project_iam_member.preview_deployer :
+        grant.project == "onolys-eval" && grant.member == "serviceAccount:deployer-eval-preview@onolys-eval.iam.gserviceaccount.com" && grant.role == role
+      ])
+    )
+    error_message = "The preview deployer has only Eval Hosting and its CLI support roles."
   }
 }
 
