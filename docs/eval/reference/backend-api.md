@@ -37,7 +37,7 @@ The Firebase user owns each upload and run. Only the upload owner can read or mu
 | `POST` | `/v1/runs` | Launch one run per compatible model combo for detection, or per evaluation and combo for coding. |
 | `GET` | `/v1/runs` | Return the complete saved-run directory newest first in `{"runs": [...]}`. |
 | `GET` | `/v1/runs/{run_id}` | Read progress, units, saved configuration and usage. |
-| `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read output for a completed unit. Detection outputs show speaker roles. |
+| `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read saved output for a completed unit. |
 | `POST` | `/v1/runs/{run_id}/cancel` | Cancel work that has yet to start. |
 | `POST` | `/v1/runs/{run_id}/rerun` | Queue the saved inputs and route with the installed engine. |
 | `POST` | `/v1/runs/{run_id}/delete` | Queue deletion of an owned finished run or retry a failed deletion. |
@@ -96,7 +96,7 @@ Import requires one confirmed clinician speaker, at least one client turn and a 
 
 The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose `clinician` or `client` for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares that label with the confirmed clinician's speaker label, then saves the verdict and role labels. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
 
-The unit output endpoint uses the same role labels for all providers, including when reading stored outputs that contain original speaker labels. [Unit output projection](../../../eval/backend/src/onolys_eval_backend/eval_view.py)
+The unit output endpoint returns the saved report. Chat and classifier reports use the same role labels.
 
 | Field | Meaning |
 |---|---|
