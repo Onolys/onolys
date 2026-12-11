@@ -94,9 +94,9 @@ To delete an owned run, send `{"confirm_run_id":"<run_id>"}`. `202` acknowledges
 
 Import requires one confirmed clinician speaker, at least one client turn and a role on each turn. Assigning the same speaker label to both roles is an input error. A transcript with distinct labels can still have a client labeled `unknown`. The detector skips unknown speaker turns, so a session with fewer than two known speakers fails with `speakers_not_separated` and contributes no accuracy. [Session import](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [speaker validation](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
 
-The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose `clinician` or `client` for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares it with the confirmed clinician and saves the original labels and verdict. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
+The detector gives the model up to ten opening turns from the two known speakers with the most words and labels them A and B in order of first appearance. Chat models answer with structured JSON. A classifier such as Jev uses native Decisions to choose `clinician` or `client` for speaker A. The detector maps the answer back to the original speaker label. The cell worker compares that label with the confirmed clinician's speaker label, then saves the verdict and role labels. [Detector](../../../onolys/engine/src/onolys_engine/implementation/core/engine.py), [cell worker](../../../eval/backend/src/onolys_eval_backend/cell_worker.py)
 
-The unit output endpoint displays the verdict with the same role labels for all providers. [Unit output projection](../../../eval/backend/src/onolys_eval_backend/eval_view.py)
+The unit output endpoint uses the same role labels for all providers, including when reading stored outputs that contain original speaker labels. [Unit output projection](../../../eval/backend/src/onolys_eval_backend/eval_view.py)
 
 | Field | Meaning |
 |---|---|

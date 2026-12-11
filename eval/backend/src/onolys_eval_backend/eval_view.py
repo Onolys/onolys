@@ -6,6 +6,7 @@ import logging
 from onolys_eval.adapters import report_scores
 
 from onolys_eval_backend.constants import DETECT_ENGINE, DETECTION_SCHEMA, ZERO_USAGE
+from onolys_eval_backend.detection import detection_roles
 from onolys_eval_backend.errors import stored_error_code
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.scheduler.plan import plan_cells
@@ -153,4 +154,4 @@ def output_for(services, doc, unit_id):
     correct = detection_verdict(report)
     if correct is None:
         return report
-    return {**report, "expected": "clinician", "predicted": "clinician" if correct else "client"}
+    return {**report, **detection_roles(correct)}

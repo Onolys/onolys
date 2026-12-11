@@ -49,6 +49,7 @@ from onolys_eval_backend.constants import (
     ROUTER_COOLDOWN_S,
     ROUTER_INTERNAL_RETRIES,
 )
+from onolys_eval_backend.detection import detection_roles
 from onolys_eval_backend.errors import failed_update
 from onolys_eval_backend.eval_sessions import canonical_sha256, read_transcript
 from onolys_eval_backend.logs import emit
@@ -166,10 +167,11 @@ class CellWorker:
             model_kind=cell.model_kind, metrics=metrics,
             deadline=monotonic() + CELL_TIMEOUT_S,
         )
+        correct = detection.speaker == session.clinician_speaker
         output = {
-            "schema": DETECTION_SCHEMA, "predicted": detection.speaker,
-            "expected": session.clinician_speaker,
-            "correct": detection.speaker == session.clinician_speaker,
+            "schema": DETECTION_SCHEMA,
+            **detection_roles(correct),
+            "correct": correct,
             "first_speaker_is": detection.first_speaker_is,
             "model": detection.model,
         }
