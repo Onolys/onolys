@@ -8,7 +8,15 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
-from scripts.ci.hosting_release import extract_dist, prepare_hosting, require_protected_environment, validate_target, verify_artifact
+from scripts.ci.hosting_release import (
+    current_preview_pr,
+    extract_dist,
+    find_preview_artifact,
+    prepare_hosting,
+    require_protected_environment,
+    validate_target,
+    verify_artifact,
+)
 
 
 class EvalWorkflowCheckoutTests(unittest.TestCase):
@@ -99,6 +107,79 @@ class HostingArtifactTests(unittest.TestCase):
                 verify_artifact({**metadata, key: wrong}, *args)
 
 
+class EvalPreviewProducerTests(unittest.TestCase):
+    def setUp(self):
+        self.sha = "a" * 40
+        self.env = {
+            "GITHUB_REPOSITORY": "org/repo",
+            "GITHUB_REPOSITORY_ID": "789",
+            "PRODUCER_RUN_ID": "456",
+            "PRODUCER_ATTEMPT": "2",
+            "RELEASE_SHA": self.sha,
+        }
+        self.run = {
+            "id": 456, "event": "pull_request", "path": ".github/workflows/eval-ci.yml",
+            "status": "completed", "conclusion": "success", "run_attempt": 2,
+            "head_sha": self.sha, "head_branch": "feature",
+            "repository": {"id": 789}, "head_repository": {"id": 789},
+        }
+        self.pr = {
+            "number": 123, "state": "open", "head": {"ref": "feature", "sha": self.sha, "repo": {"id": 789}},
+            "base": {"ref": "main", "repo": {"id": 789}},
+        }
+
+    @patch("scripts.ci.hosting_release.github_api")
+    def test_resolves_an_open_same_repository_pr_with_the_current_head(self, gh):
+        gh.side_effect = [self.run, [self.pr]]
+        self.assertEqual(current_preview_pr(self.env), 123)
+        gh.assert_called_with("repos/org/repo/pulls", "--method", "GET", "-f", "state=open",
+                              "-f", "base=main", "-f", "head=org:feature")
+        gh.side_effect = [self.run, self.pr]
+        self.assertEqual(current_preview_pr(self.env, "123"), 123)
+        gh.assert_called_with("repos/org/repo/pulls/123")
+
+    @patch("scripts.ci.hosting_release.github_api")
+    def test_skips_outdated_failed_or_unrelated_ci_runs(self, gh):
+        for change in (
+            {"path": ".github/workflows/prod-ci.yml"}, {"run_attempt": 3},
+            {"event": "push"}, {"conclusion": "failure"}, {"head_repository": {"id": 1}},
+            {"head_sha": "b" * 40},
+        ):
+            with self.subTest(change=change):
+                gh.side_effect = [{**self.run, **change}]
+                self.assertIsNone(current_preview_pr(self.env))
+
+    @patch("scripts.ci.hosting_release.github_api")
+    def test_skips_closed_prs_or_prs_that_changed_base_or_head(self, gh):
+        for change in (
+            {"state": "closed"}, {"base": {"ref": "other", "repo": {"id": 789}}},
+            {"head": {**self.pr["head"], "sha": "b" * 40}},
+            {"head": {**self.pr["head"], "repo": {"id": 1}}},
+        ):
+            with self.subTest(change=change):
+                gh.side_effect = [self.run, [{**self.pr, **change}]]
+                self.assertIsNone(current_preview_pr(self.env))
+
+    @patch("scripts.ci.hosting_release.github_api")
+    def test_selects_only_the_triggering_run_and_attempt_artifact(self, gh):
+        current = {
+            "id": 4567, "name": f"eval-preview-hosting-{self.sha}-2", "digest": "sha256:" + "d" * 64,
+            "size_in_bytes": 48, "expired": False,
+            "workflow_run": {"id": 456, "repository_id": 789, "head_repository_id": 789, "head_sha": self.sha},
+        }
+        prior = {**current, "id": 1234, "name": f"eval-preview-hosting-{self.sha}-1"}
+        gh.return_value = {"artifacts": [prior, current]}
+        self.assertEqual(find_preview_artifact(self.env, "eval-preview"), (4567, "d" * 64))
+        gh.assert_called_with("repos/org/repo/actions/runs/456/artifacts", "--method", "GET",
+                              "-f", f"name=eval-preview-hosting-{self.sha}-2")
+
+        gh.return_value = {"artifacts": [prior, {**current, "expired": True}]}
+        self.assertIsNone(find_preview_artifact(self.env, "eval-preview"))
+        gh.return_value = {"artifacts": [{**current, "workflow_run": {**current["workflow_run"], "id": 416}}]}
+        with self.assertRaisesRegex(ValueError, "metadata"):
+            find_preview_artifact(self.env, "eval-preview")
+
+
 class HostingConfigTests(unittest.TestCase):
     def test_preserves_the_reviewed_rewrite_headers_and_eval_origin(self):
         root = Path(__file__).resolve().parents[3]
@@ -158,6 +239,27 @@ class HostingConfigTests(unittest.TestCase):
             "https://stats.g.doubleclick.net",
         }.intersection(directives["connect-src"].split()))
 
+    def test_preview_uses_only_the_existing_eval_backend_and_same_origin(self):
+        root = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as temp:
+            publish = Path(temp)
+            prepare_hosting(root, "eval-preview", "onolys-eval-app", "", publish)
+            config = json.loads((publish / "firebase.json").read_text())
+            self.assertEqual(list(config), ["hosting"])
+            hosting = config["hosting"]
+            self.assertEqual(hosting["rewrites"], [
+                {"source": "/v1/**", "run": {"serviceId": "onolys-eval-backend-eval", "region": "us-central1"}},
+                {"source": "**", "destination": "/index.html"},
+            ])
+            self.assertEqual(hosting["headers"][-1], {
+                "source": "/v1/**", "headers": [{"key": "Cache-Control", "value": "private, no-store"}],
+            })
+            csp = hosting["headers"][0]["headers"][0]["value"]
+            self.assertIn("connect-src 'self' https://identitytoolkit.googleapis.com", csp)
+            self.assertNotIn(".run.app", csp)
+            with self.assertRaisesRegex(ValueError, "Unexpected Hosting site"):
+                prepare_hosting(root, "eval-preview", "other-site", "", publish)
+
     def test_eval_firebase_config_has_no_hosting_and_the_product_emulators(self):
         root = Path(__file__).resolve().parents[3]
         eval_config = json.loads((root / "eval/firebase/firebase.json").read_text())
@@ -183,6 +285,15 @@ class HostingSetupTests(unittest.TestCase):
                     validate_target(role, project, provider.replace("github", "github-hosting"), account)
                 with self.assertRaisesRegex(ValueError, f"{role.upper()}_DEPLOYER_SA"):
                     validate_target(role, project, provider, account.replace(f"deployer-{role}", "hosting-publisher"))
+
+    def test_preview_uses_a_separate_provider_and_service_account(self):
+        provider = "projects/123/locations/global/workloadIdentityPools/github/providers/github-preview"
+        account = "deployer-eval-preview@onolys-eval.iam.gserviceaccount.com"
+        validate_target("eval-preview", "onolys-eval", provider, account)
+        with self.assertRaises(ValueError):
+            validate_target("eval-preview", "onolys-eval", provider.removesuffix("-preview"), account)
+        with self.assertRaises(ValueError):
+            validate_target("eval-preview", "onolys-eval", provider, account.replace("-preview", ""))
 
     @patch("scripts.ci.hosting_release.subprocess.check_output")
     def test_production_requires_reviewers_and_only_main(self, gh):

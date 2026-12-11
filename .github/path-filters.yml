@@ -96,7 +96,16 @@ eval-backend:
   - 'onolys/api/**'
   - 'eval/backend/**'
   - 'eval/firebase/**'
+# Deploy previews only for changes to the built Eval app and the product code it imports.
+eval-preview: &eval_preview
+  - 'eval/web/{src,public,scripts}/**'
+  - 'eval/web/{.npmrc,index.html,package.json,package-lock.json,tsconfig.json,vite.config.ts}'
+  - 'onolys/web/config/**'
+  - 'onolys/web/src/design-system/**'
+  - 'onolys/web/src/api/errorCodes.ts'
+  - 'onolys/infra/models.yaml'
 eval-web:
+  - *eval_preview
   - *shared
   - '.github/workflows/eval-*'
   - 'onolys/web/**'

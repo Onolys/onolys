@@ -14,8 +14,8 @@ const modelCatalog = load(readFileSync(resolve(import.meta.dirname, '../../onoly
 // Expose only the display labels that History needs.
 const modelLabels = Object.fromEntries(Object.entries(modelCatalog.models).map(([id, model]) => [id, model.label]));
 
-export default defineConfig(({ command, mode, isPreview }) => {
-  if (!isPreview) parseConfig(loadEnv(mode, import.meta.dirname), command === "serve");
+export default defineConfig(({ mode, isPreview }) => {
+  if (!isPreview) parseConfig(loadEnv(mode, import.meta.dirname));
   return {
     plugins: [react(), tailwindcss()],
     define: { __EVAL_MODEL_LABELS__: JSON.stringify(modelLabels) },
