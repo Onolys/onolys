@@ -84,7 +84,7 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 
 ## Run task
 
-`POST /v1/runs` takes `task`: `coding` (the default) or `clinician_detection`. Coding requires `engines`. Detection requires `engines` to be empty. The backend stores `clinician-detect` as the reserved engine value for detection. A detection launch creates one run per model combo, with a unit for each session and repeat, within the same 499-unit limit. It accepts chat and classifier models. `GET /v1/options` lists the tasks with their model kinds, and run summaries carry `task`.
+`POST /v1/runs` requires `task` to be `coding` or `clinician_detection`. Coding requires `engines`. Detection requires `engines` to be empty. The backend stores `clinician-detect` as the reserved engine value for detection. A detection launch creates one run per model combo, with a unit for each session and repeat, within the same 499-unit limit. It accepts chat and classifier models. `GET /v1/options` lists the tasks with their model kinds, and run summaries derive `task` from the stored engine.
 
 Import requires one confirmed clinician speaker, at least one client turn and a role on each turn. Assigning the same speaker label to both roles is an input error. A transcript with distinct labels can still have a client labeled `unknown`. The detector skips unknown speaker turns, so a session with fewer than two known speakers fails with `speakers_not_separated` and contributes no accuracy. [Session import](../../../eval/backend/src/onolys_eval_backend/eval_sessions.py), [speaker validation](../../../onolys/api/src/onolys_api/utils/transcript_input.py)
 

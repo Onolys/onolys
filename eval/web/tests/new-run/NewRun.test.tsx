@@ -137,7 +137,7 @@ describe('new run', () => {
     expect(checked('Claude')).toBe(true); expect(checked('claude-sonnet-5-5')).toBe(true); expect(checked('low')).toBe(true);
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
     fireEvent.click(start());
-    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, engines: ['miti'], selection: sonnetLow, repeats: 1 }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledWith({ input: { dataset_id: 'sample', session_ids: ['s1', 's2'] }, task: 'coding', engines: ['miti'], selection: sonnetLow, repeats: 1 }));
     expect(onLaunchCreated).toHaveBeenCalledWith(['run-1']);
   });
   it('shares reference results only after an opt-in for the current input source', async () => {

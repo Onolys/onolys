@@ -120,7 +120,6 @@ def _run_doc(
         "session_settings": session_settings,
     })
     doc = build_run_doc(
-        task=task_of_engine(engine),
         name=settings["name"],
         description=settings["description"],
         input=ref,

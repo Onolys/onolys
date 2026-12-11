@@ -70,8 +70,8 @@ def delete_seeded(seeded: Seeded) -> None:
     """Remove the eval run, its cells and its imported sessions from the stores."""
     repository = seeded.services.repository
     for rid in seeded.keys:
-        for cell in repository.list_cells(rid):
-            repository.delete_cell(cell.cell_id)
+        for cell in repository.list_cell_artifacts(rid):
+            repository.delete_cell(cell)
         repository.delete_run(rid)
     for sid in seeded.sids:
         repository.sessions.document(sid).delete()

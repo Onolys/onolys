@@ -1745,10 +1745,9 @@ export type components = {
             share_reference?: boolean;
             /**
              * Task
-             * @default coding
              * @enum {string}
              */
-            task?: "coding" | "clinician_detection";
+            task: "coding" | "clinician_detection";
         };
         /**
          * RunSummary

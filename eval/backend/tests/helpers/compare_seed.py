@@ -85,7 +85,7 @@ def _create_runs(services, scenario, prefix, engine_version):
         name=scenario["name"], language=scenario["language"], repeats=scenario["repeats"],
         input={"dataset_id": scenario["dataset_id"],
                "session_ids": [s["dataset_session_id"] for s in scenario["sessions"]]},
-        engines=scenario["engines"], allow_duplicates=True,
+        task="coding", engines=scenario["engines"], allow_duplicates=True,
         selection={plural: list(dict.fromkeys(combo[key] for combo in combos))
                    for plural, key in (("models", "model"), ("tiers", "tier"), ("efforts", "effort"))},
     )
@@ -266,7 +266,8 @@ def seed_scale(services, scenario):
         assert (outcome["status"], outcome["repeat"], outcome["attempt"]) == ("done", 0, 0)
         cell_id = run_id_for(run_id, sid, plan, 0)
         cell = EvalCell(
-            cell_id=cell_id, eval_run_id=run_id, task="coding", sid=sid, git_sha=run["engine_git_sha"],
+            cell_id=cell_id, eval_run_id=run_id, sid=sid, git_sha=run["engine_git_sha"],
+            model_kind=run["model_kind"],
             route_snapshot=route, status="done", attempt=1,
             started=when(outcome["started"]), ended=when(outcome["ended"]),
             usage=outcome["usage"], report=outcome["report"], **plan,

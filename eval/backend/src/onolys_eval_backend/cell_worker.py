@@ -155,8 +155,6 @@ class CellWorker:
 
     async def _detect(self, cell, session, transcript, llm, metrics):
         """Score detection from the role-blind turns against the session's clinician speaker."""
-        if cell.model_kind is None:
-            raise ConfigError("The detection cell needs a pinned model kind")
         engine = self.engine_loader(DEFAULT_EVALUATION)  # holds the detection prompt
         detection = await engine.detect_clinician(
             transcript.turns, llm=llm, model=cell.route_snapshot.alias,

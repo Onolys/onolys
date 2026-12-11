@@ -31,32 +31,33 @@ def test_detection_plans_session_x_repeat_units_one_run_per_combo(services):
     assert {r["engine"] for r in runs} == {DETECT_ENGINE}
     for row in runs:
         doc = services.repository.get_run(row["run_id"])
-        assert (doc["task"], doc["engine"]) == ("clinician_detection", DETECT_ENGINE)
+        assert doc["engine"] == DETECT_ENGINE
         assert (doc["total_units"], doc["session_count"], doc["repeats"]) == (6, 2, 3)
     assert {services.repository.get_run(r["run_id"])["combo_key"] for r in runs} == {
         "claude/claude-sonnet-5-5/low", "claude/claude-sonnet-5-5/high"}
     assert len(queued(services)) == 2
 
 
-def test_coding_run_is_unchanged_and_stores_its_task(services):
+def test_coding_run_stores_its_selected_engine(services):
     c = client(services=services)
     response = start(c)
     assert response.status_code == 200, response.text
     (row,) = response.json()["runs"]
     assert row["engine"] == "miti"
     doc = services.repository.get_run(row["run_id"])
-    assert (doc["task"], doc["engine"]) == ("coding", "miti")
+    assert doc["engine"] == "miti"
 
 
 @pytest.mark.parametrize("body", [
     {"task": "clinician_detection", "engines": ["miti"]},
     {"task": "coding", "engines": []},
     {"task": "coding"},
+    {"engines": ["miti"]},
     {"task": "clinician_detection", "engines": [DETECT_ENGINE]},
     {"task": "coding", "engines": [DETECT_ENGINE]},
     {"task": "other", "engines": ["miti"]},
 ])
-def test_task_and_engines_must_agree(services, body):
+def test_requires_task_and_validates_its_engines(services, body):
     c = client(services=services)
     payload = {"input": {"dataset_id": "synthetic", "session_ids": ["one"]},
                "selection": SEL1, "repeats": 1, **body}
@@ -122,4 +123,4 @@ def test_rerun_of_detection_run_keeps_its_task(services):
     response = c.post(f"/v1/runs/{rid}/rerun", headers=AUTH, json={})
     assert response.status_code == 200, response.text
     new = services.repository.get_run(response.json()["run_id"])
-    assert (new["task"], new["engine"]) == ("clinician_detection", DETECT_ENGINE)
+    assert new["engine"] == DETECT_ENGINE

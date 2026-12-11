@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { currentLocation, render } from 'tests/helpers/testRender';
+import { optionsFixture } from 'tests/helpers/testOptions';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History } from '@/history/History';
@@ -126,7 +127,7 @@ it('keeps polling after cancellation while in-flight work runs, then shows final
 it('history Re-run posts the saved id and opens the new run directly', async () => {
  const onOpen = vi.fn();
  const rerun = vi.fn().mockResolvedValue({ run_id: 'new', launch_id: 'next', status: 'queued', engine: 'miti', combo_key: 'claude/sonnet/low' });
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }), rerun };
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }), rerun };
  render(<History api={api} onOpen={onOpen} />);
  await openActions();
  fireEvent.click(await screen.findByRole('menuitem', { name: 'Re-run' }));
@@ -202,16 +203,16 @@ it('stops polling a structured HTTP 404 until an explicit retry', async () => {
 });
 it('aborts stale history requests on API change and ignores late results', async () => {
   let resolve!: (value: { runs: RunSummary[]; next_cursor: null }) => void;
-  const old = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockImplementation(() => new Promise(r => { resolve = r; })) };
+  const old = { ...historyApi(), runs: vi.fn().mockImplementation(() => new Promise(r => { resolve = r; })) };
   const view = render(<History api={old} onOpen={vi.fn()} />);
-  const fresh = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), run_id: 'fresh' }], next_cursor: null }) };
+  const fresh = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), run_id: 'fresh' }], next_cursor: null }) };
   view.rerender(<History api={fresh} onOpen={vi.fn()} />); await screen.findByRole('link', { name: 'saved' });
   expect(old.runs.mock.calls[0][0].aborted).toBe(true);
   await act(async () => { resolve({ runs: [summary()], next_cursor: null }); }); expect(screen.getAllByRole('link', { name: 'saved' })).toHaveLength(1);
   expect(screen.getByRole('link', { name: 'saved' }).getAttribute('href')).toBe('/?run=fresh');
 });
 it('history formats the run date for the locale instead of showing raw ISO', async () => {
-  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) };
+  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) };
   render(<History api={api} onOpen={vi.fn()} />);
   expect(await screen.findByText(new Date('2026-11-23T10:00:00Z').toLocaleString())).toBeTruthy();
   expect(screen.queryByText('2026-11-23T10:00:00Z')).toBeNull();
@@ -230,7 +231,7 @@ it('shows the engine version and short SHA with the full SHA in the tooltip', as
 
 it('history searches the complete saved configuration across cursor pages without fetching details', async () => {
  const remote = { ...summary(), run_id: 'remote', name: 'Evening', description: 'Rare metadata', combo: { model: 'gemini', tier: 'pro', effort: 'high' }, combo_key: 'gemini/pro/high', eval_git_sha: 'different-eval-sha' };
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'tail' }).mockResolvedValueOnce({ runs: [remote] }), run: vi.fn() };
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValueOnce({ runs: [summary()], next_cursor: 'tail' }).mockResolvedValueOnce({ runs: [remote] }), run: vi.fn() };
  render(<History api={api} onOpen={vi.fn()} />);
  await screen.findByRole('link', { name: 'saved' });
  fireEvent.change(screen.getByLabelText('Search history'), { target: { value: 'RARE METADATA' } });
@@ -254,7 +255,7 @@ it('history searches the complete saved configuration across cursor pages withou
  expect(screen.queryAllByRole('link')).toHaveLength(0);
 });
 it('history uses native run links with ordinary-click SPA navigation', async () => {
- render(<History api={{ ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} />);
+ render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} />);
  const link = await screen.findByRole('link', { name: 'saved' });
  expect(link.getAttribute('href')).toContain('?run=r1');
  fireEvent.click(link, { ctrlKey: true }); expect(currentLocation()).toBe('/');
@@ -273,7 +274,7 @@ it('detail names runs and labels unit configuration and repeated attempts in a c
 it('a keyboard sort loads all history pages and orders cost numerically', async () => {
  const runs = vi.fn().mockResolvedValueOnce({ runs: [{ ...summary(), cost_usd_est: 10 }], next_cursor: 'p2' })
    .mockResolvedValueOnce({ runs: [{ ...summary(), run_id: 'r2', cost_usd_est: 2 }] });
- render(<History api={{ ...createEvalApi('', vi.fn()), runs }} />);
+ render(<History api={{ ...historyApi(), runs }} />);
  const cost = await screen.findByRole('columnheader', { name: 'Cost' });
  fireEvent.keyDown(cost, { key: 'Enter' });
  await screen.findByText('All 2 saved runs searched.');
@@ -282,8 +283,12 @@ it('a keyboard sort loads all history pages and orders cost numerically', async 
  fireEvent.keyDown(cost, { key: ' ' });
  expect(ordered()).toEqual(['/?run=r1', '/?run=r2']);
 });
+function historyApi() {
+ return { ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(optionsFixture()) };
+}
+
 function renderHistory(api: Partial<EvalApi>) {
- return render(<History api={{ ...createEvalApi('', vi.fn()), ...api }} onOpen={vi.fn()} />);
+ return render(<History api={{ ...historyApi(), ...api }} onOpen={vi.fn()} />);
 }
 it('automatically drains every history page for a filter and aborts the active page on unmount', async () => {
  let pageSignal: AbortSignal | undefined;
@@ -339,7 +344,7 @@ it.each(['Escape', 'Close'])('restores focus to detail Config after %s dismissal
 });
 it('opens Details by keyboard at the existing run detail route', async () => {
  const onOpen = vi.fn();
- render(<History api={{ ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} onOpen={onOpen} />);
+ render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [summary()] }) }} onOpen={onOpen} />);
  await openActions();
  const details = await screen.findByRole('menuitem', { name: 'Details' });
  details.focus();
@@ -349,7 +354,7 @@ it('opens Details by keyboard at the existing run detail route', async () => {
 it('filters by the same local calendar date shown for a run near midnight', async () => {
  // Run this test in America/Los_Angeles too: local late evening is the next UTC day.
  const created_at = new Date(2026, 10, 23, 23, 30).toISOString();
- render(<History api={{ ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), created_at }] }) }} onOpen={vi.fn()} />);
+ render(<History api={{ ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), created_at }] }) }} onOpen={vi.fn()} />);
  await screen.findByText(new Date(created_at).toLocaleString());
  fireEvent.change(screen.getByLabelText('Date from'), { target: { value: '2026-11-23' } });
  fireEvent.change(screen.getByLabelText('Date to'), { target: { value: '2026-11-23' } });
@@ -441,7 +446,7 @@ it('selects up to four finished runs and lets Compare validate session identity'
   { ...summary(), run_id: 'empty', name: 'empty', done_units: 0 },
   { ...summary(), run_id: 'failed', name: 'failed', status: 'failed', done_units: 0 },
  ];
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: rows }) };
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: rows }) };
  render(<History api={api} onOpen={vi.fn()} />);
  const select = (name: string) => screen.getByRole('checkbox', { name: `Select ${name}` });
  const compare = await screen.findByRole('button', { name: 'Compare' });
@@ -478,7 +483,7 @@ it.each([
  ['done', 3, true], ['partial', 1, true], ['cancelled', 1, true], ['cancelled', 0, false],
  ['failed', 0, false], ['queued', 0, false], ['running', 1, false], ['deleting', 1, false],
 ] as const)('opens %s (%i done) at the appropriate destination', async (status, done_units, compare) => {
- const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status, done_units }] }) };
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [{ ...summary(), status, done_units }] }) };
  render(<History api={api} onOpen={vi.fn()} />);
  const link = await screen.findByRole('link', { name: 'Open' });
  const params = new URL(link.getAttribute('href')!, 'http://eval.test').searchParams;
@@ -488,28 +493,20 @@ it.each([
  expect(params.has('launch')).toBe(false);
 });
 
-it('keeps history usable when the task catalog is missing', async () => {
-  let finishCatalog!: (result: object) => void;
-  const catalog = new Promise<object>(resolve => { finishCatalog = resolve; });
-  const options = vi.fn().mockReturnValue(catalog);
-  const runs = vi.fn().mockResolvedValue({ runs: [summary()] });
-  render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} />);
-  await waitFor(() => expect(options).toHaveBeenCalledOnce());
-  await act(async () => { finishCatalog({}); });
-  expect(screen.getByText('coding')).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Open' })).toBeTruthy();
-});
-
-it('retries a history failure and shows runs even when the options catalog is unavailable', async () => {
+it('retries history and catalog failures through the History error state', async () => {
   const runs = vi.fn().mockRejectedValueOnce(new Error('History unavailable')).mockResolvedValue({ runs: [summary()] });
-  const options = vi.fn().mockRejectedValue(new Error('Options unavailable'));
-  render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} />);
+  const options = vi.fn().mockRejectedValueOnce(new Error('Options unavailable')).mockResolvedValue(optionsFixture());
+  render(<History api={{ ...historyApi(), runs, options }} />);
   expect(await screen.findByText('History unavailable')).toBeTruthy();
   expect(options).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
+  expect(await screen.findByText('Options unavailable')).toBeTruthy();
+  expect(screen.queryByRole('table', { name: 'Run history' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
   expect(await screen.findByRole('link', { name: 'saved' })).toBeTruthy();
+  expect(screen.getByText('Coding')).toBeTruthy();
   expect(runs).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('coding')).toBeTruthy();
+  expect(options).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -518,11 +515,11 @@ it('uses catalog task labels in History badges and filters', async () => {
     { ...summary(), run_id: 'c1' },
     { ...summary(), run_id: 'd1', task: 'clinician_detection' as const, engine: 'clinician-detect' },
   ];
-  const options = vi.fn().mockResolvedValue({ tasks: [
-    { id: 'coding', label: 'MITI coding' },
-    { id: 'clinician_detection', label: 'Speaker detection' },
-  ] });
-  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs }), options };
+  const catalog = optionsFixture();
+  catalog.tasks[0].label = 'MITI coding';
+  catalog.tasks[1].label = 'Speaker detection';
+  const options = vi.fn().mockResolvedValue(catalog);
+  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs }), options };
   render(<History api={api} />);
   expect(await screen.findByText('Speaker detection')).toBeTruthy();
   expect(screen.getByText('MITI coding')).toBeTruthy();
@@ -535,7 +532,7 @@ it('opens and selects terminal detection failures while active detection stays i
   const detection = { ...summary(), task: 'clinician_detection' as const, engine: 'clinician-detect', done_units: 0, failed_units: 1 };
   const failed = { ...detection, run_id: 'failed-detection', name: 'Failed detection', status: 'failed' as const };
   const running = { ...detection, run_id: 'active-detection', name: 'Active detection', status: 'running' as const };
-  const api = { ...createEvalApi('', vi.fn()), runs: vi.fn().mockResolvedValue({ runs: [failed, running] }), options: vi.fn().mockResolvedValue({ tasks: [] }) };
+  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [failed, running] }) };
   render(<History api={api} />);
   const failedSelect = await screen.findByRole('checkbox', { name: 'Select Failed detection' });
   const activeSelect = screen.getByRole('checkbox', { name: 'Select Active detection' });

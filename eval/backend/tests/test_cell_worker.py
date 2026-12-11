@@ -8,13 +8,12 @@ from uuid import uuid4
 
 import pytest
 from google.api_core.exceptions import ServiceUnavailable
-from google.cloud.firestore import DELETE_FIELD
 from helpers.native import create_cell, source
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_engine import Engine, fixture_client, fixture_transcript
 
 from onolys_eval_backend.cell_worker import CellWorker
-from onolys_eval_backend.constants import CELLS_COLLECTION, DETECT_ENGINE, REPORT_PREFIX
+from onolys_eval_backend.constants import DETECT_ENGINE, REPORT_PREFIX
 from onolys_eval_backend.eval_cells import RouteSnapshot
 from onolys_eval_backend.eval_sessions import ensure_session
 from onolys_eval_backend.uploads.common import write_json
@@ -293,18 +292,9 @@ def test_uncertain_finish_commit_replay_retains_the_report_and_charges_once(
     assert repo.db.blobs.exists(saved.report_pointer.key)
 
 
-def test_existing_coding_cell_without_task_can_finish(native_services):
-    repo = native_services.repository
-    cell = create_cell(native_services)
-    doc = repo.db.client.collection(CELLS_COLLECTION).document(cell.cell_id)
-    doc.update({"task": DELETE_FIELD})
-    assert asyncio.run(worker(native_services).execute(cell.cell_id)) == "done"
-    assert repo.get_cell(cell.cell_id).task == "coding"
-
-
 def _detect_cell(services, *, model_kind="chat", **overrides):
     return create_cell(
-        services, task="clinician_detection", engine=DETECT_ENGINE, model_kind=model_kind,
+        services, engine=DETECT_ENGINE, model_kind=model_kind,
         combo_key="detect", **overrides,
     )
 

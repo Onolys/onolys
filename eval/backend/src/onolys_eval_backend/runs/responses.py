@@ -228,7 +228,7 @@ class RunRequest(RunMetadata):
     """Inputs and execution choices used to create a launch of evaluation runs."""
     model_config = ConfigDict(extra="forbid")
     input: InputRef
-    task: RunTask = CODING_TASK
+    task: RunTask
     engines: list[str] = Field(
         default_factory=list,
         description="Evaluations to run; required for coding and empty for clinician detection.",

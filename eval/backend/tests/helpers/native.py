@@ -143,7 +143,7 @@ def create_cell(services, **overrides):
         "created_at": datetime.now(UTC).isoformat(), "status": "running", "tick_seq": 1,
     })
     cell = EvalCell(**{
-        "cell_id": uuid4().hex, "eval_run_id": group, "sid": sid, "task": "coding", "engine": "miti",
+        "cell_id": uuid4().hex, "eval_run_id": group, "sid": sid, "model_kind": "chat", "engine": "miti",
         "combo_key": "fixture", "repeat": 0, "git_sha": "test-sha",
         "route_snapshot": RouteSnapshot(route=Route(litellm_id="openai/fixture")),
         **overrides,

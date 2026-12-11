@@ -157,7 +157,7 @@ def test_detail_defers_compare_to_dedicated_routes(services):
     assert "compare" not in detail(c, rid)
 
 
-def test_run_summary_derives_task_from_engine_without_a_stored_task():
+def test_run_summary_derives_task_from_engine():
     from onolys_eval_backend.read_runs import run_summary
 
     assert run_summary("r1", {"engine": "miti"}, "u")["task"] == "coding"

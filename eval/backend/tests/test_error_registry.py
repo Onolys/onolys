@@ -109,6 +109,7 @@ def test_request_validation_logs_request_invalid_without_the_users_keys(caplog):
 def test_selection_error_logs_only_safe_detail_and_exception_class(caplog, capsys):
     response = client().post("/v1/runs", headers=AUTH, json={
         "input": {"dataset_id": "dataset", "session_ids": ["one"]},
+        "task": "coding",
         "engines": ["miti"],
         "selection": {"models": [SECRET]},
     })
@@ -259,6 +260,7 @@ def test_launch_failure_logs_context_without_exception_text(caplog, monkeypatch,
         monkeypatch.setattr(routes, "create_run", reject)
         response = c.post("/v1/runs", headers=AUTH, json={
             "input": {"dataset_id": "dataset", "session_ids": ["one"]},
+            "task": "coding",
             "engines": ["miti"], "selection": {"models": ["fixture"]},
         })
 

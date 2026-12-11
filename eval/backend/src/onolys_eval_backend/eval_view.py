@@ -66,14 +66,10 @@ def _cells(services, doc, *, sessions=None):
                 info = None
                 if cell:
                     info = {**cell.run_info, "usage": {**ZERO_USAGE, **usage}}
-                    if not detection or cell.attempt_usage or any(
-                        value for key, value in usage.items() if key != "cost_usd"
-                    ):
-                        info["cost_usd_est"] = (
-                            None if cell.usage_unpriced else cell.usage_cost_usd
-                        ) if cell.attempt_usage else services.prices.estimate(
-                            usage, litellm_id
-                        ).cost_usd
+                    if cell.attempt_usage:
+                        info["cost_usd_est"] = None if cell.usage_unpriced else cell.usage_cost_usd
+                    elif not detection:
+                        info["cost_usd_est"] = services.prices.estimate(usage, litellm_id).cost_usd
                 code = stored_error_code(cell.error_code if cell else ref.get("error_code"))
                 projected = {
                     "sid": sid, "dataset_session_id": entry["dataset_session_id"],

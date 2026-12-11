@@ -5,23 +5,23 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from helpers.scheduler import finish, group, provider, tick
 
-from onolys_eval_backend.constants import CODING_TASK, DETECT_ENGINE, DETECTION_TASK
+from onolys_eval_backend.constants import DETECT_ENGINE, DETECTION_TASK
 from onolys_eval_backend.scheduler.tick import run_tick
 
 pytestmark = pytest.mark.emulator
 
 
-def test_admitted_cells_pin_the_run_task_and_model_kind(native_services):
+def test_admitted_cells_pin_the_engine_and_model_kind(native_services):
     s = native_services
     rid = group(s, task=DETECTION_TASK, model_id="typesafe")
     tick(s, rid)
     (cell,) = s.repository.list_cells(rid)
-    assert (cell.engine, cell.task, cell.model_kind) == (DETECT_ENGINE, DETECTION_TASK, "classifier")
+    assert (cell.engine, cell.model_kind) == (DETECT_ENGINE, "classifier")
     assert cell.route_snapshot.route.litellm_id == "typesafe/jev-1.14.0"
     coding = group(s)
     tick(s, coding)
     (cell,) = s.repository.list_cells(coding)
-    assert cell.task == CODING_TASK
+    assert (cell.engine, cell.model_kind) == ("miti", "chat")
 
 
 def test_successor_is_queued_before_ownership_or_cell_creation(native_services, monkeypatch):
