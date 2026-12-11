@@ -45,7 +45,7 @@ summary { cursor: pointer; padding: .5rem 0; }
 }
 
 /* Eval loads this stylesheet on every page, including actions in dialogs portaled to the body. */
-:is(button:not([role]), [data-slot=button]) {
+:is([data-slot=button], [data-slot=dialog-close], [data-slot=dropdown-menu-trigger], .ui-disclosure-toggle, .ui-toggle-chip) {
   block-size: auto;
   min-block-size: var(--space-8);
   min-inline-size: var(--space-8);
@@ -59,7 +59,7 @@ summary { cursor: pointer; padding: .5rem 0; }
   white-space: normal;
   overflow-wrap: anywhere;
 }
-:is([data-size^=icon], [data-slot=dialog-close]) {
+:is([data-slot=button][data-size^=icon], [data-slot=dialog-close]) {
   inline-size: var(--space-8);
   padding: 0;
 }
