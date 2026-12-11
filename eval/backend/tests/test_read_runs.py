@@ -160,5 +160,23 @@ def test_detail_defers_compare_to_dedicated_routes(services):
 def test_run_summary_derives_task_from_engine():
     from onolys_eval_backend.read_runs import run_summary
 
-    assert run_summary("r1", {"engine": "miti"}, "u")["task"] == "coding"
-    assert run_summary("r2", {"engine": "clinician-detect"}, "u")["task"] == "clinician_detection"
+    assert run_summary("r1", {"engine": "miti"}, "u", b"test-secret")["task"] == "coding"
+    assert run_summary("r2", {"engine": "clinician-detect"}, "u", b"test-secret")["task"] == "clinician_detection"
+
+
+def test_run_summary_identifies_same_label_creators_without_revealing_email():
+    from onolys_eval_backend.read_runs import run_summary
+
+    def summary(email, uid):
+        run = {"engine": "miti", "created_by": email, "owner_uid": "owner"}
+        return run_summary("saved", run, uid, b"test-secret")
+
+    mine = summary("Alice@example.com", "owner")
+    same_creator = summary("alice@example.com", "viewer")
+    same_label = summary("alice@example.org", "viewer")
+    assert mine["created_by"] == same_creator["created_by"] == same_label["created_by"] == "alice"
+    assert mine["creator_key"] == same_creator["creator_key"] != same_label["creator_key"]
+    assert mine["can_manage"] and not same_creator["can_manage"]
+    assert "owner_uid" not in mine and "example.com" not in str(mine)
+    unknown = summary(None, "viewer")
+    assert unknown["created_by"] is unknown["creator_key"] is None

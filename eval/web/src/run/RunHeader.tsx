@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { Button } from '@ds';
 import type { RunDetail } from '../api';
 import { canCancelRun } from './CancelRunDialog';
+import { canDeleteRun } from './DeleteRunsDialog';
 import { CompareLink } from '../compare/CompareLink';
 import { canCompareRun } from './RunStatus';
 import { CopyField } from '../ui/CopyField';
@@ -12,9 +13,9 @@ import './run.css';
 const COMPARE_NOTE = 'Compare opens when the run has finished results';
 
 /** Title, muted description and summary card (copyable run id, Logs link, actions). `children` render inside the card (status chips). */
-export function RunHeader({ run, onConfig, onRerun, rerunPending = false, onCancel, children }: {
+export function RunHeader({ run, onConfig, onRerun, rerunPending = false, onCancel, onDelete, children }: {
   run: RunDetail; onConfig: (run: RunDetail, trigger: HTMLElement) => void; onRerun: (run: RunDetail) => void; rerunPending?: boolean;
-  onCancel: (run: RunDetail, trigger: HTMLElement) => void; children?: ReactNode;
+  onCancel: (run: RunDetail, trigger: HTMLElement) => void; onDelete: (run: RunDetail, trigger: HTMLElement) => void; children?: ReactNode;
 }) {
   const compareReady = canCompareRun(run);
   const noteId = useId();
@@ -35,8 +36,9 @@ export function RunHeader({ run, onConfig, onRerun, rerunPending = false, onCanc
           {compareReady
             ? <Button asChild variant="outline" size="sm" className={run.status === 'done' ? 'run-compact run-compare-go' : 'run-compact'}><CompareLink run={run} /></Button>
             : <><Button variant="outline" size="sm" className="run-compact" disabled title={COMPARE_NOTE} aria-describedby={noteId}>Compare</Button><span id={noteId} hidden>{COMPARE_NOTE}</span></>}
-          {run.can_manage === true && <Button variant="outline" size="sm" className="run-compact" disabled={rerunPending || run.status === 'deleting'} onClick={() => onRerun(run)}>Rerun…</Button>}
-          {run.can_manage === true && canCancelRun(run) && <Button variant="outline" size="sm" className="run-compact run-cancel" onClick={event => onCancel(run, event.currentTarget)}>Cancel run</Button>}
+          {run.can_manage === true && <Button variant="outline" size="sm" className="run-compact" pending={rerunPending} disabled={run.status === 'deleting'} onClick={() => onRerun(run)}>Rerun…</Button>}
+          {run.can_manage === true && canCancelRun(run) && <Button variant="outline" size="sm" className="run-compact run-danger" onClick={event => onCancel(run, event.currentTarget)}>Cancel run</Button>}
+          {canDeleteRun(run) && <Button variant="outline" size="sm" className="run-compact run-danger" onClick={event => onDelete(run, event.currentTarget)}>{run.status === 'deleting' ? 'Retry delete' : 'Delete'}</Button>}
         </div>
       </div>
       {children}

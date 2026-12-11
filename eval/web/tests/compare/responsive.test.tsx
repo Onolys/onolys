@@ -15,7 +15,6 @@ import { LaneTable } from '@/compare/line/LaneTable';
 import type { CompareGlobals, CompareLines, ModelLane } from '@/compare/compareApi';
 import lines from 'tests/fixtures/lines.json';
 import { reportFixture } from 'tests/helpers/testReports';
-import { optionsFixture } from 'tests/helpers/testOptions';
 import { ComboValueTable } from '@/compare/report/ComboValueTable';
 import { pivotRows } from '@/compare/report/helpers';
 import type { ReportRow } from '@/compare/report/types';
@@ -110,13 +109,12 @@ it('ComboValueTable: 4 combos keep item + first combo, mark the other combos low
  expect(base).toMatch(/\.ui-table td\.ui-col-low\s*\{\s*display:\s*grid/);
 });
 
-it('Run history keeps its core columns visible and uses the shared 1000px and 760px breakpoints', async () => {
+it('Run history keeps every column visible at any width and uses the shared 760px stacked breakpoint', async () => {
  const api = createEvalApi('', vi.fn<typeof fetch>(async input => {
   const path = new URL((input as Request).url).pathname;
-  if (path === '/v1/options') return Response.json(optionsFixture());
   if (path !== '/v1/runs') return new Response(null, { status: 404 });
   return Response.json({ runs: [{
-   run_id: 'r1', launch_id: 'launch', status: 'done', task: 'coding', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'sample', session_ids: ['s1'] },
+   run_id: 'r1', can_manage: true, protocol_version: '4.2.1', launch_id: 'launch', status: 'done', task: 'coding', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'sample', session_ids: ['s1'] },
    engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low',
    session_count: 1, session_set_hash: 'hash', repeats: 1, engine_version: 5, engine_git_sha: 'engine-sha', eval_git_sha: 'eval-sha',
    total_units: 1, completed_units: 1, done_units: 1, failed_units: 0, cancelled_units: 0,
@@ -126,20 +124,17 @@ it('Run history keeps its core columns visible and uses the shared 1000px and 76
  const view = render(<History api={api} />);
  const table = await view.findByRole('table', { name: 'Run history' });
  const heads = within(table).getAllByRole('columnheader');
- expect(heads.map(head => head.textContent)).toEqual(['Select', 'Date', 'Dataset', 'Sessions', 'Evaluation type', 'Model / tier', 'Settings', 'Engine version', 'Status', 'Failures', 'Cost', 'Actions']);
- const lowPriority = ['Dataset', 'Settings', 'Engine version', 'Failures', 'Cost'];
- expect(heads.filter(head => head.classList.contains('ui-col-low')).map(head => head.textContent)).toEqual(lowPriority);
+ expect(heads.map(head => head.textContent)).toEqual(['Select', 'Dataset', 'Engine', 'Engine version', 'Eval Type', 'Model', 'Tier', 'Effort', 'Status', 'User']);
  const cells = within(table).getAllByRole('cell');
- expect(cells.filter(cell => cell.classList.contains('ui-col-low')).map(cell => cell.getAttribute('data-label'))).toEqual(lowPriority);
- expect(cells.every(cell => cell.getAttribute('data-label'))).toBe(true);
- expect(heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0)).toBe(100);
+ expect(cells).toHaveLength(heads.length);
+ expect(cells.slice(1).every(cell => cell.getAttribute('data-label'))).toBe(true);
+ expect(heads.reduce((sum, head) => sum + Number.parseFloat(head.style.width), 0)).toBeCloseTo(100);
  expect(view.queryByRole('region')).toBeNull();
  const base = readFileSync(resolve(process.cwd(), '../../onolys/web/src/design-system/styles/base.css'), 'utf8');
  expect(base).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.ui-table \.ui-col-low\s*\{\s*display:\s*none/);
  expect(base).toMatch(/@media \(max-width: 760px\)\s*\{[^]*\.ui-table tr[^{]*\{[^}]*\}[^]*\.ui-table-cell-label::before\s*\{\s*content:\s*attr\(data-label\)/);
  const historyStyles = css('../history/history.css');
  expect(historyStyles).toMatch(/\.history \.ui-table thead \{[^}]*clip-path: none/);
- expect(historyStyles).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.history \.ui-table td\.ui-col-low\s*\{\s*display:\s*none/);
 });
 
 const fourRuns = ['r1', 'r2', 'r3', 'r4'];

@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { apiKey } from '../../queries';
+import { apiKey, useQueryRetry } from '../../queries';
 import type { CompareTabProps } from '../compareTypes';
 import { naText } from '../report/helpers';
 import { sessionLabel, type SessionLabels } from '../sessionLabel';
@@ -12,8 +12,9 @@ type Api=CompareTabProps<unknown>['api'];
 /** Page through saved notes or model rationales for one code, with a retry for failed requests. */
 function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:SessionLabels;code:string;combo?:string;letter:string;count:number|null|undefined;api:Api;runs:string[]}) {
  // Pages stay cached while a code is collapsed, and are keyed by the selected runs so a new selection starts fresh.
+ const queryKey=['compare-reasoning',apiKey(api),runs.join(','),code,combo??'human'];
  const reasoning=useInfiniteQuery({
-  queryKey:['compare-reasoning',apiKey(api),runs.join(','),code,combo??'human'],
+  queryKey,
   initialPageParam:undefined as string|undefined,
   queryFn:({pageParam,signal})=>api.compareReasoning(runs,{code,combo,cursor:pageParam},signal),
   getNextPageParam:last=>last.next_cursor??undefined,
@@ -24,10 +25,10 @@ function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:Sessio
  const snippets=groups.flatMap(group=>group.snippets).filter(snippet=>snippet.combo_key===combo);
  const notes=groups.flatMap(group=>group.human_notes??[]);
  const cursor:string|null|undefined=pages?(reasoning.hasNextPage?pages[pages.length-1].next_cursor:null):undefined;
- const loading=reasoning.isFetching;
- const failure=reasoning.error;
+ const load=()=>pages?reasoning.fetchNextPage():reasoning.refetch();
+ const retry=useQueryRetry(queryKey,{error:reasoning.error,isFetching:reasoning.isFetching,refetch:load});
+ const failure=retry.error;
  const error=failure?(failure instanceof Error?failure.message:'Could not load reasoning.'):undefined;
- const load=()=>void (pages?reasoning.fetchNextPage():reasoning.refetch());
  return <section className="deep-reasoning-panel" aria-label={`${code} ${letter} reasoning`}><h5>{combo?`${letter} · ${count==null?'n/a':count} rationales`:'Human notes'}</h5>
   {!combo&&notes.map((note,index)=><article key={index}><p>{sessionLabel(labels,note.session_id)} · {note.turn_id}</p><p className="deep-verbatim">{note.note===''?'withheld':note.note}</p></article>)}
   {!combo&&cursor===null&&!notes.length&&<p>No gold notes present</p>}
@@ -37,8 +38,8 @@ function ReasoningPanel({code,combo,letter,count,api,runs,labels}:{labels:Sessio
    {snippet.quote!==null&&snippet.quote!==undefined&&<blockquote>{snippet.quote}</blockquote>}
    {snippet.evidence?.map((evidence,i)=><blockquote key={i}>{evidence.turn_id}: {evidence.quote}</blockquote>)}
   </article>)}
-  {loading&&<p role="status">Loading reasoning…</p>}{error&&<p role="alert">{error}</p>}
-  {(cursor!==null||error)&&<Button type="button" variant="outline" size="sm" disabled={loading} aria-label={error?`Retry reasoning ${code} ${letter}`:cursor===undefined?combo?`Load reasoning ${code} ${letter}`:`Load human notes ${code}`:undefined} onClick={()=>load()}>{error?'Retry':cursor===undefined?combo?'Load reasoning':'Load human notes':'Load more'}</Button>}
+  {reasoning.isFetching&&!error&&<p role="status">Loading reasoning…</p>}{error&&<p role="alert">{error}</p>}
+  {(cursor!==null||error)&&<Button type="button" variant="outline" size="sm" pending={retry.pending} aria-label={error?`Retry reasoning ${code} ${letter}`:cursor===undefined?combo?`Load reasoning ${code} ${letter}`:`Load human notes ${code}`:undefined} onClick={()=>void (error?retry.retry():load())}>{error?'Retry':cursor===undefined?combo?'Load reasoning':'Load human notes':'Load more'}</Button>}
  </section>;
 }
 

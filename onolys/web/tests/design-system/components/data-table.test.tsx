@@ -35,12 +35,12 @@ it("DataTable sorts numerically in both directions, keeps missing last, resets a
   expect(screen.queryByText("No matching rows.")).not.toBeNull();
 });
 
-it("DataTable supports custom renderers and filters without changing raw search values", () => {
-  render(<DataTable rows={rows} columns={[{ key: "name", header: "Name", value: r => r.name, render: r => <strong>{r.name} rendered</strong> }]} rowKey={r => r.id} searchThreshold={0}
-    filters={({ setFilter }) => <button onClick={() => setFilter(r => r.id === "a")}>Only Alpha</button>} />);
-  fireEvent.click(screen.getByRole("button", { name: "Only Alpha" }));
-  expect(screen.queryByText("Beta rendered")).toBeNull();
+it("DataTable supports custom renderers without changing raw search values", () => {
+  render(<DataTable rows={rows} columns={[{ key: "name", header: "Name", value: r => r.name, render: r => <strong>{r.name} rendered</strong> }]} rowKey={r => r.id} searchThreshold={0} />);
   expect(screen.getByText("Alpha rendered").closest("td")?.getAttribute("title")).toBe("Alpha");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "alpha" } });
+  expect(screen.queryByText("Beta rendered")).toBeNull();
+  expect(screen.getByText("Alpha rendered")).not.toBeNull();
 });
 
 it("four combo columns mark only the extra combos and notes as low priority and label every cell", () => {

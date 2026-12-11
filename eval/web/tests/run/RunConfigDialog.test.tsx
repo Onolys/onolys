@@ -23,7 +23,7 @@ it('renders nothing when there is no run', () => {
 it('shows key-fact tiles and the run id', () => {
   open();
   const d = screen.getByRole('dialog', { name: 'Run configuration' });
-  for (const [label, value] of [['Dataset', 'annomi-sample'], ['Sessions', 'gi, persuade'], ['Attempts / cell', '3'], ['Change goal', 'reduce alcohol use'], ['Language', 'en']]) {
+  for (const [label, value] of [['Dataset', 'annomi-sample'], ['Sessions', 'gi'], ['Sessions', 'persuade'], ['Attempts / cell', '3'], ['Change goal', 'reduce alcohol use'], ['Language', 'en']]) {
     const tile = within(d).getByText(label).closest('.ui-stat') as HTMLElement;
     expect(within(tile).getByText(value)).toBeTruthy();
   }
@@ -32,14 +32,28 @@ it('shows key-fact tiles and the run id', () => {
   expect(versions.textContent).toContain('abc123');
   expect(within(d).getByText('run_7f3a')).toBeTruthy();
 });
-it('shows the combo with model, tier and effort, without letter tags', () => {
+it('lists sessions as compact chips inside one wide tile, keeping every id', () => {
+  open(run({ input: { dataset_id: 'annomi-sample', session_ids: ['gi', 'persuade', 'third'] } }));
+  const d = screen.getByRole('dialog');
+  const tile = within(d).getByText('Sessions').closest('.ui-stat') as HTMLElement;
+  expect(tile.className).toContain('ui-config-wide');
+  const chips = Array.from(tile.querySelectorAll('[data-tone]'));
+  expect(chips.map(chip => chip.textContent)).toEqual(['gi', 'persuade', 'third']);
+  expect(tile.textContent).not.toContain(',');
+});
+it('shows every combo part, including the model, as the same chip', () => {
   open();
   const d = screen.getByRole('dialog');
   expect(within(d).queryAllByRole('img', { name: /^Combo / })).toHaveLength(0);
-  expect(within(d).getByText('claude-sonnet-4.5')).toBeTruthy();
-  expect(within(d).getByText('standard')).toBeTruthy();
-  expect(within(d).getByText('medium')).toBeTruthy();
-  expect(within(d).getAllByText('miti').length).toBeGreaterThan(0);
+  const combo = d.querySelector('.ui-config-combo') as HTMLElement;
+  expect(combo.querySelector('strong')).toBeNull();
+  const chips = Array.from(combo.children);
+  expect(chips.map(chip => chip.textContent)).toEqual(['miti', 'claude-sonnet-4.5', 'standard', 'medium']);
+  for (const chip of chips) {
+    expect(chip.getAttribute('data-slot')).toBe('badge');
+    expect(chip.getAttribute('data-tone')).toBe('neutral');
+    expect(chip.className).toBe(chips[0].className);
+  }
   expect(within(d).queryByText('human')).toBeNull();
 });
 it('hides raw JSON until the disclosure is toggled, and omits private refs', () => {
@@ -80,4 +94,5 @@ it('uses an upload label and tolerates missing optional fields', () => {
   expect(within(d).getByText('Uploaded recording')).toBeTruthy();
   const sessions = within(d).getByText('Sessions').closest('.ui-stat') as HTMLElement;
   expect(within(sessions).getByText('—')).toBeTruthy();
+  expect(sessions.querySelector('[data-tone]')).toBeNull();
 });

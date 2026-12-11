@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, createEvalApi } from '@/api';
+import { SIGNED_RECORDING_PUT_TIMEOUT_MS } from '@/constants';
 
 function requestPath([input]: Parameters<typeof fetch>): string {
   const url = new URL((input as Request).url);
@@ -60,11 +61,7 @@ it('uses encoded saved-run, cancel, output and rerun endpoints with abort signal
   expect((fetcher.mock.calls[4][0] as Request).method).toBe('POST');
 });
 
-it('retains HTTP status and pages history using the opaque cursor', async () => {
-  const fetcher = vi.fn<typeof fetch>(async () => new Response('{}'));
-  const api = createEvalApi('', fetcher); const signal = new AbortController().signal;
-  await api.runs(signal, 'opaque/+=');
-  expect(requestPath(fetcher.mock.calls[0])).toBe('/v1/runs?cursor=opaque%2F%2B%3D');
+it('retains the HTTP status when a saved run is unavailable', async () => {
   const missing = createEvalApi('', vi.fn().mockResolvedValue(new Response('{}', { status: 404 })));
   await expect(missing.run('gone')).rejects.toMatchObject({ status: 404 });
 });
@@ -80,7 +77,7 @@ it.each([['session.wav', 5], ['session.mp3', 5], ['session.m4a', 5], ['session.w
   expect(await api.upload(input)).toMatchObject({ status: 'transcribing' });
   expect(auth.mock.calls.map(requestPath)).toEqual(['/v1/uploads/audio', '/v1/uploads/large%2Fid/complete']);
   expect(await (auth.mock.calls[0][0] as Request).json()).toEqual({ filename, content_type: 'audio/wav', size: file.size, gold: { test: true }, change_goal: 'Goal', language: 'en', coded_span: input.coded_span });
-  expect(raw).toHaveBeenCalledExactlyOnceWith(signed.url, { method: 'PUT', headers: signed.headers, body: file, credentials: 'omit' });
+  expect(raw).toHaveBeenCalledExactlyOnceWith(signed.url, { method: 'PUT', headers: signed.headers, body: file, credentials: 'omit', signal: expect.any(AbortSignal) });
 });
 it('retries completion without reuploading a successfully written recording', async () => {
   const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({ upload_id: 'u', upload: { url: 'https://storage.googleapis.com/b/o', method: 'PUT', headers: {} } }))).mockResolvedValueOnce(new Response('{}', { status: 503 })).mockResolvedValueOnce(new Response('{"status":"transcribing"}'));
@@ -154,4 +151,28 @@ describe('signed recording upload failures', () => {
     await expect(createEvalApi('', auth, raw).upload(input())).rejects.toThrow(message);
     expect(auth.mock.calls.map(requestPath)).toEqual(['/v1/uploads/audio']);
   });
+});
+
+
+it('bounds a stalled recording PUT and reuses the signed target on retry', async () => {
+  vi.useFakeTimers();
+  try {
+    const upload = { upload_id: 'u', upload: { url: 'https://storage.googleapis.com/b/o', method: 'PUT', headers: {} } };
+    const auth = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(upload)).mockResolvedValueOnce(Response.json({ status: 'transcribing' }));
+    const storage = vi.fn<typeof fetch>().mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce(new Response(null));
+    const api = createEvalApi('', auth, storage);
+    const input = { file: new File(['audio'], 'x.mp3'), change_goal: 'g', language: 'en' };
+    const failed = expect(api.upload(input)).rejects.toThrow('recording upload timed out');
+    await vi.advanceTimersByTimeAsync(30_000);
+    const signal = storage.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    expect(storage.mock.calls[0][1]?.credentials).toBe('omit');
+    expect(new Headers(storage.mock.calls[0][1]?.headers).has('Authorization')).toBe(false);
+    await vi.advanceTimersByTimeAsync(SIGNED_RECORDING_PUT_TIMEOUT_MS - 30_000);
+    await failed;
+    expect(signal?.aborted).toBe(true);
+    expect(auth.mock.calls.map(requestPath)).toEqual(['/v1/uploads/audio']);
+    await expect(api.upload(input)).resolves.toMatchObject({ status: 'transcribing' });
+    expect(auth.mock.calls.map(requestPath)).toEqual(['/v1/uploads/audio', '/v1/uploads/u/complete']);
+  } finally { vi.useRealTimers(); }
 });

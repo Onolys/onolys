@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Button, NOTE, StatusChip, type ChipTone, DataTable, type Column, Disclosure } from '@ds';
 import { ComboTag } from '../../ui/ComboTag';
 import type { CompareLines } from '../compareApi';
-import { apiKey } from '../../queries';
+import { apiKey, useQueryRetry } from '../../queries';
 import type { CompareTabProps } from '../compareTypes';
 import { ErrorNotice, Snippets } from './lineShared';
 import '../lineView.css';
@@ -26,15 +26,15 @@ type RatingsProps = {
 /** Compare human global ratings with each selected combo's repeats and page through their saved reasons. */
 function Ratings({ data, api, selected, letter, index, supportsReasons }: RatingsProps) {
  const keys = JSON.stringify(selected);
+ const queryKey = ['compare-global-reasons', apiKey(api), keys, data.session_id];
  const reasons = useInfiniteQuery({
-  queryKey: ['compare-global-reasons', apiKey(api), keys, data.session_id],
+  queryKey,
   initialPageParam: undefined as string | undefined,
   queryFn: ({ pageParam, signal }) => api.compareReasoning(JSON.parse(keys) as string[], { session: data.session_id, kind: 'global', ...(pageParam ? { cursor: pageParam } : {}) }, signal),
   getNextPageParam: last => last.next_cursor ?? undefined,
  });
  const groups = reasons.data?.pages.flatMap(item => item.groups);
- const pending = reasons.isFetching;
- const retry = () => void (reasons.isFetchNextPageError ? reasons.fetchNextPage() : reasons.refetch());
+ const retry = useQueryRetry(queryKey, { ...reasons, refetch: () => reasons.isFetchNextPageError ? reasons.fetchNextPage() : reasons.refetch() });
  const metrics = Array.from(new Set([...Object.keys(data.globals.human), ...Object.values(data.globals.combos).flatMap(rows => rows.flatMap(row => Object.keys(row)))]));
  const columns: Column<string>[] = [
   { key: 'metric', header: 'Global', value: metric => metric },
@@ -53,8 +53,8 @@ function Ratings({ data, api, selected, letter, index, supportsReasons }: Rating
  return <>
   <DataTable rows={metrics} columns={columns} rowKey={metric => metric} ariaLabel="Session global ratings" searchLabel="Search globals" empty="No global ratings saved." />
   <p className={`${NOTE} mt-2`}>How to read: Each chip is one repeat, shown in repeat order, with its distance from the human rating: exact, off 1, or off 2+. Reasons are saved output; evidence quotes are verified by the server.</p>
-  {pending && <p role="status">Loading global reasons…</p>}
-  {reasons.error && <ErrorNotice error={reasons.error} retry={retry} />}
+  {reasons.isFetching && !retry.error && <p role="status">Loading global reasons…</p>}
+  {retry.error && <ErrorNotice {...retry} />}
   {withReasons.length > 0 && <Disclosure label="Show reasoning">
    {withReasons.map(metric => <section key={metric}><h4>{metric}</h4>
     {selected.map(key => {
@@ -67,7 +67,7 @@ function Ratings({ data, api, selected, letter, index, supportsReasons }: Rating
     })}
    </section>)}
   </Disclosure>}
-  {reasons.hasNextPage && <Button disabled={pending} onClick={() => void reasons.fetchNextPage()}>Load more global reasons</Button>}
+  {reasons.hasNextPage && <Button disabled={reasons.isFetching} pending={reasons.isFetchingNextPage && !retry.error} onClick={() => void reasons.fetchNextPage()}>Load more global reasons</Button>}
  </>;
 }
 

@@ -19,22 +19,6 @@ def owned_by(record: Mapping | None, uid: str) -> bool:
     return bool(record and uid and record.get("owner_uid") == uid)
 
 
-def can_read_run(record: Mapping | None, uid: str) -> bool:
-    """Allow readers to see their own runs and explicitly shared dataset-only runs."""
-    if owned_by(record, uid):
-        return True
-    if not record or not uid:
-        return False
-    owner = record.get("owner_uid")
-    source = record.get("input")
-    return (
-        isinstance(owner, str) and bool(owner.strip())
-        and record.get("share_reference") is True
-        and isinstance(source, Mapping) and bool(source.get("dataset_id"))
-        and not source.get("upload_id")
-    )
-
-
 def owned_upload(repository, upload_id: str, uid: str) -> dict | None:
     """Find an upload only when its ID is valid and it belongs to the caller."""
     saved = repository.get_upload(upload_id) if valid_record_id(upload_id) else None
@@ -42,10 +26,8 @@ def owned_upload(repository, upload_id: str, uid: str) -> dict | None:
 
 
 def require_run(repository, run_id: str, uid: str, *, write: bool = False) -> dict:
-    """Load a visible run, require ownership for writes, and return 404 on failure."""
+    """Load a saved run for an allowlisted caller and require ownership for writes."""
     run = repository.get_run(run_id) if valid_record_id(run_id) else None
-    allowed = owned_by(run, uid) if write else can_read_run(run, uid)
-    if run is None or not allowed:
-        mode = "writable" if write else "readable"
-        error(ErrorCode.NOT_FOUND, detail=f"requested run is absent or not {mode} by the caller")
+    if run is None or (write and not owned_by(run, uid)):
+        error(ErrorCode.NOT_FOUND, detail="requested run is absent or unavailable to the caller")
     return run

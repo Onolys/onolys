@@ -42,6 +42,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -441,6 +442,29 @@ describe("DropdownMenu", () => {
     expect(item).toHaveFocus();
     await user().keyboard("{Enter}");
     expect(choose).toHaveBeenCalledOnce();
+  });
+  it("toggles a checkbox item by keyboard and stays open when the caller keeps it open", async () => {
+    const change = vi.fn();
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button>Filter</Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuCheckboxItem checked={false} onCheckedChange={change} onSelect={(event) => event.preventDefault()}>Done</DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked onCheckedChange={() => {}}>Failed</DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    await user().tab();
+    await user().keyboard("{Enter}");
+    const done = await screen.findByRole("menuitemcheckbox", { name: "Done" });
+    expect(done).toHaveClass("min-h-11");
+    expect(done).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Failed" })).toHaveAttribute("aria-checked", "true");
+    await user().keyboard("{Enter}");
+    expect(change).toHaveBeenCalledWith(true);
+    expect(screen.getByRole("menu", { name: "Filter" })).toBeVisible();
   });
 });
 

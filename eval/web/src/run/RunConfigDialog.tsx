@@ -17,6 +17,12 @@ export function savedConfiguration(run: RunSummary) {
 }
 const dash = '—';
 
+/** Every session id as a small chip, or a dash when the run has none (an upload). */
+function sessionChips(run: RunSummary) {
+  const ids = 'session_ids' in run.input ? run.input.session_ids : [];
+  return ids.length === 0 ? dash : <span className="ui-config-sessions">{ids.map(id => <StatusChip key={id} tone="neutral" className="font-mono">{id}</StatusChip>)}</span>;
+}
+
 /** Shared "Config" popup (run page, History): key-fact tiles, combo, raw JSON behind a disclosure, Copy. */
 export function RunConfigDialog({ run, onClose, returnFocus }: { run: RunSummary | null; onClose: () => void; returnFocus: RefObject<HTMLElement | null> }) {
   const json = run ? prettyJson(savedConfiguration(run)) : '';
@@ -28,15 +34,14 @@ export function RunConfigDialog({ run, onClose, returnFocus }: { run: RunSummary
     {run && <div className="ui-config">
       <div className="ui-config-tiles">
         <StatTile label="Dataset" value={'dataset_id' in run.input ? run.input.dataset_id : 'Uploaded recording'} />
-        <StatTile label="Sessions" value={'session_ids' in run.input ? run.input.session_ids.join(', ') || dash : dash} />
+        <StatTile className="ui-config-wide" label="Sessions" value={sessionChips(run)} />
         <StatTile label="Attempts / cell" value={run.repeats} />
         <StatTile label="Change goal" value={run.change_goal || dash} />
         <StatTile label="Language" value={run.language || dash} />
         <StatTile label="Engine version" value={`v${run.engine_version} · ${run.engine_git_sha}`} />
       </div>
       <div><h3 className="ui-config-heading">Combo</h3><div className="ui-config-combo">
-        <StatusChip className="font-mono">{run.engine}</StatusChip><strong>{run.combo.model}</strong>
-        <StatusChip tone="neutral">{run.combo.tier}</StatusChip><StatusChip tone="neutral">{run.combo.effort}</StatusChip>
+        {[run.engine, run.combo.model, run.combo.tier, run.combo.effort].map((part, index) => <StatusChip key={index} tone="neutral" className="font-mono">{part}</StatusChip>)}
       </div></div>
       <Disclosure label="Show raw JSON"><JsonBlock json={json} label="Run configuration (JSON)" /></Disclosure>
     </div>}

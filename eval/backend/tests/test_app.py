@@ -37,7 +37,7 @@ def test_cors_outermost_for_preflight_and_denials():
             headers={
                 "Origin": "https://eval.example",
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "authorization,content-type",
+                "Access-Control-Request-Headers": "authorization,content-type,x-eval-start-by",
             },
         )
         assert response.status_code == 200
@@ -46,6 +46,64 @@ def test_cors_outermost_for_preflight_and_denials():
             assert response.status_code == 401
             assert response.headers["access-control-allow-origin"] == "https://eval.example"
 
+
+
+@pytest.mark.parametrize(("deadline", "expected", "code"), [
+    ("1000", 504, "deadline_exceeded"),
+    ("999", 504, "deadline_exceeded"),
+    ("-1", 422, "invalid_parameters"),
+    ("1.0", 422, "invalid_parameters"),
+    ("1001,1002", 422, "invalid_parameters"),
+    ("1001", 200, None),
+    (None, 200, None),
+])
+def test_mutation_start_deadline_is_checked_before_the_handler(monkeypatch, deadline, expected, code):
+    from onolys_eval_backend import allowlist
+
+    monkeypatch.setattr(allowlist, "time_ns", lambda: 1_000_000_000)
+    c = client()
+    handled = []
+
+    @c.app.post("/v1/submission-probe")
+    def probe():
+        handled.append(True)
+        return {"status": "ok"}
+
+    header = {} if deadline is None else {"X-Eval-Start-By": deadline}
+    response = c.post("/v1/submission-probe", headers={**AUTH, **header})
+    assert response.status_code == expected
+    assert handled == ([True] if expected == 200 else [])
+    if code:
+        assert response.json()["error"]["code"] == code
+    assert c.post("/v1/submission-probe", headers=header).status_code == 401
+    assert c.get("/v1/me", headers={**AUTH, **header}).status_code == 200
+
+
+def test_mutation_deadline_can_expire_while_buffering_the_body(monkeypatch):
+    from onolys_api.utils import request_body
+
+    from onolys_eval_backend import allowlist
+
+    now = 1_000_000_000
+    monkeypatch.setattr(allowlist, "time_ns", lambda: now)
+    original_read = request_body.read_bounded_body
+
+    async def finish_read(request, limit):
+        nonlocal now
+        body = await original_read(request, limit)
+        now = 1_001_000_000
+        return body
+
+    monkeypatch.setattr(request_body, "read_bounded_body", finish_read)
+    c = client()
+
+    @c.app.post("/v1/submission-probe")
+    def probe():
+        pytest.fail("An expired request reached the handler")
+
+    response = c.post("/v1/submission-probe", headers={**AUTH, "X-Eval-Start-By": "1001"}, json={})
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "deadline_exceeded"
 
 
 def test_unhandled_api_error_is_generic_and_not_cached():

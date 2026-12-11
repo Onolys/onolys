@@ -163,41 +163,13 @@ def test_named_queue_task_deduplicates_accepted_retry():
     assert task["name"].endswith("/tasks/upload-saved")
 
 
-@pytest.mark.emulator
-def test_firestore_pagination_survives_deleted_cursor(tmp_path):
-    import os
-    from datetime import UTC, datetime
-    from uuid import uuid4
-
-    from google.cloud import firestore
-
-    from onolys_eval_backend.app import FirestoreEvalRepository
-
-    if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        pytest.skip("Firestore emulator required")
-    client = firestore.Client(project="demo-test")
-    repo = FirestoreEvalRepository(client, LocalBlobStore(tmp_path))
-    repo.runs = client.collection(f"eval_t13_{uuid4().hex}")
-    try:
-        upload_id = uuid4().hex
-        repo.create_upload(upload_id, {"status": "awaiting_upload"})
-        assert repo.transition_upload(upload_id, "awaiting_upload", {"status": "transcribing"})
-        assert not repo.transition_upload(upload_id, "awaiting_upload", {"status": "failed"})
-        assert repo.get_upload(upload_id)["status"] == "transcribing"
-        repo.uploads.document(upload_id).delete()
-        for rid in ("a", "b", "c"):
-            repo.create_group(rid, {
-                "created_at": "2026-01-01T00:00:00Z", "status": "running", "owner_uid": "alice",
-            })
-        page, more = repo.list_runs_page("alice", 1)
-        assert list(page) == ["c"] and more
-        repo.runs.document("c").delete()
-        page, more = repo.list_runs_page("alice", 1, (datetime(2026, 1, 1, tzinfo=UTC), "c"))
-        assert list(page) == ["b"] and more
-    finally:
-        for doc in repo.runs.stream():
-            doc.reference.delete()
-        client.close()
+def test_firestore_upload_transition_requires_expected_state(native_services):
+    repo = native_services.repository
+    upload_id = "test-upload"
+    repo.create_upload(upload_id, {"status": "awaiting_upload"})
+    assert repo.transition_upload(upload_id, "awaiting_upload", {"status": "transcribing"})
+    assert not repo.transition_upload(upload_id, "awaiting_upload", {"status": "failed"})
+    assert repo.get_upload(upload_id)["status"] == "transcribing"
 
 
 @pytest.mark.parametrize("model,input_rate,output_rate", [

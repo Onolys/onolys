@@ -1,18 +1,16 @@
 """Authenticated history, unit outputs, and reruns from saved snapshots."""
 
-import base64
-import binascii
-import json
+import hmac
 import logging
-from datetime import datetime
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Request
 from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
 from onolys_eval_backend.constants import task_of_engine
 from onolys_eval_backend.errors import error, stored_error_code
+from onolys_eval_backend.eval_group import delete_failed
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.responses import (
@@ -53,59 +51,42 @@ SUMMARY_FIELDS = (
     "usage",
     "cost_usd_est",
     "unpriced_units",
+    "protocol_version",
     "engine_version",
     "engine_git_sha",
     "eval_git_sha",
 )
 
 
-def run_summary(rid, run, uid):
+def run_summary(rid, run, uid, creator_key_secret: bytes):
     """Allowlist the public saved fields so storage paths never become API fields."""
     out = {"run_id": rid, **{key: run.get(key) for key in SUMMARY_FIELDS}}
     out["task"] = task_of_engine(run["engine"])  # engine is the single source of the run kind
     out["can_manage"] = owned_by(run, uid)
+    creator = (run.get("created_by") or "").strip().lower()
+    out["created_by"] = creator.partition("@")[0] or None
+    out["creator_key"] = (
+        hmac.digest(creator_key_secret, f"eval-run-creator:{creator}".encode(), "sha256")
+        .hex()[:32] if creator else None
+    )
     code = stored_error_code(run.get("error_code"))
     out["error_code"] = code.code if code else None
+    delete_code = stored_error_code(run.get("delete_error")) if delete_failed(run) else None
+    out["delete_error"] = delete_code.code if delete_code else None
     return out
 
 
-def _decode_cursor(cursor):
-    """Recover the timezone-aware timestamp and run ID for paging, or reject an invalid token."""
-    try:
-        created_at, rid = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-        if isinstance(created_at, str) and isinstance(rid, str) and valid_record_id(rid):
-            stamp = datetime.fromisoformat(created_at)
-            if stamp.tzinfo is not None:
-                return stamp, rid
-    except (ValueError, TypeError, binascii.Error):
-        pass
-    error(
-        ErrorCode.INVALID_PARAMETERS,
-        detail=f"a {len(cursor)}-char cursor is not a valid history page token",
-    )
-
-
-def _encode_cursor(created_at, rid):
-    """Pack the last row's timestamp and run ID into an opaque pagination token."""
-    return base64.urlsafe_b64encode(json.dumps([created_at, rid]).encode()).decode()
-
-
 @router.get("/v1/runs", response_model=RunHistory)
-def history(
-    request: Request,
-    limit: int = Query(100, ge=1, le=200),
-    cursor: str | None = Query(None, max_length=512),
-):
-    """Newest first. `next_cursor` (null on the last page) continues the listing."""
+def history(request: Request):
+    """List all saved runs, newest first, for an allowlisted caller."""
     repository = request.app.state.services.repository
-    runs, more = repository.list_runs_page(
-        request.state.user_uid, limit, _decode_cursor(cursor) if cursor else None
-    )
-    last = list(runs.items())[-1] if runs else None
-    return {
-        "runs": [run_summary(rid, run, request.state.user_uid) for rid, run in runs.items()],
-        "next_cursor": _encode_cursor(last[1]["created_at"], last[0]) if more and last else None,
-    }
+    uid = request.state.user_uid
+    secret = request.app.state.config.uid_hmac_key.get_secret_value().encode()
+    runs = repository.list_runs((
+        *SUMMARY_FIELDS, "created_by", "owner_uid", "error_code",
+        "delete_n", "delete_limit", "delete_error",
+    ))
+    return {"runs": [run_summary(rid, run, uid, secret) for rid, run in runs.items()]}
 
 
 @router.get("/v1/runs/{run_id}", response_model=RunDetail)
@@ -114,7 +95,11 @@ def run_detail(request: Request, run_id: str):
     services = request.app.state.services
     uid = request.state.user_uid
     run = require_run(services.repository, run_id, uid)
-    if owned_by(run, uid):
+    secret = request.app.state.config.uid_hmac_key.get_secret_value().encode()
+    summary = run_summary(run_id, run, uid, secret)
+    if summary["status"] == "deleting":
+        return {**summary, "units": [], "running_units": 0, "queued_units": 0}
+    if summary["can_manage"]:
         try:  # Safety net for the owner's stalled tick chain.
             ensure_tick(services, run_id, run)
         except Exception as exc:
@@ -125,7 +110,6 @@ def run_detail(request: Request, run_id: str):
     units = eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.
     counts = eval_view.live_counts(units)
-    summary = run_summary(run_id, run, uid)
     if summary["status"] == "queued" and counts["running_units"]:
         summary["status"] = "running"  # the scheduler has not ticked yet; never show "queued"
     return {

@@ -93,14 +93,9 @@ def run_sweep(services, cursor: str | None = None) -> int:
         doc = saved.model_dump(mode="json", exclude={"id"})
         try:
             if doc["status"] == "deleting":
-                from onolys_eval_backend.eval_delete import MAX_ATTEMPTS
+                from onolys_eval_backend.eval_delete import recover_delete
 
-                n = int(doc.get("delete_n") or 0) + 1
-                if n <= MAX_ATTEMPTS:
-                    services.queue.enqueue(
-                        "delete", {"eval_run_id": saved.id, "n": n},
-                        task_id=f"{saved.id}-delete-{n}",
-                    )
+                recover_delete(services, saved.id, doc, utc_now())
             else:
                 ensure_tick(services, saved.id, doc)
         except Exception as exc:

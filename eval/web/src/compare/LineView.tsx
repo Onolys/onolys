@@ -39,7 +39,7 @@ export function LineView({data,agreement,agreementFailure,fallback,...props}:Omi
 /** Apply transcript filters across sessions and fetch the selected turn's saved output for inspection. */
 function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const all='sessions' in data,sessions=all?data.sessions:[data],single=all?undefined:data,first=sessions[0];
- const [popup,setPopup]=useState<{key:string;data?:CompareTurn;error?:unknown}>();const [attempt,setAttempt]=useState(0);
+ const [popup,setPopup]=useState<{key:string;data?:CompareTurn;error?:unknown;pending?:boolean}>();const [attempt,setAttempt]=useState(0);
  const [showReasons,setShowReasons]=useState(true);
  const returnFocus=useRef<HTMLElement|null>(null);const triggers=useRef<Record<string,HTMLButtonElement|null>>({});
  const selected=state.runs??[],keys=JSON.stringify(selected);
@@ -107,7 +107,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  {all&&filtering&&derived.length>0&&derived.every(item=>item.turns.length===0&&!item.unusable)&&<p>No matching lines</p>}
  <LinePopup turnId={single?state.turn:undefined} selected={selected} letter={letter} index={index} loaded={active}
   supportsReasons={key=>derived[0]?.lane(key)?.supports_reasons !== false}
-  unavailable={single?derived[0].unavailable:()=>null} retry={()=>setAttempt(n=>n+1)} onClose={()=>navigate({...state,turn:undefined})} returnFocus={returnFocus}/>
+  unavailable={single?derived[0].unavailable:()=>null} retry={()=>{if(active&&!active.pending){setPopup({...active,pending:true});setAttempt(n=>n+1);}}} onClose={()=>navigate({...state,turn:undefined})} returnFocus={returnFocus}/>
  </>;
 }
 

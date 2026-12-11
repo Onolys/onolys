@@ -6,14 +6,14 @@ To compare two model settings on the same reference input, open **New run**, sel
 
 ## Access and inputs
 
-Sign in at [the eval site](https://onolys-eval-app.web.app) with a verified, allowlisted account in the separate eval Firebase project. If the site reports an expired session, sign out and sign in again.
+Sign in at [the eval site](https://onolys-eval-app.web.app) with a verified, allowlisted account in the separate eval Firebase project. If the site reports an expired session, sign out and sign in again. All allowlisted users can read saved runs and results from both input modes. Only the owner can rerun, cancel or delete a run.
 
 | Mode | What to provide |
 |---|---|
-| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. Use **Share run results with other eval users** only when the reference run should be visible to other allowlisted accounts. |
+| **Dataset** | Select a dataset and session count. The picker shows source media and available labels. The picker starts on **CASAA MITI 4 coding-training practice sessions (role-plays)** when the catalog lists it. |
 | **Upload** | Choose a recording, `transcript.v1` JSON, or UTF-8 plain text. Enter the change goal. Supply optional `gold.v1` labels, language and coded span as needed. For plain text, prefix clinician and client lines with `T:` and `C:`. Confirm the clinician when prompted. |
 
-For signed recording uploads, keep the page open through upload and confirmation. This flow supports files up to 300 MiB. Choose **Prepare upload** to start. If you attach gold, keep the transcript selection and the gold's coded span the same. Runs from uploads are private. See [upload routes and limits](backend-api.md#upload-and-launch-details).
+For signed recording uploads, keep the page open through upload and confirmation. This flow supports files up to 300 MiB. Choose **Prepare upload** to start. If you attach gold, keep the transcript selection and the gold's coded span the same. The upload record is accessible only to its owner. Saved run results can include content from the uploaded transcript. See [upload routes and limits](backend-api.md#upload-and-launch-details).
 
 ## Launch and manage results
 
@@ -23,18 +23,32 @@ For signed recording uploads, keep the page open through upload and confirmation
 4. Choose **Start run**. If **Duplicate runs** lists saved matches, open an existing run or choose **Run all anyway** to repeat the launch.
 5. A single saved run opens its details. A multi-run launch returns to **History**. The worker continues after the page closes.
 
+The button you used shows a spinner while the request is pending. The site gives ordinary API requests 30 seconds. A timeout after sending a request can leave its outcome unknown. Check **History** before retrying a timed-out launch.
+
+**History** loads the complete list of saved runs. **User** starts with **My runs** selected. Clear it to see everyone’s runs, or select individual creators. The filters offer values from the full list and the count at the bottom right shows how many runs match. The columns after the select box are Dataset, Engine, Engine version, Eval Type, Model, Tier, Effort, Status and User. Engine shows the saved protocol version when the run has one. Type in the search box and press Enter or the search button to search saved settings, names and descriptions. Use the filter button to show or hide the multi-select filters. Drag a header edge or use its arrow keys to resize a column within the fixed table width. On small screens the rows stack.
+
 | History action | Result |
 |---|---|
-| Run kind | **History** badges each run **Coding** or **Clinician detection**. |
-| **Open** | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
-| **Details** | Shows saved configuration, progress, unit outputs and usage. Open **Config** or **View JSON** to inspect saved values. |
-| **Re-run** | Starts a private run with the saved route, sessions and repeats using the installed engine. |
-| **Cancel run** | Stops units that have yet to start. Completed results remain available. |
-| **Delete** | Queues removal of the finished run and its outputs after confirmation. |
+| **Dataset** | Opens the run’s details. |
+| Select box | Picks any run you can compare or delete. A finished coding run needs completed units to be compared. A finished detection run can also be compared if it has failed units. |
+| **Compare** | Opens Compare for the selection. It is disabled, with the reason shown beside the button, unless every selected run has finished results and at most four are selected. |
+| **Delete** | Queues deletion for your selected finished runs and retries your failed deletions. The dialog waits for confirmation from the backend. It identifies failed or unconfirmed deletions so you can retry a failure or check the outcome again. Confirmed deletions are removed from the selection. |
+
+Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.
+
+**Unit progress** is a table with the columns Session, Engine, Model, Tier, Effort, Attempt, Status, Stage and Result. Drag a header edge, or focus it and press the left and right arrow keys, to resize a column. The table width stays fixed. Type in the search box and press Enter or the search button to search every column. The filter button shows or hides a row of multi-select filters in the order Status, Engine, Model, Tier, Effort and Session.
+
+| Unit row | Click opens |
+|---|---|
+| Failed | The error popup with the error meaning, copyable unit, session and error ids, and a link to the unit logs. |
+| Done | The unit output popup with codes and globals, and the raw JSON behind a disclosure. |
+| Queued, running or cancelled | Unit details with status, attempt, copyable unit and session IDs, and stage and logs when available. |
+
+**Rerun** starts a run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available. **Delete** is available for your finished runs and failed deletions. It queues removal of the run’s saved reports and leaves datasets, gold and sessions in place. The detail page returns to **History** once the backend confirms deletion. History refreshes while deletions are pending and shows **Deletion failed** when the worker exhausts its retries.
 
 ## Inspect a comparison
 
-Select up to four eligible runs in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
+Select up to four runs with finished results in **History** and choose **Compare**. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
 
 Detection runs open a **Clinician detection** view with a leaderboard, a correct-over-scored grid and cost by session. Select runs of the same task.
 

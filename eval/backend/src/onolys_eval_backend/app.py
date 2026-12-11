@@ -20,7 +20,7 @@ from onolys_engine.support import load_models, load_registry, models_path, resol
 from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.types import Scope
 
-from onolys_eval_backend.allowlist import ClaimsVerifier
+from onolys_eval_backend.allowlist import ClaimsVerifier, SubmissionDeadlineMiddleware
 from onolys_eval_backend.auth import EvalAuthMiddleware, TokenVerifier
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.config import EvalConfig
@@ -30,6 +30,7 @@ from onolys_eval_backend.constants import (
     RUNS_COLLECTION,
     SESSIONS_COLLECTION,
     SLOTS_COLLECTION,
+    SUBMISSION_START_HEADER,
     UPLOADS_COLLECTION,
 )
 from onolys_eval_backend.eval_cells import CellOps
@@ -242,6 +243,7 @@ def create_app(
     async def health() -> Ok:
         return {"status": "ok"}
 
+    app.add_middleware(SubmissionDeadlineMiddleware)
     app.add_middleware(
         BodyLimitMiddleware,
         limit=MAX_JSON_BODY_BYTES,
@@ -257,7 +259,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=list(config.cors_origins),
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["authorization", "content-type"],
+        allow_headers=["authorization", "content-type", SUBMISSION_START_HEADER],
         allow_credentials=False,
     )
     app.add_middleware(NoStoreMiddleware)

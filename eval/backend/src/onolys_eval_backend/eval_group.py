@@ -17,8 +17,14 @@ from onolys_api.external.firestore.store import (
 )
 from pydantic import ConfigDict
 
-from onolys_eval_backend.access import can_read_run
-from onolys_eval_backend.constants import ACTIVE_RUN_STATES, ZERO_USAGE, ModelKind
+from onolys_eval_backend.access import owned_by
+from onolys_eval_backend.constants import (
+    ACTIVE_RUN_STATES,
+    DELETE_MAX_ATTEMPTS,
+    TERMINAL_RUN_STATES,
+    ZERO_USAGE,
+    ModelKind,
+)
 
 
 class _Record(Doc):
@@ -125,6 +131,36 @@ def build_run_doc(
     return doc
 
 
+def delete_attempt(run: dict) -> int:
+    """Read the scheduled or last claimed deletion sequence."""
+    return run.get("delete_n") or 1
+
+
+def delete_limit(run: dict) -> int:
+    """Read the attempt cap for this request, including an already booked attempt."""
+    return run.get("delete_limit") or max(delete_attempt(run), DELETE_MAX_ATTEMPTS)
+
+
+def delete_failed(run: dict) -> bool:
+    """Distinguish a failed attempt with retries left from an exhausted deletion."""
+    return (
+        run.get("status") == "deleting"
+        and bool(run.get("delete_error"))
+        and delete_attempt(run) >= delete_limit(run)
+    )
+
+
+def pending_delete_attempt(run: dict, at: str) -> int | None:
+    """Choose the next eligible sequence after a failed attempt or expired lease."""
+    if run.get("status") != "deleting":
+        return None
+    lease_until = run.get("delete_lease_until")
+    if lease_until and lease_until > at:
+        return None
+    attempt = delete_attempt(run) + bool(lease_until or run.get("delete_error"))
+    return attempt if attempt <= delete_limit(run) else None
+
+
 class RunOps:
     """Mixed into the repository; uses its `db` and `runs`."""
 
@@ -148,8 +184,68 @@ class RunOps:
         """Remove the run's rollup document from Firestore."""
         self.runs.document(run_id).delete()
 
-    def find_duplicate_runs(self, dedupe_key: str, uid: str) -> list[dict]:
-        """Find visible queued, running or completed runs with the same execution settings."""
+    def request_delete(self, run_id: str, uid: str, at: str) -> tuple[str | None, int | None]:
+        """Atomically reserve a deletion for the owner, or acknowledge existing work."""
+        ref = self.runs.document(run_id)
+
+        def request(transaction):
+            run = ref.get(transaction=transaction).to_dict() or {}
+            if not owned_by(run, uid):
+                return None, None
+            status = run["status"]
+            if status not in TERMINAL_RUN_STATES and not delete_failed(run):
+                return status, None
+            first = delete_attempt(run) + 1 if status == "deleting" else 1
+            transaction.update(ref, {
+                "status": "deleting", "delete_n": first,
+                "delete_limit": first + DELETE_MAX_ATTEMPTS - 1,
+                "delete_error": None, "delete_lease_until": None, "delete_updated_at": at,
+            })
+            return "deleting", first
+
+        return in_transaction(self.db, request)
+
+    def claim_delete(self, run_id: str, n: int, at: str, until: str) -> dict | None:
+        """Lease the expected attempt so only one delivery can start it."""
+        ref = self.runs.document(run_id)
+
+        def claim(transaction):
+            run = ref.get(transaction=transaction).to_dict() or {}
+            if pending_delete_attempt(run, at) != n:
+                return None
+            # Keep the cap fixed as the sequence advances.
+            transaction.update(ref, {
+                "delete_n": n, "delete_limit": delete_limit(run), "delete_error": None,
+                "delete_lease_until": until, "delete_updated_at": at,
+            })
+            return run
+
+        return in_transaction(self.db, claim)
+
+    def finish_delete(self, run_id: str, n: int, at: str, error_code: str | None = None,
+                      *, expired_only: bool = False) -> bool:
+        """Finish the claimed attempt if it still owns the deletion sequence."""
+        ref = self.runs.document(run_id)
+
+        def finish(transaction):
+            run = ref.get(transaction=transaction).to_dict() or {}
+            until = run.get("delete_lease_until")
+            if run.get("status") != "deleting" or delete_attempt(run) != n or not until:
+                return False
+            if expired_only and until > at:
+                return False
+            if error_code is None:
+                transaction.delete(ref)
+            else:
+                transaction.update(ref, {
+                    "delete_error": error_code, "delete_lease_until": None, "delete_updated_at": at,
+                })
+            return True
+
+        return in_transaction(self.db, finish)
+
+    def find_duplicate_runs(self, dedupe_key: str) -> list[dict]:
+        """Find active or completed runs with the same execution settings."""
         fields = ("combo_key", "engine", "status", "created_at", "engine_version")
         page = query_unowned(
             self.db, self.runs.id, _Record,
@@ -157,39 +253,23 @@ class RunOps:
                 ("dedupe_key", "==", dedupe_key),
                 ("status", "in", sorted({*ACTIVE_RUN_STATES, "done"})),
             ),
-            projection=(*fields, "owner_uid", "share_reference", "input"),
-            visible=lambda doc: can_read_run(doc.model_extra, uid),
+            projection=fields,
         )
         return [
             {"run_id": doc.id, **doc.model_dump(mode="json", include=set(fields))}
             for doc in page.items
         ]
 
-    def list_runs_page(self, uid: str, limit=100, after=None):
-        """Merge the owner's and shared reference results in one stable cursor order."""
-        if limit < 1:
-            raise ValueError("limit must be positive")
-        cursor = None if after is None else {
-            "created_at": after[0],
-            "__name__": self.runs.document(after[1]),
-        }
-        candidates = {}
-        for field, value in (("owner_uid", uid), ("share_reference", True)):
-            page = query_unowned(
-                self.db, self.runs.id, _Record,
-                where=((field, "==", value),),
-                order=(("created_at", "DESCENDING"), ("__name__", "DESCENDING")),
-                limit=limit + 1, cursor=cursor,
-                visible=lambda doc: can_read_run(doc.model_extra, uid),
-            )
-            candidates.update({doc.id: doc for doc in page.items})
-        ordered = sorted(
-            candidates.values(), key=lambda doc: (doc.model_extra["created_at"], doc.id),
-            reverse=True,
+    def list_runs(self, fields: tuple[str, ...]) -> dict[str, dict]:
+        """Stream the run directory in newest-first order with only the requested fields."""
+        result = query_unowned(
+            self.db, self.runs.id, _Record,
+            order=(("created_at", "DESCENDING"), ("__name__", "DESCENDING")),
+            projection=fields,
         )
-        return ({
-            doc.id: doc.model_dump(mode="json", exclude={"id"}) for doc in ordered[:limit]
-        }, len(ordered) > limit)
+        return {
+            doc.id: doc.model_dump(mode="json", exclude={"id"}) for doc in result.items
+        }
 
     def update_run(self, run_id, updates):
         """Patch the supplied fields on an existing run's rollup document."""

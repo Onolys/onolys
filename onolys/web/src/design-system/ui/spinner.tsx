@@ -2,8 +2,7 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/cn";
 
 /**
- * Decorative busy indicator. Always pair it with visible text that carries the
- * meaning. Spins only when motion is allowed; otherwise a static full ring.
+ * Decorative busy indicator. Pair it with a named action or visible status text. Spins only when motion is allowed; otherwise a static full ring.
  */
 function Spinner({ className, ...props }: ComponentProps<"span">) {
   return (

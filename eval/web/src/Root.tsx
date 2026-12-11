@@ -75,7 +75,7 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
     },
     onForbidden: code => { if (sessionActive.current) setDenied({ code }); },
   })), [baseFetch, service, uid]);
-  const [access, setAccess] = useState<'loading' | 'allowed' | 'error'>('loading');
+  const [access, setAccess] = useState<'loading' | 'retrying' | 'allowed' | 'error'>('loading');
   const [accessError, setAccessError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [searchParams] = useSearchParams();
@@ -97,7 +97,8 @@ function AuthenticatedApp({ baseFetch, uid }: { baseFetch: typeof fetch; uid: st
   if (denied) return <NoAccess {...denied} />;
   return <>
       {access === 'loading' && <><p role="status">Checking access…</p><SlowStartNotice pending /></>}
-      {access === 'error' && <div role="alert"><p>{accessError || 'Could not reach the server.'}</p><Button onClick={() => { setAccess('loading'); setAttempt(n => n + 1); }}>Retry</Button></div>}
+      {(access === 'error' || access === 'retrying') && <div role="alert"><p>{accessError || 'Could not reach the server.'}</p><Button pending={access === 'retrying'} onClick={() => { setAccess('retrying'); setAttempt(n => n + 1); }}>Retry</Button></div>}
+      {access === 'retrying' && <SlowStartNotice pending />}
       {access === 'allowed' && <>
         {state.view === 'compare' ? <CompareApp api={api} state={state} navigate={navigate} /> : state.run ? <RunView key={state.run} api={api} runId={state.run} onOpen={openRun} /> : state.view === 'history' ? <History api={api} onOpen={openRun} /> : <NewRun api={api} onLaunchCreated={openLaunch} />}
       </>}

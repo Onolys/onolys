@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Button, ConfirmDialog } from '@ds';
+import { ConfirmDialog } from '@ds';
 import { isActiveStatus } from '../constants';
 import { ApiError, type EvalApi, type RunDetail, type RunSummary } from '../api';
 
@@ -25,22 +25,23 @@ export function CancelRunDialog({ api, run, onClose, onUpdated, returnFocus }: {
   const close = () => { if (!lock.current) { setError(''); onClose(); } };
   const confirm = async () => {
     if (!run || lock.current) return;
-    lock.current = true; setPending(true); setError('');
+    lock.current = true; setPending(true);
     try {
       let requested = false;
       try { const reply = await api.cancel(run.run_id); requested = isActiveRun(reply); }
       catch (e) { if (!(e instanceof ApiError && e.status === 409)) throw e; }
       const fresh = await api.run(run.run_id);
       onUpdated(mergeRunStatus({ cancel_requested: requested }, fresh));
+      setError('');
       onClose();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not cancel run. Please try again.'); }
     finally { lock.current = false; setPending(false); }
   };
   return <ConfirmDialog open={run !== null} busy={pending} title="Stop this eval run?"
     description="Runs already finished are kept and can be compared. Runs already in progress will finish; no new runs start."
-    confirmLabel="Cancel run" cancelLabel="Keep running" confirmVariant="default"
+    confirmLabel={error ? 'Retry cancellation' : 'Cancel run'} cancelLabel="Keep running" confirmVariant="default"
     onConfirm={() => void confirm()} onCancel={close} onClosed={() => returnFocus.current?.focus()}>
     {pending && <p role="status">cancelling</p>}
-    {error && <div role="alert">{error}<Button disabled={pending} onClick={() => void confirm()}>Retry</Button></div>}
+    {error && <div role="alert">{error}</div>}
   </ConfirmDialog>;
 }

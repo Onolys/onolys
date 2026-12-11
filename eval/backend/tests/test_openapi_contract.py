@@ -8,7 +8,7 @@ import google.auth
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_api.utils.error_codes import ErrorCode
 
-from onolys_eval_backend.constants import MAX_UNITS
+from onolys_eval_backend.constants import MAX_UNITS, SUBMISSION_START_TIMEOUT_MS
 
 GENERATOR = Path(__file__).resolve().parents[1] / "tools" / "gen_contract.py"
 
@@ -32,6 +32,15 @@ def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
         response = schema["paths"][path]["get"]["responses"]["200"]["content"]
         assert response["application/json"]["schema"]["$ref"].endswith(f"/{model}")
 
+    schemas = schema["components"]["schemas"]
+    assert not schema["paths"]["/v1/runs"]["get"].get("parameters")
+    assert set(schemas["RunHistory"]["properties"]) == {"runs"}
+    assert "share_reference" not in schemas["RunRequest"]["properties"]
+    for name in ("RunSummary", "RunDetail"):
+        fields = schemas[name]["properties"]
+        assert {"created_by", "creator_key", "can_manage", "delete_error"} <= fields.keys()
+        assert "owner_uid" not in fields
+
     duplicate = schema["components"]["schemas"]["DuplicateMatch"]
     assert set(duplicate["required"]) == {"code", "message", "matches"}
 
@@ -44,6 +53,7 @@ def test_offline_generator_writes_the_browser_contract(monkeypatch, capsys):
         MAX_UPLOAD_BYTES
     )
     assert schema["x-eval-web"]["MAX_UNITS"] == MAX_UNITS
+    assert schema["x-eval-web"]["SUBMISSION_START_TIMEOUT_MS"] == SUBMISSION_START_TIMEOUT_MS
     catalog = schema["x-eval-web"]["ERROR_CATALOG"]
     assert catalog
     for wire_code, entry in catalog.items():

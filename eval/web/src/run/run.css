@@ -15,7 +15,7 @@
 .run-actions a.run-compare-go { background: var(--score-good); border-color: var(--score-good); color: var(--primary-foreground); text-decoration: none; }
 .run-actions a.run-compare-go:hover { background: color-mix(in srgb, var(--score-good) 80%, var(--foreground)); border-color: color-mix(in srgb, var(--score-good) 80%, var(--foreground)); color: var(--primary-foreground); }
 .run-actions a.run-compare-go:focus-visible { outline: 2px solid var(--score-good); outline-offset: 2px; }
-.run-cancel { color: var(--destructive); }
+.run-danger { color: var(--destructive); }
 .run-status { display: grid; gap: .45rem; }
 .run-chips { display: flex; flex-wrap: wrap; gap: .35rem .45rem; }
 .run-usage { margin: .6rem 0; min-width: 0; }
@@ -33,12 +33,8 @@
 .run-units-heading { margin: 0 0 .15rem; font-size: 1.05rem; }
 .run-units-explainer { margin: 0 0 .5rem; font-size: .875rem; color: var(--muted-foreground); }
 .run-units .ui-table td { vertical-align: middle; }
-.run-filter { font-size: .8125rem; max-width: 100%; }
-.run-error-badge { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; }
-.run-error-body { display: grid; gap: .7rem; min-width: 0; }
-.run-error-body p { margin: 0; font-size: .875rem; }
+.run-unit-details { display: grid; gap: .7rem; min-width: 0; }
+.run-unit-details p { margin: 0; font-size: .875rem; }
 .run-error-title { margin: 0 0 .2rem; font-size: .95rem; }
-.run-error-fix { display: flex; gap: .45rem; align-items: flex-start; padding: .45rem .65rem; border-radius: calc(var(--radius) - 2px); background: var(--secondary); color: var(--primary); }
-.run-error-fix svg { width: 1rem; height: 1rem; flex: none; margin-top: .1rem; }
-.run-error-body .run-logs { justify-self: start; }
+.run-unit-details .run-logs { justify-self: start; }
 .run-detail { min-width: 0; overflow-wrap: anywhere; }

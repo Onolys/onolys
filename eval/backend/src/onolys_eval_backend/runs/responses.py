@@ -57,6 +57,8 @@ class RunSummary(SavedRun):
     """The saved configuration and progress shown in run history."""
     launch_id: str
     created_at: str
+    created_by: NotRequired[str | None]
+    creator_key: NotRequired[str | None]
     name: NotRequired[str | None]
     description: NotRequired[str | None]
     input: DatasetInput | UploadInput
@@ -84,6 +86,8 @@ class RunSummary(SavedRun):
     cost_usd_est: float | None
     unpriced_units: int
     error_code: str | None
+    delete_error: NotRequired[str | None]
+    protocol_version: NotRequired[str | None]
     engine_version: int
     engine_git_sha: str
     eval_git_sha: str
@@ -118,9 +122,8 @@ class RunDetail(RunSummary):
 
 
 class RunHistory(TypedDict):
-    """One page of visible runs with a cursor when more results are available."""
+    """The complete run directory ordered by creation time."""
     runs: list[RunSummary]
-    next_cursor: NotRequired[str | None]
 
 
 class CreatedRun(SavedRun):
@@ -236,7 +239,6 @@ class RunRequest(RunMetadata):
     selection: Selection = Field(default_factory=Selection)
     repeats: Repeats = 1
     allow_duplicates: StrictBool = False
-    share_reference: StrictBool = False
     change_goal: str | None = Field(default=None, min_length=1, max_length=MAX_CHANGE_GOAL_CHARS)
     language: str | None = Field(default=None, min_length=1, max_length=64)
     coded_span: CodedSpan | None = None
@@ -251,7 +253,7 @@ class RunRequest(RunMetadata):
 
     @model_validator(mode="after")
     def check_selection(self):
-        """Validate evaluation IDs and enforce the dataset rules for sharing and coded spans."""
+        """Validate evaluation IDs and require saved manifest spans for reference datasets."""
         if self.task == CODING_TASK:
             if (
                 not self.engines
@@ -261,8 +263,6 @@ class RunRequest(RunMetadata):
                 raise ValueError("Invalid run selection")
         elif self.engines:
             raise ValueError("Clinician detection takes no engines")
-        if self.share_reference and not self.input.dataset_id:
-            raise ValueError("Only reference dataset runs can be shared")
         if self.input.dataset_id and self.coded_span is not None:
             raise ValueError("Dataset spans come from the manifest")
         return self

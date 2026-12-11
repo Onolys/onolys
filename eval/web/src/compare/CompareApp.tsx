@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@ds';
 import { ApiError, type EvalApi } from '../api';
 import { errorMessage } from '../ui/errorMessage';
-import { apiKey } from '../queries';
+import { apiKey, useQueryRetry } from '../queries';
 import type { CompareAllLines, CompareGlobals, CompareLines, Reports } from './compareApi';
 import { DETECTION_EVALUATION, LINE_TABLE_EVALUATION } from '../constants';
 import type { Report } from './report/types';
@@ -28,13 +28,13 @@ type Cohort = { overview: Report; reports: Reports };
 type Candidate = { legend: ComboLegendEntry; failure?: FailedCombo };
 
 /** Explain why the comparison failed and offer a retry when it can be loaded again. */
-function Failure({error,runId,retry}:{error:unknown;runId?:string;retry:()=>void}) {
+function Failure({error,runId,retry,pending}:{error:unknown;runId?:string;retry:()=>void;pending:boolean}) {
  if(error instanceof ApiError && error.status===404)return <div role="alert"><p>Run not found</p><EvalLink state={{view:'history'}}>History</EvalLink></div>;
  if(error instanceof ApiError && error.status===409 && error.code===ApiErrorCode.INVALID_STATE)return <div role="alert"><p>No completed runs to compare yet</p>{runId?<EvalLink state={{view:'run',run:runId}}>Back to run</EvalLink>:<EvalLink state={{view:'history'}}>History</EvalLink>}</div>;
  const message=error instanceof ApiError && error.status===409 && error.code===ApiErrorCode.CONFLICT
   ? changedInputsMessage
   : error instanceof Error ? error.message : 'Could not load comparison. Please try again.';
- return <div role="alert"><p>{message}</p><Button onClick={retry}>Retry</Button></div>;
+ return <div role="alert"><p>{message}</p><Button pending={pending} onClick={retry}>Retry</Button></div>;
 }
 
 /** Keep the chips and completed requests available while navigating within Compare. */
@@ -46,8 +46,9 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const tabRefs=useRef<(HTMLButtonElement|null)[]>([]);
  const selected=JSON.parse(runsKey) as string[];
  const scope=apiKey(api);
+ const cohortKey=['compare-cohort',scope,runsKey];
  const cohortQuery=useQuery({
-  queryKey:['compare-cohort',scope,runsKey],
+  queryKey:cohortKey,
   queryFn:async({signal})=>{
    // Detection runs have one tab and no overview; every other cohort opens on the overview.
    const reports=await api.compareReports(selected,signal);
@@ -56,6 +57,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   },
   staleTime:Infinity,retryOnMount:false,
  });
+ const cohortRetry=useQueryRetry(cohortKey,cohortQuery);
  const cohort=cohortQuery.data;
  const data=cohort?.overview;
  const reports=cohort?.reports;
@@ -86,8 +88,9 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const session=pickedSession??(tab==='global'||filtered?ALL_SESSIONS:defaultSession);
  const globals=tab==='global'?selectedGlobals(state.globals).join(','):undefined;
  const activeState={...state,tab,...(staleSession?{session:undefined,turn:undefined}:{})};
+ const tabKey=['compare-tab',scope,runsKey,tab,tab==='lines'||tab==='global'?session:null,globals];
  const tabQuery=useQuery({
-  queryKey:['compare-tab',scope,runsKey,tab,tab==='lines'||tab==='global'?session:null,globals],
+  queryKey:tabKey,
   queryFn:({signal}):Promise<Projection>=>{
    if(tab==='lines')return session===ALL_SESSIONS?api.compareAllLines(selected,signal):api.compareLines(selected,session!,signal);
    if(tab==='global')return api.compareGlobals(selected,session??ALL_SESSIONS,globals!,signal);
@@ -96,13 +99,16 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   enabled:tab!==home&&Boolean(data)&&!(tab==='lines'&&!session),
   staleTime:Infinity,retryOnMount:false,
  });
+ const tabRetry=useQueryRetry(tabKey,tabQuery);
  const entry=tabQuery.data;
  const showAgreement=tab==='lines'&&reports?.evaluation===LINE_TABLE_EVALUATION;
 
  useEffect(()=>{
   if(staleSession)navigate({...state,session:undefined,turn:undefined},true);
  },[navigate,staleSession,state]);
- const agreementQuery=useQuery({queryKey:['compare-agreement',scope,runsKey],queryFn:({signal})=>api.compareLineTable(selected,signal),enabled:showAgreement,staleTime:Infinity,retryOnMount:false});
+ const agreementKey=['compare-agreement',scope,runsKey];
+ const agreementQuery=useQuery({queryKey:agreementKey,queryFn:({signal})=>api.compareLineTable(selected,signal),enabled:showAgreement,staleTime:Infinity,retryOnMount:false});
+ const agreementRetry=useQueryRetry(agreementKey,agreementQuery);
 
  const changeRuns=(next:string[])=>{
   const clear=state.combo&&!next.includes(state.combo);
@@ -120,12 +126,12 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const legend=candidateLegend.filter(item=>runs.includes(item.combo.combo_key));
  const props={state:tab==='lines'||tab==='global'?{...activeState,session}:activeState,navigate,legend,api};
  const coverage=tab==='deep-dive'&&active&&'meta' in active?active.meta.cohorts:data?.meta.cohorts;
- const tabFailure=tabQuery.error?<Failure error={tabQuery.error} runId={runId} retry={()=>void tabQuery.refetch()}/>:undefined;
+ const tabFailure=tabRetry.error?<Failure {...tabRetry} runId={runId}/>:undefined;
  const loadingTab=<p role="status">Loading {tabs.find(item=>item.id===tab)?.label}…</p>;
  const lineView=data&&tab==='lines'&&<LineView {...props} meta={data.meta} codes={reports?.codes??[]}
   data={entry as CompareLines|CompareAllLines|undefined}
   agreement={agreementQuery.data}
-  agreementFailure={agreementQuery.error?<Failure error={agreementQuery.error} runId={runId} retry={()=>void agreementQuery.refetch()}/>:undefined}
+  agreementFailure={agreementRetry.error?<Failure {...agreementRetry} runId={runId}/>:undefined}
   fallback={tabFailure??(session?loadingTab:<p>No sessions available</p>)}/>;
 
  const globalView=data&&tab==='global'&&<GlobalView {...props} meta={data.meta}
@@ -140,5 +146,5 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   event.preventDefault();tabRefs.current[next]?.focus();navigate({...activeState,tab:tabs[next].id});
  }}>{item.label}</Button>)}</div>
  <CodeLegend codes={reports?.codes??[]}/>
- <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} linked={!detection} state={activeState} navigate={navigate}/>)}</div></>:cohortQuery.error?<Failure error={cohortQuery.error} runId={runId} retry={()=>void cohortQuery.refetch()}/>:<p role="status">Loading Compare…</p>}</section>;
+ <div role="tabpanel" id="compare-panel" aria-labelledby={`compare-tab-${tab}`} tabIndex={0}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} linked={!detection} state={activeState} navigate={navigate}/>)}</div></>:cohortRetry.error?<Failure {...cohortRetry} runId={runId}/>:<p role="status">Loading Compare…</p>}</section>;
 }

@@ -13,7 +13,7 @@ const /** Build a stable comparison key by sorting and deduplicating codes befor
 export function LinePopup({ turnId, selected, letter, index, loaded, supportsReasons, unavailable, retry, onClose, returnFocus }: {
  turnId: string | undefined; selected: string[]; letter: (key: string) => string; index: (key: string) => number;
  supportsReasons: (key: string) => boolean;
- loaded: { data?: CompareTurn; error?: unknown } | undefined; unavailable: (key: string, turnId: string) => string | null;
+ loaded: { data?: CompareTurn; error?: unknown; pending?: boolean } | undefined; unavailable: (key: string, turnId: string) => string | null;
  retry: () => void; onClose: () => void; returnFocus: RefObject<HTMLElement | null>;
 }) {
  const turn = loaded?.data;
@@ -23,7 +23,7 @@ export function LinePopup({ turnId, selected, letter, index, loaded, supportsRea
  return <AppDialog open={Boolean(turnId)} onOpenChange={open => { if (!open) onClose(); }} title={`Turn ${turnId ?? ''}`} description="Saved human labels and combo output" returnFocus={returnFocus}>
   <div className="line-dialog">
    {!loaded && <p role="status">Loading line…</p>}
-   {loaded?.error !== undefined && <ErrorNotice error={loaded.error} retry={retry} />}
+   {loaded?.error !== undefined && <ErrorNotice error={loaded.error} retry={retry} pending={Boolean(loaded.pending)} />}
    {turn && <>
     <p className="line-verbatim">{turn.text}</p>
     <section className="line-dialog-card"><h3 className="line-dialog-heading">Human</h3>

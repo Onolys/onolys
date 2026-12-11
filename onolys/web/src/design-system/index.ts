@@ -20,7 +20,7 @@ export {
   DialogTitle,
 } from "./ui/dialog";
 export { Checkbox } from "./ui/checkbox";
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "./ui/dropdown-menu";
+export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem } from "./ui/dropdown-menu";
 export { Input } from "./ui/input";
 export { Label } from "./ui/label";
 export { Progress } from "./ui/progress";
@@ -46,7 +46,9 @@ export { AccountMenu } from "./components/account-menu";
 export { ThemeToggle } from "./components/theme-toggle";
 export { DataTable, type Column, type RowTone } from "./components/data-table";
 export { Disclosure, type DisclosureProps } from "./components/disclosure";
-export { type Cell, type SortDir } from "./lib/use-table-state";
+export { type SortDir } from "./lib/use-table-state";
+export { SearchFilterBar, type FilterSpec } from "./components/search-filter-bar";
+export { useSearchFilter, type Cell, type FilterColumn } from "./lib/use-search-filter";
 export { ConfirmDialog } from "./components/confirm-dialog";
 export { CopyButton } from "./components/copy-button";
 export { formatDate, formatElapsed } from "./lib/format";
