@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { render } from 'tests/helpers/testRender';
+import { optionsFixture } from 'tests/helpers/testOptions';
 import { afterEach, expect, it, vi } from 'vitest';
 import { History } from '@/history/History';
 import { RunView } from '@/run/RunView';
 import { ApiError, createEvalApi, type RunDetail, type RunStatus } from '@/api';
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const run = (status: RunStatus = 'running'): RunDetail => ({ can_manage: true, error_code: null, run_id: 'r1', name: 'Morning', status, created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'saved', session_ids: ['s1'] }, launch_id: 'launch', task: 'coding', engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low', session_count: 1, session_set_hash: 'hash', repeats: 1, total_units: 7, completed_units: 4, done_units: 3, failed_units: 1, cancelled_units: 0, usage: { input_tokens: 0, output_tokens: 0 }, cost_usd_est: null, unpriced_units: 0, engine_version: 5, engine_git_sha: 'test-sha', eval_git_sha: 'eval-sha', units: [] });
-const apiFor = (value = run()) => ({ ...createEvalApi('', vi.fn()), run: vi.fn().mockResolvedValue(value), runs: vi.fn().mockResolvedValue({ runs: [value] }), cancel: vi.fn().mockResolvedValue({ run_id: 'r1', status: 'running' }) });
+const apiFor = (value = run()) => ({ ...createEvalApi('', vi.fn()), options: vi.fn().mockResolvedValue(optionsFixture()), run: vi.fn().mockResolvedValue(value), runs: vi.fn().mockResolvedValue({ runs: [value] }), cancel: vi.fn().mockResolvedValue({ run_id: 'r1', status: 'running' }) });
 async function openCancel(page: string) {
  if (page === 'detail') { const button = await screen.findByRole('button', { name: 'Cancel run' }); button.focus(); fireEvent.click(button); return button; }
  const trigger = await screen.findByRole('button', { name: 'Actions for Morning' }); trigger.focus(); fireEvent.keyDown(trigger, { key: 'Enter' });
@@ -44,12 +45,28 @@ it.each(['detail', 'history'])('%s retries cancellation errors and handles 409 w
  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })); await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull()); expect(screen.queryByRole('alert')).toBeNull(); expect(screen.queryByText(/cancelling/)).toBeNull(); expect(api.cancel).toHaveBeenCalledTimes(2);
 });
 it('history refreshes active rows through GETs every 3 seconds then stops', async () => {
- vi.useFakeTimers(); const hits = () => fetcher.mock.calls; const fetcher = vi.fn().mockImplementation((request: Request) => Promise.resolve(new Response(JSON.stringify(request.url.endsWith('/runs') || request.url.includes('/runs?') ? { runs: [run()] } : run('done')))));
- const view = render(<History api={createEvalApi('', fetcher)} onOpen={vi.fn()} />); await act(async () => {}); expect(hits()).toHaveLength(1);
- await act(async () => { await vi.advanceTimersByTimeAsync(2999); }); expect(hits()).toHaveLength(1); await act(async () => { await vi.advanceTimersByTimeAsync(1); }); expect(hits()).toHaveLength(2); expect(screen.getByText('done')).toBeTruthy();
+ vi.useFakeTimers();
+ const fetcher = vi.fn<typeof fetch>(async input => {
+  const request = input as Request;
+  switch (new URL(request.url).pathname) {
+   case '/v1/runs': return Response.json({ runs: [run()] });
+   case '/v1/options': return Response.json(optionsFixture());
+   case '/v1/runs/r1': return Response.json(run('done'));
+   default: return new Response(null, { status: 404 });
+  }
+ });
+ const refresh = () => fetcher.mock.calls.filter(([request]) => new URL((request as Request).url).pathname === '/v1/runs/r1');
+ const view = render(<History api={createEvalApi('', fetcher)} onOpen={vi.fn()} />);
+ await act(async () => {});
+ expect(refresh()).toHaveLength(0);
+ await act(async () => { await vi.advanceTimersByTimeAsync(2999); });
+ expect(refresh()).toHaveLength(0);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+ expect(refresh()).toHaveLength(1);
+ expect(screen.getByText('done')).toBeTruthy();
  await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
- expect(hits()).toHaveLength(2);
- expect(hits().every(([request]) => request.method === 'GET')).toBe(true);
+ expect(refresh()).toHaveLength(1);
+ expect(fetcher.mock.calls.every(([request]) => (request as Request).method === 'GET')).toBe(true);
  view.unmount();
 });
 it('hides cancellation when already requested and aborts an in-flight history refresh', async () => {
@@ -67,9 +84,16 @@ it('uses one cancel POST for duplicate confirm clicks and accepts a terminal no-
 
 it('posts Re-run directly from History and opens the new run without a dialog', async () => {
  const original = run('done');
- const fetcher = vi.fn<typeof fetch>()
-  .mockResolvedValueOnce(new Response(JSON.stringify({ runs: [original] })))
-  .mockResolvedValueOnce(new Response(JSON.stringify({ run_id: 'rerun-id', launch_id: 'new-launch', engine: original.engine, combo_key: original.combo_key, status: 'queued' })));
+ const fetcher = vi.fn<typeof fetch>(async input => {
+  const request = input as Request;
+  const path = new URL(request.url).pathname;
+  if (request.method === 'GET' && path === '/v1/runs') return Response.json({ runs: [original] });
+  if (request.method === 'GET' && path === '/v1/options') return Response.json(optionsFixture());
+  if (request.method === 'POST' && path === '/v1/runs/r1/rerun') {
+   return Response.json({ run_id: 'rerun-id', launch_id: 'new-launch', engine: original.engine, combo_key: original.combo_key, status: 'queued' });
+  }
+  return new Response(null, { status: 404 });
+ });
  const onOpen = vi.fn();
  render(<History api={createEvalApi('', fetcher)} onOpen={onOpen} />);
  fireEvent.keyDown(await screen.findByRole('button', { name: 'Actions for Morning' }), { key: 'Enter' });
@@ -78,10 +102,8 @@ it('posts Re-run directly from History and opens the new run without a dialog', 
  fireEvent.keyDown(item, { key: 'Enter' });
  expect(screen.queryByRole('alertdialog')).toBeNull();
  await waitFor(() => expect(onOpen).toHaveBeenCalledExactlyOnceWith('rerun-id'));
- expect(fetcher.mock.calls.slice(1).map(([input]) => {
-  const request = input as Request;
-  return [new URL(request.url).pathname, request.method];
- })).toEqual([['/v1/runs/r1/rerun', 'POST']]);
+ const posts = fetcher.mock.calls.filter(([request]) => (request as Request).method === 'POST');
+ expect(posts.map(([request]) => new URL((request as Request).url).pathname)).toEqual(['/v1/runs/r1/rerun']);
  expect(screen.getByRole('button', { name: 'Actions for Morning' })).toBeTruthy();
  expect(screen.queryByRole('alertdialog')).toBeNull();
 });

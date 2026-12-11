@@ -113,7 +113,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
   });
   const runs = list.data && list.data.pages.flatMap(page => page.runs).filter((run, index, all) => all.findIndex(other => other.run_id === run.run_id) === index);
   const catalog = useQuery({ ...evalOptionsQuery(api, 'dataset'), enabled: Boolean(runs?.length), staleTime: Infinity });
-  const taskLabels = new Map(catalog.data?.tasks.map(task => [task.id, task.label]));
+  const taskLabels = new Map(catalog.data?.tasks?.map(task => [task.id, task.label]));
   const historyColumns = columnsWithTaskLabels(task => taskLabels.get(task) ?? task);
   const filterColumns = historyColumns.filter(column => column.key !== 'date');
   const loading = list.isFetching;

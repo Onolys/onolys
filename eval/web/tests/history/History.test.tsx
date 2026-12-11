@@ -488,6 +488,18 @@ it.each([
  expect(params.has('launch')).toBe(false);
 });
 
+it('keeps history usable when the task catalog is missing', async () => {
+  let finishCatalog!: (result: object) => void;
+  const catalog = new Promise<object>(resolve => { finishCatalog = resolve; });
+  const options = vi.fn().mockReturnValue(catalog);
+  const runs = vi.fn().mockResolvedValue({ runs: [summary()] });
+  render(<History api={{ ...createEvalApi('', vi.fn()), runs, options }} />);
+  await waitFor(() => expect(options).toHaveBeenCalledOnce());
+  await act(async () => { finishCatalog({}); });
+  expect(screen.getByText('coding')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Open' })).toBeTruthy();
+});
+
 it('retries a history failure and shows runs even when the options catalog is unavailable', async () => {
   const runs = vi.fn().mockRejectedValueOnce(new Error('History unavailable')).mockResolvedValue({ runs: [summary()] });
   const options = vi.fn().mockRejectedValue(new Error('Options unavailable'));

@@ -15,6 +15,7 @@ import { LaneTable } from '@/compare/line/LaneTable';
 import type { CompareGlobals, CompareLines, ModelLane } from '@/compare/compareApi';
 import lines from 'tests/fixtures/lines.json';
 import { reportFixture } from 'tests/helpers/testReports';
+import { optionsFixture } from 'tests/helpers/testOptions';
 import { ComboValueTable } from '@/compare/report/ComboValueTable';
 import { pivotRows } from '@/compare/report/helpers';
 import type { ReportRow } from '@/compare/report/types';
@@ -110,13 +111,18 @@ it('ComboValueTable: 4 combos keep item + first combo, mark the other combos low
 });
 
 it('Run history keeps its core columns visible and uses the shared 1000px and 760px breakpoints', async () => {
- const api = createEvalApi('', vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ runs: [{
-  run_id: 'r1', launch_id: 'launch', status: 'done', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'sample', session_ids: ['s1'] },
-  engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low',
-  session_count: 1, session_set_hash: 'hash', repeats: 1, engine_version: 5, engine_git_sha: 'engine-sha', eval_git_sha: 'eval-sha',
-  total_units: 1, completed_units: 1, done_units: 1, failed_units: 0, cancelled_units: 0,
-  usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: 0.012, unpriced_units: 0,
- }] }))));
+ const api = createEvalApi('', vi.fn<typeof fetch>(async input => {
+  const path = new URL((input as Request).url).pathname;
+  if (path === '/v1/options') return Response.json(optionsFixture());
+  if (path !== '/v1/runs') return new Response(null, { status: 404 });
+  return Response.json({ runs: [{
+   run_id: 'r1', launch_id: 'launch', status: 'done', task: 'coding', created_at: '2026-11-23T10:00:00Z', input: { dataset_id: 'sample', session_ids: ['s1'] },
+   engine: 'miti', combo: { model: 'claude', tier: 'sonnet', effort: 'low' }, combo_key: 'claude/sonnet/low',
+   session_count: 1, session_set_hash: 'hash', repeats: 1, engine_version: 5, engine_git_sha: 'engine-sha', eval_git_sha: 'eval-sha',
+   total_units: 1, completed_units: 1, done_units: 1, failed_units: 0, cancelled_units: 0,
+   usage: { input_tokens: 10, output_tokens: 4 }, cost_usd_est: 0.012, unpriced_units: 0,
+  }] });
+ }));
  const view = render(<History api={api} />);
  const table = await view.findByRole('table', { name: 'Run history' });
  const heads = within(table).getAllByRole('columnheader');
