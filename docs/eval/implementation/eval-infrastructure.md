@@ -52,6 +52,8 @@ The Firebase CLI version comes from [the repository pin](../../../.github/fireba
 
 The services write structured logs with allowlisted fields. For example, a failed enqueue records the eval run ID, the exception class and release commit. Provider messages and request metadata are filtered. The deployed server disables Uvicorn access logs. [Eval log policy](../../../eval/backend/src/onolys_eval_backend/logs.py), [shared privacy filter](../../../onolys/api/src/onolys_api/utils/log.py).
 
+Eval captures rejected model replies for all datasets and uploads. Search for `model_output_failed` and filter by `eval_run_id` or the cell's `run_id`. [Failed model output in staging and Eval](../../onolys/reference/infra.md#failed-model-output-in-staging-and-eval)
+
 ## Frontend PR previews
 
 After green Eval CI, a same-repository PR to `main` that changes the built Eval frontend gets an **Open the Eval frontend preview** link in a bot comment and the publisher's run summary. Each deploy refreshes the same Firebase Hosting channel (`pr-<number>`) for three days. The publisher checks the current PR head and verifies the static artifact before using its dedicated Hosting identity. [Eval CI](../../../.github/workflows/eval-ci.yml) · [Preview publisher](../../../.github/workflows/eval-preview.yml)

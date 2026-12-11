@@ -367,7 +367,7 @@ RELAY_MAX_TEXT_FRAME_BYTES = 4096  # control frames are tiny `{type: ...}` objec
 # Structured log field caps.
 MAX_MESSAGE_CHARS = 300
 MAX_VALUE_CHARS = 200
-FIELD_CAPS: dict[str, int] = {"provider_error": 300}
+FIELD_CAPS: dict[str, int] = {"provider_error": 300, "validation_issues": 4096}
 
 # How long a discarded upload's status doc stays, and caps on client-reported fields.
 UPLOAD_FAILED_TTL = timedelta(days=7)

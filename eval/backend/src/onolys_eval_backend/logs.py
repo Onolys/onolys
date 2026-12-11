@@ -1,4 +1,4 @@
-"""Eval's policy for content-free event codes, identifiers and counters."""
+"""Eval's ordinary log allowlist and its shared failed-model-output policy."""
 
 import logging
 

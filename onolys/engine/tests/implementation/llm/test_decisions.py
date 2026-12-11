@@ -1,6 +1,7 @@
 """Exercise the decision seam and LiteLLM's TypeSafe adapter without a network."""
 
 import asyncio
+import json
 import time
 import traceback
 
@@ -152,6 +153,20 @@ async def test_decision_retries_sdk_validation_failure_once(monkeypatch, null):
     assert raised.value.__context__ is None
     assert len(metrics.records) == 1
     assert metrics.records[0]["error_kind"] == "bad_output"
+
+
+async def test_invalid_classifier_reply_logs_each_validation_attempt(monkeypatch, caplog):
+    monkeypatch.setenv("ENV", "staging")
+    monkeypatch.setenv("LOG_FAILED_MODEL_OUTPUTS", "true")
+    stub_transport(monkeypatch, lambda _: provider_reply(choice="foreign"))
+    with pytest.raises(LLMBadOutput):
+        await client().decide(request())
+    logs = [r for r in caplog.records if r.getMessage() == "model_output_failed"]
+    assert [r.fields["attempt"] for r in logs] == [1, 2]
+    assert {r.fields["reason"] for r in logs} == {"Decision output used an unknown choice"}
+    assert {r.fields["stage"] for r in logs} == {"jev-part"}
+    assert json.loads(logs[0].failed_model_output)["answers"]["code"]["choice"] == "foreign"
+    assert "Clinician: hello" not in logs[0].failed_model_output
 
 
 async def test_decision_retries_transient_transport_and_bad_output_separately(monkeypatch):
