@@ -52,7 +52,6 @@ api_min_instances             = 0
 api_max_instances             = 3
 alerts_enabled                = false
 resend_secret_wired           = true
-adopt_typesafe_secret         = true
 deployer_indexes_condition = {
   title       = "environment-database-only"
   description = "Only this isolated environment database"

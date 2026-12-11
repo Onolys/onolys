@@ -172,12 +172,6 @@ variable "llm_secrets" {
   }
 }
 
-variable "adopt_typesafe_secret" {
-  description = "Adopt the existing TypeSafe secret and worker grant in the product environment's state."
-  type        = bool
-  default     = false
-}
-
 variable "resend_secret_wired" {
   type    = bool
   default = false

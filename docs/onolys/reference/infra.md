@@ -172,7 +172,7 @@ Steps for a new environment: apply Terraform, run `uv run onolys/infra/scripts/s
 
 The MITI pipeline declares TypeSafe Jev through its native Decisions API and schedules a separate task for transcripts without a complete role assignment. The model receives the opening turns of the two main speakers with speaker labels replaced by A and B. Presets and the `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` deployment overrides control scoring routes. Detection uses the declared model and requires its credential. The task saves the model that answered in the session's `clinician_detection.model` field. [MITI pipeline](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
 
-Each product worker receives its own `TYPESAFE_API_KEY` from Secret Manager at `latest`. The normal staging and production Terraform plans adopt the existing secret shell and the worker's access grant. Review the plan for two imports in each environment the first time it runs, then apply the reviewed plan. The import covers infrastructure metadata. Routine image deployments retain the worker's secret reference. [Terraform imports](../../../onolys/infra/imports.tf) · [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
+Each product worker receives its own `TYPESAFE_API_KEY` from Secret Manager at `latest`. Routine image deployments retain the worker’s secret reference. [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
 
 ## Rotating Cloud Run secrets
 
