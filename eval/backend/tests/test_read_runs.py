@@ -16,13 +16,18 @@ from helpers.read_runs import (
     two_session_services,
     units_of,
 )
-from helpers.runs import start
+from helpers.runs import SEL1, SELECTION_JEV, start
 from helpers.scheduler import tick
 from onolys_engine import fixture_client
 
 from onolys_eval_backend import eval_view
 from onolys_eval_backend.cell_worker import CellWorker
-from onolys_eval_backend.constants import CODING_TASK, DETECTION_SCHEMA, DETECTION_TASK
+from onolys_eval_backend.constants import (
+    CODING_TASK,
+    DETECT_ENGINE,
+    DETECTION_SCHEMA,
+    DETECTION_TASK,
+)
 from onolys_eval_backend.uploads.common import write_json
 
 pytestmark = pytest.mark.emulator
@@ -47,6 +52,32 @@ def test_detection_unit_has_metrics_and_its_own_output_without_scoring_warning(s
     assert output.json()["schema"] == DETECTION_SCHEMA
     summaries = c.get("/v1/runs", headers=AUTH).json()["runs"]
     assert {row["task"] for row in summaries} == {CODING_TASK, DETECTION_TASK}
+
+
+@pytest.mark.parametrize(("selection", "model", "probabilities", "speaker", "role"), [
+    (SELECTION_JEV, "typesafe/jev-1.14.0", {"clinician": .99, "client": .01},
+     "therapist", "clinician"),
+    (SEL1, "claude/claude-sonnet-5-5", None, "speaker 2", "client"),
+])
+def test_saved_detection_unit_displays_roles_for_chat_and_classifier(
+    services, selection, model, probabilities, speaker, role,
+):
+    c = client(services=services)
+    rid, by = make_run(c, task=DETECTION_TASK, engines=[], selection=selection)
+    repo = services.repository
+    saved = {
+        "schema": DETECTION_SCHEMA, "model": model, "first_speaker_is": "clinician",
+        "expected": "therapist", "predicted": speaker, "correct": speaker == "therapist",
+    }
+    if probabilities is not None:
+        saved["probabilities"] = probabilities
+    unit_id = put_run(services, rid, by["one"], repo.get_run(rid)["combo_key"],
+                      engine=DETECT_ENGINE, report=saved)
+
+    response = c.get(f"/v1/runs/{rid}/units/{unit_id}/output", headers=AUTH)
+    assert response.status_code == 200, response.text
+    assert response.json() == {**saved, "expected": "clinician", "predicted": role}
+    assert repo.get_report(unit_id) == saved
 
 
 def test_run_summary_exposes_the_single_engine_combo_and_identity_fields(services):

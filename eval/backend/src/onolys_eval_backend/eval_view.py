@@ -144,9 +144,13 @@ def build_units(services, doc):
 
 
 def output_for(services, doc, unit_id):
-    """Read a saved report only for a unit and session that belong to the requested run."""
+    """Read output for a unit in this run and display detection results by role."""
     sessions = doc["sessions"]
     cell = services.repository.get_cell(unit_id)
     if cell is None or cell.eval_run_id != doc["eval_run_id"] or cell.sid not in sessions:
         return None
-    return services.repository.get_report(cell)
+    report = services.repository.get_report(cell)
+    correct = detection_verdict(report)
+    if correct is None:
+        return report
+    return {**report, "expected": "clinician", "predicted": "clinician" if correct else "client"}
