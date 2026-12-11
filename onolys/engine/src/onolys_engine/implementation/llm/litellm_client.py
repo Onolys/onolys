@@ -28,6 +28,7 @@ from onolys_engine.implementation.utils.constants import (
     RETRY_MARGIN_S,
 )
 from onolys_engine.implementation.utils.errors import ConfigError
+from onolys_engine.implementation.utils.safe_log import model_failure_logging_enabled
 
 from . import prices
 from .decisions import complete_decision
@@ -40,6 +41,7 @@ from .errors import (
     provider_retry_after,
     record_provider_error,
 )
+from .failure_log import ReplyDiagnostic
 from .routes import Route, resolve_preset
 from .schema import to_provider_schema
 from .types import (
@@ -238,21 +240,57 @@ class LiteLLMClient:
     ) -> DecisionResult:
         """Resolve the route and validate the provider's answers against the requested choices."""
         route = self._route(req.model)
+        output = None
+        sdk_error = None
+
+        capture_enabled = model_failure_logging_enabled()
+
+        def capture(answers, refusal):
+            nonlocal output
+            output = json.dumps({"answers": answers, "refusal": refusal}, default=str)
+
+        def capture_error(error):
+            nonlocal sdk_error
+            sdk_error = error
+
+        async def attempt():
+            nonlocal output, sdk_error
+            output = sdk_error = None
+            return await self._decision_once(
+                req, route, capture if capture_enabled else None,
+                capture_error if capture_enabled else None,
+            )
+
+        def rejected(attempt_number, error):
+            diagnostic = ReplyDiagnostic(
+                route.litellm_id, req.unit, attempt_number, output, key_env=route.api_key_env,
+            )
+            diagnostic.reject(str(error), sdk_error or error)
+
         return await complete_decision(
-            req, route.litellm_id, metrics, lambda: self._decision_once(req, route)
+            req, route.litellm_id, metrics, attempt,
+            on_bad_output=rejected if capture_enabled else None,
         )
 
     async def _decision_once(
-        self, req: DecisionRequest, route: Route
+        self, req: DecisionRequest, route: Route, capture: Callable | None = None,
+        capture_error: Callable[[BaseException], None] | None = None,
     ) -> tuple[dict[str, object], Usage]:
         """Extract native choice answers and billable usage for validation and metrics."""
-        resp = await self._decision_response(req, route)
+        resp = await self._decision_response(req, route, capture_error)
+        reply_answers = _get(resp, "answers", None) or {}
+        if capture is not None:
+            capture(
+                {name: answer.model_dump(mode="json") if hasattr(answer, "model_dump") else answer
+                 for name, answer in reply_answers.items()},
+                _get(resp, "refusal", None),
+            )
         answers = {
             name: {
                 "choice": _get(answer, "choice", None),
                 "probabilities": _get(answer, "probabilities", None),
             }
-            for name, answer in (_get(resp, "answers", None) or {}).items()
+            for name, answer in reply_answers.items()
             if _get(answer, "type", None) == "choice"
         }
         tokens = _get(resp, "usage", None)
@@ -266,7 +304,10 @@ class LiteLLMClient:
         )
         return answers, replace(usage, cost_usd=_cost(resp, route.litellm_id, usage))
 
-    async def _decision_response(self, req: DecisionRequest, route: Route) -> Any:
+    async def _decision_response(
+        self, req: DecisionRequest, route: Route,
+        capture_error: Callable[[BaseException], None] | None = None,
+    ) -> Any:
         """Call the native classifier within route limits and retry transient failures if time
         permits."""
         import litellm
@@ -305,10 +346,15 @@ class LiteLLMClient:
                 failure = record_provider_error(exc, req, route, LLMTimeout("LLM call timed out"))
             except Exception as exc:
                 # LiteLLM wraps response validation errors as provider 500s.
-                if isinstance(exc, DecisionsResponseValidationError) or isinstance(
-                    exc.__cause__, DecisionsResponseValidationError
-                ):
+                validation_error = next(
+                    (e for e in (exc, exc.__cause__)
+                     if isinstance(e, DecisionsResponseValidationError)),
+                    None,
+                )
+                if validation_error is not None:
                     failure = LLMBadOutput("LLM provider returned an invalid decision response")
+                    if capture_error is not None:
+                        capture_error(validation_error.__cause__ or validation_error)
                 else:
                     failure = map_provider_error(exc, req, route)
                     retry_after = provider_retry_after(exc)
@@ -357,7 +403,7 @@ class LiteLLMClient:
             while True:  # output-schema retry: a reply that does not fit is asked again at once
                 attempts += 1
                 try:
-                    parsed = await self._once(req, route, timeout_s, account)
+                    parsed, diagnostic = await self._once(req, route, timeout_s, account, attempts)
                     break
                 except LLMBadOutput as exc:
                     if (
@@ -373,6 +419,7 @@ class LiteLLMClient:
                 latency_ms=(time.monotonic() - started) * 1000,
                 model=model,
                 attempts=attempts,
+                _diagnostic=diagnostic,
             )
             self._record(metrics, req, model, result.usage, result.latency_ms, attempts, True)
             return result
@@ -396,7 +443,8 @@ class LiteLLMClient:
             metrics.record(req, model, usage, latency_ms, attempts, ok, error_kind)
 
     async def _once(
-        self, req: LLMRequest, route: Route, timeout_s: float, account: Callable[[Usage], None]
+        self, req: LLMRequest, route: Route, timeout_s: float, account: Callable[[Usage], None],
+        attempt: int,
     ):
         """Account for a received reply before parsing it and reject truncation without a retry."""
         import litellm
@@ -422,22 +470,46 @@ class LiteLLMClient:
                 raise map_provider_error(exc, req, route) from exc
         # Received responses are billable even when parsing or validation fails below.
         account(_usage(resp, route.litellm_id))
+        diagnostic = None
+        reason = "missing_response"
         try:
-            if _get(resp.choices[0], "finish_reason", None) == "length":
+            choice = resp.choices[0]
+            finish_reason = _get(choice, "finish_reason", None)
+            message = _get(choice, "message", None)
+            content = _get(message, "content", None)
+            refusal = _get(message, "refusal", None)
+            if model_failure_logging_enabled():
+                output = refusal if refusal and not content else content
+                diagnostic = ReplyDiagnostic(
+                    route.litellm_id, req.unit, attempt,
+                    output if isinstance(output, str) else None,
+                    finish_reason, route.api_key_env,
+                )
+            if finish_reason == "length":
+                reason = "token_limit"
                 trunc = LLMBadOutput("LLM output cut off at the token limit")
                 trunc.no_retry = True  # type: ignore[attr-defined]
                 raise trunc
-            content = resp.choices[0].message.content
+            reason = "model_refusal" if refusal and not content else (
+                "missing_response" if content is None else "invalid_json"
+            )
             parsed = json.loads(_unfence(content))
+            reason = "schema_validation"
             if req.response_model is not None:
                 parsed = req.response_model.model_validate(parsed)
             elif not isinstance(parsed, dict):
                 raise ValueError("dynamic schema response must be a JSON object")
-        except LLMBadOutput:
+        except LLMBadOutput as exc:
+            if diagnostic is not None:
+                diagnostic.reject(reason, exc)
             raise
         except (ValueError, TypeError, AttributeError, IndexError, ValidationError) as exc:
+            if model_failure_logging_enabled():
+                if diagnostic is None:
+                    diagnostic = ReplyDiagnostic(route.litellm_id, req.unit, attempt, None)
+                diagnostic.reject(reason, exc)
             raise LLMBadOutput("LLM output was not valid for the schema") from exc
-        return parsed
+        return parsed, diagnostic
 
     @staticmethod
     def _outer_timeout(

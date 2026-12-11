@@ -9,9 +9,6 @@
 .history .ui-data-table tbody tr[tabindex]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .history .ui-data-table tbody td:last-child:not([colspan]) .ui-cell { text-align: end; }
 .history .ui-table td[data-label="Engine"] .history-stack > :first-child { white-space: normal; }
-@media (pointer: fine) {
-  .history .history-action { height: 2rem; min-height: 2rem; min-width: 2rem; }
-}
 .history .ui-table [data-slot=badge],
 .history .ui-table td[data-label="Status"] .ui-cell { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) {

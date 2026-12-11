@@ -317,13 +317,14 @@ describe('new run', () => {
     fireEvent.click(screen.getByLabelText('claude-haiku-5-5')); // drops max again, effort pruned
     expect(screen.queryByLabelText('max')).toBeNull();
   });
-  it('shows the shared-fixture count, combo list and skipped combos', async () => {
+  it('shows the planned count and only runnable combos', async () => {
     await mount();
     fireEvent.click(screen.getByLabelText('Gemini')); fireEvent.click(screen.getByLabelText('gemini-4-neon'));
     fireEvent.click(screen.getByLabelText('low')); fireEvent.click(screen.getByLabelText('max'));
     expect(screen.getByText('2 units = 2 sessions x 1 engines x 1 combos x 1 repeats')).toBeTruthy();
+    expect(screen.getByText('Combos (1)')).toBeTruthy();
     expect(screen.getByText('claude/claude-sonnet-5-5/max')).toBeTruthy();
-    expect(screen.getByText('skipped: gemini-4-neon has no max')).toBeTruthy();
+    expect(screen.queryByText(/skipped:|gemini\/gemini-4-neon\/max/)).toBeNull();
     fireEvent.click(screen.getByLabelText('One-shot single'));
     fireEvent.change(screen.getByLabelText('Runs per cell'), { target: { value: '3' } });
     expect(screen.getByText('12 units = 2 sessions x 2 engines x 1 combos x 3 repeats')).toBeTruthy();

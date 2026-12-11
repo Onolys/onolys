@@ -23,7 +23,6 @@ from onolys_eval_backend.eval_group import build_run_doc, session_entry
 from onolys_eval_backend.eval_sessions import (
     EvalSession,
     canonical_sha256,
-    ensure_session,
     session_set_hash,
 )
 from onolys_eval_backend.logs import emit
@@ -39,7 +38,7 @@ from onolys_eval_backend.runs.responses import (
     RunInputError,
     SavedInputUnavailable,
 )
-from onolys_eval_backend.runs.sources import dataset_sources, pinned_sessions, upload_sources
+from onolys_eval_backend.runs.sources import pinned_sessions, upload_sources
 from onolys_eval_backend.runs.versions import engine_identity
 from onolys_eval_backend.scheduler.routes import route_snapshot
 
@@ -73,8 +72,8 @@ def _provenance(git_sha: str | None) -> dict:
     return {**identity, "eval_git_sha": identity["engine_git_sha"]}
 
 
-def _enqueue_tick(services, rid):
-    """Queue the first scheduling round and mark the saved run failed if enqueueing fails."""
+def enqueue_tick(services, rid, *, fail_run=False):
+    """Queue the first scheduling round, leaving preparation launches to the watchdog on error."""
     try:
         services.queue.enqueue(
             "tick", {"eval_run_id": rid, "n": 1}, task_id=f"{rid}-tick-1"
@@ -84,23 +83,45 @@ def _enqueue_tick(services, rid):
             logger, "tick_enqueue_failed", logging.ERROR,
             eval_run_id=rid, error_code=ErrorCode.ENQUEUE_FAILED, exc=exc,
         )
-        services.repository.update_run(
-            rid, {**failed_update(ErrorCode.ENQUEUE_FAILED), "finished_at": now()}
-        )
+        if fail_run:
+            services.repository.update_run(
+                rid, {**failed_update(ErrorCode.ENQUEUE_FAILED), "finished_at": now()}
+            )
 
 
 def _run_doc(
     settings, *, engine, combo, model_kind: ModelKind, snapshot, provenance, launch_id, created_by,
     owner_uid,
-    sessions: list[EvalSession],
-    session_set_hash,
+    session_count: int,
 ):
-    """Build a queued run with pinned inputs and a fingerprint for detecting duplicate work."""
-    ref = settings["input"]
-    input_id = "dataset_id" if "dataset_id" in ref else "upload_id"
+    """Build the public run record from the validated launch settings."""
     execution = {
         field: settings[field] for field in ("repeats", "change_goal", "language", "coded_span")
     }
+    doc = build_run_doc(
+        name=settings["name"],
+        description=settings["description"],
+        input=settings["input"],
+        created_by=created_by,
+        created_at=now(),
+        launch_id=launch_id,
+        engine=engine,
+        combo=combo,
+        combo_key=combo_key(combo),
+        model_kind=model_kind,
+        route_snapshot=snapshot.model_dump(mode="json"),
+        sessions={},
+        total_units=session_count * execution["repeats"],
+        **execution,
+        **provenance,
+    )
+    return {**doc, "session_count": session_count, "session_set_hash": "", "owner_uid": owner_uid}
+
+
+def pinned_run_fields(doc, sessions: list[EvalSession], set_hash: str, entries: dict) -> dict:
+    """Identify the inputs and execution settings that make two runs duplicates."""
+    ref = doc["input"]
+    input_id = "dataset_id" if "dataset_id" in ref else "upload_id"
     # Cells use the normalized inputs pinned on each session.
     session_settings = {
         session.dataset_session_id: {
@@ -112,37 +133,17 @@ def _run_doc(
     }
     dedupe_key = canonical_sha256({
         "input": {input_id: ref[input_id]},
-        "session_set_hash": session_set_hash,
-        "engine": engine,
-        "engine_version": provenance["engine_version"],
-        "route_alias": snapshot.alias,
-        "repeats": execution["repeats"],
+        "session_set_hash": set_hash,
+        "engine": doc["engine"],
+        "engine_version": doc["engine_version"],
+        "route_alias": RouteSnapshot.model_validate(doc["route_snapshot"]).alias,
+        "repeats": doc["repeats"],
         "session_settings": session_settings,
     })
-    doc = build_run_doc(
-        name=settings["name"],
-        description=settings["description"],
-        input=ref,
-        created_by=created_by,
-        created_at=now(),
-        launch_id=launch_id,
-        engine=engine,
-        combo=combo,
-        combo_key=combo_key(combo),
-        model_kind=model_kind,
-        route_snapshot=snapshot.model_dump(mode="json"),
-        sessions=_session_entries(sessions),
-        total_units=len(sessions) * execution["repeats"],
-        **execution,
-        **provenance,
-    )
-    return {
-        **doc, "session_set_hash": session_set_hash, "dedupe_key": dedupe_key,
-        "owner_uid": owner_uid,
-    }
+    return {"sessions": entries, "session_set_hash": set_hash, "dedupe_key": dedupe_key}
 
 
-def _session_entries(sessions: list[EvalSession]) -> dict:
+def session_entries(sessions: list[EvalSession]) -> dict:
     """Index the ordered sessions by saved ID and pin their transcript hashes."""
     return {
         session.sid: session_entry(
@@ -156,7 +157,7 @@ def _persist_run(services, doc):
     """Store a new run, queue its first tick and report the resulting status."""
     rid = uuid4().hex
     services.repository.create_group(rid, {**doc, "eval_run_id": rid})
-    _enqueue_tick(services, rid)
+    enqueue_tick(services, rid, fail_run=True)
     return {
         "run_id": rid,
         "engine": doc["engine"],
@@ -177,7 +178,7 @@ def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: Mod
 
 
 def create_run(services, config, body, created_by, owner_uid):
-    """Pin sessions, check all combinations for duplicates, then create and queue the runs."""
+    """Save a launch after validating its settings and queue preparation of its inputs."""
     choices = set(Engine.evaluations())
     detection = body.task == DETECTION_TASK
     engines = [DETECT_ENGINE] if detection else list(body.engines)
@@ -203,45 +204,78 @@ def create_run(services, config, body, created_by, owner_uid):
             for model_id, model_kind in model_kinds.items():
                 _check_model_kind(name, engine, model_id, model_kind)
 
-    sources = (dataset_sources(services, body) if ref.dataset_id
-               else upload_sources(services, body, owner_uid))
-    if not detection and any(e.requires_change_goal for e in loaded_engines.values()) and any(
-        not (src.change_goal or "").strip() for src in sources
-    ):
-        raise RunInputError("A change goal is required for this evaluation.")
+    requires_goal = not detection and any(e.requires_change_goal for e in loaded_engines.values())
+    if ref.upload_id:
+        validate_goals(upload_sources(services, body, owner_uid), requires_goal)
 
     snapshots = [route_snapshot(services, config.default_preset, combo) for combo in combos]
-    sessions = [
-        services.repository.get_session(ensure_session(services, source)) for source in sources
-    ]
-    set_hash = session_set_hash(sessions)
     launch_id = uuid4().hex
     provenance = _provenance(config.git_sha)
-    settings = body.model_dump()
+    settings = body.model_dump(mode="json")
     settings["input"] = ref.model_dump(exclude_none=True)
     settings["name"] = run_name_for_environment(settings["name"], config.environment)
-    docs = []
+
+    request_key = canonical_sha256({
+        "request": body.model_dump(
+            mode="json", exclude={"name", "description", "allow_duplicates"},
+        ),
+        "owner_uid": owner_uid, "engine_version": provenance["engine_version"],
+        "routes": [snapshot.alias for snapshot in snapshots],
+    })
+    if not body.allow_duplicates:
+        keys = services.repository.recent_preparation_conflict(request_key, now())
+        if matches := duplicate_matches(services, keys):
+            raise DuplicateRuns(matches)
+
+    docs = {}
     for name, engine in loaded_engines.items():
         protocol_version = str(engine.protocol().version)
         for combo, snapshot in zip(combos, snapshots, strict=True):
-            docs.append(_run_doc(
+            rid = uuid4().hex if docs else launch_id
+            docs[rid] = _run_doc(
                 settings, engine=name, combo=combo,
                 model_kind=model_kinds[combo["model"]], snapshot=snapshot,
                 provenance={**provenance, "protocol_version": protocol_version},
                 launch_id=launch_id, created_by=created_by, owner_uid=owner_uid,
-                sessions=sessions, session_set_hash=set_hash,
-            ))
+                session_count=n_requested,
+            )
+    for doc in docs.values():
+        doc["preparation_id"] = launch_id
+    docs[launch_id]["preparation"] = {
+        "request": body.model_dump(mode="json"), "run_ids": list(docs),
+        "requires_goal": requires_goal, "request_key": request_key, "attempt": 0,
+    }
+    services.repository.create_groups(docs)
+    try:
+        enqueue_preparation(services, launch_id)
+    except Exception as exc:
+        # The sweep recovers this committed launch if the queue did not receive the task.
+        emit(logger, "preparation_enqueue_failed", logging.ERROR,
+             eval_run_id=launch_id, error_code=ErrorCode.ENQUEUE_FAILED, exc=exc)
+    return launch_id, [
+        {"run_id": rid, **{field: doc[field] for field in ("engine", "combo_key", "status")}}
+        for rid, doc in docs.items()
+    ]
 
-    # Check the whole launch before writing its first run. Concurrent launches may both pass.
-    if not body.allow_duplicates:
-        keys = dict.fromkeys(doc["dedupe_key"] for doc in docs)
-        matches = [
-            match for key in keys
-            for match in services.repository.find_duplicate_runs(key)
-        ]
-        if matches:
-            raise DuplicateRuns(matches)
-    return launch_id, [_persist_run(services, doc) for doc in docs]
+
+def validate_goals(sources, required):
+    """Require a saved change goal for models whose evaluation uses one."""
+    if required and any(not (src.change_goal or "").strip() for src in sources):
+        raise RunInputError("A change goal is required for this evaluation.")
+
+
+def duplicate_matches(services, keys):
+    """Return saved active or completed matches for the given execution fingerprints."""
+    return [match for key in dict.fromkeys(keys)
+            for match in services.repository.find_duplicate_runs(key)]
+
+
+def enqueue_preparation(services, launch_id: str, recovery: int | None = None):
+    """Schedule worker preparation with a fresh task name when the watchdog retries it."""
+    suffix = f"-recover-{recovery}" if recovery is not None else ""
+    services.queue.enqueue(
+        "prepare", {"launch_id": launch_id}, task_id=f"{launch_id}-prepare{suffix}",
+    )
 
 
 def rerun_saved(services, config, saved, body, created_by, owner_uid):
@@ -275,6 +309,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     doc = _run_doc(
         settings, engine=name, combo=combo, model_kind=model_kind, snapshot=snapshot,
         provenance=provenance, launch_id=launch_id, created_by=created_by, owner_uid=owner_uid,
-        sessions=sessions, session_set_hash=set_hash,
+        session_count=len(sessions),
     )
+    doc.update(pinned_run_fields(doc, sessions, set_hash, session_entries(sessions)))
     return {"launch_id": launch_id, **_persist_run(services, doc)}

@@ -3,7 +3,8 @@
 from fastapi.testclient import TestClient
 from helpers.app import AUTH, ENV, TASK_CLAIMS, Verifier
 from helpers.read_runs import LOW, done, make_run, scores
-from helpers.runs import saved_upload, start
+from helpers.runs import preparation_error, saved_upload, start
+from onolys_api.utils.error_codes import ErrorCode
 
 from onolys_eval_backend import create_app
 from onolys_eval_backend.config import EvalConfig
@@ -81,6 +82,8 @@ def test_dataset_runs_and_reruns_visible_without_sharing_settings(services):
     repo.create_group("unowned", {
         **repo.get_run(dataset), "eval_run_id": "unowned", "owner_uid": None,
     })
+    rejected = start(bob)
+    preparation_error(services, rejected, ErrorCode.CONFLICT)
     conflict = start(bob)
     assert conflict.status_code == 409
     assert {match["run_id"] for match in conflict.json()["error"]["matches"]} == {dataset, "unowned"}
@@ -90,7 +93,8 @@ def test_dataset_runs_and_reruns_visible_without_sharing_settings(services):
     rerun_id = rerun.json()["run_id"]
     assert "share_reference" not in repo.get_run(rerun_id)
     history = bob.get("/v1/runs", headers=AUTH).json()["runs"]
-    assert {row["run_id"] for row in history} == {dataset, "unowned", rerun_id}
+    rejected_id = rejected.json()["runs"][0]["run_id"]
+    assert {row["run_id"] for row in history} == {dataset, "unowned", rerun_id, rejected_id}
     for run_id in (dataset, "unowned", rerun_id):
         response = bob.get(f"/v1/runs/{run_id}", headers=AUTH)
         assert response.status_code == 200, response.text

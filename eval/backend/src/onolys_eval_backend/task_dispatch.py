@@ -12,6 +12,7 @@ from onolys_eval_backend.cell_worker import CellTask
 def bind_local_tasks(services):
     """Route in-process tasks to the worker handlers with status codes for retry decisions."""
     from onolys_eval_backend.eval_delete import dispatch_delete
+    from onolys_eval_backend.runs.preparation import dispatch_preparation
     from onolys_eval_backend.scheduler.tasks import dispatch_sweep, dispatch_tick
     from onolys_eval_backend.uploads.transcribe import dispatch_transcribe
 
@@ -19,6 +20,7 @@ def bind_local_tasks(services):
     if bind is None:
         return
     handlers = {
+        "prepare": lambda body: dispatch_preparation(services, body),
         "cell": lambda body: services.worker.execute(CellTask.model_validate(body).cell_id),
         "tick": lambda body: dispatch_tick(services, body),
         "delete": lambda body: dispatch_delete(services, body),

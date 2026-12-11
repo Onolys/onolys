@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from onolys_engine.implementation.utils.constants import DEFAULT_TIER, MAX_CACHE_BREAKPOINTS
 
+from .failure_log import ReplyDiagnostic
 from .routes import Route
 
 
@@ -76,6 +77,12 @@ class LLMResult:
     latency_ms: float = 0.0
     model: str = ""
     attempts: int = 1
+    _diagnostic: ReplyDiagnostic | None = field(default=None, repr=False, compare=False)
+
+    def reject(self, reason: str, error: BaseException | None = None) -> None:
+        """Record a schema-valid response that failed an evaluation's own validation."""
+        if self._diagnostic is not None:
+            self._diagnostic.reject(reason, error)
 
 
 @dataclass(frozen=True)

@@ -38,7 +38,7 @@ The sessions feature owns Firestore records for sessions, recordings, transcript
 
 ## Eval
 
-The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A coding launch creates one saved run per selected evaluation and compatible model combination. A detection launch creates one saved run per model combination. A run records the pinned inputs and repeat count. Each cell handles one session and one repeat for that run. The Jev evaluation uses native Decisions for behavior coding and global ratings.
+The evaluation site uses the same engine to compare model configurations on saved or uploaded sessions. A coding launch creates one saved run per selected evaluation and compatible model combination. A detection launch creates one saved run per model combination. The backend saves the queued runs with their selected inputs and repeat count. A worker prepares the inputs and updates those same runs before scheduling model calls. Each cell handles one session and one repeat for that run. The Jev evaluation uses native Decisions for behavior coding and global ratings.
 
 Allowlisted users read the complete saved-run directory, saved outputs and comparison results. History defaults to the caller’s own runs and can show other creators. Upload endpoints remain owner-only, as do run cancellation, reruns and deletion. The API acknowledges deletions with `202` and the browser waits for the run to disappear or report a final worker failure. A final failure allows the owner to retry. Authenticated browser requests have a bounded wait, and the backend checks a client deadline before starting a submitted mutation. [Run access](../eval/backend/src/onolys_eval_backend/access.py), [run directory](../eval/backend/src/onolys_eval_backend/read_runs.py), [deletion worker](../eval/backend/src/onolys_eval_backend/eval_delete.py), [request deadline](eval/reference/backend-api.md#submission-deadline-and-deletion)
 
@@ -47,8 +47,9 @@ Eval and the product share `Engine.detect_clinician`, which selects opening turn
 ```mermaid
 flowchart TD
     Web["Eval web app"] -->|"launch request"| Api["Eval backend"]
-    Source["Dataset or uploaded session"] -->|"sessions to pin"| Api
-    Api -->|"queues a scheduling round"| Schedule["Scheduler"]
+    Api -->|"saves queued runs and queues preparation"| Prepare["Preparation worker"]
+    Source["Dataset or uploaded session"] -->|"sessions to pin"| Prepare
+    Prepare -->|"pins inputs and queues a scheduling round"| Schedule["Scheduler"]
     Schedule -->|"queues one cell each"| Cell["Session, combination and repeat"]
     Cell -->|"pinned inputs"| Engine["Engine codes MITI or detects the clinician"]
     Engine -->|"coding report or clinician detection"| Saved["Saved cell output"]
@@ -57,7 +58,7 @@ flowchart TD
     Source -->|"Human reference labels for coding"| Compare
     Compare -->|"metrics and evidence"| Web
 ```
-Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), [scheduler](../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py), [engine detector](../onolys/engine/src/onolys_engine/implementation/core/engine.py), [coding comparison loader](../eval/backend/src/onolys_eval_backend/compare/loader.py) and [detection comparison loader](../eval/backend/src/onolys_eval_backend/compare/detection.py).
+Source: [Run creation](../eval/backend/src/onolys_eval_backend/runs/create.py), [preparation worker](../eval/backend/src/onolys_eval_backend/runs/preparation.py), [scheduler](../eval/backend/src/onolys_eval_backend/scheduler/tick.py), [cell worker](../eval/backend/src/onolys_eval_backend/cell_worker.py), [engine detector](../onolys/engine/src/onolys_engine/implementation/core/engine.py), [coding comparison loader](../eval/backend/src/onolys_eval_backend/compare/loader.py) and [detection comparison loader](../eval/backend/src/onolys_eval_backend/compare/detection.py).
 
 | Component | Responsibility |
 | --- | --- |

@@ -10,7 +10,7 @@ import { DatasetErrorBanner } from '../DatasetErrorBanner';
 import { buildCompareUrl } from '../compare/compareUrl';
 import { CODING_TASK, DEFAULT_DATASET_ID, DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT, pollBackoff } from '../constants';
 import { isDetection, type Task } from '../tasks';
-import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
+import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
 
 type Action = 'prepare' | 'confirm' | 'start' | 'override' | 'retry';
 type LoadSource = 'options' | 'datasets' | 'dataset';
@@ -161,7 +161,6 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     ? { error: 'A chat evaluation and a classifier evaluation cannot use the same model. Start them as separate runs.' }
     : validateSelection(modelMap(models), selection);
   const combos = validation.error === undefined ? validation.combos : [];
-  const dropped = validation.error === undefined ? validation.dropped : [];
   const plan = planCount(sessionCount, detection ? null : engines, combos.length, repeats);
   const unitCount = plan.units;
   const tooLarge = unitCount > MAX_UNITS;
@@ -254,10 +253,10 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <fieldset disabled={busy || optionsLoading}><legend>Task</legend>
         <RadioGroup className="choice-row" aria-label="Task" value={task} onValueChange={value => changeTask(value as Task)}>{tasks.map(({ id, label }) => <label key={id}><RadioGroupItem value={id} />{label}</label>)}</RadioGroup>
       </fieldset>
-      <fieldset disabled={busy}><legend>Run details</legend><div className="run-details-fields">
+      <fieldset disabled={busy}><legend>Run details</legend>
         <label>Name (optional)<Input value={name} maxLength={MAX_NAME_CHARS} onChange={event => setName(event.target.value)} /></label>
         <label>Description (optional)<Textarea value={description} maxLength={MAX_DESCRIPTION_CHARS} rows={2} onChange={event => setDescription(event.target.value)} /></label>
-      </div></fieldset>
+      </fieldset>
       <fieldset disabled={busy}><legend>Input</legend>
         <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
         {mode === 'dataset' ? <>
@@ -302,7 +301,6 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <p className={NOTE}>Each repeat codes the same session again with each selected engine and model configuration. Choose 3 to compare variation between attempts.</p>
       <p className="planned" aria-live="polite">{countText(plan)}</p>
       {combos.length > 0 && <details><summary>Combos ({combos.length})</summary><ul>{combos.map(c => <li key={comboKey(c)}>{comboKey(c)}</li>)}</ul></details>}
-      {dropped.length > 0 && <ul aria-label="Skipped combos" className="mb-4">{skippedText(dropped).map(t => <li key={t}>{t}</li>)}</ul>}
       {tooLarge ? <p role="status">{tooLargeMessage(unitCount)}</p> : options && validation.error !== undefined && <p role="status">{validation.error}</p>}
       <Button size="sm" ref={startButton} type="submit" disabled={!canStart} pending={pending === 'start'}>Start run</Button>
     </form>

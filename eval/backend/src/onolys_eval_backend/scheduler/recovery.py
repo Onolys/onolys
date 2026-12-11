@@ -13,6 +13,7 @@ from onolys_eval_backend.constants import (
     TICK_DELAY_S,
 )
 from onolys_eval_backend.logs import emit
+from onolys_eval_backend.runs.create import enqueue_preparation
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,12 @@ def ensure_tick(services, eval_run_id: str, doc: dict) -> bool:
     if age < STALE_TICK_S:
         return False
     epoch = int(utc_now().timestamp() // STALE_TICK_S)
+    if launch_id := doc.get("preparation_id"):
+        lease = parse_stamp((doc.get("preparation") or {}).get("lease_until"))
+        if launch_id != eval_run_id or (lease and lease > utc_now()):
+            return False
+        enqueue_preparation(services, launch_id, recovery=epoch)
+        return True
     services.queue.enqueue(
         "tick", {"eval_run_id": eval_run_id, "n": doc["tick_seq"],
                  "recover": True, "resume_key": f"watchdog-{epoch}"},

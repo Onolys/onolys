@@ -20,8 +20,8 @@ For signed recording uploads, keep the page open through upload and confirmation
 1. Choose a **Task**: **Coding** or **Clinician detection**. Detection has no **Engines** choice and accepts chat and classifier models, including Jev. It runs one run per model combo, with a unit for each session and repeat.
 2. For coding, select **Engines**, **Models**, **Tiers** and **Efforts**. Launch chat and classifier evaluations separately when their kinds are incompatible. The catalog marks the production default **(prod)**.
 3. Choose **1** or **3** under **Runs per cell**. The preview shows valid and skipped combinations and the planned units. A launch can have up to 499 units.
-4. Choose **Start run**. If **Duplicate runs** lists saved matches, open an existing run or choose **Run all anyway** to repeat the launch.
-5. A single saved run opens its details. A multi-run launch returns to **History**. The worker continues after the page closes.
+4. Choose **Start run**. The run appears in **History** as queued while the worker prepares the inputs. If it finds a matching run, the new history entry shows a conflict. Submit the same settings again to open **Duplicate runs**, where you can open an existing match or choose **Run all anyway**.
+5. A single saved run opens its details. A multi-run launch returns to **History**. Open a failed run for its error. The worker continues after the page closes.
 
 The button you used shows a spinner while the request is pending. The site gives ordinary API requests 30 seconds. A timeout after sending a request can leave its outcome unknown. Check **History** before retrying a timed-out launch.
 

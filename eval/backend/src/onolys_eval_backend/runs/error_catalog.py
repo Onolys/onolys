@@ -7,6 +7,18 @@ _ENTRIES = {
         'Invalid parameters',
         'Check the run config and the engine version, then rerun. If it keeps failing, search the logs for the unit.',  # noqa: E501
     ),
+    ErrorCode.TRANSCRIPT_INVALID: (
+        'Could not read transcript',
+        'Check the transcript source and start a new run.',
+    ),
+    ErrorCode.EMPTY_TRANSCRIPT: (
+        'Transcript too short',
+        'Choose a transcript with more speech and start a new run.',
+    ),
+    ErrorCode.CONFLICT: (
+        'Matching run already exists',
+        'Submit the same settings again to open a matching run or repeat the launch.',
+    ),
     ErrorCode.UPSTREAM_UNAVAILABLE: (
         'Service unavailable',
         'Run again shortly.',
