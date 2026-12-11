@@ -14,6 +14,7 @@ from helpers.runs import (
 )
 from helpers.uploads import transcript
 from onolys_api.utils.error_codes import ErrorCode
+from onolys_engine import Engine
 
 from onolys_eval_backend.constants import DETECT_ENGINE, MAX_UNITS
 from onolys_eval_backend.matrix import RunTooLarge, plan_units
@@ -132,3 +133,21 @@ def test_rerun_of_detection_run_keeps_its_task(services):
     assert response.status_code == 200, response.text
     new = services.repository.get_run(response.json()["run_id"])
     assert new["engine"] == DETECT_ENGINE
+
+
+def test_removed_detector_is_hidden_and_rejects_new_runs_and_reruns(services, monkeypatch):
+    c = client(services=services)
+    rid = start_detect(c).json()["runs"][0]["run_id"]
+    before = list_runs(services.repository)
+    monkeypatch.setattr(Engine, "should_detect_clinician", lambda engine, clinician: False)
+
+    response = c.get("/v1/options", headers=AUTH)
+    assert response.status_code == 200, response.text
+    assert [task["id"] for task in response.json()["tasks"]] == ["coding"]
+
+    start_response = start_detect(c, allow_duplicates=True)
+    rerun_response = c.post(f"/v1/runs/{rid}/rerun", headers=AUTH, json={})
+    for response in (start_response, rerun_response):
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["code"] == ErrorCode.INVALID_PARAMETERS.code
+    assert list_runs(services.repository) == before

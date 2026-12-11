@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v34 — 2026-12-11
+- [Engine] The MITI pipeline declares clinician detection as a separate queued step. It uses Jev when the clinician is unknown. Eval can select a chat or classifier route for the same step.
+
 ## engine-v33 — 2026-12-11
 - [Engine] Offline input checks can validate coding readiness when the clinician speaker and change goal are known. Clinician detection shares its speaker selection with dataset preflight.
 

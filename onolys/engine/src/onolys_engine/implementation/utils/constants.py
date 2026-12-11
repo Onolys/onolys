@@ -74,7 +74,9 @@ DETECT_CLINICIAN_QUESTION = "first_speaker"
 DETECT_CLINICIAN_UNIT = "detect_clinician"
 DETECT_CLINICIAN_TURNS = 10
 DETECT_CLINICIAN_TURN_CHARS = 300
-DETECT_CLINICIAN_TIER = "cheap"
+DETECT_CLINICIAN_QUEUE = "detect-clinician"
+DETECT_CLINICIAN_STEP = "prepare.detect_clinician"
+QUEUED_STEP_CONDITIONS = ("always", "clinician_unknown")
 
 # Progress stages.
 STAGE_CODE = "code"

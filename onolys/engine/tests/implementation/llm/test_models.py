@@ -4,6 +4,7 @@ import pytest
 import yaml
 from helpers.config import CONFIG_ROOT
 
+from onolys_engine import make_model_client
 from onolys_engine.implementation.llm.models import load_models, models_path
 from onolys_engine.implementation.utils.errors import ConfigError
 
@@ -248,3 +249,20 @@ def test_combo_route_rejects_unknown_tier_or_unsupported_effort(tmp_path, tier, 
     model = load_models(write_config(tmp_path / "models.yaml"))["claude"]
     with pytest.raises(InputError):
         route_for_combo(Route(litellm_id="openai/old"), model, tier, effort)
+
+
+def test_model_client_binds_only_the_selected_route_and_uses_its_default_effort(tmp_path, monkeypatch):
+    source = write_config(tmp_path / "models.yaml")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
+        make_model_client("anthropic/sonnet", models_path=source)
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture")
+    client = make_model_client("anthropic/sonnet", models_path=source)
+    assert list(client.routes) == ["anthropic/sonnet"]
+    route = client.routes["anthropic/sonnet"]
+    assert route.litellm_id == "anthropic/sonnet"
+    assert route.extra_params == {"reasoning_effort": "high"}
+
+    with pytest.raises(ConfigError, match="unknown model"):
+        make_model_client("anthropic/missing", models_path=source)

@@ -1,10 +1,12 @@
 """`Engine.detect_clinician`: window prep, neutral labels, mapping back, failures."""
 
 import pytest
+import yaml
 from helpers.litellm_capture import client as lite_client
 from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import (
+    ConfigError,
     Engine,
     FixtureClient,
     InputError,
@@ -29,8 +31,70 @@ def scripted(first_is: str = "clinician") -> FixtureClient:
 
 
 @pytest.fixture
-def engine() -> Engine:
-    return Engine.load(MITI_EVALUATION)
+def engine(tmp_path) -> Engine:
+    return from_pipeline(tmp_path, model="cheap", model_kind="chat", when="always")
+
+
+def from_pipeline(folder, **settings) -> Engine:
+    raw = {"protocol": "miti-4.2.1", "steps": []}
+    if settings:
+        condition = settings.pop("when", "clinician_unknown")
+        raw["queued_steps"] = {
+            "detect-clinician": {
+                "use": "prepare.detect_clinician", "when": condition, "with": settings,
+            },
+        }
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump(raw))
+    return Engine.load(folder)
+
+
+async def test_bundled_pipeline_declares_the_jev_route_and_when_to_enqueue():
+    engine = Engine.load(MITI_EVALUATION)
+    client = fixture_client(MITI_EVALUATION)
+    assert engine.clinician_detection_model == "typesafe/jev-1.14.0"
+    assert engine.should_detect_clinician(None)
+    assert not engine.should_detect_clinician("S1")
+    result = await engine.detect_clinician([turn(1, "S1"), turn(2, "S2")], llm=client)
+    (request,) = client.received
+    assert isinstance(request, DecisionRequest)
+    assert request.model == engine.clinician_detection_model
+    assert result.speaker == "S1"
+
+
+async def test_classifier_failure_does_not_try_another_model():
+    engine = Engine.load(MITI_EVALUATION)
+    client = FixtureClient(error=LLMBadOutput("invalid classifier answer"))
+    with pytest.raises(LLMBadOutput):
+        await engine.detect_clinician([turn(1, "S1"), turn(2, "S2")], llm=client)
+    (request,) = client.received
+    assert isinstance(request, DecisionRequest)
+    assert request.model == engine.clinician_detection_model
+
+
+async def test_removed_step_refuses_even_an_explicit_model_override(tmp_path):
+    engine = from_pipeline(tmp_path)
+    client = scripted()
+    assert engine.clinician_detection_model is None
+    assert not engine.should_detect_clinician(None)
+    with pytest.raises(ConfigError, match="does not declare clinician detection"):
+        await engine.detect_clinician(
+            [turn(1, "S1"), turn(2, "S2")], llm=client, model="cheap", model_kind="chat",
+        )
+    assert client.received == []
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"model": "", "model_kind": "chat"}, "non-empty"),
+        ({"model": "cheap"}, "model_kind"),
+        ({"model": "cheap", "model_kind": "wrong"}, "model_kind"),
+        ({"model": "cheap", "model_kind": "chat", "when": "typo"}, "when"),
+    ],
+)
+def test_invalid_queued_step_fails_at_pipeline_load(tmp_path, options, message):
+    with pytest.raises(ConfigError, match=message):
+        from_pipeline(tmp_path, **options)
 
 
 def lines(client: FixtureClient) -> list[str]:
@@ -82,7 +146,8 @@ async def test_prompt_contains_no_real_labels_and_caps_turn_text(engine):
     assert "Zed" not in rendered and "Amy" not in rendered
     assert lines(client)[0].startswith("A: ") and lines(client)[1].startswith("B: ")
     assert len(lines(client)[0]) < 1000
-    assert req.model == "cheap"
+    assert req.model == engine.clinician_detection_model == "cheap"
+    assert engine.should_detect_clinician("Zed")
     assert req.response_model is not None
     schema = req.response_model.model_json_schema()
     assert schema["required"] == ["first_speaker_is"]

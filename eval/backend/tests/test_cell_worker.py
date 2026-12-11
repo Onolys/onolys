@@ -355,3 +355,17 @@ def test_detection_cell_with_one_speaker_is_failed_not_scored(native_services):
     saved = services.repository.get_cell(cell.cell_id)
     assert saved.status == "failed" and saved.report is None and saved.report_pointer is None
     assert saved.error_code == ErrorCode.SPEAKERS_NOT_SEPARATED.code
+
+
+def test_queued_detection_cell_fails_without_contacting_model_when_step_removed(native_services):
+    cell = _detect_cell(native_services)
+    client, executor = _detect_worker(native_services)
+    miti = Engine.load("miti")
+    executor.engine_loader = lambda name: Engine(
+        miti.folder, replace(miti.pipeline, queued_steps={}), miti.protocol(),
+    )
+
+    assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
+    saved = native_services.repository.get_cell(cell.cell_id)
+    assert saved.error_code == ErrorCode.CONFIGURATION_ERROR.code
+    assert saved.usage["calls"] == 0 and client.received == []

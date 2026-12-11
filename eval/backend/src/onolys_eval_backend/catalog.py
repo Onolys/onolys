@@ -201,12 +201,15 @@ def options(
     services = request.app.state.services
     try:
         engines = []
+        detection_available = False
         for name in Engine.evaluations():
             engine = Engine.load(name)
             allowed_pipeline = engine.allowed_pipeline
             if allowed_pipeline is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
             prod = name == DEFAULT_EVALUATION
+            if prod:
+                detection_available = engine.should_detect_clinician(None)
             note = None
             if name == "miti-jev":
                 note = (
@@ -245,13 +248,15 @@ def options(
             exc=exc,
         )
     defaults = SelectionDefaults(engines=[DEFAULT_EVALUATION], selection=selection, label=label)
-    # Detection has no evaluation folder and no coder, so it needs no coder model kind.
     tasks = [
         TaskOption(id=CODING_TASK, label="Coding", engines=[e.id for e in engines],
                    model_kinds=sorted({e.model_kind for e in engines})),
-        TaskOption(id=DETECTION_TASK, label="Clinician detection", engines=[],
-                   model_kinds=list(MODEL_KINDS)),
     ]
+    if detection_available:
+        tasks.append(TaskOption(
+            id=DETECTION_TASK, label="Clinician detection", engines=[],
+            model_kinds=list(MODEL_KINDS),
+        ))
     return OptionsResponse(
         tasks=tasks, engines=engines, models=models,
         defaults=defaults,

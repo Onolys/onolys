@@ -166,8 +166,14 @@ def _persist_run(services, doc):
     }
 
 
-def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: ModelKind) -> None:
-    """Reject provider model kinds that the selected evaluation pipeline cannot use."""
+def _check_pipeline_selection(
+    engine_name: str, engine: Engine, model_id: str, kind: ModelKind,
+) -> None:
+    """Require the selected task and model kind to be supported by the loaded pipeline."""
+    if engine_name == DETECT_ENGINE:
+        if not engine.should_detect_clinician(None):
+            raise RunInputError("Clinician detection is unavailable for this pipeline.")
+        return
     allowed_pipeline = engine.allowed_pipeline
     if allowed_pipeline is None:
         raise ConfigError(f"Evaluation {engine_name!r} has no model kind.")
@@ -195,14 +201,13 @@ def create_run(services, config, body, created_by, owner_uid):
     n_requested = len(ref.session_ids or [ref.upload_id])
     plan_units([{"session_id": str(i)} for i in range(n_requested)], engines, combos, body.repeats)
 
-    # Detection shares the default protocol and supports both kinds of model.
+    # Detection uses the declared step in the default evaluation with the selected model.
     loaded_engines = {name: Engine.load(DEFAULT_EVALUATION if detection else name)
                       for name in engines}
     model_kinds = {model_id: models[model_id].kind for model_id in body.selection.models}
-    if not detection:
-        for name, engine in loaded_engines.items():
-            for model_id, model_kind in model_kinds.items():
-                _check_model_kind(name, engine, model_id, model_kind)
+    for name, engine in loaded_engines.items():
+        for model_id, model_kind in model_kinds.items():
+            _check_pipeline_selection(name, engine, model_id, model_kind)
 
     requires_goal = not detection and any(e.requires_change_goal for e in loaded_engines.values())
     if ref.upload_id:
@@ -289,8 +294,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     if not isinstance(model_id, str) or not model_id:
         raise ValueError("Invalid saved model ID.")
     model_kind = _model_kind_adapter.validate_python(saved["model_kind"])
-    if not detection:
-        _check_model_kind(name, engine, model_id, model_kind)
+    _check_pipeline_selection(name, engine, model_id, model_kind)
 
     sessions = pinned_sessions(services, ref, saved.get("sessions") or {})
     set_hash = session_set_hash(sessions)

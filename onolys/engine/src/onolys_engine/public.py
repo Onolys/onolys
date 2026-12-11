@@ -6,7 +6,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Literal
 
-from .implementation.core.engine import ClinicianDetection, EngineResult
+from .implementation.core.clinician import ClinicianDetection
+from .implementation.core.engine import EngineResult
 from .implementation.core.fixtures import fixture_client, fixture_reply, fixture_transcript
 from .implementation.core.presets import PresetInfo, list_presets
 from .implementation.core.request import ProgressCb, RunOptions, RunRequest, Stage
@@ -18,6 +19,7 @@ from .implementation.llm import (
     LLMConfig,
     MetricsCollector,
     make_client,
+    make_model_client,
 )
 from .implementation.llm.errors import (
     LLMCreditsExhausted,
@@ -164,6 +166,7 @@ __all__ = [
     "list_presets",
     "log_event",
     "make_client",
+    "make_model_client",
     "resolve_cost",
     "validate_llm_config",
 ]

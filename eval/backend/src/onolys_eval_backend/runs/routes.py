@@ -66,7 +66,7 @@ def post_run(request: Request, body: RunRequest):
     except RunInputError as exc:
         error(
             ErrorCode.INVALID_PARAMETERS,
-            detail="run creation rejected: invalid coding settings", exc=exc,
+            detail="run creation rejected: invalid run settings", exc=exc,
         )
     except DuplicateRuns as exc:
         error(
