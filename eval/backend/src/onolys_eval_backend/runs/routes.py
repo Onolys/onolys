@@ -104,7 +104,8 @@ def cancel_run(request: Request, run_id: str):
     """
     repository = request.app.state.services.repository
     require_run(repository, run_id, request.state.user_uid, write=True)
-    if not repository.cancel_run(run_id, at=datetime.now(UTC).isoformat()):
+    cancelled = repository.cancel_run(run_id, at=datetime.now(UTC).isoformat())
+    run = repository.get_run(run_id) if cancelled else None
+    if run is None:
         error(ErrorCode.NOT_FOUND, detail=f"run {run_id} disappeared before it could be cancelled")
-    run = repository.get_run(run_id)
     return {"run_id": run_id, "status": run["status"], "cancelled_at": run.get("cancelled_at")}

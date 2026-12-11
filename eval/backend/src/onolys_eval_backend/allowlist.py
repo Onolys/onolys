@@ -71,6 +71,20 @@ def _submission_deadline_error(scope) -> ErrorCode | None:
     return None
 
 
+class SubmissionDeadlineMiddleware:
+    """Check the start deadline after authentication and request body buffering."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        """Reject expired user submissions before passing them to the router."""
+        if scope["type"] == "http" and scope.get("state", {}).get("user_uid"):
+            if code := _submission_deadline_error(scope):
+                return await deny(send, code)
+        await self.app(scope, receive, send)
+
+
 class AllowlistMiddleware:
     """Admit requests from verified email addresses on the eval allowlist."""
 
@@ -118,7 +132,5 @@ class AllowlistMiddleware:
         if email not in self.allowed:
             emit(log, "eval_auth_denied", error_code=ErrorCode.NO_ACCESS.code)
             return await deny(send, ErrorCode.NO_ACCESS)
-        if code := _submission_deadline_error(scope):
-            return await deny(send, code)
         scope.setdefault("state", {}).update(user_uid=uid, user_email=email)
         await self.app(scope, receive, send)

@@ -228,6 +228,47 @@ def test_sweep_repairs_an_expired_lease_and_reports_expired_final_attempt(native
     assert run_delete(s, rid, DELETE_MAX_ATTEMPTS) == "noop"
 
 
+def test_deletion_status_does_not_read_units(native_services, monkeypatch):
+    from onolys_eval_backend import eval_view
+
+    s = native_services
+    rid = finished(s)
+    assert delete(s, rid).status_code == 202
+
+    def unreadable_units(*_args):
+        pytest.fail("Deletion status attempted to read potentially removed units")
+
+    monkeypatch.setattr(eval_view, "build_units", unreadable_units)
+    c = client(services=s)
+    path = f"/v1/runs/{rid}"
+    for failure in (None, "internal_error"):
+        if failure:
+            s.repository.update_run(rid, {"delete_n": DELETE_MAX_ATTEMPTS, "delete_error": failure})
+        response = c.get(path, headers=AUTH)
+        assert response.status_code == 200
+        detail = response.json()
+        assert detail["status"] == "deleting" and detail["delete_error"] == failure
+        assert detail["units"] == []
+        assert detail["running_units"] == detail["queued_units"] == 0
+
+
+def test_cancel_returns_not_found_if_a_pending_delete_removes_the_run(native_services, monkeypatch):
+    s = native_services
+    rid = finished(s)
+    assert delete(s, rid).status_code == 202
+    original_cancel = s.repository.cancel_run
+
+    def cancel_then_delete(run_id, at):
+        cancelled = original_cancel(run_id, at)
+        assert run_delete(s, run_id, 1) == "deleted"
+        return cancelled
+
+    monkeypatch.setattr(s.repository, "cancel_run", cancel_then_delete)
+    response = client(services=s).post(f"/v1/runs/{rid}/cancel", headers=AUTH)
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
 def test_authenticated_task_route_dispatches_native_delete(native_services):
     s = native_services
     rid = finished(s)

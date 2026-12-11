@@ -20,7 +20,7 @@ from onolys_engine.support import load_models, load_registry, models_path, resol
 from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.types import Scope
 
-from onolys_eval_backend.allowlist import ClaimsVerifier
+from onolys_eval_backend.allowlist import ClaimsVerifier, SubmissionDeadlineMiddleware
 from onolys_eval_backend.auth import EvalAuthMiddleware, TokenVerifier
 from onolys_eval_backend.compare.cache import CompareCache
 from onolys_eval_backend.config import EvalConfig
@@ -243,6 +243,7 @@ def create_app(
     async def health() -> Ok:
         return {"status": "ok"}
 
+    app.add_middleware(SubmissionDeadlineMiddleware)
     app.add_middleware(
         BodyLimitMiddleware,
         limit=MAX_JSON_BODY_BYTES,

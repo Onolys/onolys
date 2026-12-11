@@ -79,6 +79,33 @@ def test_mutation_start_deadline_is_checked_before_the_handler(monkeypatch, dead
     assert c.get("/v1/me", headers={**AUTH, **header}).status_code == 200
 
 
+def test_mutation_deadline_can_expire_while_buffering_the_body(monkeypatch):
+    from onolys_api.utils import request_body
+
+    from onolys_eval_backend import allowlist
+
+    now = 1_000_000_000
+    monkeypatch.setattr(allowlist, "time_ns", lambda: now)
+    original_read = request_body.read_bounded_body
+
+    async def finish_read(request, limit):
+        nonlocal now
+        body = await original_read(request, limit)
+        now = 1_001_000_000
+        return body
+
+    monkeypatch.setattr(request_body, "read_bounded_body", finish_read)
+    c = client()
+
+    @c.app.post("/v1/submission-probe")
+    def probe():
+        pytest.fail("An expired request reached the handler")
+
+    response = c.post("/v1/submission-probe", headers={**AUTH, "X-Eval-Start-By": "1001"}, json={})
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "deadline_exceeded"
+
+
 def test_unhandled_api_error_is_generic_and_not_cached():
     app = client(services=object()).app
     with TestClient(app, raise_server_exceptions=False) as c:

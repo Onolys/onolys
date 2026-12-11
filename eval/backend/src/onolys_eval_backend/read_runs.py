@@ -95,7 +95,11 @@ def run_detail(request: Request, run_id: str):
     services = request.app.state.services
     uid = request.state.user_uid
     run = require_run(services.repository, run_id, uid)
-    if owned_by(run, uid):
+    secret = request.app.state.config.uid_hmac_key.get_secret_value().encode()
+    summary = run_summary(run_id, run, uid, secret)
+    if summary["status"] == "deleting":
+        return {**summary, "units": [], "running_units": 0, "queued_units": 0}
+    if summary["can_manage"]:
         try:  # Safety net for the owner's stalled tick chain.
             ensure_tick(services, run_id, run)
         except Exception as exc:
@@ -106,8 +110,6 @@ def run_detail(request: Request, run_id: str):
     units = eval_view.build_units(services, run)
     # Outputs are fetched through /units/{id}/output; compare has dedicated read routes.
     counts = eval_view.live_counts(units)
-    secret = request.app.state.config.uid_hmac_key.get_secret_value().encode()
-    summary = run_summary(run_id, run, uid, secret)
     if summary["status"] == "queued" and counts["running_units"]:
         summary["status"] = "running"  # the scheduler has not ticked yet; never show "queued"
     return {
