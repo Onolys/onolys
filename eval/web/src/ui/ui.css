@@ -40,10 +40,10 @@
 .ui-resizable-table th { position: relative; }
 .ui-resizable-table th .ui-th-label { padding-right: .3rem; }
 .ui-resize-handle { position: absolute; top: 0; right: -3px; bottom: 0; z-index: 1; width: 7px; cursor: col-resize; touch-action: none; }
-.ui-resize-handle::after { content: ""; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 1px; background: var(--border-strong, #6e7e7c); opacity: .5; }
-.ui-resize-handle:hover::after, .ui-resize-handle:focus-visible::after, .ui-resize-handle:active::after { width: 3px; left: 2px; opacity: 1; background: var(--ring, #0b5f5a); }
+.ui-resize-handle::after { content: ""; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 1px; background: var(--muted-foreground); opacity: .5; }
+.ui-resize-handle:hover::after, .ui-resize-handle:focus-visible::after, .ui-resize-handle:active::after { width: 3px; left: 2px; opacity: 1; background: var(--ring); }
 .ui-resize-handle:focus-visible { outline: none; }
-.ui-resizable-table tbody tr[tabindex="0"]:focus-visible { outline: 3px solid var(--ring, #0b5f5a); outline-offset: -2px; }
+.ui-resizable-table tbody tr[tabindex="0"]:focus-visible { outline: 3px solid var(--ring); outline-offset: -2px; }
 .ui-table-footer { display: flex; justify-content: flex-end; padding: .4rem .6rem 0; font-size: .8rem; color: var(--muted-foreground); }
 @media (max-width: 760px) { .ui-resize-handle { display: none; } }
 
