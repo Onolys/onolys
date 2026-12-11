@@ -25,7 +25,7 @@ Sources: [prod values](../../../onolys/infra/prod/terraform.tfvars), [prod state
 
 ## Request path
 
-The browser talks to the API. Cloud Tasks runs validation, transcription, clinician detection and scoring as separate worker tasks. The 15-second polling interval applies to speech-to-text provider checks. When transcription finishes, the worker queues clinician detection without that polling delay. [Worker task kinds](../../../onolys/api/src/onolys_api/tasks/handlers.py) · [Transcription polling](../../../onolys/api/src/onolys_api/transcription/transcribe.py)
+The browser talks to the API. Cloud Tasks runs validation, transcription, clinician detection and scoring as separate worker tasks. The 15-second polling interval applies to speech-to-text provider checks. When transcription finishes, the worker queues any clinician detection required by the pipeline without that polling delay. [Worker task kinds](../../../onolys/api/src/onolys_api/tasks/handlers.py) · [Transcription polling](../../../onolys/api/src/onolys_api/transcription/transcribe.py)
 
 ```mermaid
 flowchart LR
@@ -170,19 +170,9 @@ Steps for a new environment: apply Terraform, run `uv run onolys/infra/scripts/s
 
 ## Clinician detection model
 
-Staging and production use TypeSafe Jev through its native Decisions API when the worker has `TYPESAFE_API_KEY`. The engine sends the opening turns of the two main speakers with speaker labels replaced by A and B. Until the key is wired, the worker uses the session preset's chat model. Staging's forced-failure presets use their configured chat route. The detection task records the model that answered in the session's `clinician_detection.model` field. [Detection route](../../../onolys/infra/clinician_detection.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
+The MITI pipeline declares TypeSafe Jev through its native Decisions API and schedules a separate task for transcripts without a complete role assignment. The model receives the opening turns of the two main speakers with speaker labels replaced by A and B. Presets and the `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` deployment overrides control scoring routes. Detection uses the declared model and requires its credential. The task saves the model that answered in the session's `clinician_detection.model` field. [MITI pipeline](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
 
-Apply Terraform for the environment to create the secret shell and grant its worker access. Load that environment's TypeSafe key securely into the shell as `TYPESAFE_API_KEY`. Seed and attach the secret to the existing worker only after the key is available. The staging example uses the `onolys-staging` project. For production use `target=prod` and `project=onolys`.
-
-```bash
-target=staging
-project=onolys-staging
-uv run onolys/infra/scripts/seed-secrets.py --env "$target" --map TYPESAFE_API_KEY=typesafe-api-key &&
-gcloud run services update "onolys-worker-$target" --project "$project" --region us-central1 \
-  --update-secrets "TYPESAFE_API_KEY=typesafe-api-key-$target:latest"
-```
-
-Routine image deployments retain the worker's secret references. [Secret shell and grant](../../../onolys/infra/modules/environment/secrets.tf) · [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
+Each product worker receives its own `TYPESAFE_API_KEY` from Secret Manager at `latest`. The normal staging and production Terraform plans adopt the existing secret shell and the worker's access grant. Review the plan for two imports in each environment the first time it runs, then apply the reviewed plan. The import covers infrastructure metadata. Routine image deployments retain the worker's secret reference. [Terraform imports](../../../onolys/infra/imports.tf) · [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
 
 ## Rotating Cloud Run secrets
 

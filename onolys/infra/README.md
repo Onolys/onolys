@@ -76,7 +76,7 @@ python3 -m pytest onolys/infra/scripts/tests -q
 Validate/test initialize with `-backend=false`; Terraform tests use mocked providers
 and plan assertions. The three Python test files exercise the retained scripts.
 Runtime YAML is baked into the image under `/app/config/` (`models.yaml`, `routes-base.yaml`,
-`clinician_detection.yaml`, `stt_providers.yaml`, `voice_providers.yaml`) and `/app/config/<env>/routes.yaml`; repository paths
+`stt_providers.yaml`, `voice_providers.yaml`) and `/app/config/<env>/routes.yaml`; repository paths
 are `onolys/infra/*.yaml` and `onolys/infra/<env>/routes.yaml`.
 
 ## State and database migrations

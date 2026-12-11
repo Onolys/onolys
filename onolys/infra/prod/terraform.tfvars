@@ -56,6 +56,7 @@ api_min_instances             = 1
 api_max_instances             = 10
 alerts_enabled                = true
 resend_secret_wired           = false
+adopt_typesafe_secret         = true
 deployer_indexes_condition = {
   title       = "firestore-prod-only"
   description = "Only the (default) database"

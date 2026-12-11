@@ -95,13 +95,13 @@ class CountingLLM:
         self.fail = fail
         self.on_call = on_call
 
-    async def send(self, request, metrics=None):
+    async def decide(self, request, metrics=None):
         self.calls += 1
         if self.on_call is not None:
             self.on_call()
         if self.fail is not None:
             raise self.fail
-        return await self.inner.send(request, metrics)
+        return await self.inner.decide(request, metrics)
 
 
 class Env:
@@ -130,7 +130,7 @@ class Env:
                 ),
                 "detect-clinician": HANDLER_SPECS["detect-clinician"].bind(
                     make_detect_clinician_handler(
-                        lambda _session: (self.llm, "chat"), code_version="test",
+                        lambda _session: self.llm, code_version="test",
                     ),
                 ),
             },

@@ -14,8 +14,8 @@ step as `stt_limit_s`. The next poll is queued BEFORE the provider is asked, so 
 Cloud Tasks retries it; terminal `transcription_failed` on the last attempt). A chain that still
 stops is failed lazily on read (`sessions/sweep.py`).
 
-A finished transcript is checked and published with the transition to `detecting`.
-The worker queues clinician detection immediately after that commit.
+A finished transcript is checked and published. The worker dispatches detection if the
+pipeline schedules it for these roles, or reserves scoring directly for a known clinician.
 Logs carry codes and ids only, never transcript text.
 """
 
@@ -37,6 +37,8 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
+from onolys_api.pipeline.engine import miti_engine
+from onolys_api.pipeline.reservations import dispatch_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.lifecycle import ensure_active, transition_session
 from onolys_api.sessions.models import RecordingDoc, StepRecord
@@ -51,6 +53,7 @@ from onolys_api.utils.constants import (
     MAX_ATTEMPTS,
     SESSION_CANCELLED,
     SESSION_DETECTING,
+    SESSION_RUNNING,
     SESSION_TRANSCRIBING,
     STT_MIN_SECOND_SPEAKER_SHARE,
     STT_POLL_INTERVAL_S,
@@ -64,6 +67,7 @@ from onolys_api.utils.constants import (
 )
 from onolys_api.utils.error_codes import RETRYABLE_CODES, ErrorCode
 from onolys_api.utils.errors import AdapterError
+from onolys_api.utils.transcript_input import inferred_clinician_speaker
 
 
 def canonical_audio_ref(blobs: BlobStore, uid: str, sid: str, recording: RecordingDoc) -> AudioRef:
@@ -177,9 +181,12 @@ def make_transcribe_handler(
     settings: Settings,
     coded_input_error: Callable[[Transcript, CodedSpan | None], ErrorCode | None],
 ) -> Handler:
-    """Bind the STT adapter and publish completed transcripts into the detection stage."""
+    """Bind the STT adapter and dispatch the appropriate handoff after transcript publication."""
 
-    def queue_detection(ctx: TaskContext) -> None:
+    def handoff(ctx: TaskContext, clinician: str | None, detect: bool) -> None:
+        if not detect:
+            dispatch_first_run(ctx, settings.git_sha, clinician=clinician)
+            return
         try:
             ctx.enqueue(TaskPayload(kind=TASK_DETECT_CLINICIAN, uid=ctx.uid, sid=ctx.sid))
         except Exception as exc:
@@ -190,15 +197,24 @@ def make_transcribe_handler(
         session = sessions_docs.get_session(ctx.db, uid, sid)
         if session.state == SESSION_CANCELLED:
             raise Cancelled()
-        if session.state == SESSION_DETECTING:
-            queue_detection(ctx)  # recover a commit whose worker did not enqueue
+        if session.state == SESSION_RUNNING and session.first_run_id:
+            dispatch_first_run(ctx, settings.git_sha)
             return
-        if session.state != SESSION_TRANSCRIBING:
+        if session.state not in (SESSION_TRANSCRIBING, SESSION_DETECTING):
             return
         if not session.has_final_change_goal:
             raise PermanentError(
                 ErrorCode.INTERNAL_ERROR, detail="missing final change goal at transcription",
             )
+        if session.transcript_ready:
+            # Resume after a successful transcript commit and an interrupted dispatch.
+            doc = sessions_docs.get_transcript(ctx.db, uid, sid, TRANSCRIPT_ID)
+            assert doc.transcript is not None
+            clinician = inferred_clinician_speaker(doc.transcript)
+            handoff(ctx, clinician, miti_engine().should_detect_clinician(clinician))
+            return
+        if session.state == SESSION_DETECTING:
+            return
         rec = session.steps.get(TASK_TRANSCRIBE) or StepRecord()
         if rec.status == TASK_DONE:
             return
@@ -281,19 +297,27 @@ def make_transcribe_handler(
         if code is not None:
             raise PermanentError(code)
         ensure_active(ctx.db, blobs, uid, sid)
+        clinician = inferred_clinician_speaker(transcript)
+        detect = miti_engine().should_detect_clinician(clinician)
+        if not detect and clinician is None:
+            raise PermanentError(
+                ErrorCode.CLINICIAN_DETECTION_FAILED,
+                detail="the MITI pipeline did not schedule detection and no clinician was assigned",
+            )
         tdoc = sessions_docs.prepare_transcript(ctx.db, uid, sid, transcript, session.language)
 
         def require_transcribing(current) -> None:
             if current.state == SESSION_CANCELLED:
                 raise Cancelled()
-            if current.state != SESSION_TRANSCRIBING:
+            if current.state != SESSION_TRANSCRIBING or current.transcript_ready:
                 raise Superseded()
 
         try:
             transition_session(
                 ctx.db, uid, sid,
                 transition_plan(
-                    to=SESSION_DETECTING, step=TASK_DETECT_CLINICIAN,
+                    to=SESSION_DETECTING if detect else None,
+                    step=TASK_DETECT_CLINICIAN if detect else TASK_TRANSCRIBE,
                     flags={"transcript_ready": True}, guard=require_transcribing,
                     extra_fields={
                         "stt.run": completion.run.model_dump(),
@@ -308,6 +332,6 @@ def make_transcribe_handler(
         except (Cancelled, NotFoundError, Superseded):
             large.drop(blobs, tdoc.pointer)
             raise
-        queue_detection(ctx)
+        handoff(ctx, clinician, detect)
 
     return transcribe

@@ -158,7 +158,7 @@ def create_app(
                     settings=settings, coded_input_error=coded_input_error,
                 ),
                 detect_clinician=make_detect_clinician_handler(
-                    lambda s: detection_llm(settings, s.preset, s.title),
+                    lambda s: detection_llm(settings, s.title),
                     code_version=settings.git_sha,
                 ),
                 run=make_run_handler(
