@@ -65,13 +65,15 @@ const checked = (name: string) => screen.getByLabelText(name).getAttribute('aria
 const start = () => screen.getByRole('button', { name: 'Start run' }) as HTMLButtonElement;
 
 describe('new run', () => {
-  it('renders only the tasks provided by the catalog and uses their labels', async () => {
+  it('uses the catalog labels for both supported tasks', async () => {
     const api = makeApi();
-    api.options.mockResolvedValue({ ...options, tasks: [{ ...options.tasks[0], label: 'MITI coding' }] });
+    const tasks = options.tasks.map(task => ({ ...task, label: task.id === 'coding' ? 'MITI coding' : 'Find the clinician' }));
+    api.options.mockResolvedValue({ ...options, tasks });
     render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
     const group = await screen.findByRole('radiogroup', { name: 'Task' });
     expect(await within(group).findByRole('radio', { name: 'MITI coding' })).toBeTruthy();
-    expect(within(group).getAllByRole('radio')).toHaveLength(1);
+    expect(within(group).getByRole('radio', { name: 'Find the clinician' })).toBeTruthy();
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
   });
   it('shows the shared slow-start notice while choices stay loading', async () => {
     vi.useFakeTimers();
