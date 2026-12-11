@@ -67,7 +67,9 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
         "status": "cancelled", "attempt_usage": {"1": {"calls": 1}},
         "usage_cost_usd": 0.25, "usage_unpriced": False,
     })
-    repo.cells.document(free.cell_id).update({"usage_cost_usd": 0.0, "usage_unpriced": False})
+    repo.cells.document(free.cell_id).update({
+        "attempt_usage": {"1": {"calls": 1}}, "usage_cost_usd": 0.0, "usage_unpriced": False,
+    })
     repo.update_run(ids[0], {
         "status": "partial", "done_units": 2, "completed_units": 2, "cancelled_units": 1,
     })
@@ -96,7 +98,10 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
     assert [s["id"] for s in out["sections"]] == ["leaderboard", "sessions", "session-cost"]
     board, grid, costs = out["sections"]
     assert board["chart"]["use"] == "table.ranked"
-    assert grid["chart"] == {"use": "heatmap.grid", "with": {"rows": "session", "cols": "combo"}}
+    assert not board["collapsed"]
+    assert grid["chart"] == {"use": "table.detection-session", "with": {}}
+    assert costs["chart"] == {"use": "table.detection-session", "with": {"cost": True}}
+    assert all(section["collapsed"] and section["caption"] == "" for section in (grid, costs))
     assert {(r["metric"], r["combo"]) for r in board["rows"]} == {
         (m, k) for m in ("clinician_detection_accuracy", "detection_cost", "ops_failures")
         for k in ids}
@@ -106,12 +111,14 @@ def test_detection_runs_compare_as_a_detection_report(services, monkeypatch):
     assert {(r["session"], r["combo"]) for r in grid["rows"]} == {
         (s, k) for s in out["meta"]["session_labels"] for k in ids}
     assert not any(row["best"] for row in grid["rows"])
+    assert all(len(row["extra"]["labels"]) == row["n"] for row in grid["rows"])
     assert {(r["session"], r["combo"]) for r in costs["rows"]} == {
         (s, k) for s in out["meta"]["session_labels"] for k in ids}
     (priced_run,) = [row for row in board["rows"]
                      if row["metric"] == "detection_cost" and row["combo"] == ids[0]]
     (priced_session,) = [row for row in costs["rows"] if row["combo"] == ids[0]]
-    assert priced_run["value"] == priced_session["value"] == pytest.approx(0.375)
+    assert priced_run["value"] == pytest.approx(0.375)
+    assert priced_session["n"] == 3 and priced_session["value"] == pytest.approx(0.125)
     meta = out["meta"]
     assert meta["run_ids"] == sorted(ids) or set(meta["run_ids"]) == set(ids)
     assert all(c["engine"] == DETECT_ENGINE for c in meta["combos"])

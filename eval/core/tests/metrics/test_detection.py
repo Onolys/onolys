@@ -47,6 +47,8 @@ def test_failed_cell_is_na_not_wrong():
     assert (s1.value, s1.n, s1.of) == (1, 1, 2)
     (s2,) = [r for r in rows("detection_item", d) if r.session == "s2"]
     assert s2.value is None and s2.na and s2.n == 0 and s2.of == 1
+    assert s1.extra["labels"] == ["clinician"]
+    assert s2.extra["labels"] == []
 
 
 def test_only_final_attempt_counts():
@@ -63,13 +65,15 @@ def test_no_scored_sessions_is_na():
 
 
 def test_item_rows_keep_their_counts_without_ranking_unequal_repeat_coverage():
-    cells = [cell("s1", 1), cell("s1", 2), cell("s1", 3), cell("s1", 1, combo="b")]
+    cells = [cell("s1", 3), cell("s1", 1), cell("s1", 2), cell("s1", 1, combo="b")]
     d = data(cells, {("s1", "a", 1): True, ("s1", "a", 2): True, ("s1", "a", 3): False,
                      ("s1", "b", 1): True},
              sessions=("s1",), keys=("a", "b"))
-    got = {(r.session, r.combo): (r.value, r.n, r.of, r.best)
-           for r in rows("detection_item", d)}
-    assert got == {("s1", "a"): (2, 3, 3, False), ("s1", "b"): (1, 1, 1, False)}
+    got = {r.combo: r for r in rows("detection_item", d)}
+    assert (got["a"].value, got["a"].n, got["a"].of, got["a"].best) == (2, 3, 3, False)
+    assert (got["b"].value, got["b"].n, got["b"].of, got["b"].best) == (1, 1, 1, False)
+    assert got["a"].extra["labels"] == ["clinician", "clinician", "client"]
+    assert got["b"].extra["labels"] == ["clinician"]
 
 
 def test_best_marked_higher_accuracy():
@@ -80,15 +84,15 @@ def test_best_marked_higher_accuracy():
     assert best == {"a": True, "b": False}
 
 
-def test_cost_per_session_and_total_use_saved_cost_once_including_retries_and_zero():
+def test_session_cost_averages_repeats_and_leaderboard_keeps_total():
     cells = [cell("s1", 1, cost=35), cell("s1", 1, attempt=1, cost=2),
              cell("s1", 2, status="failed", cost=3), cell("s2", 1, cost=0),
              cell("s2", 2, status="cancelled", cost=4),
              cell("s2", 3, status="cancelled", usage=None)]
     d = data(cells, {})
     got = {r.session: r for r in rows("detection_cost", d)}
-    assert got["s1"].value == pytest.approx(5.0)
-    assert (got["s2"].value, got["s2"].n) == (4.0, 2)
+    assert (got["s1"].value, got["s1"].n) == (2.5, 2)
+    assert (got["s2"].value, got["s2"].n) == (2.0, 2)
     assert got[None].value == pytest.approx(9.0) and got[None].n == 4
 
 

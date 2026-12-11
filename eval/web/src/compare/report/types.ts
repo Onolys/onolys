@@ -19,8 +19,8 @@ export interface ChartProps<O = Record<string, unknown>> {
 export interface ChartDef<O = Record<string, unknown>> {
   id: string;
   Component: ComponentType<ChartProps<O>>;
-  /** Pivot spec of the "Show data" table twin: item rows by combo columns, rendered by `ComboValueTable`. */
-  pivot: (props: ChartProps<O>) => PivotSpec;
+  /** Pivot spec for a chart card with a "Show data" table. Omit for a standalone table. */
+  pivot?: (props: ChartProps<O>) => PivotSpec;
 }
 
 /** One value in a `ComboValueTable` cell: the shown text, the sortable number, an optional inline bar (0..1) and a small note beneath. */
