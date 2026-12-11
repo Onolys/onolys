@@ -4,11 +4,12 @@
 module "secrets" {
   source = "../runtime-secrets"
 
-  project          = var.project
-  env              = var.env
-  runtime_sas      = module.core.runtime_sas
-  worker_sa_email  = module.core.worker_sa_email
-  provider_secrets = local.worker_provider_secrets
+  project         = var.project
+  env             = var.env
+  runtime_sas     = module.core.runtime_sas
+  worker_sa_email = module.core.worker_sa_email
+  # Create the shell and worker grant before the operator seeds and attaches a version.
+  provider_secrets = merge({ TYPESAFE_API_KEY = "typesafe-api-key" }, local.worker_provider_secrets)
 }
 
 # Resend API key shell (auth emails). The value is seeded by the owner (infra/scripts/seed-secrets.py or console).

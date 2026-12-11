@@ -2,12 +2,11 @@
 
 import time
 from collections.abc import Callable
-from typing import Any
 from uuid import uuid4
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.store import NotFoundError
-from onolys_api.pipeline.engine import detect_clinician
+from onolys_api.pipeline.engine import DetectionClient, detect_clinician
 from onolys_api.pipeline.reservations import StartOutcome, start_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionDoc
@@ -28,7 +27,7 @@ from onolys_api.utils.transcript_input import inferred_clinician_speaker
 
 
 def make_detect_clinician_handler(
-    llm_factory: Callable[[SessionDoc], Any], *, code_version: str,
+    llm_factory: Callable[[SessionDoc], DetectionClient], *, code_version: str,
 ) -> Handler:
     """Bind the model factory and reserve the first scoring run after detection."""
 
@@ -49,10 +48,10 @@ def make_detect_clinician_handler(
             clinician = inferred_clinician_speaker(doc.transcript)
             record = None
             if clinician is None:
-                llm = llm_factory(session)
+                llm, model_kind = llm_factory(session)
                 ctx.check_deadline()
                 clinician, record = run_sync(detect_clinician(
-                    doc.transcript.turns, llm=llm,
+                    doc.transcript.turns, llm=llm, model_kind=model_kind,
                     deadline=time.monotonic() + ctx.remaining_s(),
                 ))  # fmt: skip
 

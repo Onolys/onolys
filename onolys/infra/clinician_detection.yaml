@@ -1,0 +1,4 @@
+# Loaded by onolys_api.pipeline.engine:detection_llm -> Route
+# Used by the product's clinician detection task through the native Decisions API.
+litellm_id: typesafe/jev-1.14.0
+api_key_env: TYPESAFE_API_KEY

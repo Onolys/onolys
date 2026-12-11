@@ -25,7 +25,11 @@ case "$profile" in
       onolys/infra/stt_providers.yaml:stt_providers.yaml
       onolys/infra/voice_providers.yaml:voice_providers.yaml
     )
-    for env in staging prod; do files+=("onolys/infra/$env/routes.yaml:$env/routes.yaml"); done ;;
+    for env in staging prod; do files+=("onolys/infra/$env/routes.yaml:$env/routes.yaml"); done
+    # Check this file only for images that declare it so older release digests remain valid rollbacks.
+    if grep -Fq 'onolys/infra/clinician_detection.yaml' "$ROOT/onolys/api/Dockerfile"; then
+      files+=(onolys/infra/clinician_detection.yaml:clinician_detection.yaml)
+    fi ;;
   eval)
     # PRICES_FILE points at prices.yaml.
     files=(

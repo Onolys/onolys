@@ -69,6 +69,7 @@ LOADER_DOCS = (
         f"{API}.external.stt.providers:load_stt_config",
         "dict",
     ),
+    (INFRA, "clinician_detection.yaml", f"{API}.pipeline.engine:detection_llm", "Route"),
     (INFRA, "voice_providers.yaml", f"{API}.external.voice.provider:load_voice_config", "dict"),
     (EVAL_REPORTS, "miti.yaml", f"{EVAL}.reports:load_reports", "ReportFile"),
 )

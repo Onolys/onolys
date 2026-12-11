@@ -625,6 +625,17 @@ run "voice_least_privilege_staging" {
     error_message = "The worker must use the latest HMAC, Resend and enabled LLM and STT secret versions."
   }
   assert {
+    condition = (
+      module.secrets.provider_secret_ids["TYPESAFE_API_KEY"] == "typesafe-api-key-${var.env}" &&
+      toset([
+        for grant in module.secrets.grants : grant.member
+        if grant.secret_id == module.secrets.provider_secret_ids["TYPESAFE_API_KEY"] &&
+        grant.role == "roles/secretmanager.secretAccessor"
+      ]) == toset(["serviceAccount:worker@example.invalid"])
+    )
+    error_message = "The TypeSafe secret shell must exist and grant only the worker access. Enrollment binds the secret afterward."
+  }
+  assert {
     condition = {
       for entry in google_cloud_run_v2_service.voice.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0

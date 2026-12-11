@@ -16,10 +16,10 @@ Each environment is its own Google Cloud project with its own database, buckets,
 | Cloud Run services | `onolys-api-prod`, `onolys-worker-prod`, `onolys-voice-prod` | `onolys-api-staging`, `onolys-worker-staging`, `onolys-voice-staging` | `onolys-eval-backend-eval`, `onolys-worker-eval` | none |
 | Session bucket | `onolys-prod-sessions` | `onolys-staging-sessions` | `onolys-eval-sessions` (datasets in `onolys-eval-datasets`) | local files |
 | Terraform state bucket | `onolys-tfstate` (prefix `infra`) | `onolys-staging-tfstate` (prefix `environment`) | `onolys-eval-tfstate` (prefix `environment`) | none |
-| Text model (LLM) | Claude Sonnet 5.5 | Claude Sonnet 5.5 | chosen per run in the eval site | stub providers |
+| MITI scoring model (LLM) | Claude Sonnet 5.5 | Claude Sonnet 5.5 | chosen per run in the eval site | stub providers |
 | api instances (min to max) | 1 to 10 | 0 to 3 | 0 to 3 | none |
 
-The staging and prod LLM come from [`onolys/infra/staging/routes.yaml`](../../../onolys/infra/staging/routes.yaml) and [`onolys/infra/prod/routes.yaml`](../../../onolys/infra/prod/routes.yaml), laid over [`routes-base.yaml`](../../../onolys/infra/routes-base.yaml). A deploy can override it with the repository variables `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` (staging) or `PROD_LLM_*` (prod); see [LLM provider and model](#llm-provider-and-model). Local uses the Firebase emulators and fixture providers ([local setup](../testing/local-setup.md)). Eval's own text routes are picked per launch ([eval launches](../../eval/concepts/combos-and-runs.md)).
+The staging and prod scoring routes come from [`onolys/infra/staging/routes.yaml`](../../../onolys/infra/staging/routes.yaml) and [`onolys/infra/prod/routes.yaml`](../../../onolys/infra/prod/routes.yaml), laid over [`routes-base.yaml`](../../../onolys/infra/routes-base.yaml). A deploy can override it with the repository variables `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` (staging) or `PROD_LLM_*` (prod); see [LLM provider and model](#llm-provider-and-model). Local uses the Firebase emulators and fixture providers ([local setup](../testing/local-setup.md)). Eval's own text routes are picked per launch ([eval launches](../../eval/concepts/combos-and-runs.md)).
 
 Sources: [prod values](../../../onolys/infra/prod/terraform.tfvars), [prod state](../../../onolys/infra/prod/backend.hcl), [staging values](../../../onolys/infra/staging/terraform.tfvars), [staging state](../../../onolys/infra/staging/backend.hcl), [eval values](../../../eval/infra/eval/terraform.tfvars), [eval state](../../../eval/infra/eval/backend.hcl), [Hosting site map](../../../onolys/web/.firebaserc), [eval custom domain](../../../eval/infra/identity.tf), [eval scaling](../../../eval/infra/modules/environment/services.tf).
 
@@ -142,7 +142,7 @@ A secret holds a value that must not appear in the repository, such as an API ke
 | `uid-hmac-key-<env>` | Key that pseudonymizes user ids in logs | api, worker, voice (eval: backend, worker) |
 | `gemini-api-key-<env>`, `anthropic-api-key-<env>`, `openai-api-key-<env>` | LLM provider keys | worker only |
 | `resend-api-key-<env>` | Resend key for login emails (product only, because only the product sends email) | api and worker, but the `RESEND_API_KEY` setting is only passed to them when `resend_secret_wired` is true. The api can always read the secret; the worker gets read access only when the flag is true |
-| `typesafe-api-key-eval` | Key for the Typesafe Jev classifier ([model catalog](../../../onolys/infra/models.yaml)) | eval worker only |
+| `typesafe-api-key-staging`, `typesafe-api-key-prod`, `typesafe-api-key-eval` | Key for the TypeSafe Jev classifier ([model catalog](../../../onolys/infra/models.yaml)) | The matching environment's worker only |
 | `eval-allowed-emails-eval` | Comma-separated list of people allowed into eval | eval backend and worker |
 
 The cost report script reads two admin keys, `anthropic-admin-api-key` and `openai-admin-api-key`, in project `onolys`. An operator creates them by hand; Terraform does not manage them and Cloud Run services are not wired to them. Only the [cost report script](../../../scripts/cost_report/cost_report.py) reads them. [Cost report](cost-report.md#credentials)
@@ -159,6 +159,22 @@ flowchart LR
 Source: [secret shells](../../../onolys/infra/modules/runtime-secrets/main.tf), [Resend shell](../../../onolys/infra/modules/environment/secrets.tf), [eval secrets](../../../eval/infra/modules/environment/secrets.tf), [seed script](../../../onolys/infra/scripts/seed-secrets.py) and [service definitions](../../../onolys/infra/modules/environment/services.tf).
 
 Steps for a new environment: apply Terraform, run `uv run onolys/infra/scripts/seed-secrets.py --env <env>` with the keys in your shell environment, then deploy. The script writes `GEMINI_API_KEY` and `ANTHROPIC_API_KEY` by default, generates the HMAC key once, and skips values that have not changed. Use `--map ENVVAR=base-secret-id` for other keys and `--allowlist` for the eval allowlist. To rotate, add a version and restart, as described next. Secret values never go to GitHub or to Terraform state. [Seed script](../../../onolys/infra/scripts/seed-secrets.py)
+
+## Clinician detection model
+
+Staging and production use TypeSafe Jev through its native Decisions API when the worker has `TYPESAFE_API_KEY`. The engine sends the opening turns of the two main speakers with speaker labels replaced by A and B. Until the key is wired, the worker uses the session preset's chat model. Staging's forced-failure presets use their configured chat route. The detection task records the model that answered in the session's `clinician_detection.model` field. [Detection route](../../../onolys/infra/clinician_detection.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
+
+Apply Terraform for the environment to create the secret shell and grant its worker access. Load that environment's TypeSafe key securely into the shell as `TYPESAFE_API_KEY`. Seed and attach the secret to the existing worker only after the key is available. The staging example uses the `onolys-staging` project. For production use `target=prod` and `project=onolys`.
+
+```bash
+target=staging
+project=onolys-staging
+uv run onolys/infra/scripts/seed-secrets.py --env "$target" --map TYPESAFE_API_KEY=typesafe-api-key &&
+gcloud run services update "onolys-worker-$target" --project "$project" --region us-central1 \
+  --update-secrets "TYPESAFE_API_KEY=typesafe-api-key-$target:latest"
+```
+
+Routine image deployments retain the worker's secret references. [Secret shell and grant](../../../onolys/infra/modules/environment/secrets.tf) · [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
 
 ## Rotating Cloud Run secrets
 

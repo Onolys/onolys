@@ -6,12 +6,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal, get_args
 
-ENV_LOCAL, ENV_TEST, ENV_PROD = "local", "test", "prod"
+ENV_LOCAL, ENV_TEST, ENV_STAGING, ENV_PROD = "local", "test", "staging", "prod"
 LOCAL_ENVS = (ENV_LOCAL, ENV_TEST)
-ENVS = (*LOCAL_ENVS, "staging", ENV_PROD)
+ENVS = (*LOCAL_ENVS, ENV_STAGING, ENV_PROD)
 SERVICE_MODES = ("api", "worker", "combined", "voice")
 ADAPTER_KINDS = ("stub", "real")
 MITI_EVALUATION = "miti"
+CLINICIAN_DETECTION_CONFIG = "clinician_detection.yaml"
+CLINICIAN_DETECTION_TIER = "cheap"  # the engine default for clinician detection
 TEST_PRESET_PREFIX = "test-"  # forced-failure presets: every env except prod
 # The web's DEFAULT_APP_HOSTS (onolys/web/src/constants.ts) is the same list;
 # onolys/api/tests/test_app_hosts.py keeps them equal.

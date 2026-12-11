@@ -1,11 +1,14 @@
 """Load MITI and run it through the same typed request for every provider mode."""
 
+import os
 import time
 from collections.abc import Callable
 from functools import cache
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
+import yaml
 from onolys_engine import (
+    MODEL_KINDS,
     CodedSpan,
     Engine,
     InputError,
@@ -15,6 +18,7 @@ from onolys_engine import (
     LLMError,
     MetricsCollector,
     ProgressCb,
+    Route,
     RunOptions,
     RunRequest,
     SessionTooLong,
@@ -30,13 +34,20 @@ from pydantic import BaseModel, Field
 
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.tasks.errors import PermanentError
-from onolys_api.utils.config import Settings
+from onolys_api.utils.config import Settings, provider_config_path
 from onolys_api.utils.constants import (
+    CLINICIAN_DETECTION_CONFIG,
+    CLINICIAN_DETECTION_TIER,
+    ENV_PROD,
+    ENV_STAGING,
     MITI_EVALUATION,
     STUB_HINT_KEY,
     TASK_DEADLINE_S,
+    TEST_PRESET_PREFIX,
 )
 from onolys_api.utils.error_codes import ErrorCode
+
+DetectionClient = tuple[Any, Literal[*MODEL_KINDS]]
 
 
 class EvaluationOutput(BaseModel):
@@ -95,7 +106,8 @@ def coded_span_error(span: CodedSpan | None, audio_ms: int | None = None) -> Err
 
 
 async def detect_clinician(
-    turns: list[TranscriptTurn], *, llm: Any, deadline: float | None = None
+    turns: list[TranscriptTurn], *, llm: Any, model_kind: Literal[*MODEL_KINDS] = "chat",
+    deadline: float | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Detect the clinician (no retry here); returns the speaker and the `clinician_detection`
     session-doc record (`speaker`, `model`, `metrics`). Transient provider errors and exhausted
@@ -104,7 +116,7 @@ async def detect_clinician(
     metrics = MetricsCollector()
     try:
         detection = await miti_engine().detect_clinician(
-            turns, llm=llm, metrics=metrics, deadline=deadline
+            turns, llm=llm, model_kind=model_kind, metrics=metrics, deadline=deadline
         )
     except (LLMError, InputError) as exc:
         if isinstance(exc, LLMCreditsExhausted) or is_transient(exc):
@@ -120,12 +132,19 @@ def _llm_from_preset(preset: str | None) -> Any:
     return make_client(LLMConfig(preset=preset))
 
 
-def detection_llm(settings: Settings, preset: str | None, title: str | None) -> Any:
-    """The model client for clinician detection: the offline fixture in stub mode (steered by the
-    session title, like STT), else the session preset's routing."""
+def detection_llm(settings: Settings, preset: str | None, title: str | None) -> DetectionClient:
+    """Use `clinician_detection.yaml` on hosted workers when the classifier key is available.
+    Keep the preset route before key enrollment and for forced-failure presets."""
     if settings.adapters == "stub":
-        return fixture_client(MITI_EVALUATION, stub_hint(title))
-    return _llm_from_preset(preset)
+        return fixture_client(MITI_EVALUATION, stub_hint(title)), "chat"
+    forced_failure = (preset or settings.default_preset).startswith(TEST_PRESET_PREFIX)
+    if settings.env in (ENV_STAGING, ENV_PROD) and not forced_failure:
+        path = provider_config_path(CLINICIAN_DETECTION_CONFIG, settings.routes_file)
+        route = Route(**yaml.safe_load(path.read_text(encoding="utf-8")))
+        key_env = route.api_key_env
+        if key_env and os.environ.get(key_env, "").strip():
+            return make_client(LLMConfig(routes={CLINICIAN_DETECTION_TIER: route})), "classifier"
+    return _llm_from_preset(preset), "chat"
 
 
 class RealEvaluation:
