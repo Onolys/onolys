@@ -180,6 +180,60 @@ run "staging_deployer_trusts_only_main_release_workflow" {
   }
 }
 
+run "staging_preview_deployer_is_hosting_only" {
+  command = plan
+  assert {
+    condition = (
+      google_iam_workload_identity_pool_provider.github_preview[0].project == "onolys-staging" &&
+      google_iam_workload_identity_pool_provider.github_preview[0].workload_identity_pool_id == "github" &&
+      google_iam_workload_identity_pool_provider.github_preview[0].workload_identity_pool_provider_id == "github-preview" &&
+      one(google_iam_workload_identity_pool_provider.github_preview[0].oidc).issuer_uri == "https://token.actions.githubusercontent.com"
+    )
+    error_message = "The preview deployer uses a dedicated OIDC provider in the staging GitHub pool."
+  }
+  assert {
+    condition = google_iam_workload_identity_pool_provider.github_preview[0].attribute_condition == join(" && ", [
+      "assertion.repository == 'Onolys/onolys'",
+      "assertion.ref == 'refs/heads/main'",
+      "assertion.workflow_ref == 'Onolys/onolys/.github/workflows/prod-preview-staging.yml@refs/heads/main'",
+      "assertion.event_name == 'workflow_run'",
+      "assertion.environment == 'staging'",
+    ])
+    error_message = "Only trusted staging preview jobs triggered by workflow_run on main can federate."
+  }
+  assert {
+    condition = google_iam_workload_identity_pool_provider.github_preview[0].attribute_mapping == tomap({
+      "google.subject"          = "'preview:' + assertion.sub"
+      "attribute.workflow_file" = "assertion.workflow_ref.extract('{file}@')"
+    })
+    error_message = "Preview subjects have a separate namespace and only the workflow file is mapped for the IAM binding."
+  }
+  assert {
+    condition = (
+      google_service_account.preview_deployer[0].project == "onolys-staging" &&
+      google_service_account.preview_deployer[0].account_id == "deployer-staging-preview" &&
+      google_service_account_iam_member.preview_deployer_wif[0].service_account_id == "projects/onolys-staging/serviceAccounts/deployer-staging-preview@onolys-staging.iam.gserviceaccount.com" &&
+      google_service_account_iam_member.preview_deployer_wif[0].member == "principalSet://iam.googleapis.com/projects/904020682480/locations/global/workloadIdentityPools/github/attribute.workflow_file/Onolys/onolys/.github/workflows/prod-preview-staging.yml" &&
+      google_service_account_iam_member.preview_deployer_wif[0].role == "roles/iam.workloadIdentityUser"
+    )
+    error_message = "Only the staging preview workflow can impersonate the dedicated preview deployer."
+  }
+  assert {
+    condition = (
+      toset(keys(google_project_iam_member.preview_deployer)) == toset([
+        "roles/firebasehosting.admin",
+        "roles/serviceusage.apiKeysViewer",
+        "roles/serviceusage.serviceUsageConsumer",
+      ]) &&
+      alltrue([
+        for role, grant in google_project_iam_member.preview_deployer :
+        grant.project == "onolys-staging" && grant.member == "serviceAccount:deployer-staging-preview@onolys-staging.iam.gserviceaccount.com" && grant.role == role && length(grant.condition) == 0
+      ])
+    )
+    error_message = "The preview deployer has exactly the staging Hosting and CLI support roles."
+  }
+}
+
 run "staging_has_no_custom_domain" {
   command = plan
   assert {
@@ -295,6 +349,15 @@ run "production_project_and_deployer_isolation" {
       "assertion.ref == 'refs/heads/main'",
     ])
     error_message = "Production must require its top-level release workflow, the production environment, and manual dispatch on main."
+  }
+  assert {
+    condition = (
+      length(google_iam_workload_identity_pool_provider.github_preview) == 0 &&
+      length(google_service_account.preview_deployer) == 0 &&
+      length(google_service_account_iam_member.preview_deployer_wif) == 0 &&
+      length(google_project_iam_member.preview_deployer) == 0
+    )
+    error_message = "Production must not create preview deployer resources."
   }
   assert {
     condition     = length(google_service_account.release_resolver) == 0 && length(google_iam_workload_identity_pool_provider.github_resolver) == 0 && length(google_firebase_project.this) == 0 && length(google_firebase_hosting_custom_domain.app) == 1 && google_firebase_hosting_custom_domain.app[0].custom_domain == "app.onolys.com" && length(google_monitoring_notification_channel.owner_email) == 1 && length(google_identity_platform_config.this.client) == 1
