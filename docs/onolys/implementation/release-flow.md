@@ -24,7 +24,21 @@ Product and eval CI run on pull requests and pushes to `main`. Their `changes` j
 
 After successful product CI, a same-repository PR to `main` that changes the built product frontend gets an **Open the staging frontend preview** link in a bot comment and the publisher's run summary. Firebase Hosting refreshes the `pr-<number>` channel for three days on each deploy. The publisher uses its own staging Hosting identity and verifies that the artifact came from the latest successful attempt for the current PR head. [Product CI](../../../.github/workflows/prod-ci.yml) · [Staging preview publisher](../../../.github/workflows/prod-preview-staging.yml)
 
-The preview serves the PR's frontend and uses the existing staging Firebase project and API. Use a staging test account and test data. Use the live staging URL for Google sign-in, direct recording uploads and live voice, which depend on their configured allowed origins. [Staging Hosting configuration](../reference/infra.md#firebase-files)
+The preview serves the PR's frontend and uses the existing staging Firebase project and API. Sign in with a staging email/password test account and use test data. Use the live staging URL for Google sign-in, direct recording uploads and live voice, which depend on their configured allowed origins. [Staging Hosting configuration](../reference/infra.md#firebase-files)
+
+The first preview requires the workflow on `main` and an infrastructure maintainer to activate its Hosting identity. From the repository root, plan these resources and verify that the changes apply to the preview identity before running the apply command. Then open or update an eligible frontend PR. [Terraform instructions](../reference/infra.md#terraform-state-roots-and-modules) · [Preview identity](../../../onolys/infra/preview_deployer.tf)
+
+```bash
+preview_targets=(
+  -target=google_iam_workload_identity_pool_provider.github_preview
+  -target=google_service_account.preview_deployer
+  -target=google_service_account_iam_member.preview_deployer_wif
+  -target=google_project_iam_member.preview_deployer
+)
+onolys/infra/tf.sh staging plan "${preview_targets[@]}"
+# Review the plan before applying.
+onolys/infra/tf.sh staging apply "${preview_targets[@]}"
+```
 
 ## Staging
 
