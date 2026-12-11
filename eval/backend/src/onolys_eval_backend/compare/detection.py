@@ -31,9 +31,9 @@ class DetectionData:
 
 
 def load_detection_data(loader: CompareLoader, run_ids: Sequence[str]) -> DetectionData:
-    """Read detection runs on one session set and build the metrics' `data`."""
+    """Read detection runs for the shared sessions and build the metrics' `data`."""
     _, group, cells = read_selected(run_ids, lambda: loader.pin(run_ids))
-    require_ready(run_ids, group, cells, compare_failed=True)
+    require_ready(run_ids, group)
     keys = list(run_ids)
     selected = selected_combos(group, keys)
     final = final_attempts(cells)

@@ -17,13 +17,13 @@ function compare(entries: EngineChangelog['entries'], oldestVersion = 1) {
  const api = createEvalApi('https://eval.test', fetcher);
  const base = reportFixture('overview').meta;
  const combos = base.combos.slice(0, 2).map((combo, index) => ({ ...combo, engine_version: index === 0 ? 3 : oldestVersion }));
- render(<ComparisonHeader api={api} data={{ ...base, combos }} legend={[]} />);
+ render(<ComparisonHeader api={api} data={{ ...base, combos }} task="coding" />);
  return fetcher;
 }
 
 it('loads the selected interval on demand and offers all or one version newest first', async () => {
  const fetcher = compare([initial, engine, protocol]);
- expect(screen.getByText('Engine differs: engine-v1 to engine-v3')).toBeTruthy();
+ expect(screen.getByText(/engine-v3,.*engine-v1/)).toBeTruthy();
  expect(fetcher).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
  const dialog = within(await screen.findByRole('dialog', { name: 'Engine changes' }));

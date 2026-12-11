@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_eval.summary.source import SourceNotFound
 
-from onolys_eval_backend.compare.data import load_compare_data, load_projection
+from onolys_eval_backend.compare.data import load_compare_data, load_projection, read_selected
 from onolys_eval_backend.compare.detection import load_detection_data
 from onolys_eval_backend.compare.errors import CompareError
 from onolys_eval_backend.compare.loader import CompareLoader, validate_run_ids
@@ -60,7 +60,8 @@ def select_runs(request: Request, runs: str = "") -> ComparisonSelection:
 SelectedRuns = Annotated[ComparisonSelection, Depends(select_runs)]
 
 
-def load_selected(selection: ComparisonSelection, *, coding_only=False, saved_only=False):
+def load_selected(selection: ComparisonSelection, *, coding_only=False, saved_only=False,
+                  inputs_only=False):
     """Load the selected results under the view's policy and map compare failures."""
     loader, run_ids = selection.loader, selection.run_ids
     if selection.task == DETECTION_TASK and (coding_only or saved_only):
@@ -69,6 +70,8 @@ def load_selected(selection: ComparisonSelection, *, coding_only=False, saved_on
             detail=f"runs {sorted(run_ids)} are detection runs; this view is coding-only",
         )
     try:
+        if inputs_only:
+            return read_selected(run_ids, lambda: loader.match(run_ids))
         if saved_only:
             return loader, load_projection(loader, run_ids), run_ids
         if selection.task == DETECTION_TASK:

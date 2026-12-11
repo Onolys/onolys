@@ -25,7 +25,8 @@ def projection_key(statuses: Mapping[str, str],
         info = c.get("run_info") or {}
         # Late attempts can change usage or price after the cell's terminal timestamp.
         cost_stamp = canonical_sha256([info.get("usage"), info.get("cost_usd_est")])
-        stamp.append((c["combo_key"], c["sid"], c["repeat"], c["attempt"],
+        stamp.append((c["combo_key"], c["sid"], c.get("source_sid", c["sid"]),
+                      c["repeat"], c["attempt"],
                       c.get("run_id") or "", c["status"], c.get("ended") or "", cost_stamp))
     return tuple(sorted(statuses)), canonical_sha256([dict(statuses), sorted(stamp)])
 

@@ -63,8 +63,8 @@ EXPERIMENT_INPUTS = ("engine", "combo", "repeats")
 def comparison_identity(session: EvalSession) -> dict:
     """The pinned inputs the cells actually use; the one projection behind run equivalence.
 
-    Two runs compare only when every session has equal identity here: item, transcript and
-    gold content, selected span, language, clinician speaker and change goal."""
+    A session is shared by a comparison only when every run pins the same item, transcript
+    and gold content, selected span, language, clinician speaker and change goal."""
     return {
         "source": session.source,
         "item": session.dataset_id if session.source == "dataset" else session.dataset_session_id,

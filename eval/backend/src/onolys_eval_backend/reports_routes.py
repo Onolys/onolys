@@ -114,8 +114,7 @@ def _codes():
 def list_reports(request: Request, selection: SelectedRuns):
     """List the report tabs and count code definitions for the selected comparison."""
     detection = selection.task == DETECTION_TASK
-    if not detection:
-        load_selected(selection, saved_only=True)
+    load_selected(selection, inputs_only=detection, saved_only=not detection)
     family = _report_file(request, selection.engines)
     return {"evaluation": family.id,
             "tabs": [{"id": tab.id, "title": tab.title} for tab in family.tabs],
