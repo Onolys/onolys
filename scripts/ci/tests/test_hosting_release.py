@@ -131,11 +131,11 @@ class EvalPreviewProducerTests(unittest.TestCase):
     @patch("scripts.ci.hosting_release.github_api")
     def test_resolves_an_open_same_repository_pr_with_the_current_head(self, gh):
         gh.side_effect = [self.run, [self.pr]]
-        self.assertEqual(current_preview_pr(self.env), 123)
+        self.assertEqual(current_preview_pr(self.env, "eval-preview"), 123)
         gh.assert_called_with("repos/org/repo/pulls", "--method", "GET", "-f", "state=open",
                               "-f", "base=main", "-f", "head=org:feature")
         gh.side_effect = [self.run, self.pr]
-        self.assertEqual(current_preview_pr(self.env, "123"), 123)
+        self.assertEqual(current_preview_pr(self.env, "eval-preview", "123"), 123)
         gh.assert_called_with("repos/org/repo/pulls/123")
 
     @patch("scripts.ci.hosting_release.github_api")
@@ -147,7 +147,14 @@ class EvalPreviewProducerTests(unittest.TestCase):
         ):
             with self.subTest(change=change):
                 gh.side_effect = [{**self.run, **change}]
-                self.assertIsNone(current_preview_pr(self.env))
+                self.assertIsNone(current_preview_pr(self.env, "eval-preview"))
+
+    @patch("scripts.ci.hosting_release.github_api")
+    def test_staging_selects_prod_ci_and_rejects_eval_ci(self, gh):
+        gh.side_effect = [self.run]
+        self.assertIsNone(current_preview_pr(self.env, role="staging-preview"))
+        gh.side_effect = [{**self.run, "path": ".github/workflows/prod-ci.yml"}, [self.pr]]
+        self.assertEqual(current_preview_pr(self.env, role="staging-preview"), 123)
 
     @patch("scripts.ci.hosting_release.github_api")
     def test_skips_closed_prs_or_prs_that_changed_base_or_head(self, gh):
@@ -158,7 +165,7 @@ class EvalPreviewProducerTests(unittest.TestCase):
         ):
             with self.subTest(change=change):
                 gh.side_effect = [self.run, [{**self.pr, **change}]]
-                self.assertIsNone(current_preview_pr(self.env))
+                self.assertIsNone(current_preview_pr(self.env, "eval-preview"))
 
     @patch("scripts.ci.hosting_release.github_api")
     def test_selects_only_the_triggering_run_and_attempt_artifact(self, gh):
@@ -172,6 +179,14 @@ class EvalPreviewProducerTests(unittest.TestCase):
         self.assertEqual(find_preview_artifact(self.env, "eval-preview"), (4567, "d" * 64))
         gh.assert_called_with("repos/org/repo/actions/runs/456/artifacts", "--method", "GET",
                               "-f", f"name=eval-preview-hosting-{self.sha}-2")
+
+        self.assertIsNone(find_preview_artifact(self.env, "staging-preview"))
+        gh.return_value = {"artifacts": [{**current, "name": f"staging-preview-hosting-{self.sha}-2"}]}
+        self.assertEqual(find_preview_artifact(self.env, "staging-preview"), (4567, "d" * 64))
+        self.assertIsNone(find_preview_artifact(self.env, "eval-preview"))
+        with self.assertRaisesRegex(ValueError, "metadata"):
+            verify_artifact(current, str(current["id"]), "d" * 64, "staging-preview", self.sha,
+                            "2", "456", "789", self.sha)
 
         gh.return_value = {"artifacts": [prior, {**current, "expired": True}]}
         self.assertIsNone(find_preview_artifact(self.env, "eval-preview"))
@@ -271,6 +286,29 @@ class HostingConfigTests(unittest.TestCase):
         self.assertEqual(rules.count("allow "), 1)
         self.assertIn("allow read, write: if false;", rules)
 
+    def test_staging_preview_uses_the_isolated_api_and_product_csp(self):
+        root = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            provider = "projects/123/locations/global/workloadIdentityPools/github/providers/github-preview"
+            prepare_hosting(root, "staging-preview", "onolys-staging-app", "", path, provider=provider)
+            config = json.loads((path / "firebase.json").read_text())
+            self.assertEqual(list(config), ["hosting"])
+            policy = config["hosting"]
+            self.assertEqual(policy["site"], "onolys-staging-app")
+            self.assertEqual(policy["rewrites"], [
+                {"source": "/v1/**", "run": {"serviceId": "onolys-api-staging", "region": "us-central1"}},
+                {"source": "**", "destination": "/index.html"},
+            ])
+            csp = policy["headers"][0]["headers"][0]["value"]
+            self.assertIn("wss://onolys-voice-staging-123.us-central1.run.app", csp)
+            self.assertIn("https://firestore.googleapis.com", csp)
+            self.assertNotIn("onolys-voice-prod", csp)
+            with self.assertRaisesRegex(ValueError, "Unexpected Hosting site"):
+                prepare_hosting(root, "staging-preview", "onolys-app", "", path, provider=provider)
+            with self.assertRaisesRegex(ValueError, "Invalid staging preview provider"):
+                prepare_hosting(root, "staging-preview", "onolys-staging-app", "", path)
+
 
 class HostingSetupTests(unittest.TestCase):
     def test_accepts_only_the_shared_provider_and_target_deployer(self):
@@ -288,12 +326,15 @@ class HostingSetupTests(unittest.TestCase):
 
     def test_preview_uses_a_separate_provider_and_service_account(self):
         provider = "projects/123/locations/global/workloadIdentityPools/github/providers/github-preview"
-        account = "deployer-eval-preview@onolys-eval.iam.gserviceaccount.com"
-        validate_target("eval-preview", "onolys-eval", provider, account)
-        with self.assertRaises(ValueError):
-            validate_target("eval-preview", "onolys-eval", provider.removesuffix("-preview"), account)
-        with self.assertRaises(ValueError):
-            validate_target("eval-preview", "onolys-eval", provider, account.replace("-preview", ""))
+        for environment in ("eval", "staging"):
+            role, project = f"{environment}-preview", f"onolys-{environment}"
+            account = f"deployer-{role}@{project}.iam.gserviceaccount.com"
+            with self.subTest(role=role):
+                validate_target(role, project, provider, account)
+                with self.assertRaises(ValueError):
+                    validate_target(role, project, provider.removesuffix("-preview"), account)
+                with self.assertRaises(ValueError):
+                    validate_target(role, project, provider, account.replace("-preview", ""))
 
     @patch("scripts.ci.hosting_release.subprocess.check_output")
     def test_production_requires_reviewers_and_only_main(self, gh):

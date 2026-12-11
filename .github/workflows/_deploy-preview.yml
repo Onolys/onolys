@@ -1,0 +1,192 @@
+name: deploy-preview
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: Isolated Hosting environment (eval or staging)
+        required: true
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  HOSTING_ROLE: ${{ inputs.environment }}-preview
+  PRODUCER_RUN_ID: ${{ github.event.workflow_run.id }}
+  PRODUCER_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  candidate:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.environment == 'eval' || inputs.environment == 'staging') &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.find.outputs.pr }}
+      artifact_id: ${{ steps.find.outputs.artifact_id }}
+      artifact_digest: ${{ steps.find.outputs.artifact_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci/hosting_release.py
+          sparse-checkout-cone-mode: false
+      - id: find
+        name: Find the current PR and its exact CI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci/hosting_release.py find-preview
+
+  publish:
+    needs: candidate
+    if: needs.candidate.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: ${{ inputs.environment }}-preview-pr-${{ needs.candidate.outputs.pr }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      id-token: write
+    env:
+      HOSTING_PROJECT: ${{ inputs.environment == 'eval' && 'onolys-eval' || vars.STAGING_GCP_PROJECT }}
+      HOSTING_SITE: ${{ inputs.environment == 'eval' && 'onolys-eval-app' || vars.STAGING_HOSTING_SITE }}
+      HOSTING_SA: deployer-${{ inputs.environment }}-preview@onolys-${{ inputs.environment }}.iam.gserviceaccount.com
+      PREVIEW_PR: ${{ needs.candidate.outputs.pr }}
+      ARTIFACT_ID: ${{ needs.candidate.outputs.artifact_id }}
+      ARTIFACT_DIGEST: ${{ needs.candidate.outputs.artifact_digest }}
+    steps:
+      # The publisher uses only reviewed code, configuration and dependencies.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci/hosting_release.py
+            onolys/web/firebase.json
+            .github/firebase-tools-version
+          sparse-checkout-cone-mode: false
+      - name: Verify and extract the static artifact
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIF_PROVIDER: ${{ inputs.environment == 'eval' && vars.EVAL_WIF_PROVIDER || inputs.environment == 'staging' && vars.STAGING_WIF_PROVIDER }}
+        run: |
+          [[ "$WIF_PROVIDER" == */github ]]
+          export HOSTING_PROVIDER="${WIF_PROVIDER}-preview"
+          python3 -I scripts/ci/hosting_release.py validate-target
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          endpoint="repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}"
+          gh api "$endpoint" | python3 -I scripts/ci/hosting_release.py verify-artifact
+          gh api "$endpoint/zip" > "$RUNNER_TEMP/hosting.zip"
+          python3 -I scripts/ci/hosting_release.py prepare
+          echo "provider=$HOSTING_PROVIDER" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install the pinned Firebase CLI in a clean directory
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix firebase-cli --ignore-scripts --no-audit --no-fund firebase-tools@"$(< "$GITHUB_WORKSPACE/.github/firebase-tools-version")"
+      - id: current
+        name: Recheck the PR and CI attempt before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci/hosting_release.py check-preview-current
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        if: steps.current.outputs.current == 'true'
+        with:
+          workload_identity_provider: ${{ steps.prepare.outputs.provider }}
+          service_account: ${{ env.HOSTING_SA }}
+      - id: deploy
+        name: Publish the verified files to the PR channel
+        if: steps.current.outputs.current == 'true'
+        working-directory: ${{ runner.temp }}/hosting
+        run: |
+          [[ "$PREVIEW_PR" =~ ^[1-9][0-9]*$ ]]
+          channel="pr-$PREVIEW_PR"
+          ../firebase-cli/node_modules/.bin/firebase hosting:channel:deploy "$channel" \
+            --expires 3d --no-authorized-domains --project "$HOSTING_PROJECT" --non-interactive --json > "$RUNNER_TEMP/firebase-preview.json"
+          url="$(jq -er --arg site "$HOSTING_SITE" '.result[$site].url' "$RUNNER_TEMP/firebase-preview.json")"
+          [[ "$url" =~ ^https://${HOSTING_SITE}--${channel}-[a-z0-9]+\.web\.app$ ]]
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check the preview page and unauthenticated API response
+        if: steps.deploy.outputs.url != ''
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          status="$(curl --fail --silent --show-error --retry 2 --retry-all-errors --max-time 15 --write-out '%{http_code}' \
+            --dump-header "$RUNNER_TEMP/preview-page.headers" --output /dev/null "$PREVIEW_URL/")"
+          [[ "$status" == '200' ]]
+          grep -Eiq '^content-type: *text/html' "$RUNNER_TEMP/preview-page.headers"
+          status="$(curl --silent --show-error --max-time 15 --write-out '%{http_code}' \
+            --dump-header "$RUNNER_TEMP/preview-api.headers" --output "$RUNNER_TEMP/preview-api.json" "$PREVIEW_URL/v1/me")"
+          [[ "$status" == '401' ]]
+          case "$HOSTING_ROLE" in
+            eval-preview) jq -e '.error.code == "unauthenticated"' "$RUNNER_TEMP/preview-api.json" ;;
+            staging-preview) jq -e '.status == 401 and any(.details[]; .code == "unauthenticated")' "$RUNNER_TEMP/preview-api.json" ;;
+          esac
+          grep -Eiq '^cache-control:.*\bno-store\b' "$RUNNER_TEMP/preview-api.headers"
+      - name: Check that the preview uses the current staging API
+        if: steps.deploy.outputs.url != '' && inputs.environment == 'staging'
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          health() {
+            curl --fail --silent --show-error --retry 2 --max-time 15 "$1/v1/healthz" |
+              jq -er 'select(.status == "ok" and .service_mode == "api") | .code_version | select(test("^[0-9a-f]{40}$"))'
+          }
+          for attempt in 1 2 3; do
+            if preview_sha="$(health "$PREVIEW_URL")" && live_sha="$(health "https://$HOSTING_SITE.web.app")" &&
+              [[ "$preview_sha" == "$live_sha" ]]; then
+              exit 0
+            fi
+            [[ "$attempt" == '3' ]] || sleep 3
+          done
+          echo '::error::Preview health did not match the live staging API'
+          exit 1
+      - id: published
+        name: Confirm the preview still matches the PR
+        if: steps.deploy.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci/hosting_release.py check-preview-current
+      - name: Link the preview in the run and PR
+        if: steps.published.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          case "$HOSTING_ROLE" in
+            eval-preview) label="Eval" ;;
+            staging-preview) label="staging" ;;
+          esac
+          marker="<!-- onolys-$HOSTING_ROLE -->"
+          body="$(printf '%s\n\n%s\n\n%s\n' "$marker" "[Open the $label frontend preview]($PREVIEW_URL)" \
+            "Commit \`$RELEASE_SHA\`. The channel expires three days after its last deploy and uses live $label data.")"
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
+          endpoint="repos/${GITHUB_REPOSITORY}/issues"
+          comment="$(gh api --paginate "$endpoint/$PREVIEW_PR/comments" | jq -rs --arg marker "$marker" \
+            '[.[][] | select(.user.login == "github-actions[bot]" and .user.type == "Bot" and (.body | startswith($marker))) | .id] | first // empty')"
+          if [[ -n "$comment" ]]; then
+            gh api --method PATCH "$endpoint/comments/$comment" -f body="$body" > /dev/null
+          else
+            gh api --method POST "$endpoint/$PREVIEW_PR/comments" -f body="$body" > /dev/null
+          fi

@@ -20,6 +20,26 @@ Source: [`.github/workflows/prod-ci.yml`](../../../.github/workflows/prod-ci.yml
 
 Product and eval CI run on pull requests and pushes to `main`. Their `changes` jobs use the shared path filters to select checks from the PR diff. Product checks cover the engine, API unit and emulator tests, Firestore rules, web and end-to-end tests, image checks and infrastructure. On `main`, a change in an area's paths since its last successful push CI selects all that workflow's checks. A missing or unreadable comparison also selects them all. The `prod-required` and `eval-required` jobs run even when scoped jobs skip. Shared repository checks, including the docs link check, feed `repo-required`. [Product CI](../../../.github/workflows/prod-ci.yml) · [Eval CI](../../../.github/workflows/eval-ci.yml) · [Repository checks](../../../.github/workflows/repo-checks.yml) · [Path filters](../../../.github/path-filters.yml)
 
+### Staging frontend previews
+
+After successful product CI, a same-repository PR to `main` that changes the built product frontend gets an **Open the staging frontend preview** link in a bot comment and the publisher's run summary. Firebase Hosting refreshes the `pr-<number>` channel for three days on each deploy. The publisher uses its own staging Hosting identity and verifies that the artifact came from the latest successful attempt for the current PR head. [Product CI](../../../.github/workflows/prod-ci.yml) · [Staging preview publisher](../../../.github/workflows/prod-preview-staging.yml)
+
+The preview serves the PR's frontend and uses the existing staging Firebase project and API. Sign in with a staging email/password test account and use test data. Use the live staging URL for Google sign-in, direct recording uploads and live voice, which depend on their configured allowed origins. [Staging Hosting configuration](../reference/infra.md#firebase-files)
+
+The first preview requires the workflow on `main` and an infrastructure maintainer to activate its Hosting identity. From the repository root, plan these resources and verify that the changes apply to the preview identity before running the apply command. Then open or update an eligible frontend PR. [Terraform instructions](../reference/infra.md#terraform-state-roots-and-modules) · [Preview identity](../../../onolys/infra/preview_deployer.tf)
+
+```bash
+preview_targets=(
+  -target=google_iam_workload_identity_pool_provider.github_preview
+  -target=google_service_account.preview_deployer
+  -target=google_service_account_iam_member.preview_deployer_wif
+  -target=google_project_iam_member.preview_deployer
+)
+onolys/infra/tf.sh staging plan "${preview_targets[@]}"
+# Review the plan before applying.
+onolys/infra/tf.sh staging apply "${preview_targets[@]}"
+```
+
 ## Staging
 
 1. `prod-deploy-staging` runs after `prod-ci` completes on `main`. Its `scope` job rejects failed CI and anything other than push CI for this repository's own `main`. It selects a deploy when the product area changed since the last successful automatic staging run or when no comparison base is available. A manual dispatch defaults to `dry_run=true` and reports scope only. Its optional `base` overrides the comparison commit. [Scope workflow](../../../.github/workflows/_deploy-scope.yml) · [Scope decision](../../../.github/actions/deploy-scope/action.yml)

@@ -199,6 +199,8 @@ The variable `alerts_enabled` switches the alerts on (prod true, staging false).
 
 The staging target `app-staging` is written in CI by [`scripts/ci/release_target.py`](../../../scripts/ci/release_target.py) from the prod entry, with the staging api and voice addresses. Eval's Hosting policy is derived in CI by [`scripts/ci/hosting_release.py`](../../../scripts/ci/hosting_release.py).
 
+The staging PR publisher uses the same Hosting policy and writes a temporary config for `onolys-staging-app`. Its `/v1/**` rewrite points to `onolys-api-staging`. The preview deployer signs in through the staging `github-preview` workload identity provider. Apply the [staging Terraform](../../../onolys/infra/preview_deployer.tf) to provision that provider and service account before the first preview. The publisher derives the provider from `STAGING_WIF_PROVIDER`. Product CI uses `STAGING_ISOLATED_VITE_FIREBASE_*`, `STAGING_GCP_PROJECT` and `STAGING_VITE_CONTACT_EMAIL` for the build. [Staging preview setup](../implementation/release-flow.md#staging-frontend-previews) · [Publisher](../../../.github/workflows/_deploy-preview.yml)
+
 **Rewrite or direct call.** Prod and staging send `/v1/**` through a Hosting rewrite. Eval's browser calls the backend address directly.
 
 | | Hosting rewrite (product) | Direct call (eval) |
