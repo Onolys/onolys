@@ -47,6 +47,8 @@ export { ThemeToggle } from "./components/theme-toggle";
 export { DataTable, type Column, type RowTone } from "./components/data-table";
 export { Disclosure, type DisclosureProps } from "./components/disclosure";
 export { type Cell, type SortDir } from "./lib/use-table-state";
+export { SearchFilterBar, type FilterSpec } from "./components/search-filter-bar";
+export { useSearchFilter, type FilterColumn } from "./lib/use-search-filter";
 export { ConfirmDialog } from "./components/confirm-dialog";
 export { CopyButton } from "./components/copy-button";
 export { formatDate, formatElapsed } from "./lib/format";

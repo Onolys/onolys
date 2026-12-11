@@ -29,8 +29,8 @@ For signed recording uploads, keep the page open through upload and confirmation
 |---|---|
 | Click a row | Opens Compare when the finished run has completed units or when a finished detection run has failed units. Otherwise opens run details. |
 | Select box | Picks any run you can compare (finished with results) or delete (your own finished run). Running runs and other users' unfinished runs cannot be picked. |
-| **Compare** | Opens Compare for the selection. It is disabled, with the reason as hover text, unless every selected run has finished results and at most four are selected. |
-| **Delete** | Deletes every selected run after a confirmation that states how many runs go. It is disabled unless the selection is not empty and every selected run is your own and finished (done, partial, cancelled or failed). If some deletions fail, the dialog stays open and lists each failed run with its reason; confirm again to retry only those. The list refreshes and the selection clears. |
+| **Compare** | Opens Compare for the selection. It is disabled, with the reason shown beside the button, unless every selected run has finished results and at most four are selected. |
+| **Delete** | Deletes every selected run after a confirmation that states how many runs go. It is disabled, with the reason shown beside the button, unless the selection is not empty and every selected run is your own and finished (done, partial, cancelled or failed). If some deletions fail, the dialog stays open and lists each failed run with its reason; confirm again to retry only those. The list refreshes and the selection clears. |
 
 Run details show saved configuration, progress, unit outputs and usage. Open **Config** to inspect the saved values. It lists the key facts as compact tiles, every session as a small chip, and the combo (engine, model, tier and effort) as matching chips, with the raw JSON behind a disclosure.
 
@@ -42,7 +42,7 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 | Done | The unit output popup with codes and globals, and the raw JSON behind a disclosure. |
 | Queued, running or cancelled | Nothing. |
 
- **Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available. **Delete** appears for your own finished runs. It asks for confirmation, queues the deletion of the run's saved reports (datasets, gold and sessions stay) and returns to **History**. The backend accepts a delete only from the run's owner and only for a finished run (done, partial, cancelled or failed).
+**Re-run** starts a private run with the saved route, sessions and repeats using the installed engine. **Cancel run** stops units that have yet to start. Completed results remain available. **Delete** appears for your own finished runs. It asks for confirmation, queues the deletion of the run's saved reports (datasets, gold and sessions stay) and returns to **History**. The backend accepts a delete only from the run's owner and only for a finished run (done, partial, cancelled or failed).
 
 ## Inspect a comparison
 

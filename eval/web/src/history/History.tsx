@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Badge, Button, Checkbox, DataTable, NOTE, SlowStartNotice, type Column } from '@ds';
+import { Badge, Button, Checkbox, DataTable, NOTE, SearchFilterBar, SlowStartNotice, useSearchFilter, type Column, type FilterColumn } from '@ds';
 import { CancellationNote, isActiveRun, mergeRunStatus } from '../run/CancelRunDialog';
 import { canCompareRun, inputName, PartialBadge, partialStatusText, runName } from '../run/RunStatus';
 import { canDeleteRun, DeleteRunsDialog } from '../run/DeleteRunsDialog';
@@ -11,8 +11,6 @@ import { apiKey, evalOptionsQuery } from '../queries';
 import { engineVersionLabel } from '../run/engineVersion';
 import { MAX_COMPARE_COMBOS, POLL_MS, isActiveStatus } from '../constants';
 import { errorMessage } from '../ui/errorMessage';
-import { SearchFilterBar } from '../ui/SearchFilterBar';
-import { useSearchFilter, type FilterColumn } from '../ui/useSearchFilter';
 import type { EvalApi, Options, RunSummary } from '../api';
 
 const /** Show cancellation in progress, partial completion or whether a cancelled run produced any units. */ statusLabel = (run: RunSummary, cancelRequested = false) => cancelRequested && isActiveStatus(run.status) ? 'cancelling' : partialStatusText(run) ?? (run.status === 'cancelled' ? (run.done_units > 0 ? 'Cancelled' : 'Cancelled — no units completed') : run.status);
@@ -132,8 +130,10 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     {error && <div role="alert">{error}{exhaustive && ' Results are incomplete until history finishes loading.'}<Button disabled={loading} onClick={() => { if (list.error) void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch()); if (catalog.error) void catalog.refetch(); if (poll.error) void poll.refetch(); }}>Retry history</Button></div>}
     {runs && runs.length === 0 ? <p>No saved runs yet.</p> : runs && catalog.data && <>
       <div className="history-compare">
-        <Button type="button" disabled={Boolean(compareReason)} title={compareReason} onClick={() => evalNavigate({ view: 'compare', runs: selected })}>Compare</Button>
-        <Button type="button" variant="outline" disabled={Boolean(deleteReason)} title={deleteReason} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
+        <Button type="button" disabled={Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate({ view: 'compare', runs: selected })}>Compare</Button>
+        {compareReason && <span id="history-compare-reason" className="text-xs text-muted-foreground">{compareReason}</span>}
+        <Button type="button" variant="outline" disabled={Boolean(deleteReason)} title={deleteReason} aria-describedby={deleteReason ? 'history-delete-reason' : undefined} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
+        {deleteReason && <span id="history-delete-reason" className="text-xs text-muted-foreground">{deleteReason}</span>}
         <span className={NOTE} aria-live="polite">{selected.length} selected</span>
       </div>
       <DataTable resizable searchThreshold={Infinity} rows={visible} columns={columns} rowKey={run => run.run_id} ariaLabel="Run history" onRowClick={openRun}

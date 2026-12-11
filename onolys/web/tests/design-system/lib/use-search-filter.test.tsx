@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { useSearchFilter, type FilterColumn } from '@/ui/useSearchFilter';
+import { useSearchFilter, type FilterColumn } from '@ds';
 
 type Row = { id: string; model: string; status: string; note: string };
 const rows: Row[] = [

@@ -13,19 +13,16 @@ function compare(a: Cell, b: Cell): number {
   return text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: "base" });
 }
 
-/** Search, filter and sort state for a table. Sort cycles asc -> desc -> none; null/empty values always sort last. */
+/** Search and sort state for a table. Sort cycles asc -> desc -> none; null/empty values always sort last. */
 export function useTableState<T>(rows: readonly T[], columns: readonly SortableColumn<T>[]) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState>(null);
-  const [filter, setFilterState] = useState<((row: T) => boolean) | null>(null);
-  /** Functions are stored as-is (wrapped so React does not treat them as updaters). */
-  const setFilter = (fn: ((row: T) => boolean) | null) => setFilterState(() => fn);
 
   const toggleSort = (key: string) => setSort((s) => (s?.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : null));
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let out = rows.filter((r) => (!filter || filter(r)) && (!q || columns.some((c) => c.value && text(c.value(r)).toLowerCase().includes(q))));
+    let out = rows.filter((r) => (!q || columns.some((c) => c.value && text(c.value(r)).toLowerCase().includes(q))));
     const col = sort && columns.find((c) => c.key === sort.key);
     if (sort && col?.value) {
       const get = col.value;
@@ -38,7 +35,7 @@ export function useTableState<T>(rows: readonly T[], columns: readonly SortableC
       }).map((e) => e.r);
     }
     return out;
-  }, [rows, columns, search, sort, filter]);
+  }, [rows, columns, search, sort]);
 
-  return { visible, search, setSearch, sort, toggleSort, filter, setFilter };
+  return { visible, search, setSearch, sort, toggleSort };
 }

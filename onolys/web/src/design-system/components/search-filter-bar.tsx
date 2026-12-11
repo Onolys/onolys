@@ -1,7 +1,8 @@
 import { ChevronDown, Filter, Search } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger, Input } from '@ds';
-import './ui.css';
+import { Button } from '../ui/button';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { Input } from '../ui/input';
 
 /** One multi-select filter: the options to offer and the values currently chosen. An empty selection means no filtering. */
 export type FilterSpec = { key: string; label: string; options: readonly string[]; selected: readonly string[]; onChange: (selected: string[]) => void };

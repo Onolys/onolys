@@ -30,6 +30,8 @@ it('disables Delete and Compare while nothing is selected', async () => {
   await screen.findByRole('checkbox', { name: 'Select a' });
   expect(button('Delete').disabled).toBe(true);
   expect(button('Delete').title).toBe('Select runs to delete');
+  expect(button('Delete').getAttribute('aria-describedby')).toBe(screen.getByText('Select runs to delete').id);
+  expect(screen.getByText('Select runs to compare').id).toBe(button('Compare').getAttribute('aria-describedby'));
   expect(button('Compare').disabled).toBe(true);
 });
 it('lets users select a run they cannot compare when they can delete it, and keeps Compare disabled with the reason', async () => {
@@ -43,6 +45,7 @@ it('lets users select a run they cannot compare when they can delete it, and kee
   fireEvent.click(select('empty'));
   expect(button('Compare').disabled).toBe(false);
   expect(button('Compare').title).toBe('');
+  expect(screen.queryByText('Some selected runs have no finished results')).toBeNull();
 });
 it('keeps Delete disabled when a selected run is not owned, but still lets it be compared', async () => {
   renderHistory([run('mine'), run('shared', { can_manage: false })]);

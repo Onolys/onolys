@@ -38,3 +38,8 @@ export const HEADER_CENTER_NAV = "relative [&>nav]:absolute [&>nav]:left-1/2 [&>
 /** Footer `compact`: one centred, small-type block with an optional corner theme toggle. */
 export const FOOTER_COMPACT =
   "relative [&_a]:min-w-0! [&_a]:underline flex flex-wrap items-center justify-center gap-x-4 gap-y-0 space-y-0 px-gutter py-3 text-center text-xs [&>nav]:w-full [&>nav]:items-center [&>nav]:justify-center [&>nav]:gap-x-5 [&>nav]:px-9";
+
+/** DataTable column resizing: the narrowest a column may get, as a percentage of the table width. */
+export const MIN_PERCENT = 4;
+/** DataTable column resizing: how much one arrow-key press on a resize handle moves the edge, in percent of the table width. */
+export const KEY_STEP_PERCENT = 2;

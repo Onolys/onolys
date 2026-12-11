@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ClientErrorCode } from '../../../../onolys/web/src/api/errorCodes';
-import { DataTable, NOTE, Spinner, StatusChip, type ChipTone, type Column } from '@ds';
+import { DataTable, NOTE, SearchFilterBar, Spinner, StatusChip, useSearchFilter, type ChipTone, type Column } from '@ds';
 import type { EvalApi, RunDetail, RunUnit } from '../api';
 import { JsonDialog } from '../JsonViewer';
 import { CopyField } from '../ui/CopyField';
 import { errorMessage } from '../ui/errorMessage';
 import { UnitOutputSummary, unitOutputEntries } from './UnitOutputSummary';
-import { SearchFilterBar } from '../ui/SearchFilterBar';
-import { useSearchFilter } from '../ui/useSearchFilter';
 import { UnitErrorDialog } from './UnitErrorDialog';
 import './run.css';
 

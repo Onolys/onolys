@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { MIN_PERCENT, KEY_STEP_PERCENT } from "../constants";
 import { useTableState, type Cell, type SortDir } from "../lib/use-table-state";
 import { Badge } from "../ui/badge";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../ui/table";
@@ -21,8 +22,6 @@ export type Column<T> = {
   width?: string;
 };
 
-const MIN_PERCENT = 4;
-const KEY_STEP_PERCENT = 2;
 const ROW_CONTROLS = "a, button, input, select, textarea, label, [role=checkbox], [role=menuitem], [data-no-row-click]";
 
 /** Turn each column's "NN%" width into a number and share what is left among columns without one, so the total is 100. */
@@ -44,7 +43,7 @@ function shift(widths: readonly number[], index: number, neighbour: number, delt
 const /** Translate sort direction to the ARIA vocabulary, including the unsorted state. */ ariaSort = (dir: SortDir | undefined) => (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none");
 
 /** Fixed-layout, searchable, sortable table. Headers are plain th (no buttons); no horizontal scroll: cells wrap/ellipsize with a title, low-priority columns hide, and below 760px rows stack into cards. */
-export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, searchLabel = "Search", empty = "No matching rows.", ariaLabel, searchThreshold = 10, wrapCells = false, stickyHeader = false, resizable = false, onRowClick, rowClickable, onSort, footer }: {
+export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, searchLabel = "Search", empty = "No matching rows.", ariaLabel, searchThreshold = 10, wrapCells = false, stickyHeader = false, resizable = false, onRowClick, rowClickable, onSort, footer }: {
   rows: readonly T[]; columns: readonly Column<T>[]; rowKey: (row: T) => string;
   /** Optional DOM id for each row, so callers can scroll to and highlight one. */
   rowId?: (row: T) => string;
@@ -52,7 +51,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, s
   wrapCells?: boolean;
   /** Keep the header row visible while the surrounding container scrolls vertically. */
   stickyHeader?: boolean;
-  rowTone?: (row: T) => RowTone | undefined; filters?: ReactNode | ((ctl: { setFilter: (fn: ((row: T) => boolean) | null) => void }) => ReactNode); searchLabel?: string; empty?: string; ariaLabel?: string;
+  rowTone?: (row: T) => RowTone | undefined; searchLabel?: string; empty?: string; ariaLabel?: string;
   /** The search box shows only when there are more rows than this (default 10). Use 0 to always show it, Infinity to never show it. */
   searchThreshold?: number;
   /** Lets users drag (or press the arrow keys on) the edge of a header to resize columns; the total width stays fixed and `width` percentages are the starting point. */
@@ -68,7 +67,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, s
 }) {
   const tableId = useId();
   const table = useRef<HTMLTableElement>(null);
-  const { visible, search, setSearch, sort, toggleSort, setFilter } = useTableState(rows, columns);
+  const { visible, search, setSearch, sort, toggleSort } = useTableState(rows, columns);
   const showSearch = rows.length > searchThreshold || search !== "";
   const sortBy = (key: string) => { toggleSort(key); onSort?.(); };
   const onKey = (key: string) => (e: KeyboardEvent) => {
@@ -101,11 +100,10 @@ export function DataTable<T>({ rows, columns, rowKey, rowId, rowTone, filters, s
     onRowClick?.(row);
   };
   return <div className="ui-table-wrap">
-    {showSearch || filters ? <div className="ui-table-toolbar">
-      {showSearch ? <label className="ui-table-search"><Search aria-hidden="true" />
+    {showSearch ? <div className="ui-table-toolbar">
+      <label className="ui-table-search"><Search aria-hidden="true" />
         <input type="search" value={search} placeholder={searchLabel} aria-label={searchLabel} onChange={(e) => setSearch(e.target.value)} />
-      </label> : null}
-      {filters ? <div className="ui-table-filters">{typeof filters === "function" ? filters({ setFilter }) : filters}</div> : null}
+      </label>
     </div> : null}
     <Table ref={table} className={`ui-data-table${resizable ? " ui-resizable-table" : ""}${wrapCells ? " ui-table-wrap-cells" : ""}${stickyHeader ? " ui-table-sticky" : ""}`} aria-label={ariaLabel}>
       <TableHeader><TableRow>

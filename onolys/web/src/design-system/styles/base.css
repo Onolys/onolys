@@ -47,10 +47,15 @@
 .ui-disclosure-icon.is-open { transform: rotate(90deg); }
 .ui-disclosure-body { margin-top: .5rem; min-width: 0; overflow-wrap: anywhere; }
 
+/* SearchFilterBar: one compact row for the search field and icon buttons, with an optional row of filters below. */
+.ui-search-bar { display: grid; gap: .4rem; margin-bottom: .5rem; }
+.ui-search-row, .ui-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
+.ui-search-row input[type=search] { flex: 0 1 28rem; }
+.ui-filter-row { margin: 0; padding: 0; border: 0; }
+
 /* DataTable: fixed layout, never scrolls sideways (design rules 1 and 4). */
 .ui-table-wrap { min-width: 0; max-width: 100%; }
 .ui-table-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
-.ui-table-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; min-width: 0; }
 .ui-table-search { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; max-width: 100%; min-height: 44px; padding: .2rem .5rem; border: 1px solid var(--border-strong, #6e7e7c); border-radius: calc(var(--radius, .5rem) - 2px); background: var(--card, #fff); }
 .ui-table-search svg { width: 1em; height: 1em; flex: none; color: var(--muted-foreground); }
 .ui-table-search input { border: 0; outline: 0; background: none; font: inherit; font-size: .875rem; min-width: 0; width: 14rem; max-width: 100%; }

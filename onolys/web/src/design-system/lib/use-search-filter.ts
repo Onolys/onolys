@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { Cell } from '@ds';
-import type { FilterSpec } from './SearchFilterBar';
+import type { FilterSpec } from '../components/search-filter-bar';
+import type { Cell } from './use-table-state';
 
 /** One multi-select filter: its key and label, and the plain value of a row that its options are built from and matched against. */
 export type FilterColumn<T> = { key: string; label: string; value: (row: T) => Cell };

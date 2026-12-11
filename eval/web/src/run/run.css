@@ -15,7 +15,7 @@
 .run-actions a.run-compare-go { background: var(--score-good); border-color: var(--score-good); color: var(--primary-foreground); text-decoration: none; }
 .run-actions a.run-compare-go:hover { background: color-mix(in srgb, var(--score-good) 80%, var(--foreground)); border-color: color-mix(in srgb, var(--score-good) 80%, var(--foreground)); color: var(--primary-foreground); }
 .run-actions a.run-compare-go:focus-visible { outline: 2px solid var(--score-good); outline-offset: 2px; }
-.run-cancel { color: var(--destructive); }
+.run-danger { color: var(--destructive); }
 .run-status { display: grid; gap: .45rem; }
 .run-chips { display: flex; flex-wrap: wrap; gap: .35rem .45rem; }
 .run-usage { margin: .6rem 0; min-width: 0; }
