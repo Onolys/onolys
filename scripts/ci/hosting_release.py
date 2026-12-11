@@ -1,6 +1,7 @@
 """Check a Hosting release artifact and prepare an isolated Firebase CLI directory."""
 import argparse
 from collections.abc import Mapping
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -15,9 +16,11 @@ from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 # Derive each Hosting policy from the canonical app entry in onolys/web/firebase.json.
-TARGETS = {"prod": "onolys", "eval": "onolys-eval", "eval-preview": "onolys-eval"}
-PROVIDER = r"projects/[0-9]+/locations/global/workloadIdentityPools/github/providers/github"
+TARGETS = {"prod": "onolys", "eval": "onolys-eval", "eval-preview": "onolys-eval", "staging-preview": "onolys-staging"}
+PREVIEW_WORKFLOWS = {"eval-preview": "eval-ci.yml", "staging-preview": "prod-ci.yml"}
+PROVIDER = r"projects/([0-9]+)/locations/global/workloadIdentityPools/github/providers/github"
 EVAL_PREVIEW_SITE = "onolys-eval-app"
+STAGING_SITE = "onolys-staging-app"
 EVAL_PREVIEW_RUN = {"serviceId": "onolys-eval-backend-eval", "region": "us-central1"}
 HOSTING_CONFIG = "onolys/web/firebase.json"
 HOSTING_TARGET = "app"
@@ -40,9 +43,9 @@ def validate_target(role: str, project: str, provider: str, account: str) -> Non
     expected_project = TARGETS[role]
     if project != expected_project:
         raise ValueError(f"{role} Hosting requires project {expected_project}")
-    expected_provider = PROVIDER + ("-preview" if role == "eval-preview" else "")
+    expected_provider = PROVIDER + ("-preview" if role in PREVIEW_WORKFLOWS else "")
     if not re.fullmatch(expected_provider, provider):
-        variable_role = "eval" if role == "eval-preview" else role
+        variable_role = role.removesuffix("-preview")
         raise ValueError(f"Set {variable_role.upper()}_WIF_PROVIDER from the deployer Terraform output")
     if account != f"deployer-{role}@{project}.iam.gserviceaccount.com":
         raise ValueError(f"Set {role.upper()}_DEPLOYER_SA from the deployer Terraform output")
@@ -126,12 +129,9 @@ def extract_dist(archive: Path, digest: str, dist: Path) -> None:
 def eval_policy(policy: dict, preview: bool = False) -> dict:
     """Apply Eval's CSP and route preview API traffic to the existing Eval backend."""
     rewrites = [rule for rule in policy["rewrites"] if "run" not in rule]
-    headers = json.loads(json.dumps(policy["headers"]))
+    headers = deepcopy(policy["headers"])
     if preview:
         rewrites.insert(0, {"source": "/v1/**", "run": EVAL_PREVIEW_RUN})
-        headers.append({
-            "source": "/v1/**", "headers": [{"key": "Cache-Control", "value": "private, no-store"}],
-        })
     changed = 0
     for rule in headers:
         for header in rule["headers"]:
@@ -153,8 +153,31 @@ def eval_policy(policy: dict, preview: bool = False) -> dict:
     return {**policy, "rewrites": rewrites, "headers": headers}
 
 
-def prepare_hosting(root: Path, role: str, site: str, backend_url: str, publish_dir: Path) -> None:
-    fixed_site = {"prod": "onolys-app", "eval-preview": EVAL_PREVIEW_SITE}.get(role)
+def staging_policy(policy: dict, voice_origin: str) -> dict:
+    """Keep the product policy and point its API and voice traffic to staging."""
+    scheme, _, host = voice_origin.partition("://")
+    if scheme not in ("https", "wss") or not ORIGIN.fullmatch(f"https://{host}"):
+        raise ValueError("Voice URL must be an exact HTTPS Cloud Run origin")
+    staging = deepcopy(policy)
+    rewrites = [rule for rule in staging["rewrites"] if "run" in rule]
+    if (len(rewrites) != 1 or rewrites[0]["source"] != "/v1/**"
+        or rewrites[0]["run"] != {"serviceId": "onolys-api-prod", "region": "us-central1"}):
+        raise ValueError("Expected exactly one onolys-api-prod /v1/** Cloud Run rewrite in us-central1")
+    rewrites[0]["run"]["serviceId"] = "onolys-api-staging"
+    changed = 0
+    for rule in staging["headers"]:
+        for header in rule["headers"]:
+            if header["key"] == "Content-Security-Policy":
+                header["value"], count = re.subn(r"wss://onolys-voice-prod-[a-z0-9.-]+\.run\.app",
+                                                f"wss://{host}", header["value"])
+                changed += count
+    if changed != 1:
+        raise ValueError("Expected exactly one prod voice CSP origin")
+    return staging
+
+
+def prepare_hosting(root: Path, role: str, site: str, backend_url: str, publish_dir: Path, provider: str = "") -> None:
+    fixed_site = {"prod": "onolys-app", "eval-preview": EVAL_PREVIEW_SITE, "staging-preview": STAGING_SITE}.get(role)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,28}[a-z0-9]", site) or (fixed_site and site != fixed_site):
         raise ValueError(f"Unexpected Hosting site for {role}")
     config = json.loads((root / HOSTING_CONFIG).read_text())
@@ -163,6 +186,15 @@ def prepare_hosting(root: Path, role: str, site: str, backend_url: str, publish_
     policy = {key: entry[key] for key in ("ignore", "rewrites", "headers")}
     if role in ("eval", "eval-preview"):
         policy = eval_policy(policy, preview=role == "eval-preview")
+    elif role == "staging-preview":
+        if not (match := re.fullmatch(PROVIDER + "-preview", provider)):
+            raise ValueError("Invalid staging preview provider")
+        voice_origin = f"wss://onolys-voice-staging-{match[1]}.us-central1.run.app"
+        policy = staging_policy(policy, voice_origin)
+    if role in PREVIEW_WORKFLOWS:
+        policy["headers"].append({
+            "source": "/v1/**", "headers": [{"key": "Cache-Control", "value": "private, no-store"}],
+        })
     config_text = json.dumps({"hosting": {"site": site, "public": "dist", **policy}}, indent=2)
     if role == "eval":
         origin = backend_url.removesuffix("/")
@@ -176,18 +208,18 @@ def github_api(endpoint: str, *args: str):
     return json.loads(subprocess.check_output(["gh", "api", endpoint, *args]))
 
 
-def current_preview_pr(env: Mapping[str, str], expected_pr: str = "") -> int | None:
+def current_preview_pr(env: Mapping[str, str], role: str, expected_pr: str = "") -> int | None:
     """Match the triggering CI attempt to a current, same-repository PR to main."""
     repo, repo_id = env["GITHUB_REPOSITORY"], int(env["GITHUB_REPOSITORY_ID"])
     run_id, attempt, sha = (env[key] for key in ("PRODUCER_RUN_ID", "PRODUCER_ATTEMPT", "RELEASE_SHA"))
     if not all(re.fullmatch(r"[1-9][0-9]*", value) for value in (run_id, attempt)):
-        raise ValueError("Invalid Eval preview run or attempt")
+        raise ValueError("Invalid preview run or attempt")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise ValueError("Invalid Eval preview commit")
+        raise ValueError("Invalid preview commit")
     endpoint = f"repos/{repo}"
     run = github_api(f"{endpoint}/actions/runs/{run_id}")
     if (run.get("id") != int(run_id) or run.get("event") != "pull_request"
-        or run.get("path", "").split("@", 1)[0] != ".github/workflows/eval-ci.yml"
+        or run.get("path", "").split("@", 1)[0] != f".github/workflows/{PREVIEW_WORKFLOWS[role]}"
         or run.get("status") != "completed" or run.get("conclusion") != "success"
         or run.get("run_attempt") != int(attempt) or run.get("head_sha") != sha
         or (run.get("repository") or {}).get("id") != repo_id
@@ -197,7 +229,7 @@ def current_preview_pr(env: Mapping[str, str], expected_pr: str = "") -> int | N
     head = run["head_branch"]
     if expected_pr:
         if not re.fullmatch(r"[1-9][0-9]*", expected_pr):
-            raise ValueError("Invalid Eval preview PR number")
+            raise ValueError("Invalid preview PR number")
         pulls = [github_api(f"{endpoint}/pulls/{expected_pr}")]
     else:
         pulls = github_api(f"{endpoint}/pulls", "--method", "GET", "-f", "state=open",
@@ -246,26 +278,28 @@ def main() -> int:
             if args.command == "preflight":
                 require_protected_environment(role, env["GITHUB_REPOSITORY"])
         elif args.command in ("find-preview", "check-preview-current"):
-            pr = current_preview_pr(env, env.get("PREVIEW_PR", ""))
+            pr = current_preview_pr(env, role, env.get("PREVIEW_PR", ""))
             if not pr:
-                print("No current open Eval preview PR for this CI attempt")
+                print("No current open preview PR for this CI attempt")
             elif args.command == "check-preview-current":
                 write_outputs(current="true")
             elif artifact := find_preview_artifact(env, role):
                 write_outputs(pr=pr, artifact_id=artifact[0], artifact_digest=artifact[1])
             else:
-                print("No Eval preview artifact for this CI attempt")
+                print("No preview artifact for this CI attempt")
         elif args.command == "verify-artifact":
+            preview = role in PREVIEW_WORKFLOWS
             verify_artifact(json.load(sys.stdin), env["ARTIFACT_ID"], env["ARTIFACT_DIGEST"], role,
                             env["RELEASE_SHA"], env["PRODUCER_ATTEMPT"],
-                            env["PRODUCER_RUN_ID"] if role == "eval-preview" else env["GITHUB_RUN_ID"],
-                            env["GITHUB_REPOSITORY_ID"], env["RELEASE_SHA"] if role == "eval-preview" else env["GITHUB_SHA"])
+                            env["PRODUCER_RUN_ID"] if preview else env["GITHUB_RUN_ID"],
+                            env["GITHUB_REPOSITORY_ID"], env["RELEASE_SHA"] if preview else env["GITHUB_SHA"])
         else:
             publish_dir = Path(env["RUNNER_TEMP"]) / "hosting"
             publish_dir.mkdir()
             archive = Path(env["RUNNER_TEMP"]) / "hosting.zip"
             extract_dist(archive, env["ARTIFACT_DIGEST"], publish_dir / "dist")
-            prepare_hosting(ROOT, role, env["HOSTING_SITE"], env.get("BACKEND_URL", ""), publish_dir)
+            prepare_hosting(ROOT, role, env["HOSTING_SITE"], env.get("BACKEND_URL", ""), publish_dir,
+                            provider=env.get("HOSTING_PROVIDER", ""))
     except (ValueError, OSError, KeyError, BadZipFile, subprocess.CalledProcessError) as exc:
         print(f"Hosting release rejected: {exc}", file=sys.stderr)
         return 1

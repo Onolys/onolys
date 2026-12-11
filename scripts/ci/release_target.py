@@ -11,11 +11,9 @@ from pathlib import Path
 import re
 import sys
 
+from hosting_release import HOSTING_TARGET, STAGING_SITE, staging_policy
 
-PROD_TARGET = 'app'
 STAGING_TARGET = 'app-staging'
-PROD_API_SERVICE = 'onolys-api-prod'
-STAGING_API_SERVICE = 'onolys-api-staging'
 FIREBASE_PREFIX = {'staging': 'STAGING_ISOLATED_VITE_FIREBASE_', 'eval': 'EVAL_VITE_FIREBASE_'}
 
 
@@ -43,8 +41,8 @@ def validate(role: str, env: dict[str, str]) -> None:
     if not re.fullmatch(r'1:[0-9]+:web:[a-z0-9]+', env[f'{firebase}APP_ID']):
         raise ValueError(f'Isolated {role} needs its own Firebase web app ID')
     site = values['HOSTING_SITE']
-    if role == 'staging' and site != 'onolys-staging-app':
-        raise ValueError('STAGING_HOSTING_SITE must be onolys-staging-app (the supported callback origin)')
+    if role == 'staging' and site != STAGING_SITE:
+        raise ValueError(f'STAGING_HOSTING_SITE must be {STAGING_SITE} (the supported callback origin)')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{2,28}[a-z0-9]', site):
         raise ValueError(f'{prefix}_HOSTING_SITE must name a new isolated Firebase Hosting site')
 
@@ -55,30 +53,13 @@ def configure_staging_hosting(config: Path, project: str, site: str, voice_origi
     Staging shares the prod header policy exactly. Only the `/v1/**` Cloud Run service, the voice origin in the CSP and
     the site mapping (written to the job's `.firebaserc`) differ.
     """
-    # The api service env VOICE_URL is wss://<host>.run.app; Cloud Run status.url is https://<host>.run.app. Same origin.
-    if voice_origin.startswith('wss://'):
-        voice_origin = 'https://' + voice_origin[len('wss://'):]
-    if not re.fullmatch(r'https://[a-z0-9][a-z0-9.-]*\.run\.app', voice_origin):
-        raise ValueError('Voice URL must be an exact HTTPS Cloud Run origin')
     data = json.loads(config.read_text())
     entries = [data['hosting']] if isinstance(data['hosting'], dict) else data['hosting']
     if any(item.get('target') == STAGING_TARGET for item in entries):
-        raise ValueError(f'{config} must not define {STAGING_TARGET}; it is derived from {PROD_TARGET}')
-    staging = json.loads(json.dumps(next(item for item in entries if item.get('target') == PROD_TARGET)))
+        raise ValueError(f'{config} must not define {STAGING_TARGET}; it is derived from {HOSTING_TARGET}')
+    prod, = (item for item in entries if item.get('target') == HOSTING_TARGET)
+    staging = staging_policy(prod, voice_origin)
     staging['target'] = STAGING_TARGET
-    services = [rule['run'] for rule in staging.get('rewrites', []) if 'run' in rule]
-    if len(services) != 1 or services[0].get('serviceId') != PROD_API_SERVICE:
-        raise ValueError(f'Expected exactly one {PROD_API_SERVICE} rewrite')
-    services[0]['serviceId'] = STAGING_API_SERVICE
-    changed = 0
-    for rule in staging.get('headers', []):
-        for header in rule.get('headers', []):
-            if header.get('key') == 'Content-Security-Policy':
-                header['value'], count = re.subn(r'wss://onolys-voice-prod-[a-z0-9.-]+\.run\.app',
-                                                voice_origin.replace('https://', 'wss://', 1), header['value'])
-                changed += count
-    if changed != 1:
-        raise ValueError('Expected exactly one prod voice CSP origin')
     data['hosting'] = [*entries, staging]
     config.write_text(json.dumps(data, indent=2) + '\n')
     rc = config.parent / '.firebaserc'

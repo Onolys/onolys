@@ -32,6 +32,7 @@ jobs:
       engine: ${{ fromJSON(steps.changes.outputs.flags).engine }}
       api: ${{ fromJSON(steps.changes.outputs.flags).api }}
       web: ${{ fromJSON(steps.changes.outputs.flags).web }}
+      staging-preview: ${{ steps.changes.outputs.pr-filter-ok == 'true' && fromJSON(steps.changes.outputs.flags)['staging-preview'] == 'true' }}
       infra: ${{ fromJSON(steps.changes.outputs.flags).infra }}
       rules: ${{ fromJSON(steps.changes.outputs.flags).rules }}
     steps:
@@ -41,7 +42,7 @@ jobs:
       - id: changes
         uses: ./.github/actions/ci-changes
         with:
-          flags: prod engine api web infra rules
+          flags: prod engine api web infra rules staging-preview
           workflow: prod-ci.yml
 
   prod-guards:
@@ -473,3 +474,46 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_RUN_ID: ${{ github.run_id }}
         run: python3 scripts/ci/required_gate.py
+
+  staging-preview-artifact:
+    needs: [changes, prod-required]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      needs.changes.outputs.staging-preview == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    env:
+      VITE_API_BASE_URL: /v1
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.STAGING_GCP_PROJECT }}
+      VITE_APP_HOSTS: onolys-staging-app.web.app
+      VITE_FIREBASE_API_KEY: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_APP_ID: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
+      VITE_CONTACT_EMAIL: ${{ vars.STAGING_VITE_CONTACT_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: onolys/web/package-lock.json
+      - name: Build the staging preview
+        working-directory: onolys/web
+        env:
+          VITE_BUILD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npm ci
+          npm run build
+      - name: Upload only the built static files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-preview-hosting-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: onolys/web/dist/
+          retention-days: 3
+          if-no-files-found: error

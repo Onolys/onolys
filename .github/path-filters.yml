@@ -12,6 +12,7 @@ shared: &shared
   - '.github/actions/**'
   - '.github/workflows/_deploy-cloudrun.yml'
   - '.github/workflows/_deploy-hosting.yml'
+  - '.github/workflows/_deploy-preview.yml'
   - '.github/workflows/_deploy-scope.yml'
   - '.github/path-filters.yml'
   - 'onolys/infra/models.yaml'
@@ -72,6 +73,10 @@ web:
   - 'onolys/api/openapi.json'
   - 'onolys/engine/src/onolys_engine/config/shared/schemas/report.schema.json'
   - 'onolys/engine/src/onolys_engine/config/evaluations/miti/fixtures/evaluation/**'
+# Build previews only when an input to the shipped product frontend changes.
+staging-preview:
+  - 'onolys/web/{src,public,config,scripts}/**'
+  - 'onolys/web/{.npmrc,index.html,package.json,package-lock.json,tsconfig.json,vite.config.ts}'
 infra:
   - *shared
   - '.github/workflows/prod-*'

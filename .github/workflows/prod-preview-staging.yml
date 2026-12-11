@@ -1,0 +1,19 @@
+name: prod-preview-staging
+
+on:
+  workflow_run:
+    workflows: [prod-ci]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  preview:
+    uses: ./.github/workflows/_deploy-preview.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      id-token: write
+    with:
+      environment: staging
