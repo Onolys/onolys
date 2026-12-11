@@ -1642,6 +1642,8 @@ export type components = {
             created_by?: string | null;
             /** Creator Key */
             creator_key?: string | null;
+            /** Delete Error */
+            delete_error?: string | null;
             /** Description */
             description?: string | null;
             /** Done Units */
@@ -1777,6 +1779,8 @@ export type components = {
             created_by?: string | null;
             /** Creator Key */
             creator_key?: string | null;
+            /** Delete Error */
+            delete_error?: string | null;
             /** Description */
             description?: string | null;
             /** Done Units */

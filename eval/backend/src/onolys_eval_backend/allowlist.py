@@ -9,12 +9,14 @@ Never logs the token or the email.
 import asyncio
 import json
 import logging
+from time import time_ns
 from typing import Any, Protocol
 
 from onolys_api.external.firebase_auth.verify import EmailNotVerified, InvalidToken
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import ApiError
 
+from onolys_eval_backend.constants import SUBMISSION_START_HEADER
 from onolys_eval_backend.logs import emit
 
 log = logging.getLogger("onolys_eval_backend.allowlist")
@@ -50,6 +52,22 @@ def bearer_token(scope) -> str | None:
             if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
                 return parts[1].strip()
             return None
+    return None
+
+
+def _submission_deadline_error(scope) -> ErrorCode | None:
+    """Check the optional client start deadline on authenticated POST requests."""
+    if scope["method"] != "POST":
+        return None
+    header = SUBMISSION_START_HEADER.encode()
+    deadlines = [value for key, value in scope["headers"] if key == header]
+    if not deadlines:
+        return None
+    first = deadlines[0]
+    if len(deadlines) != 1 or len(first) > 16 or not first.isdigit():
+        return ErrorCode.INVALID_PARAMETERS
+    if int(first) <= time_ns() // 1_000_000:
+        return ErrorCode.DEADLINE_EXCEEDED
     return None
 
 
@@ -100,5 +118,7 @@ class AllowlistMiddleware:
         if email not in self.allowed:
             emit(log, "eval_auth_denied", error_code=ErrorCode.NO_ACCESS.code)
             return await deny(send, ErrorCode.NO_ACCESS)
+        if code := _submission_deadline_error(scope):
+            return await deny(send, code)
         scope.setdefault("state", {}).update(user_uid=uid, user_email=email)
         await self.app(scope, receive, send)

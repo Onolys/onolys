@@ -14,6 +14,7 @@ from onolys_eval_backend.constants import (
     MAX_COMPARE_RUNS,
     MAX_GOLD_BYTES,
     MAX_UNITS,
+    SUBMISSION_START_TIMEOUT_MS,
     TERMINAL_RUN_STATE_VALUES,
 )
 from onolys_eval_backend.runs.error_catalog import RUN_ERROR_CATALOG
@@ -44,6 +45,7 @@ def document() -> dict:
         "ACTIVE_RUN_STATES": ACTIVE_RUN_STATE_VALUES,
         "TERMINAL_RUN_STATES": TERMINAL_RUN_STATE_VALUES,
         "MAX_UNITS": MAX_UNITS,
+        "SUBMISSION_START_TIMEOUT_MS": SUBMISSION_START_TIMEOUT_MS,
         "MAX_COMPARE_COMBOS": MAX_COMPARE_RUNS,
         "MAX_UPLOAD_BYTES": MAX_UPLOAD_BYTES,
         "MAX_GOLD_BYTES": MAX_GOLD_BYTES,

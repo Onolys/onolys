@@ -37,7 +37,7 @@ def test_cors_outermost_for_preflight_and_denials():
             headers={
                 "Origin": "https://eval.example",
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "authorization,content-type",
+                "Access-Control-Request-Headers": "authorization,content-type,x-eval-start-by",
             },
         )
         assert response.status_code == 200
@@ -46,6 +46,37 @@ def test_cors_outermost_for_preflight_and_denials():
             assert response.status_code == 401
             assert response.headers["access-control-allow-origin"] == "https://eval.example"
 
+
+
+@pytest.mark.parametrize(("deadline", "expected", "code"), [
+    ("1000", 504, "deadline_exceeded"),
+    ("999", 504, "deadline_exceeded"),
+    ("-1", 422, "invalid_parameters"),
+    ("1.0", 422, "invalid_parameters"),
+    ("1001,1002", 422, "invalid_parameters"),
+    ("1001", 200, None),
+    (None, 200, None),
+])
+def test_mutation_start_deadline_is_checked_before_the_handler(monkeypatch, deadline, expected, code):
+    from onolys_eval_backend import allowlist
+
+    monkeypatch.setattr(allowlist, "time_ns", lambda: 1_000_000_000)
+    c = client()
+    handled = []
+
+    @c.app.post("/v1/submission-probe")
+    def probe():
+        handled.append(True)
+        return {"status": "ok"}
+
+    header = {} if deadline is None else {"X-Eval-Start-By": deadline}
+    response = c.post("/v1/submission-probe", headers={**AUTH, **header})
+    assert response.status_code == expected
+    assert handled == ([True] if expected == 200 else [])
+    if code:
+        assert response.json()["error"]["code"] == code
+    assert c.post("/v1/submission-probe", headers=header).status_code == 401
+    assert c.get("/v1/me", headers={**AUTH, **header}).status_code == 200
 
 
 def test_unhandled_api_error_is_generic_and_not_cached():

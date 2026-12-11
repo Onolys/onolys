@@ -10,6 +10,7 @@ from onolys_eval_backend import eval_view
 from onolys_eval_backend.access import owned_by, require_run, valid_record_id
 from onolys_eval_backend.constants import task_of_engine
 from onolys_eval_backend.errors import error, stored_error_code
+from onolys_eval_backend.eval_group import delete_failed
 from onolys_eval_backend.logs import emit
 from onolys_eval_backend.runs.create import rerun_saved
 from onolys_eval_backend.runs.responses import (
@@ -70,6 +71,8 @@ def run_summary(rid, run, uid, creator_key_secret: bytes):
     )
     code = stored_error_code(run.get("error_code"))
     out["error_code"] = code.code if code else None
+    delete_code = stored_error_code(run.get("delete_error")) if delete_failed(run) else None
+    out["delete_error"] = delete_code.code if delete_code else None
     return out
 
 
@@ -79,7 +82,10 @@ def history(request: Request):
     repository = request.app.state.services.repository
     uid = request.state.user_uid
     secret = request.app.state.config.uid_hmac_key.get_secret_value().encode()
-    runs = repository.list_runs((*SUMMARY_FIELDS, "created_by", "owner_uid", "error_code"))
+    runs = repository.list_runs((
+        *SUMMARY_FIELDS, "created_by", "owner_uid", "error_code",
+        "delete_n", "delete_limit", "delete_error",
+    ))
     return {"runs": [run_summary(rid, run, uid, secret) for rid, run in runs.items()]}
 
 

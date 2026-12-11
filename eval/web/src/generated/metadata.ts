@@ -115,6 +115,8 @@ export const MAX_UPLOAD_BYTES = 314572800 as const;
 
 export const NO_LINE_OUTPUT = "no line-level output" as const;
 
+export const SUBMISSION_START_TIMEOUT_MS = 30000 as const;
+
 export const TERMINAL_RUN_STATES = [
   "done",
   "failed",

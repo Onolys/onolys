@@ -30,6 +30,7 @@ from onolys_eval_backend.constants import (
     RUNS_COLLECTION,
     SESSIONS_COLLECTION,
     SLOTS_COLLECTION,
+    SUBMISSION_START_HEADER,
     UPLOADS_COLLECTION,
 )
 from onolys_eval_backend.eval_cells import CellOps
@@ -257,7 +258,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=list(config.cors_origins),
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["authorization", "content-type"],
+        allow_headers=["authorization", "content-type", SUBMISSION_START_HEADER],
         allow_credentials=False,
     )
     app.add_middleware(NoStoreMiddleware)
