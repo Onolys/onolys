@@ -4,7 +4,7 @@ import { Button } from '@ds';
 import { ApiError } from '../api';
 import type { EvalApi, RunDetail, RunSummary } from '../api';
 import { useEvalNavigate } from '../compare/CompareLink';
-import { MAX_POLL_MS, POLL_MS, isActiveStatus } from '../constants';
+import { isActiveStatus, pollBackoff } from '../constants';
 import { apiKey } from '../queries';
 import { errorMessage } from '../ui/errorMessage';
 import { CancelRunDialog, mergeRunStatus } from './CancelRunDialog';
@@ -25,6 +25,7 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
   const evalNavigate = useEvalNavigate();
   const rerun = useRerun(api, onOpen ?? (id => evalNavigate({ view: 'run', run: id })));
   const queryClient = useQueryClient();
+  const failures = useRef(0);
   const [retryingStatus, setRetryingStatus] = useState<string | null>(null);
   const [toCancel, setToCancel] = useState<RunSummary | null>(null);
   const cancelTrigger = useRef<HTMLElement | null>(null);
@@ -37,13 +38,17 @@ export function RunView({ api, runId, onOpen }: { api: EvalApi; runId: string; o
   const query = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
-      const value = await api.run(runId, signal);
+      const value = await api.run(runId, signal).catch(error => {
+        if (!signal.aborted) failures.current++;
+        throw error;
+      });
+      if (!signal.aborted) failures.current = 0;
       const previous = queryClient.getQueryData<RunDetail>(queryKey);
       return previous ? mergeRunStatus(previous, value) : value;
     },
     refetchInterval: ({ state: { data, error } }) => {
       if ((error instanceof ApiError && error.status === 404) || (data && !canRefreshRun(data))) return false;
-      return error ? MAX_POLL_MS : POLL_MS;
+      return pollBackoff(Math.max(0, failures.current - 1));
     },
     refetchIntervalInBackground: true,
     gcTime: 0,

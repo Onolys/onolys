@@ -18,7 +18,7 @@ An allowlisted browser calls `GET /v1/me` with a Firebase ID token. Use the same
 
 ## Upload and run access
 
-The Firebase user owns each upload and run. Upload-backed runs stay private. Set `share_reference: true` at launch to expose a reference dataset run and its outputs to other allowlisted users. Only the owner can rerun, cancel or delete a run. Reruns are private. Private API responses use `Cache-Control: private, no-store`.
+The Firebase user owns each upload and run. Only the upload owner can read or mutate the upload record. All allowlisted users can read saved runs, inspect their outputs and use them in Compare, including upload-backed runs and reruns. Only the run owner can rerun, cancel or delete it. Authenticated API responses use `Cache-Control: private, no-store`.
 
 ## Routes
 
@@ -35,12 +35,12 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `GET` | `/v1/uploads/{upload_id}` | Read upload status and available speaker samples. |
 | `POST` | `/v1/uploads/{upload_id}/speakers` | Confirm the clinician speaker. |
 | `POST` | `/v1/runs` | Launch one run per compatible model combo for detection, or per evaluation and combo for coding. |
-| `GET` | `/v1/runs` | Page through owned and shared reference runs. |
+| `GET` | `/v1/runs` | Return the complete saved-run directory newest first in `{"runs": [...]}`. |
 | `GET` | `/v1/runs/{run_id}` | Read progress, units, saved configuration and usage. |
 | `GET` | `/v1/runs/{run_id}/units/{unit_id}/output` | Read saved output for a completed unit. |
 | `POST` | `/v1/runs/{run_id}/cancel` | Cancel work that has yet to start. |
 | `POST` | `/v1/runs/{run_id}/rerun` | Queue the saved inputs and route with the installed engine. |
-| `POST` | `/v1/runs/{run_id}/delete` | Queue deletion of a finished run after confirmation. |
+| `POST` | `/v1/runs/{run_id}/delete` | Queue deletion of an owned finished run or retry a failed deletion. |
 | `GET` | `/v1/compare/reports` | List report tabs. Coding comparisons also return MITI codes. |
 | `GET` | `/v1/compare/reports/{tab_id}` | Read a tab's metrics, coverage and session labels. |
 | `GET` | `/v1/compare/reasoning` | Page through saved rationales and eligible human notes. |
@@ -56,7 +56,7 @@ The Firebase user owns each upload and run. Upload-backed runs stay private. Set
 | `POST` | `/tasks/delete` | Delete run artifacts and records. |
 | `POST` | `/tasks/transcribe` | Transcribe a saved recording for speaker confirmation. |
 
-For Compare, `runs` takes up to four comma-separated IDs. An inaccessible run yields `404 not_found`. For detection, `GET /v1/compare/reports` lists the available tabs after checking access, even while the selected runs are active. Reading a tab's results checks pinned inputs for session-set compatibility and returns `409 invalid_state` while a selected run is active. Finished selections require at least one completed unit for coding or at least one completed or failed unit for detection. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code.
+Run summaries expose `can_manage` for ownership, a display label in `created_by`, an opaque `creator_key` for grouping users and `protocol_version` when saved. Creator fields can be null on a run without a saved creator. For Compare, `runs` takes up to four comma-separated IDs. An inaccessible run yields `404 not_found`. For detection, `GET /v1/compare/reports` lists the available tabs after checking access, even while the selected runs are active. Reading a tab's results checks pinned inputs for session-set compatibility and returns `409 invalid_state` while a selected run is active. Finished selections require at least one completed unit for coding or at least one completed or failed unit for detection. A changed transcript (`conflict`) or missing one (`not_found`) in the all-lines response leaves that session in `unavailable` with that code.
 
 ## Errors
 
@@ -72,15 +72,21 @@ Runs, units and uploads store the registry identifier as `error_code`. Run and u
 | Duplicate launch, changed saved inputs (transcript or gold), a lost speaker-choice race | `conflict` (409) |
 | Declared recording size exceeds the signed-target limit | `body_too_large` (413) |
 | Storage or catalog unavailable | `upstream_unavailable` (503) |
-| Transcription ran past its budget (stored on the upload) | `deadline_exceeded` |
+| A submitted request reached its start deadline or transcription exceeded its budget | `deadline_exceeded` (504 for an HTTP request) |
 
 ## Upload and launch details
 
-- The signed recording upload accepts up to 300 MiB. Upload to the returned URL with its required headers, then call `complete`. Optional audio gold goes in the signed-target request.
+- The signed recording upload accepts up to 300 MiB. Upload to the returned URL with its required headers, then call `complete`. Optional audio gold goes in the signed-target request. The signed URL expires after 15 minutes. The browser allows a separate 12-minute transfer budget for the direct storage PUT.
 - A multipart request allows up to 1 MiB each for transcript and gold, plus up to 64 KiB for framing and fields. The JSON body limit is 1 MiB plus 64 KiB. Exceeding a limit yields `413`. Use a signed target for recordings.
 - When transcript language is omitted, eval uses the transcript language when available and `auto` otherwise. Conflicting roles for the same speaker return `422 invalid_parameters`. Speaker confirmation can fill in missing roles.
 - A launch returns `launch_id` and `runs`. A matching active or done run returns `409 conflict` with the matching runs in `matches`, unless the caller sets `allow_duplicates`. The execution grid accepts one or three repeats and up to 499 units.
 - For a labeled run, the gold and selected transcript span must match.
+
+## Submission deadline and deletion
+
+The web client gives authenticated API requests a 30-second budget, including token lookup, any authenticated replay and response download. On `POST` it sends `X-Eval-Start-By` as a Unix timestamp in milliseconds. The API checks that optional deadline after authentication and request-body buffering, before dispatching to the route. An expired deadline returns `504 deadline_exceeded`. An in-flight operation can continue after the browser gives up waiting.
+
+To delete an owned run, send `{"confirm_run_id":"<run_id>"}`. `202` acknowledges that the deletion is queued. Read `GET /v1/runs/{run_id}` until it returns `404` to confirm removal. The run stays in `deleting` while the worker retries. Its detail response includes the saved summary with an empty `units` list and zero live counts. If the retries are exhausted, the run remains visible with `delete_error`, and the owner can submit deletion again. [Deletion route and worker](../../../eval/backend/src/onolys_eval_backend/eval_delete.py)
 
 ## Run task
 

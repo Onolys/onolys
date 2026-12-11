@@ -21,6 +21,9 @@ export const HUMAN = 'human';
 /** Status polling: first interval and the backoff ceiling. */
 export const POLL_MS = 3000;
 export const MAX_POLL_MS = 30000;
+export const /** Double the polling interval for each backoff step up to the polling ceiling. */ pollBackoff = (step: number) => Math.min(POLL_MS * 2 ** step, MAX_POLL_MS);
+/** Give deletion workers time for their backoff and retries before offering a status check. */
+export const DELETE_OBSERVATION_MS = 6 * 60_000;
 /** Upload form field limits (RunRequest.change_goal, name, description). */
 export const MAX_GOAL_CHARS = 4000;
 export const MAX_NAME_CHARS = 200;
@@ -34,6 +37,8 @@ export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'webm', 'ogg'] as const;
 export const AUDIO_NAME_PATTERN = new RegExp(`\\.(${AUDIO_EXTENSIONS.join('|')})$`, 'i');
 export const UPLOAD_ACCEPT = [...AUDIO_EXTENSIONS, 'json', 'txt'].map(ext => `.${ext}`).join(',');
 export const MAX_UPLOAD_MIB = MAX_UPLOAD_BYTES / 1024 ** 2;
+/** Allow large recordings to transfer and leave time to retry before the 15-minute signed URL expires. */
+export const SIGNED_RECORDING_PUT_TIMEOUT_MS = 12 * 60_000;
 /** Number of MITI count codes in a full label set. */
 export const MITI_COUNT_CODES = 10;
 /** Agreement tolerance shown in the heatmap legend (mirrors core metrics/agreement.py). */

@@ -1,10 +1,11 @@
 import { ApiErrorCode } from '../../../onolys/web/src/api/errorCodes';
 import createClient, { type RequestBodyOption } from 'openapi-fetch';
 import { createCompareApi } from './compare/compareApi';
-import { AUDIO_NAME_PATTERN } from './constants';
+import { AUDIO_NAME_PATTERN, SIGNED_RECORDING_PUT_TIMEOUT_MS } from './constants';
 import { MAX_GOLD_BYTES, MAX_UPLOAD_BYTES } from './generated/metadata';
 import type { components, paths } from './generated/schema';
 import { responseData } from './responseData';
+import { withRequestDeadline } from './requestDeadline';
 
 type Schema = components['schemas'];
 type OptionsQuery = NonNullable<paths['/v1/options']['get']['parameters']['query']>;
@@ -100,8 +101,8 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
       responseData(client.GET('/v1/runs/{run_id}/units/{unit_id}/output', { params: { path: { run_id, unit_id } }, signal })),
     cancel: (run_id: string) =>
       responseData(client.POST('/v1/runs/{run_id}/cancel', { params: { path: { run_id } } })),
-    deleteRun: (run_id: string) =>
-      responseData(client.POST('/v1/runs/{run_id}/delete', { params: { path: { run_id } }, body: { confirm_run_id: run_id } })),
+    deleteRun: (run_id: string, signal?: AbortSignal) =>
+      responseData(client.POST('/v1/runs/{run_id}/delete', { params: { path: { run_id } }, body: { confirm_run_id: run_id }, signal })),
     rerun: (run_id: string) =>
       responseData(client.POST('/v1/runs/{run_id}/rerun', { params: { path: { run_id } } })),
     options: (mode: Mode, upload_id?: string) =>
@@ -144,8 +145,13 @@ export function createEvalApi(base: string, fetcher: typeof fetch, storageFetch:
       if (!saved.written) {
         let response: Response;
         try {
-          response = await storageFetch(saved.upload.url, { method: saved.upload.method, headers: saved.upload.headers, body: input.file, credentials: 'omit' });
-        } catch {
+          const { url, method, headers } = saved.upload;
+          response = await withRequestDeadline(signal => storageFetch(url, { method, headers, body: input.file, credentials: 'omit', signal }), {
+            timeoutMs: SIGNED_RECORDING_PUT_TIMEOUT_MS,
+            timeoutReason: () => new DOMException('The recording upload timed out. Retry to send the recording again.', 'TimeoutError'),
+          });
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'TimeoutError') throw error;
           throw new Error('Could not send the recording to storage. Check your connection and storage CORS configuration, then retry.');
         }
         // A lost PUT response may already have created the object. The server checks

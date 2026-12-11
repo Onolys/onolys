@@ -325,7 +325,11 @@ describe('new run', () => {
     expect(await screen.findByText('An actual sample')).toBeTruthy(); expect(start().disabled).toBe(true);
     const confirm = screen.getByRole('button', { name: 'Confirm clinician' }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
+    let finish!: (upload: Upload) => void;
+    api.speakers.mockImplementationOnce(() => new Promise<Upload>(resolve => { finish = resolve; }));
     fireEvent.click(screen.getByLabelText('Actual label')); fireEvent.click(confirm);
+    expect(confirm.getAttribute('aria-busy')).toBe('true');
+    finish({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] });
     await waitFor(() => expect(api.speakers).toHaveBeenCalledWith('plain', 'Actual label'));
     await waitFor(() => expect(start().disabled).toBe(false));
   });
@@ -345,6 +349,8 @@ describe('new run', () => {
     api.upload.mockImplementationOnce(() => new Promise<Upload>(r => { resolve = r; }));
     const prepare = screen.getByRole('button', { name: 'Prepare upload' }) as HTMLButtonElement;
     fireEvent.click(prepare); expect(prepare.disabled).toBe(true); fireEvent.click(prepare);
+    expect(prepare.getAttribute('aria-busy')).toBe('true');
+    expect(start().getAttribute('aria-busy')).toBeNull();
     expect(api.upload).toHaveBeenCalledOnce();
     resolve({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] });
     await waitFor(() => expect(start().disabled).toBe(false));
@@ -386,6 +392,8 @@ describe('new run', () => {
     api.start.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
     const button = start(); fireEvent.click(button); fireEvent.click(button);
     expect(button.disabled).toBe(true); expect(api.start).toHaveBeenCalledOnce();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('[data-slot=spinner]')).toBeTruthy();
     resolve(launch);
     await waitFor(() => expect(onLaunchCreated).toHaveBeenCalledOnce());
   });
@@ -416,7 +424,14 @@ describe('new run', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Prepare upload' }));
     expect(await screen.findByText('Upload too large')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reload choices' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    let finish!: (upload: Upload) => void;
+    api.upload.mockImplementationOnce(() => new Promise<Upload>(resolve => { finish = resolve; }));
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    fireEvent.click(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Prepare upload' }).getAttribute('aria-busy')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBe(retry);
+    finish({ upload_id: 'plain', status: 'ready', has_gold: false, speakers: [] });
     await waitFor(() => expect(api.upload).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(start().disabled).toBe(false));
   });
@@ -497,6 +512,11 @@ it('links each duplicate to its Compare or run detail view in a new tab and rese
   expect(onLaunchCreated).not.toHaveBeenCalled();
   const override = within(dialog).getByRole('button', { name: 'Run all anyway' });
   fireEvent.click(override);
+  expect(screen.getByRole('dialog', { name: 'Duplicate runs' })).toBe(dialog);
+  expect(override.getAttribute('aria-busy')).toBe('true');
+  expect((within(dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(screen.getByRole('dialog')).toBe(dialog);
   fireEvent.click(override);
   await waitFor(() => expect(onLaunchCreated).toHaveBeenCalledExactlyOnceWith(['run-1', 'run-2']));
   expect(fetcher).toHaveBeenCalledTimes(2);
@@ -530,4 +550,39 @@ describe('NewRun dataset errors banner', () => {
     expect(await screen.findByText(/midas-es/)).toBeTruthy();
     expect(await screen.findByRole('option', { name: /Sample dataset/ })).toBeTruthy();
   });
+});
+
+
+it('keeps Reload choices pending until the dataset and choices have both settled', async () => {
+  const api = makeApi();
+  const dataset = await api.dataset('sample');
+  let finish!: (value: typeof dataset) => void;
+  api.options.mockRejectedValueOnce(new Error('Choices unavailable'));
+  api.dataset.mockImplementationOnce(() => Promise.resolve(dataset)).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+  await screen.findByRole('slider');
+  const button = screen.getByRole('button', { name: 'Reload choices' });
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  await act(async () => {});
+  expect(screen.getByRole('button', { name: 'Reload choices' })).toBe(button);
+  await act(async () => finish(dataset));
+  expect(screen.queryByRole('button', { name: 'Reload choices' })).toBeNull();
+});
+
+it('keeps Reload choices pending while loading a dataset from a recovered catalog', async () => {
+  const api = makeApi();
+  const dataset = await api.dataset('sample');
+  let finish!: (value: typeof dataset) => void;
+  api.datasets.mockRejectedValueOnce(new Error('Catalog unavailable'));
+  api.dataset.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+  const button = await screen.findByRole('button', { name: 'Reload choices' });
+  fireEvent.click(button);
+  await act(async () => {});
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(screen.queryByRole('slider')).toBeNull();
+  await act(async () => finish(dataset));
+  expect(screen.queryByRole('button', { name: 'Reload choices' })).toBeNull();
+  expect(screen.getByRole('slider')).toBeTruthy();
 });

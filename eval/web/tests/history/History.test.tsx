@@ -402,11 +402,14 @@ it.each(['Escape', 'Close'])('restores focus to detail Config after %s dismissal
 });
 it('deleteRun posts confirm_run_id to /runs/{id}/delete', async () => {
  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ run_id: 'r 1', status: 'deleting' }, { status: 202 }));
- await createEvalApi('https://x', fetcher).deleteRun('r 1');
+ const controller = new AbortController();
+ await createEvalApi('https://x', fetcher).deleteRun('r 1', controller.signal);
  const request = fetcher.mock.calls[0][0] as Request;
  expect(request.url).toBe('https://x/v1/runs/r%201/delete');
  expect(request.method).toBe('POST');
  expect(await request.json()).toEqual({ confirm_run_id: 'r 1' });
+ controller.abort();
+ expect(request.signal.aborted).toBe(true);
 });
 it.each(['done','partial','queued','running','failed','cancelled','deleting'] as const)('offers Compare only with finished results: %s',async status=>{
  const run={...detail(status),run_id:`entry-${status}`};
@@ -528,4 +531,34 @@ it('shows a zero footer after an empty directory loads', async () => {
  renderHistory({ runs: vi.fn().mockResolvedValue({ runs: [] }) });
  await screen.findByText('0 runs');
  expect(screen.getByText('No saved runs yet.')).toBeTruthy();
+});
+
+
+it('observes queued deletion in the directory and stops after the outcome is known', async () => {
+ vi.useFakeTimers();
+ const pending = { ...summary(), status: 'deleting' as const };
+ const runs = vi.fn().mockResolvedValueOnce({ runs: [pending] }).mockResolvedValue({ runs: [] });
+ renderHistory({ runs });
+ await act(async () => {});
+ expect(screen.getByText('Deleting')).toBeTruthy();
+ expect(runs).toHaveBeenCalledTimes(1);
+ await act(async () => vi.advanceTimersByTimeAsync(3000));
+ expect(screen.getByText('0 runs')).toBeTruthy();
+ await act(async () => vi.advanceTimersByTimeAsync(9000));
+ expect(runs).toHaveBeenCalledTimes(2);
+});
+
+it('shows terminal deletion failure, offers an owner retry and stops polling that run', async () => {
+ vi.useFakeTimers();
+ const failed = { ...summary(), status: 'deleting' as const, delete_error: 'upstream_unavailable' };
+ const runs = vi.fn().mockResolvedValue({ runs: [failed] });
+ renderHistory({ runs });
+ await act(async () => {});
+ expect(screen.getByText('Deletion failed')).toBeTruthy();
+ const checkbox = screen.getByRole('checkbox', { name: 'Select saved' });
+ expect(checkbox.getAttribute('aria-disabled')).toBe('false');
+ fireEvent.click(checkbox);
+ expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(false);
+ await act(async () => vi.advanceTimersByTimeAsync(9000));
+ expect(runs).toHaveBeenCalledTimes(1);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, NOTE, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceFields, originalMedia } from '../sourceMedia';
@@ -7,9 +7,12 @@ import { apiKey, evalOptionsQuery } from '../queries';
 import { AppDialog } from '../ui/AppDialog';
 import { DatasetErrorBanner } from '../DatasetErrorBanner';
 import { buildCompareUrl } from '../compare/compareUrl';
-import { CODING_TASK, DEFAULT_DATASET_ID, DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_POLL_MS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT } from '../constants';
+import { CODING_TASK, DEFAULT_DATASET_ID, DEFAULT_SESSIONS, MAX_DESCRIPTION_CHARS, MAX_GOAL_CHARS, MAX_NAME_CHARS, MAX_UNITS, MAX_UPLOAD_MIB, POLL_MS, UPLOAD_ACCEPT, pollBackoff } from '../constants';
 import { isDetection, type Task } from '../tasks';
 import { comboKey, countText, effortsFor, modelChoices, modelMap, planCount, restrictSelection, skippedText, taskModels, tiersFor, tooLargeMessage, validateSelection } from './matrix';
+
+type Action = 'prepare' | 'confirm' | 'start' | 'override' | 'retry';
+type LoadSource = 'options' | 'datasets' | 'dataset';
 
 const emptySelection: Selection = { models: [], tiers: [], efforts: [] };
 const /** Show the error's message or a generic retry prompt for other thrown values. */ message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
@@ -47,14 +50,24 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const [spanEnd, setSpanEnd] = useState('');
   const [saved, setUpload] = useState<Upload>();
   const [clinician, setClinician] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<Action | null>(null);
   const inFlight = useRef(false);
   const startButton = useRef<HTMLButtonElement>(null);
   const [duplicates, setDuplicates] = useState<{ input: RunInput; matches: DuplicateRun[] } | null>(null);
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [datasetListAttempt, setDatasetListAttempt] = useState(0);
+  const [reload, setReload] = useState<{ attempt: number; sources: LoadSource[] } | null>(null);
   const [errorKind, setErrorKind] = useState<'load' | 'action'>('load');
   const lastAction = useRef<(() => Promise<void>) | undefined>(undefined);
+  const busy = pending !== null || reload !== null;
+  const finishReload = useCallback((attempt: number, source: LoadSource) => {
+    setReload(current => {
+      if (current?.attempt !== attempt || !current.sources.includes(source)) return current;
+      const sources = current.sources.filter(item => item !== source);
+      return sources.length ? { attempt, sources } : null;
+    });
+  }, []);
   // Transcription status: the first check waits one interval; failures back off and keep retrying.
   const polling = mode === 'upload' && saved?.status === 'transcribing';
   const transcription = useQuery({
@@ -66,7 +79,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     refetchInterval: current => current.state.data?.status === 'transcribing' ? POLL_MS : false,
     refetchIntervalInBackground: true,
     retry: true,
-    retryDelay: failures => Math.min(POLL_MS * 2 ** (failures + 1), MAX_POLL_MS),
+    retryDelay: failures => pollBackoff(failures + 1),
     gcTime: 0,
   });
   const upload = polling && transcription.data?.upload_id === saved.upload_id ? transcription.data : saved;
@@ -83,9 +96,10 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       setEngines(defaults.engines);
       setSelection(choices.mixed ? defaults.selection : restrictSelection(choices.models, defaults.selection));
       setOptionsLoading(false);
-    }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); setOptions(undefined); setEngines([]); setSelection(emptySelection); setOptionsLoading(false); } });
+    }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); setOptions(undefined); setEngines([]); setSelection(emptySelection); setOptionsLoading(false); } })
+      .finally(() => { if (active) finishReload(loadAttempt, 'options'); });
     return () => { active = false; };
-  }, [api, queryClient, mode, uploadId, loadAttempt]);
+  }, [api, queryClient, mode, uploadId, loadAttempt, finishReload]);
 
   useEffect(() => {
     let active = true;
@@ -93,19 +107,26 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       if (!active) return;
       setDatasets(result.datasets); setDatasetErrors(result.errors ?? []);
       setDatasetId(current => result.datasets.some(d => d.dataset_id === current) ? current : (result.datasets.find(d => d.dataset_id === DEFAULT_DATASET_ID) ?? result.datasets[0])?.dataset_id ?? '');
-    }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } });
+    }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } })
+      .finally(() => {
+        if (!active) return;
+        setDatasetListAttempt(loadAttempt);
+        finishReload(loadAttempt, 'datasets');
+      });
     return () => { active = false; };
-  }, [api, loadAttempt]);
+  }, [api, loadAttempt, finishReload]);
 
   useEffect(() => {
-    if (!datasetId || mode !== 'dataset') return;
+    if (mode !== 'dataset' || loadAttempt !== datasetListAttempt) return;
     let active = true;
-    api.dataset(datasetId).then(result => {
-      if (!active) return;
+    const request = datasetId ? api.dataset(datasetId) : Promise.resolve(undefined);
+    request.then(result => {
+      if (!active || !result) return;
       setDataset(result); setSessionLimit(Math.min(DEFAULT_SESSIONS, result.sessions.length));
-    }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } });
+    }).catch(e => { if (active) { setErrorKind('load'); setError(message(e)); } })
+      .finally(() => { if (active) finishReload(loadAttempt, 'dataset'); });
     return () => { active = false; };
-  }, [api, datasetId, mode, loadAttempt]);
+  }, [api, datasetId, mode, loadAttempt, datasetListAttempt, finishReload]);
 
   const invalidateUpload = () => {
     if (upload) setOptionsLoading(true);
@@ -160,23 +181,34 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
   const canPrepare = !!file && !!goal.trim() && !!language.trim() && spanValid && !busy && !upload;
   const canStart = Boolean(options) && !duplicates && !busy && !optionsLoading && unitCount > 0 && !tooLarge && validation.error === undefined && (mode === 'dataset' ? datasetReady && sessionIds.length > 0 : upload?.status === 'ready' && !!goal.trim() && !!language.trim() && spanValid);
 
-  const mutate = async (operation: () => Promise<void>) => {
+  const mutate = async (action: Action, operation: () => Promise<void>) => {
     if (inFlight.current) return;
-    inFlight.current = true; setBusy(true); setError(''); lastAction.current = operation;
+    inFlight.current = true; setPending(action); setError(''); lastAction.current = operation;
     try { await operation(); } catch (e) { setErrorKind('action'); setError(message(e)); }
-    finally { inFlight.current = false; setBusy(false); }
+    finally { inFlight.current = false; setPending(null); }
+  };
+  const reloadChoices = () => {
+    const attempt = loadAttempt + 1;
+    const sources: LoadSource[] = ['options', 'datasets'];
+    if (mode === 'dataset') sources.push('dataset');
+    setError(''); setOptionsLoading(true); setReload({ attempt, sources }); setLoadAttempt(attempt);
+  };
+  const closeDuplicates = () => {
+    if (inFlight.current) return;
+    setDuplicates(null); setError('');
   };
   const saveUpload = () => {
     if (!canPrepare || !file) return;
     const input: UploadInput = { file, ...(gold ? { gold } : {}), change_goal: goal.trim(), language: language.trim(), ...(codedSpan ? { coded_span: codedSpan } : {}) };
-    void mutate(async () => {
+    void mutate('prepare', async () => {
       const saved = await api.upload(input);
       setOptionsLoading(true); setUpload(saved); setClinician('');
     });
   };
-  const launchRun = (input: RunInput) => void mutate(async () => {
+  const launchRun = (input: RunInput) => void mutate(input.allow_duplicates ? 'override' : 'start', async () => {
     try {
       const launch = await api.start(input);
+      setDuplicates(null);
       onLaunchCreated(launch.runs.map(run => run.run_id));
     } catch (e) {
       if (!(e instanceof DuplicateRunsError) || input.allow_duplicates) throw e;
@@ -199,9 +231,13 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
     <DatasetErrorBanner errors={datasetErrors} />
     <h1>New run</h1>
     <p>{detection ? 'Compare how well models detect which speaker is the clinician.' : 'Compare MITI 4.2.1 coding across engines and human scores.'}</p>
-    {error && <div role="alert"><p>{error}</p>{errorKind === 'action' ? <Button type="button" disabled={busy} onClick={() => { const action = lastAction.current; if (action) void mutate(action); else setError(''); }}>Retry</Button> : <Button type="button" disabled={busy} onClick={() => { setError(''); setOptionsLoading(true); setLoadAttempt(n => n + 1); }}>Reload choices</Button>}</div>}
+    {!duplicates && (error || pending === 'retry' || reload) && <div role="alert">
+      {error && <p>{error}</p>}
+      {errorKind === 'action'
+        ? <Button type="button" disabled={busy} pending={pending === 'retry'} onClick={() => { const action = lastAction.current; if (action) void mutate('retry', action); }}>Retry</Button>
+        : <Button type="button" disabled={busy} pending={reload !== null} onClick={reloadChoices}>Reload choices</Button>}
+    </div>}
     <form aria-busy={busy} onSubmit={event => { event.preventDefault(); startRun(); }}>
-      {busy && <p role="status">Working…</p>}
       <fieldset disabled={busy || optionsLoading}><legend>Task</legend>
         <RadioGroup className="choice-row" aria-label="Task" value={task} onValueChange={value => changeTask(value as Task)}>{tasks.map(({ id, label }) => <label key={id}><RadioGroupItem value={id} />{label}</label>)}</RadioGroup>
       </fieldset>
@@ -229,14 +265,14 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
             {!spanValid && <p>Enter whole numbers with end greater than start.</p>}
           </fieldset>}
           {gold && overrideSpan && <p className={NOTE}>Human scores keep the coded portion in the gold file if it differs from your chosen portion.</p>}
-          <Button type="button" disabled={!canPrepare} onClick={saveUpload}>{busy && !upload ? 'Preparing…' : 'Prepare upload'}</Button>
+          <Button type="button" disabled={!canPrepare} pending={pending === 'prepare'} onClick={saveUpload}>Prepare upload</Button>
           {upload?.status === 'transcribing' && <p role="status">Transcribing recording…</p>}{pollError && <p role="status">Could not check transcription status ({pollError}). Still trying…</p>}
           {upload?.status === 'ready' && <p role="status">Upload ready: {file?.name}</p>}
           {upload?.status === 'failed' && <div role="alert"><p>{upload.error?.message || 'Could not prepare this recording. Please try again.'}</p><Button type="button" onClick={invalidateUpload}>Try upload again</Button></div>}
           {upload?.status === 'awaiting_speakers' && <fieldset><legend>Pick the clinician</legend>
             <p>Choose the speaker who is the clinician in this session.</p>
             <RadioGroup className="grid gap-2" aria-label="Clinician speaker" value={clinician} onValueChange={setClinician}>{upload.speakers.map(s => <div key={s.speaker}><label><RadioGroupItem value={s.speaker} />{s.speaker}</label>{s.samples.map((sample, i) => <blockquote key={i}>{sample}</blockquote>)}</div>)}</RadioGroup>
-            <Button type="button" disabled={!clinician || busy} onClick={() => void mutate(async () => { setUpload(await api.speakers(upload.upload_id, clinician)); })}>Confirm clinician</Button>
+            <Button type="button" disabled={!clinician || busy} pending={pending === 'confirm'} onClick={() => void mutate('confirm', async () => { setUpload(await api.speakers(upload.upload_id, clinician)); })}>Confirm clinician</Button>
           </fieldset>}
         </>}
       </fieldset>
@@ -252,18 +288,17 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       {combos.length > 0 && <details><summary>Combos ({combos.length})</summary><ul>{combos.map(c => <li key={comboKey(c)}>{comboKey(c)}</li>)}</ul></details>}
       {dropped.length > 0 && <ul aria-label="Skipped combos" className="mb-4">{skippedText(dropped).map(t => <li key={t}>{t}</li>)}</ul>}
       {tooLarge ? <p role="status">{tooLargeMessage(unitCount)}</p> : options && validation.error !== undefined && <p role="status">{validation.error}</p>}
-      <Button ref={startButton} type="submit" disabled={!canStart}>{busy && upload?.status === 'ready' ? 'Working…' : 'Start run'}</Button>
+      <Button ref={startButton} type="submit" disabled={!canStart} pending={pending === 'start'}>Start run</Button>
     </form>
-    <AppDialog open={duplicates !== null} onOpenChange={open => { if (!open) setDuplicates(null); }} title="Duplicate runs" returnFocus={startButton}
+    <AppDialog open={duplicates !== null} onOpenChange={open => { if (!open) closeDuplicates(); }} title="Duplicate runs" returnFocus={startButton}
       description="These runs already use the same sessions and settings. Open an existing run or start the entire launch again."
       footer={<>
-        <Button type="button" variant="ghost" onClick={() => setDuplicates(null)}>Cancel</Button>
-        <Button type="button" onClick={() => {
-          if (!duplicates) return;
-          setDuplicates(null);
-          launchRun({ ...duplicates.input, allow_duplicates: true });
+        <Button type="button" variant="ghost" disabled={busy} onClick={closeDuplicates}>Cancel</Button>
+        <Button type="button" disabled={busy} pending={pending === 'override'} onClick={() => {
+          if (duplicates) launchRun({ ...duplicates.input, allow_duplicates: true });
         }}>Run all anyway</Button>
       </>}>
+      {error && <p role="alert">{error}</p>}
       <ul className="max-h-[50vh] space-y-3 overflow-y-auto">
         {duplicates?.matches.map(match => {
           const href = buildCompareUrl(match.status === 'done'
