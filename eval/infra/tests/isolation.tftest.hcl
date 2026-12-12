@@ -118,6 +118,16 @@ run "preview_deployer_trusts_only_main_preview_workflow" {
     )
     error_message = "The preview deployer has only Eval Hosting and its CLI support roles."
   }
+  assert {
+    condition = (
+      google_cloud_run_v2_service_iam_member.preview_backend_viewer.project == "onolys-eval" &&
+      google_cloud_run_v2_service_iam_member.preview_backend_viewer.location == "us-central1" &&
+      google_cloud_run_v2_service_iam_member.preview_backend_viewer.name == "onolys-eval-backend-eval" &&
+      google_cloud_run_v2_service_iam_member.preview_backend_viewer.role == "roles/run.viewer" &&
+      google_cloud_run_v2_service_iam_member.preview_backend_viewer.member == "serviceAccount:deployer-eval-preview@onolys-eval.iam.gserviceaccount.com"
+    )
+    error_message = "The preview deployer can read only the Eval Cloud Run service that its Hosting rewrite targets."
+  }
 }
 
 run "external_datasets_are_reference_only" {

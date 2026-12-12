@@ -60,7 +60,7 @@ After green Eval CI, a same-repository PR to `main` that changes the built Eval 
 
 Preview pages use the live Eval backend and live data. Sign in with an allowlisted Firebase email and password. Requests to `/v1/**` stay on the preview origin and Firebase Hosting forwards them to the existing Eval Cloud Run service. Audio uploads use signed URLs on Cloud Storage, whose CORS allowlist contains the live site's origins. Use the live site for audio uploads. [Hosting policy](../../../scripts/ci/hosting_release.py) · [Eval storage origins](../../../eval/infra/main.tf)
 
-After the preview workflow is on `main`, an infrastructure maintainer can enable its dedicated Hosting identity. From the repository root, plan the four preview resources. Confirm the changes apply to the preview identity before running the apply command. The publisher uses the existing main-only `eval` GitHub environment and the existing Eval repository variables. [Plan and apply](../../../eval/infra/README.md#plan-and-apply) · [Preview identity](../../../eval/infra/preview_deployer.tf)
+After the preview workflow is on `main`, an infrastructure maintainer can enable its dedicated Hosting identity. From the repository root, plan the preview resources below. Confirm the changes apply to the preview identity before running the apply command. The publisher uses the existing main-only `eval` GitHub environment and the existing Eval repository variables. It can read the Eval Cloud Run service that its Firebase Hosting rewrite targets. [Plan and apply](../../../eval/infra/README.md#plan-and-apply) · [Preview identity](../../../eval/infra/preview_deployer.tf)
 
 ```bash
 preview_targets=(
@@ -68,6 +68,7 @@ preview_targets=(
   -target=google_service_account.preview_deployer
   -target=google_service_account_iam_member.preview_deployer_wif
   -target=google_project_iam_member.preview_deployer
+  -target=google_cloud_run_v2_service_iam_member.preview_backend_viewer
 )
 onolys/infra/tf.sh eval plan "${preview_targets[@]}"
 # Review the plan before applying.
