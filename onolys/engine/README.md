@@ -27,6 +27,12 @@ that omits `line_comparison` defaults to `none`. `run()` returns the output, art
 provenance. Eval reads `Engine.allowed_pipeline` to find the model kind required by the
 loaded evaluation.
 
+Load the [clinician detection pipeline](src/onolys_engine/config/pipelines/clinician_detection/pipeline.yaml)
+with `Engine.load(CLINICIAN_DETECTION_PIPELINE)`. Its `should_detect_clinician(speaker)`
+checks the role assignment and configuration. Its `detect_clinician(turns, llm=client)`
+runs the pipeline and returns the selected speaker. The pipeline defines the prompt and
+defaults to Jev when the clinician is unknown.
+
 See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 
 See [engine internals](../../docs/onolys/implementation/engine-internals.md) for the package layout, pipeline loader and public imports.

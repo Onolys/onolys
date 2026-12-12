@@ -1,8 +1,7 @@
-"""`Engine`: one loaded evaluation (a folder with `pipeline.yaml`) that can run a request."""
+"""`Engine`: one loaded pipeline that can run a request."""
 
 import asyncio
 import json
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,23 +13,23 @@ from ..scoring.result import CodedSpan
 from ..steps.code.part_prompt import load_part_fewshot
 from ..utils.constants import (
     DEFAULT_TIER,
-    DETECT_CLINICIAN_QUEUE,
+    DETECT_CLINICIAN_STEP,
     EVALUATIONS_DIR,
     MODEL_KINDS,
     PIPELINE_FILE,
+    PIPELINES_DIR,
     ROLE_OTHER,
 )
 from ..utils.errors import ConfigError, InputError, OutputInvalid
 from ..utils.validate import build_feedback, validate_output
 from .allowed_pipelines import AllowedPipeline
-from .clinician import ClinicianDetection, detection_speakers
+from .clinician_detection import ClinicianDetection, detection_speakers
 from .loader import (
     LineComparison,
     Pipeline,
     calls_of,
     coder_call,
     load_pipeline,
-    validate_detection_settings,
 )
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
@@ -57,7 +56,7 @@ class EngineResult(BaseModel):
 
 
 class Engine:
-    """A loaded evaluation that applies a configured sequence of steps to a transcript."""
+    """A loaded pipeline that applies a configured sequence of steps to a transcript."""
     def __init__(
         self, folder: Path, pipeline: Pipeline, protocol: ProtocolInfo | None, *,
         part_fewshot: str | None = None,
@@ -67,10 +66,10 @@ class Engine:
 
     @classmethod
     def load(cls, evaluation: str | Path) -> "Engine":
-        """Load a name from `config/evaluations/` or a folder holding `pipeline.yaml`."""
-        folder = EVALUATIONS_DIR / str(evaluation)
-        if not folder.is_dir():
-            folder = Path(evaluation)
+        """Load a `pipeline.yaml` from `config/evaluations/`, `config/pipelines/`, or a path."""
+        path = Path(evaluation)
+        bundled = (root / path for root in (EVALUATIONS_DIR, PIPELINES_DIR))
+        folder = next((candidate for candidate in bundled if candidate.is_dir()), path)
         if not folder.is_dir():
             raise InputError(f"unknown evaluation {str(evaluation)!r}")
         pipeline = load_pipeline(folder)
@@ -159,43 +158,46 @@ class Engine:
 
     detection_speakers = staticmethod(detection_speakers)
 
+    def _clinician_detection_call(self) -> StepCall | None:
+        """Find the registered detector in this pipeline's entries."""
+        return next(
+            (
+                call for call in calls_of(self.pipeline.entries)
+                if call.step.name == DETECT_CLINICIAN_STEP
+            ),
+            None,
+        )
+
     @property
     def clinician_detection_model(self) -> str | None:
         """Return the model configured for clinician detection, if the pipeline declares it."""
-        queued = self.pipeline.queued_steps.get(DETECT_CLINICIAN_QUEUE)
-        return queued.call.with_["model"] if queued else None
+        call = self._clinician_detection_call()
+        return call.with_["model"] if call else None
 
     def should_detect_clinician(self, clinician: str | None) -> bool:
-        """Tell the scheduler whether to queue detection for the current role assignment."""
-        queued = self.pipeline.queued_steps.get(DETECT_CLINICIAN_QUEUE)
-        return queued is not None and (queued.when == "always" or clinician is None)
+        """Check the configured detection policy against the current role assignment."""
+        call = self._clinician_detection_call()
+        return call is not None and (clinician is None or call.with_["when"] == "always")
 
     async def detect_clinician(
         self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str | None = None,
         model_kind: Literal[*MODEL_KINDS] | None = None,
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
-        """Run the declared detection step, optionally with an Eval model choice."""
-        queued = self.pipeline.queued_steps.get(DETECT_CLINICIAN_QUEUE)
-        if queued is None:
+        """Run the declared detection pipeline, optionally with a pinned Eval model."""
+        if self._clinician_detection_call() is None:
             raise ConfigError(
-                f"evaluation {self.folder.name!r} does not declare clinician detection"
+                f"pipeline {self.folder.name!r} does not declare clinician detection"
             )
 
-        settings = dict(queued.call.with_)
-        if model is not None:
-            settings["model"] = model
-        if model_kind is not None:
-            settings["model_kind"] = model_kind
-        validate_detection_settings(settings)
-        call = replace(queued.call, with_=settings)
-        transcript = Transcript(turns=turns)
         state = self._state(
-            RunRequest(transcript=transcript), RunOptions(llm=llm, deadline=deadline), metrics,
+            RunRequest(transcript=Transcript(turns=turns), model=model),
+            RunOptions(llm=llm, deadline=deadline), metrics,
         )
-        state = await run_entries([call], state)
+        state.ctx.clinician_detection_model_kind = model_kind
+        state = await run_entries(self.pipeline.entries, state)
         if state.clinician_detection is None:
-            raise ConfigError(f"step {call.step.name!r} did not return a clinician detection")
+            raise ConfigError(f"pipeline {self.folder.name!r} did not return a clinician detection")
         return state.clinician_detection
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:

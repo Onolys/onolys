@@ -1,5 +1,7 @@
 """Run kind, planning, and duplicate handling through `POST /v1/runs`."""
 
+from dataclasses import replace
+
 import pytest
 from helpers.app import AUTH, client
 from helpers.repository import list_runs
@@ -14,7 +16,7 @@ from helpers.runs import (
 )
 from helpers.uploads import transcript
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import Engine
+from onolys_engine import CLINICIAN_DETECTION_PIPELINE, Engine
 
 from onolys_eval_backend.constants import DETECT_ENGINE, MAX_UNITS
 from onolys_eval_backend.matrix import RunTooLarge, plan_units
@@ -41,6 +43,7 @@ def test_detection_plans_session_x_repeat_units_one_run_per_combo(services):
     for row in runs:
         doc = services.repository.get_run(row["run_id"])
         assert doc["engine"] == DETECT_ENGINE
+        assert doc["protocol_version"] is None
         assert (doc["total_units"], doc["session_count"], doc["repeats"]) == (6, 2, 3)
     assert {services.repository.get_run(r["run_id"])["combo_key"] for r in runs} == {
         "claude/claude-sonnet-5-5/low", "claude/claude-sonnet-5-5/high"}
@@ -55,6 +58,7 @@ def test_coding_run_stores_its_selected_engine(services):
     assert row["engine"] == "miti"
     doc = services.repository.get_run(row["run_id"])
     assert doc["engine"] == "miti"
+    assert doc["protocol_version"] == "4.2.1"
 
 
 @pytest.mark.parametrize("body", [
@@ -133,13 +137,21 @@ def test_rerun_of_detection_run_keeps_its_task(services):
     assert response.status_code == 200, response.text
     new = services.repository.get_run(response.json()["run_id"])
     assert new["engine"] == DETECT_ENGINE
+    assert new["protocol_version"] is None
 
 
 def test_removed_detector_is_hidden_and_rejects_new_runs_and_reruns(services, monkeypatch):
     c = client(services=services)
     rid = start_detect(c).json()["runs"][0]["run_id"]
     before = list_runs(services.repository)
-    monkeypatch.setattr(Engine, "should_detect_clinician", lambda engine, clinician: False)
+    load = Engine.load
+    detector = load(CLINICIAN_DETECTION_PIPELINE)
+    empty = Engine(detector.folder, replace(detector.pipeline, entries=[]), None)
+
+    def load_without_detector(cls, name):
+        return empty if name == CLINICIAN_DETECTION_PIPELINE else load(name)
+
+    monkeypatch.setattr(Engine, "load", classmethod(load_without_detector))
 
     response = c.get("/v1/options", headers=AUTH)
     assert response.status_code == 200, response.text

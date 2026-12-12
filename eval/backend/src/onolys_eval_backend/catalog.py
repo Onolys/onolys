@@ -8,7 +8,14 @@ from fastapi import APIRouter, Request
 from onolys_api.external.gcs.blobs import BlobNotFoundError, BlobStore
 from onolys_api.utils.constants import TRANSCRIPT_MAX_SPEAKERS, TRANSCRIPT_MIN_WORDS
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import MAX_CHANGE_GOAL_CHARS, MODEL_KINDS, ConfigError, Engine, Transcript
+from onolys_engine import (
+    CLINICIAN_DETECTION_PIPELINE,
+    MAX_CHANGE_GOAL_CHARS,
+    MODEL_KINDS,
+    ConfigError,
+    Engine,
+    Transcript,
+)
 from onolys_engine.support import find_model, resolve_preset
 from onolys_eval.constants import (
     DATASET_AUDIO,
@@ -201,15 +208,13 @@ def options(
     services = request.app.state.services
     try:
         engines = []
-        detection_available = False
+        detector = Engine.load(CLINICIAN_DETECTION_PIPELINE)
         for name in Engine.evaluations():
             engine = Engine.load(name)
             allowed_pipeline = engine.allowed_pipeline
             if allowed_pipeline is None:
                 raise ConfigError(f"Evaluation {name!r} has no model kind.")
             prod = name == DEFAULT_EVALUATION
-            if prod:
-                detection_available = engine.should_detect_clinician(None)
             note = None
             if name == "miti-jev":
                 note = (
@@ -252,7 +257,7 @@ def options(
         TaskOption(id=CODING_TASK, label="Coding", engines=[e.id for e in engines],
                    model_kinds=sorted({e.model_kind for e in engines})),
     ]
-    if detection_available:
+    if detector.should_detect_clinician(None):
         tasks.append(TaskOption(
             id=DETECTION_TASK, label="Clinician detection", engines=[],
             model_kinds=list(MODEL_KINDS),

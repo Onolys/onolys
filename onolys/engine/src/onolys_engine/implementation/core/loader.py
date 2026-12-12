@@ -1,4 +1,4 @@
-"""Read `pipeline.yaml` into inline runner entries and separately queued steps.
+"""Read `pipeline.yaml` into runner entries.
 
 The loader checks that each step exists and its `with` keys match its signature. A coder uses an
 allowed (segment, coder) combination, and its steps and batch settings fit that combination;
@@ -15,12 +15,8 @@ import yaml
 from .. import steps  # noqa: F401 - registers the step library
 from ..utils.constants import (
     ALLOWED_PIPELINES_DIR,
-    DETECT_CLINICIAN_QUEUE,
-    DETECT_CLINICIAN_STEP,
     LINE_COMPARISON_MODES,
-    MODEL_KINDS,
     PIPELINE_FILE,
-    QUEUED_STEP_CONDITIONS,
 )
 from ..utils.errors import ConfigError
 from .allowed_pipelines import AllowedPipeline, load_allowed_pipelines
@@ -28,7 +24,6 @@ from .runner import STEPS, Entry, Parallel, Repeat, StepCall
 from .state import fresh_run_slots
 
 LineComparison = Literal[*LINE_COMPARISON_MODES]
-QueueCondition = Literal[*QUEUED_STEP_CONDITIONS]
 
 
 @dataclass(frozen=True)
@@ -38,17 +33,9 @@ class ResolvedAllowedPipeline:
     match: AllowedPipeline
 
 
-@dataclass(frozen=True)
-class QueuedStep:
-    """A runner entry scheduled by a caller when its condition matches."""
-
-    call: StepCall
-    when: QueueCondition
-
-
 @dataclass
 class Pipeline:
-    """The validated sequence of runner entries and settings for one evaluation."""
+    """The validated sequence of runner entries and settings for one pipeline."""
     entries: list[Entry]
     protocol: str | None = None
     output_schema: str | None = None
@@ -57,7 +44,6 @@ class Pipeline:
     allowed_pipeline: "ResolvedAllowedPipeline | None" = None  # None when the pipeline has no coder
     n_runs: int | None = None  # when set, the evaluation fixes the number of runs
     line_comparison: LineComparison = "none"
-    queued_steps: dict[str, QueuedStep] = field(default_factory=dict)
 
 
 def _step_call(raw: dict) -> StepCall:
@@ -75,39 +61,6 @@ def _step_call(raw: dict) -> StepCall:
         if type(show) is not int or not 1 <= show <= keep:
             raise ConfigError(f"step {name!r}: `show` must be an integer from 1 to keep ({keep})")
     return StepCall(STEPS[name], with_, raw.get("stage"))
-
-
-def validate_detection_settings(settings: dict) -> None:
-    """Require an explicit model and a supported kind for the detection step."""
-    model = settings.get("model")
-    if not isinstance(model, str) or not model.strip():
-        raise ConfigError(f"step {DETECT_CLINICIAN_STEP!r}: model must be a non-empty string")
-    if settings.get("model_kind") not in MODEL_KINDS:
-        raise ConfigError(
-            f"step {DETECT_CLINICIAN_STEP!r}: model_kind must be one of {MODEL_KINDS}"
-        )
-
-
-def _queued_steps(raw: object) -> dict[str, QueuedStep]:
-    """Resolve named queue entries and validate their scheduling options."""
-    if not isinstance(raw, dict):
-        raise ConfigError("pipeline queued_steps must be a mapping")
-    queued = {}
-    for name, spec in raw.items():
-        if name != DETECT_CLINICIAN_QUEUE:
-            raise ConfigError(f"unknown queued step {name!r}")
-        if not isinstance(spec, dict) or spec.get("use") != DETECT_CLINICIAN_STEP:
-            raise ConfigError(f"queued step {name!r} must use {DETECT_CLINICIAN_STEP!r}")
-        unknown = set(spec) - {"use", "when", "with"}
-        if unknown:
-            raise ConfigError(f"queued step {name!r} has unknown fields {unknown!r}")
-        when = spec.get("when", "always")
-        if when not in QUEUED_STEP_CONDITIONS:
-            raise ConfigError(f"queued step {name!r}: when must be one of {QUEUED_STEP_CONDITIONS}")
-        call = _step_call(spec)
-        validate_detection_settings(call.with_)
-        queued[name] = QueuedStep(call=call, when=when)
-    return queued
 
 
 def _entries(raw_entries: list, folder: Path | None = None) -> list[Entry]:
@@ -223,8 +176,6 @@ def _resolve_allowed_pipeline(
     _check_needs(entries, (coder, SEGMENT_SLOTS[segment]))
     if part_mode:
         _require_all_runs(entries, coder)
-    if coder.step.check_with is not None:
-        coder.step.check_with(coder.with_, part_mode=part_mode)
     return ResolvedAllowedPipeline(match)
 
 
@@ -234,29 +185,27 @@ def _segment_steps() -> str:
 
 
 def load_pipeline(folder: Path, allowed_pipelines_dir: Path = ALLOWED_PIPELINES_DIR) -> Pipeline:
-    """Load the evaluation's `pipeline.yaml` and validate its step wiring."""
+    """Load the configuration folder's `pipeline.yaml` and validate its step wiring."""
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
     entries = _entries(raw["steps"], folder)
-    if any(c.step.name == DETECT_CLINICIAN_STEP for c in calls_of(entries)):
-        raise ConfigError(f"step {DETECT_CLINICIAN_STEP!r} belongs in queued_steps")
-    queued_steps = _queued_steps(raw.get("queued_steps", {}))
-    protocol = raw.get("protocol")
-    if queued_steps and not protocol:
-        raise ConfigError("clinician detection requires a protocol")
     n_runs = raw.get("n_runs")
     if n_runs is not None and (type(n_runs) is not int or n_runs < 1):
         raise ConfigError("pipeline n_runs must be a positive integer")
     line_comparison = raw.get("line_comparison", "none")
     if line_comparison not in LINE_COMPARISON_MODES:
         raise ConfigError(f"pipeline line_comparison must be one of {LINE_COMPARISON_MODES}")
+    allowed = _resolve_allowed_pipeline(entries, allowed_pipelines_dir)
+    part_mode = allowed is not None and allowed.match.segment == "parts"
+    for call in calls_of(entries):
+        if call.step.check_with is not None:
+            call.step.check_with(call.with_, part_mode=part_mode)
     return Pipeline(
         entries=entries,
-        protocol=protocol,
+        protocol=raw.get("protocol"),
         output_schema=raw.get("output_schema"),
         output_retry=raw.get("output_retry", 0),
         raw=raw,
-        allowed_pipeline=_resolve_allowed_pipeline(entries, allowed_pipelines_dir),
+        allowed_pipeline=allowed,
         n_runs=n_runs,
         line_comparison=line_comparison,
-        queued_steps=queued_steps,
     )

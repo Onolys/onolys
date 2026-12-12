@@ -22,6 +22,7 @@ from onolys_api.external.gcs.blobs import drop, pack
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.log import log_context
 from onolys_engine import (
+    CLINICIAN_DETECTION_PIPELINE,
     ConfigError,
     Engine,
     EngineError,
@@ -36,7 +37,6 @@ from onolys_engine import (
     is_transient,
     make_client,
 )
-from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_eval_backend.constants import (
@@ -210,9 +210,10 @@ class CellWorker:
             emit(logger, "cell_started", **fields, attempt=cell.attempt)
             try:
                 is_detection = cell.engine == DETECT_ENGINE
-                engine = self.engine_loader(DEFAULT_EVALUATION if is_detection else cell.engine)
+                pipeline = CLINICIAN_DETECTION_PIPELINE if is_detection else cell.engine
+                engine = self.engine_loader(pipeline)
                 if is_detection and not engine.should_detect_clinician(None):
-                    raise ConfigError(f"evaluation {DEFAULT_EVALUATION!r} has no detection step")
+                    raise ConfigError(f"pipeline {pipeline!r} has no detection step")
                 session = await asyncio.to_thread(repo.get_session, cell.sid)
                 if session is None:
                     raise ValueError("Eval session not found")

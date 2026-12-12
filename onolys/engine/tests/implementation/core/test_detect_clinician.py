@@ -6,6 +6,7 @@ from helpers.litellm_capture import client as lite_client
 from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import (
+    CLINICIAN_DETECTION_PIPELINE,
     ConfigError,
     Engine,
     FixtureClient,
@@ -14,6 +15,7 @@ from onolys_engine import (
     MetricsCollector,
     fixture_client,
 )
+from onolys_engine.implementation.core.runner import step
 from onolys_engine.implementation.core.transcript_v1 import TranscriptTurn
 from onolys_engine.implementation.llm import DecisionRequest, LLMRequest
 from onolys_engine.implementation.utils.constants import MITI_EVALUATION
@@ -35,22 +37,28 @@ def engine(tmp_path) -> Engine:
     return from_pipeline(tmp_path, model="cheap", model_kind="chat", when="always")
 
 
-def from_pipeline(folder, **settings) -> Engine:
-    raw = {"protocol": "miti-4.2.1", "steps": []}
+def from_pipeline(folder, *, preceding_steps=(), **settings) -> Engine:
+    steps = list(preceding_steps)
     if settings:
-        condition = settings.pop("when", "clinician_unknown")
-        raw["queued_steps"] = {
-            "detect-clinician": {
-                "use": "prepare.detect_clinician", "when": condition, "with": settings,
-            },
-        }
-    (folder / "pipeline.yaml").write_text(yaml.safe_dump(raw))
+        engine = Engine.load(CLINICIAN_DETECTION_PIPELINE)
+        source = engine.folder / "detect_clinician.md"
+        (folder / source.name).write_bytes(source.read_bytes())
+        steps.append({
+            "use": "prepare.detect_clinician",
+            "with": {"when": "clinician_unknown", "prompt": source.name, **settings},
+        })
+    (folder / "pipeline.yaml").write_text(yaml.safe_dump({"steps": steps}))
     return Engine.load(folder)
 
 
-async def test_bundled_pipeline_declares_the_jev_route_and_when_to_enqueue():
-    engine = Engine.load(MITI_EVALUATION)
-    client = fixture_client(MITI_EVALUATION)
+async def test_bundled_pipeline_declares_the_jev_route_and_missing_role_policy():
+    engine = Engine.load(CLINICIAN_DETECTION_PIPELINE)
+    assert engine.folder.name == CLINICIAN_DETECTION_PIPELINE
+    assert CLINICIAN_DETECTION_PIPELINE not in Engine.evaluations()
+    assert not Engine.load(MITI_EVALUATION).should_detect_clinician(None)
+    with pytest.raises(ConfigError, match="has no protocol"):
+        engine.protocol()
+    client = fixture_client(CLINICIAN_DETECTION_PIPELINE)
     assert engine.clinician_detection_model == "typesafe/jev-1.14.0"
     assert engine.should_detect_clinician(None)
     assert not engine.should_detect_clinician("S1")
@@ -62,7 +70,7 @@ async def test_bundled_pipeline_declares_the_jev_route_and_when_to_enqueue():
 
 
 async def test_classifier_failure_does_not_try_another_model():
-    engine = Engine.load(MITI_EVALUATION)
+    engine = Engine.load(CLINICIAN_DETECTION_PIPELINE)
     client = FixtureClient(error=LLMBadOutput("invalid classifier answer"))
     with pytest.raises(LLMBadOutput):
         await engine.detect_clinician([turn(1, "S1"), turn(2, "S2")], llm=client)
@@ -92,9 +100,24 @@ async def test_removed_step_refuses_even_an_explicit_model_override(tmp_path):
         ({"model": "cheap", "model_kind": "chat", "when": "typo"}, "when"),
     ],
 )
-def test_invalid_queued_step_fails_at_pipeline_load(tmp_path, options, message):
+def test_invalid_detector_step_fails_at_pipeline_load(tmp_path, options, message):
     with pytest.raises(ConfigError, match=message):
         from_pipeline(tmp_path, **options)
+
+
+async def test_detection_runs_the_configured_pipeline_before_contacting_model(tmp_path):
+    @step("detection_test.reject_input")
+    def reject_input(state):
+        raise InputError("rejected by preceding step")
+
+    engine = from_pipeline(
+        tmp_path, preceding_steps=[{"use": "detection_test.reject_input"}],
+        model="cheap", model_kind="chat",
+    )
+    client = scripted()
+    with pytest.raises(InputError, match="rejected by preceding step"):
+        await engine.detect_clinician([turn(1, "S1"), turn(2, "S2")], llm=client)
+    assert client.received == []
 
 
 def lines(client: FixtureClient) -> list[str]:
@@ -198,15 +221,15 @@ async def test_anthropic_chat_adapter_rejects_an_invalid_role(engine):
 
 async def test_stub_client_picks_first_speaker_unless_hinted(engine):
     turns = [turn(1, "S1"), turn(2, "S2")]
-    ok = await engine.detect_clinician(turns, llm=fixture_client(MITI_EVALUATION))
-    other = await engine.detect_clinician(turns, llm=fixture_client(MITI_EVALUATION, "client"))
+    ok = await engine.detect_clinician(turns, llm=fixture_client(CLINICIAN_DETECTION_PIPELINE))
+    other = await engine.detect_clinician(turns, llm=fixture_client(CLINICIAN_DETECTION_PIPELINE, "client"))
     assert (ok.speaker, other.speaker) == ("S1", "S2")
     assert ok.probabilities is None and other.probabilities is None
 
 
 async def test_classifier_uses_the_same_dialogue_without_the_chat_output_instructions(engine):
     turns = [turn(1, "RealClinician", "would you like to talk?"), turn(2, "RealClient", "yes")]
-    chat, classifier = fixture_client(MITI_EVALUATION), fixture_client(MITI_EVALUATION, "client")
+    chat, classifier = fixture_client(CLINICIAN_DETECTION_PIPELINE), fixture_client(CLINICIAN_DETECTION_PIPELINE, "client")
     await engine.detect_clinician(turns, llm=chat)
     metrics = MetricsCollector()
     detection = await engine.detect_clinician(

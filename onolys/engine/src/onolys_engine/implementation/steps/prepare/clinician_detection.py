@@ -2,12 +2,16 @@
 
 from typing import Literal
 
-from ...core.clinician import ClinicianDetection, ClinicianDetectionResponse, detection_speakers
+from ...core.clinician_detection import (
+    ClinicianDetection,
+    ClinicianDetectionResponse,
+    detection_speakers,
+)
 from ...core.runner import step
 from ...core.state import State
 from ...llm import DecisionQuestion, DecisionRequest, Message, send_json
 from ...utils.constants import (
-    DETECT_CLINICIAN_PROMPT,
+    CLINICIAN_DETECTION_CONDITIONS,
     DETECT_CLINICIAN_QUESTION,
     DETECT_CLINICIAN_STEP,
     DETECT_CLINICIAN_TURN_CHARS,
@@ -15,14 +19,43 @@ from ...utils.constants import (
     DETECT_CLINICIAN_UNIT,
     MODEL_KINDS,
 )
-from ..common.prompt import output_format, render
+from ...utils.errors import ConfigError
+from ..common.prompt import output_format, read_prompt, render
 
 
-@step(DETECT_CLINICIAN_STEP, writes={"clinician_detection"})
+def _check_route(model: str, model_kind: str) -> None:
+    """Reject an empty model or a model kind the detector cannot call."""
+    if not isinstance(model, str) or not model.strip():
+        raise ConfigError(f"step {DETECT_CLINICIAN_STEP!r}: model must be a non-empty string")
+    if model_kind not in MODEL_KINDS:
+        raise ConfigError(
+            f"step {DETECT_CLINICIAN_STEP!r}: model_kind must be one of {MODEL_KINDS}"
+        )
+
+
+def _check_with(settings: dict, *, part_mode: bool) -> None:
+    """Validate the configured route and role policy while loading this step."""
+    _check_route(settings["model"], settings["model_kind"])
+    if settings["when"] not in CLINICIAN_DETECTION_CONDITIONS:
+        raise ConfigError(
+            f"step {DETECT_CLINICIAN_STEP!r}: when must be one of {CLINICIAN_DETECTION_CONDITIONS}"
+        )
+
+
+@step(DETECT_CLINICIAN_STEP, writes={"clinician_detection"}, check_with=_check_with)
 async def detect_clinician(
-    state: State, *, model: str, model_kind: Literal[*MODEL_KINDS],
+    state: State, *, model: str, model_kind: Literal[*MODEL_KINDS], prompt: str,
+    when: Literal[*CLINICIAN_DETECTION_CONDITIONS],
 ) -> State:
-    """Ask the configured model about speaker A and map its answer back to a real label."""
+    """Ask the model about speaker A and map its answer back to a real label.
+
+    The caller uses `when` to decide whether the speaker assignment needs detection.
+    """
+    if state.request.model is not None:
+        model = state.request.model
+    if state.ctx.clinician_detection_model_kind is not None:
+        model_kind = state.ctx.clinician_detection_model_kind
+    _check_route(model, model_kind)
     turns = state.transcript.turns
     pair = set(detection_speakers(turns))
     window = [t for t in turns if t.speaker in pair][:DETECT_CLINICIAN_TURNS]
@@ -34,7 +67,7 @@ async def detect_clinician(
         f"{letters[t.speaker]}: " + " ".join(t.text.split())[:DETECT_CLINICIAN_TURN_CHARS]
         for t in window
     )
-    instructions = state.ctx.protocol.data["instructions"][DETECT_CLINICIAN_PROMPT]
+    instructions = read_prompt(state.ctx, prompt)
     probabilities = None
     if model_kind == "classifier":
         question = DecisionQuestion(

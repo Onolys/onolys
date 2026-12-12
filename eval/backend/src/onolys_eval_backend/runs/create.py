@@ -5,8 +5,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import ConfigError, Engine, InputError
-from onolys_eval.constants import DEFAULT_EVALUATION
+from onolys_engine import CLINICIAN_DETECTION_PIPELINE, ConfigError, Engine, InputError
 from pydantic import TypeAdapter
 
 from onolys_eval_backend.constants import (
@@ -201,9 +200,10 @@ def create_run(services, config, body, created_by, owner_uid):
     n_requested = len(ref.session_ids or [ref.upload_id])
     plan_units([{"session_id": str(i)} for i in range(n_requested)], engines, combos, body.repeats)
 
-    # Detection uses the declared step in the default evaluation with the selected model.
-    loaded_engines = {name: Engine.load(DEFAULT_EVALUATION if detection else name)
-                      for name in engines}
+    loaded_engines = {
+        name: Engine.load(CLINICIAN_DETECTION_PIPELINE if detection else name)
+        for name in engines
+    }
     model_kinds = {model_id: models[model_id].kind for model_id in body.selection.models}
     for name, engine in loaded_engines.items():
         for model_id, model_kind in model_kinds.items():
@@ -234,7 +234,7 @@ def create_run(services, config, body, created_by, owner_uid):
 
     docs = {}
     for name, engine in loaded_engines.items():
-        protocol_version = str(engine.protocol().version)
+        protocol_version = None if detection else str(engine.protocol().version)
         for combo, snapshot in zip(combos, snapshots, strict=True):
             rid = uuid4().hex if docs else launch_id
             docs[rid] = _run_doc(
@@ -288,7 +288,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     ref = InputRef.model_validate(saved["input"])
     name = saved["engine"]
     detection = task_of_engine(name) == DETECTION_TASK
-    engine = Engine.load(DEFAULT_EVALUATION if detection else name)
+    engine = Engine.load(CLINICIAN_DETECTION_PIPELINE if detection else name)
     combo = saved["combo"]
     model_id = combo["model"]
     if not isinstance(model_id, str) or not model_id:
@@ -303,7 +303,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     snapshot = RouteSnapshot.model_validate(saved["route_snapshot"])
     provenance = {
         **_provenance(config.git_sha),
-        "protocol_version": str(engine.protocol().version),
+        "protocol_version": None if detection else str(engine.protocol().version),
     }
     settings = dict(saved)
     if body is not None:

@@ -4,11 +4,6 @@
 protocol: miti-4.2.1
 output_schema: ../../shared/schemas/report.schema.json
 line_comparison: with_reasons
-queued_steps:
-  detect-clinician:
-    use: prepare.detect_clinician
-    when: clinician_unknown
-    with: {model: typesafe/jev-1.14.0, model_kind: classifier}
 steps:
   - {use: prepare.mark_roles, stage: code}
   - use: prepare.select_span
