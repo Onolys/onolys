@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown } from 'lucide-react';
 import { Badge, Button, NOTE, Checkbox, formatDate, Input, RadioGroup, RadioGroupItem, Select, SlowStartNotice, Textarea } from '@ds';
 import { sourceFields, originalMedia } from '../sourceMedia';
 import { DuplicateRunsError, type CodedSpan, type Dataset, type DatasetError, type DatasetMetadata, type DuplicateRun, type EvalApi, type Mode, type Options, type RunInput, type Selection, type Upload, type UploadInput } from '../api';
@@ -261,9 +262,18 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       <fieldset disabled={busy}><legend>Input</legend>
         <RadioGroup className="choice-row" aria-label="Input source" value={mode} onValueChange={value => changeMode(value as Mode)}>{(['dataset', 'upload'] as const).map(value => <label key={value}><RadioGroupItem value={value} />{value === 'dataset' ? 'Dataset' : 'Upload'}</label>)}</RadioGroup>
         {mode === 'dataset' ? <>
-          <div className="flex flex-wrap items-end gap-2">
-            <label>Choose dataset<Select value={datasetId} onChange={event => { setPickedDatasetId(event.target.value); setDataset(undefined); setSessionLimit(undefined); setError(''); }}><option value="" disabled>{datasets.length > 0 && !availableDatasets.length ? 'No datasets for this task' : 'Select a dataset'}</option>{availableDatasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}</Select></label>
-            <Button size="sm" type="button" variant="outline" ref={previewButton} disabled={!selectedDataset} onClick={() => setPreviewOpen(true)}>Preview dataset</Button>
+          <div className="dataset-picker grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <label className="my-0 min-w-0">
+              Choose dataset
+              <span className="relative min-w-0">
+                <Select className="w-full appearance-none truncate pe-10 forced-colors:appearance-auto" value={datasetId} onChange={event => { setPickedDatasetId(event.target.value); setDataset(undefined); setSessionLimit(undefined); setError(''); }}>
+                  <option value="" disabled>{datasets.length > 0 && !availableDatasets.length ? 'No datasets for this task' : 'Select a dataset'}</option>
+                  {availableDatasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}
+                </Select>
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 forced-colors:hidden" />
+              </span>
+            </label>
+            <Button type="button" variant="outline" ref={previewButton} disabled={!selectedDataset} onClick={() => setPreviewOpen(true)}>Preview dataset</Button>
           </div>
           {selectedDataset && <dl className="dataset-source" data-testid="dataset-source">{sourceFields(selectedDataset).map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
           {datasetReady && totalSessions > 0 && <label className="session-limit">Sessions to run: {shownLimit} of {totalSessions}<input type="range" style={{ '--range-fill': `${totalSessions <= 1 ? 100 : (shownLimit - 1) / (totalSessions - 1) * 100}%` } as CSSProperties} min={1} max={totalSessions} step={1} value={shownLimit} aria-valuetext={`${shownLimit} of ${totalSessions} sessions`} onChange={event => setSessionLimit(Number(event.target.value))} /></label>}

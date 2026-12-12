@@ -114,6 +114,15 @@ def test_cli_fetch_uses_manifest_and_selected_cache(tmp_path, monkeypatch, capsy
     assert "casaa-miti421-video2013" in capsys.readouterr().out
 
 
+def test_casaa_practice_fetches_mp3s_alongside_transcript_pdfs(tmp_path, monkeypatch):
+    monkeypatch.setattr("onolys_eval.fetch.urlopen", lambda *a, **k: io.BytesIO(b"synthetic"))
+    assert cli.main(["fetch", "casaa-miti-practice", "--cache", str(tmp_path)]) == 0
+    raw = tmp_path / "casaa-miti-practice/raw"
+    assert len(list(raw.glob("*/audio.mp3"))) == 11
+    assert (raw / "emmys-first-encounter/uncoded.pdf").is_file()
+    assert not (raw / "emmys-first-encounter/audio.mp3").exists()
+
+
 def test_default_cache_and_unknown_dataset(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     assert default_cache() == Path.home() / ".cache/onolys-eval"

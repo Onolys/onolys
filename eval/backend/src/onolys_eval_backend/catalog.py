@@ -411,8 +411,8 @@ def dataset_detail(request: Request, dataset_id: str) -> DatasetDetail:
 
 def _transcript_preview(
     bucket: BlobStore, manifest: PublishedManifest, objects: set[str],
-) -> PreviewTranscript | None:
-    """Choose one transcript, favoring human-coded lines, and take an excerpt around a code."""
+) -> tuple[str | None, PreviewTranscript | None]:
+    """Choose a transcript excerpt and keep its session ID to pair it with the recording."""
     prefix = f"{DATASETS_PREFIX}{manifest.dataset_id}/"
     hashes = dataset_gold_hashes(bucket, manifest, objects)
     candidates = [
@@ -420,7 +420,7 @@ def _transcript_preview(
         if f"{prefix}{session.session_id}/{DATASET_TRANSCRIPT}" in objects
     ]
     if not candidates:
-        return None
+        return None, None
     indexed = manifest.session_inputs
     session = max(candidates, key=lambda candidate: (
         indexed is not None and indexed[candidate.session_id].has_line_labels,
@@ -442,7 +442,7 @@ def _transcript_preview(
         (index for index, turn in enumerate(transcript.turns) if labels.get(turn.id)), 0
     )
     start = min(max(0, first_label - 2), max(0, len(transcript.turns) - DATASET_PREVIEW_TURNS))
-    return PreviewTranscript(title=session.title, turns=[
+    excerpt = PreviewTranscript(title=session.title, turns=[
         PreviewTurn(
             id=turn.id, speaker=turn.speaker, role=turn.role,
             text=turn.text[:DATASET_PREVIEW_TURN_CHARS],
@@ -450,6 +450,7 @@ def _transcript_preview(
         )
         for turn in transcript.turns[start:start + DATASET_PREVIEW_TURNS]
     ])
+    return session.session_id, excerpt
 
 
 @router.get("/datasets/{dataset_id}/preview", response_model=DatasetPreview)
@@ -461,17 +462,23 @@ def dataset_preview(request: Request, dataset_id: str) -> DatasetPreview:
         manifest = read_dataset(bucket, dataset_id)
         prefix = f"{DATASETS_PREFIX}{dataset_id}/"
         objects = set(bucket.list_keys(prefix))
-        recording = None
+        transcript_session_id, transcript = _transcript_preview(bucket, manifest, objects)
+        recordings = []
         for session in manifest.sessions:
             key = f"{prefix}{session.session_id}/{DATASET_AUDIO}"
-            if session.audio_url and key in objects:
-                recording = PreviewRecording(
-                    title=session.title, url=bucket.signed_read_url(key, SIGNED_URL_TTL_S),
-                )
-                break
-        return DatasetPreview(
-            recording=recording, transcript=_transcript_preview(bucket, manifest, objects),
+            media = session.source_media or manifest.source_media
+            if key in objects and (session.audio_url or "audio" in media):
+                recordings.append((session, key))
+        selected = max(
+            recordings, key=lambda item: item[0].session_id == transcript_session_id, default=None,
         )
+        recording = None
+        if selected:
+            session, key = selected
+            recording = PreviewRecording(
+                title=session.title, url=bucket.signed_read_url(key, SIGNED_URL_TTL_S),
+            )
+        return DatasetPreview(recording=recording, transcript=transcript)
     except BlobNotFoundError:
         error(ErrorCode.NOT_FOUND, detail="requested dataset preview asset is unavailable")
     except Exception as exc:

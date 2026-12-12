@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { RefObject } from 'react';
-import { Badge, Button, NOTE } from '@ds';
-import { CODE_META } from '../../../../onolys/web/src/features/report/codeMeta';
+import { Button, NOTE } from '@ds';
 import type { DatasetMetadata, EvalApi } from '../api';
 import { apiKey } from '../queries';
 import { AppDialog } from '../ui/AppDialog';
@@ -50,17 +49,11 @@ function DatasetPreviewContent({ api, datasetId }: { api: EvalApi; datasetId: st
       <h3 className="font-semibold">Transcript excerpt</h3>
       {transcript?.turns.length ? <>
         <p className={NOTE}>{transcript.title}</p>
-        {transcript.turns.every(turn => turn.codes === null) && <p className={NOTE}>No human behavior codes for these turns.</p>}
-        <ul className="space-y-2">
-          {transcript.turns.map(turn => <li key={turn.id} className="break-words rounded-md border p-3">
-            <p className="text-sm font-semibold">{turn.speaker}{turn.role && <span className={NOTE}> · {turn.role}</span>}</p>
-            <p className="whitespace-pre-wrap">{turn.text}{turn.truncated && '…'}</p>
-            {turn.codes?.length === 0 && <p className={NOTE}>No behavior code</p>}
-            {!!turn.codes?.length && <div className="mt-2 flex flex-wrap gap-1" aria-label="Human behavior codes">
-              {turn.codes.map(code => <Badge key={code} variant="secondary">{CODE_META[code]?.label ?? code}</Badge>)}
-            </div>}
+        <ol className="m-0 list-none space-y-1 p-0">
+          {transcript.turns.map(turn => <li key={turn.id} className="whitespace-pre-wrap wrap-anywhere">
+            <strong>{turn.role === 'clinician' ? 'P' : turn.role === 'client' ? 'C' : turn.speaker}:</strong>{' '}{turn.text}{turn.truncated && '…'}
           </li>)}
-        </ul>
+        </ol>
       </> : <p className={NOTE}>No transcript excerpt is available.</p>}
     </section>
   </div>;
