@@ -19,7 +19,23 @@ from scripts.ci.hosting_release import (
 )
 
 
-class EvalWorkflowCheckoutTests(unittest.TestCase):
+class EvalWorkflowTests(unittest.TestCase):
+    def test_preview_artifact_uses_the_required_result_despite_skipped_optional_jobs(self):
+        workflow = Path(__file__).resolve().parents[3] / ".github/workflows/eval-ci.yml"
+        artifact = workflow.read_text().split("\n  eval-preview-artifact:\n", 1)[1]
+        condition = artifact.split("    if: >-\n", 1)[1].split("\n    runs-on:", 1)[0]
+        clauses = " ".join(condition.split()).split(" && ")
+
+        self.assertCountEqual(clauses, [
+            "!cancelled()",
+            "needs.changes.result == 'success'",
+            "needs.eval-required.result == 'success'",
+            "github.event_name == 'pull_request'",
+            "github.event.pull_request.base.ref == 'main'",
+            "github.event.pull_request.head.repo.id == github.event.repository.id",
+            "needs.changes.outputs.eval-preview == 'true'",
+        ])
+
     def test_sparse_preflight_and_full_release_checkout_use_separate_paths(self):
         workflow = Path(__file__).resolve().parents[3] / ".github/workflows/eval-deploy.yml"
         build = workflow.read_text().split("\n  build:\n", 1)[1].split("\n  deploy-worker:\n", 1)[0]

@@ -282,7 +282,11 @@ jobs:
 
   eval-preview-artifact:
     needs: [changes, eval-required]
+    # Optional jobs may skip, so use the required gate's result instead of implicit success().
     if: >-
+      !cancelled() &&
+      needs.changes.result == 'success' &&
+      needs.eval-required.result == 'success' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.id == github.event.repository.id &&
