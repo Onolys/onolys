@@ -1,4 +1,4 @@
-"""Product detection uses the exact clinician model declared by its standalone pipeline."""
+"""Product detection uses the exact clinician model declared by the MITI pipeline."""
 
 from time import monotonic
 
@@ -6,12 +6,7 @@ import pytest
 from helpers.config import CONFIG_ROOT
 from onolys_engine import ConfigError, TranscriptTurn
 
-from onolys_api.pipeline.engine import (
-    clinician_detection_engine,
-    detect_clinician,
-    detection_llm,
-    miti_engine,
-)
+from onolys_api.pipeline.engine import detect_clinician, detection_llm, miti_engine
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.utils.config import Settings
 
@@ -32,9 +27,10 @@ def settings_for(monkeypatch, env: str, *, key: str = "", adapters: str = "real"
     return Settings(env=env, adapters=adapters, routes_file=routes_file)
 
 
-def test_product_uses_separate_detection_and_scoring_pipelines():
-    assert clinician_detection_engine().should_detect_clinician(None)
-    assert miti_engine().clinician_detection_model is None
+def test_miti_declares_detection_for_a_missing_clinician_assignment():
+    engine = miti_engine()
+    assert engine.should_detect_clinician(None)
+    assert not engine.should_detect_clinician("S1")
 
 
 @pytest.mark.parametrize("env", ("local", "staging", "prod"))
@@ -85,7 +81,7 @@ def test_broken_scoring_preset_cannot_override_the_detector(monkeypatch):
     monkeypatch.setenv("DEFAULT_PRESET", "test-broken-llm")
     settings = settings_for(monkeypatch, "staging", key="synthetic-worker-key")
     (model,) = detection_llm(settings, None).routes
-    assert model == clinician_detection_engine().clinician_detection_model
+    assert model == miti_engine().clinician_detection_model
     scoring_preset = next(
         preset for preset in PresetResolver(settings).presets() if preset.name == "test-broken-llm"
     )

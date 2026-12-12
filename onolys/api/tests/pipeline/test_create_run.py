@@ -6,7 +6,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from onolys_engine import CLINICIAN_DETECTION_PIPELINE, fixture_client
+from onolys_engine import fixture_client
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.doc import utcnow
@@ -32,7 +32,7 @@ def test_first_run_doc_has_no_eval_key(repo):  # no `eval: null` on prod runs
     set_flags(repo, uid, sid, rating_submitted=True, change_goal="g", **{"steps.detect-clinician": {"status": "running", "attempts": 1}})
     queue = RecordingQueue()
     handler = make_detect_clinician_handler(
-        lambda _session: fixture_client(CLINICIAN_DETECTION_PIPELINE), code_version=mk_settings().git_sha,
+        lambda _session: fixture_client("miti"), code_version=mk_settings().git_sha,
     )
     handler(TaskContext(
         TaskPayload(kind="detect-clinician", uid=uid, sid=sid, request_id="direct-request"),

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from onolys_engine import CLINICIAN_DETECTION_PIPELINE, Transcript, fixture_client
+from onolys_engine import Transcript, fixture_client
 
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.external.stt.providers import FixtureStt, uri_hash
@@ -22,6 +22,7 @@ from onolys_api.tasks.handlers import HANDLER_SPECS, task_name
 from onolys_api.tasks.runner import TaskRunner
 from onolys_api.transcription.transcribe import make_transcribe_handler
 from onolys_api.utils.config import Settings
+from onolys_api.utils.constants import MITI_EVALUATION
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.errors import AdapterError
 from onolys_api.utils.paths import canonical_key
@@ -89,7 +90,7 @@ class CountingLLM:
     runs first (e.g. to cancel the session mid-detection)."""
 
     def __init__(self, fail: BaseException | None = None, on_call=None) -> None:
-        self.inner = fixture_client(CLINICIAN_DETECTION_PIPELINE, "ok")
+        self.inner = fixture_client(MITI_EVALUATION, "ok")
         self.calls = 0
         self.fail = fail
         self.on_call = on_call

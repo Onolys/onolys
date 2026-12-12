@@ -1,4 +1,4 @@
-"""Bind product requests to the scoring and clinician detection pipelines."""
+"""Load MITI and run it through the same typed request for every provider mode."""
 
 import time
 from collections.abc import Callable
@@ -6,7 +6,6 @@ from functools import cache
 from typing import Any, Protocol
 
 from onolys_engine import (
-    CLINICIAN_DETECTION_PIPELINE,
     CodedSpan,
     ConfigError,
     Engine,
@@ -75,12 +74,6 @@ def miti_engine() -> Engine:
     return Engine.load(MITI_EVALUATION)
 
 
-@cache
-def clinician_detection_engine() -> Engine:
-    """Load the standalone clinician detection pipeline once."""
-    return Engine.load(CLINICIAN_DETECTION_PIPELINE)
-
-
 def coded_input_error(transcript: Transcript, span: CodedSpan | None) -> ErrorCode | None:
     """Get the public failure code before reserving a run or calling a model."""
     try:
@@ -113,7 +106,7 @@ async def detect_clinician(
     `PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED)`."""
     metrics = MetricsCollector()
     try:
-        detection = await clinician_detection_engine().detect_clinician(
+        detection = await miti_engine().detect_clinician(
             turns, llm=llm, metrics=metrics, deadline=deadline
         )
     except (LLMError, InputError) as exc:
@@ -131,12 +124,12 @@ def _llm_from_preset(preset: str | None) -> Any:
 
 
 def detection_llm(settings: Settings, title: str | None) -> Any:
-    """Bind transport for the model declared by the clinician detection pipeline."""
-    model = clinician_detection_engine().clinician_detection_model
+    """Bind transport for the detector declared by the MITI pipeline."""
+    model = miti_engine().clinician_detection_model
     if model is None:
-        raise ConfigError("the clinician detection pipeline has no detection step")
+        raise ConfigError("the MITI pipeline has no clinician detector")
     if settings.adapters == "stub":
-        return fixture_client(CLINICIAN_DETECTION_PIPELINE, stub_hint(title))
+        return fixture_client(MITI_EVALUATION, stub_hint(title))
     return make_model_client(
         model, models_path=provider_config_path(MODEL_CATALOG_FILE, settings.routes_file),
     )

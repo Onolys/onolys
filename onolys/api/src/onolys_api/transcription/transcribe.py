@@ -37,7 +37,7 @@ from onolys_api.external.gcs.blobs import BlobStore
 from onolys_api.external.stt.chain import SttEnqueueError, SttJob, SttPollChain
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams
-from onolys_api.pipeline.engine import clinician_detection_engine
+from onolys_api.pipeline.engine import miti_engine
 from onolys_api.pipeline.reservations import dispatch_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.lifecycle import ensure_active, transition_session
@@ -301,11 +301,11 @@ def make_transcribe_handler(
             raise PermanentError(code)
         ensure_active(ctx.db, blobs, uid, sid)
         clinician = inferred_clinician_speaker(transcript)
-        detect = clinician_detection_engine().should_detect_clinician(clinician)
+        detect = miti_engine().should_detect_clinician(clinician)
         if not detect and clinician is None:
             raise PermanentError(
                 ErrorCode.CLINICIAN_DETECTION_FAILED,
-                detail="clinician detection is disabled and no clinician was assigned",
+                detail="the MITI pipeline did not schedule detection and no clinician was assigned",
             )
         tdoc = sessions_docs.prepare_transcript(ctx.db, uid, sid, transcript, session.language)
 

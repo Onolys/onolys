@@ -2,7 +2,7 @@
 
 Audience: contributors and coding agents.
 
-Completing a recording upload requires a final change goal. The worker validates the audio and saves the transcript. If the standalone clinician detection pipeline calls for detection, the session enters `detecting` and the worker queues a separate task. The worker reserves the first scoring run and records the clinician in one transaction. With a complete role assignment, transcription reserves the run directly. A successful run ends in `report_ready`.
+Completing a recording upload requires a final change goal. The worker validates the audio and saves the transcript. If the evaluation calls for clinician detection, the session enters `detecting` and the worker queues a separate task. The worker reserves the first scoring run and records the clinician in one transaction. With a complete role assignment, transcription reserves the run directly. A successful run ends in `report_ready`.
 
 ```mermaid
 flowchart TD
