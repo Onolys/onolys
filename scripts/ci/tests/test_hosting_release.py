@@ -1,9 +1,12 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import stat
+import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
@@ -46,6 +49,34 @@ class EvalWorkflowTests(unittest.TestCase):
         self.assertIn("python3 -I hosting-preflight/scripts/ci/hosting_release.py preflight", preflight)
         self.assertNotIn("path: hosting-preflight", release)
         self.assertNotIn("sparse-checkout:", release)
+
+    def test_preview_publish_logs_only_a_bounded_error_when_firebase_fails(self):
+        workflow = Path(__file__).resolve().parents[3] / ".github/workflows/_deploy-preview.yml"
+        publish = workflow.read_text().split("      - id: deploy\n", 1)[1].split("      - name:", 1)[0]
+        script = textwrap.dedent(publish.split("        run: |\n", 1)[1])
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hosting = root / "hosting"
+            hosting.mkdir()
+            cli = root / "firebase-cli/node_modules/.bin/firebase"
+            cli.parent.mkdir(parents=True)
+            cli.write_text('#!/bin/sh\nprintf "%s" "$FIREBASE_TEST_OUTPUT"\nexit 1\n')
+            cli.chmod(0o700)
+            error = "Permission denied\n::warning:: ##[warning] see https://example.test/?token=private " + "x" * 420
+            for output, expected in (
+                (json.dumps({"error": error, "debug": "raw debug output"}), "Permission denied ::warning:: # #[warning] see [URL] " + "x" * 420),
+                ("invalid JSON", "Firebase CLI returned no error details"),
+            ):
+                with self.subTest(output=output[:30]):
+                    result = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", script], cwd=hosting, capture_output=True, text=True,
+                        env={**os.environ, "PREVIEW_PR": "235", "HOSTING_PROJECT": "onolys-eval",
+                             "RUNNER_TEMP": directory, "FIREBASE_TEST_OUTPUT": output},
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr, f"Firebase preview deployment failed: {expected[:400]}\n")
 
 
 class HostingArtifactTests(unittest.TestCase):
