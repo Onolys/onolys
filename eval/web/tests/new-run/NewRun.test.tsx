@@ -126,12 +126,35 @@ describe('new run', () => {
       'P: Does this work for you?', 'C: I think so.', 'Speaker 3: One more thing…',
     ]);
     expect(turns.map(turn => turn.querySelector('strong')?.textContent)).toEqual(['P:', 'C:', 'Speaker 3:']);
-    expect(dialog.querySelector('audio')?.getAttribute('src')).toBe('https://storage.googleapis.com/signed');
+    const audio = within(dialog).getByLabelText('Recording sample');
+    expect(audio.getAttribute('src')).toBe('https://storage.googleapis.com/signed');
+    fireEvent.error(audio);
+    expect(within(dialog).getByRole('alert').textContent).toContain('The recording could not be played.');
     expect(api.datasetPreview).toHaveBeenCalledExactlyOnceWith('sample', expect.any(AbortSignal));
     expect(api.start).not.toHaveBeenCalled();
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('explains transcript-only playback when the original dataset has video', async () => {
+    const api = makeApi();
+    const { datasets } = await api.datasets();
+    api.datasets.mockResolvedValue({
+      datasets: [{ ...datasets[0], source_page: 'https://example.org/dataset' }], errors: [],
+    });
+    api.datasetPreview.mockResolvedValue({
+      recording: null,
+      transcript: { title: 'Transcript sample', turns: [
+        { id: 't1', speaker: 'I', role: 'clinician', text: 'Example turn.', truncated: false, codes: null },
+      ] },
+    });
+    render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
+    await screen.findByRole('slider');
+    fireEvent.click(screen.getByRole('button', { name: 'Preview dataset' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Sample dataset' }));
+    expect(await dialog.findByText('Transcript-only preview. No recording is stored in Eval.')).toBeTruthy();
+    expect(dialog.getByRole('link', { name: 'Visit original dataset source' }).getAttribute('href')).toBe('https://example.org/dataset');
+    expect(dialog.getByText('Example turn.')).toBeTruthy();
   });
   it('shows the shared slow-start notice while choices stay loading', async () => {
     vi.useFakeTimers();
@@ -169,7 +192,7 @@ describe('new run', () => {
     expect(screen.getByText('Original')).toBeTruthy();
     expect(screen.getByText('Video + transcript')).toBeTruthy();
     expect(screen.getByText('MITI version')).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Sample dataset (Video + transcript)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Sample dataset (Original source: Video + transcript)' })).toBeTruthy();
   });
   it('Task toggle hides engines for clinician detection and launches a detection run', async () => {
     const { api } = await mount();
@@ -228,7 +251,7 @@ describe('new run', () => {
     render(<NewRun api={api} onLaunchCreated={vi.fn()} />);
     await screen.findByLabelText('Sessions to run: 3 of 3');
     expect((screen.getByLabelText('Choose dataset') as HTMLSelectElement).value).toBe('casaa-miti-practice');
-    expect(screen.getByRole('option', { name: 'CASAA MITI 4 coding-training practice sessions (role-plays) (Audio + transcript)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'CASAA MITI 4 coding-training practice sessions (role-plays) (Original source: Audio + transcript)' })).toBeTruthy();
     expect(api.dataset).toHaveBeenCalledWith('casaa-miti-practice');
     expect(api.dataset).not.toHaveBeenCalledWith('sample');
     fireEvent.click(start());

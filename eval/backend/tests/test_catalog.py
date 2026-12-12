@@ -491,7 +491,7 @@ def test_preview_requires_auth_and_joins_real_gold_by_turn_id(catalog_services, 
     bucket = catalog_services.datasets
     source = manifest()
     source["sessions"][0]["audio_url"] = "https://example.org/recording.mp3"
-    source["sessions"].append({**source["sessions"][0], "session_id": "two", "audio_url": None})
+    source["sessions"].append({**source["sessions"][0], "session_id": "two", "title": "Two", "audio_url": None})
     write_json(bucket, "datasets/synthetic/manifest.json", source)
     for session_id in ("one", "two"):
         bucket.put_bytes(f"datasets/synthetic/{session_id}/raw/audio.mp3", b"test", "audio/mpeg")
@@ -526,14 +526,17 @@ def test_preview_requires_auth_and_joins_real_gold_by_turn_id(catalog_services, 
     assert turns[0]["codes"] is None
     assert signed == [("datasets/synthetic/one/raw/audio.mp3", SIGNED_URL_TTL_S)]
     bucket.delete("datasets/synthetic/one/raw/audio.mp3")
+    response = c.get(path, headers=AUTH).json()
+    assert response["recording"]["title"] == "Two"
+    assert signed[-1] == ("datasets/synthetic/two/raw/audio.mp3", SIGNED_URL_TTL_S)
+    bucket.delete("datasets/synthetic/two/raw/audio.mp3")
     assert c.get(path, headers=AUTH).json()["recording"] is None
-    assert len(signed) == 1
+    assert len(signed) == 2
 
 
 def test_preview_prefers_the_transcript_sessions_published_audio(catalog_services, monkeypatch):
     bucket = catalog_services.datasets
     source = manifest()
-    source["source_media"] = ["audio", "transcript"]
     source["sessions"].append({**source["sessions"][0], "session_id": "two", "title": "Two"})
     write_json(bucket, "datasets/synthetic/manifest.json", source)
     write_json(bucket, "datasets/synthetic/two/transcript.json", {

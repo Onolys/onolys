@@ -268,7 +268,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
               <span className="relative min-w-0">
                 <Select className="w-full appearance-none truncate pe-10 forced-colors:appearance-auto" value={datasetId} onChange={event => { setPickedDatasetId(event.target.value); setDataset(undefined); setSessionLimit(undefined); setError(''); }}>
                   <option value="" disabled>{datasets.length > 0 && !availableDatasets.length ? 'No datasets for this task' : 'Select a dataset'}</option>
-                  {availableDatasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} ({originalMedia(d.source_media)})</option>)}
+                  {availableDatasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.title} (Original source: {originalMedia(d.source_media)})</option>)}
                 </Select>
                 <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 forced-colors:hidden" />
               </span>
