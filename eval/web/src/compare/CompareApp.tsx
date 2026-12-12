@@ -2,17 +2,16 @@ import { ApiErrorCode } from '../../../../onolys/web/src/api/errorCodes';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@ds';
-import { ApiError, type EvalApi, type RunSummary } from '../api';
+import { ApiError, type EvalApi } from '../api';
 import { errorMessage } from '../ui/errorMessage';
-import { apiKey, runDirectoryKey, useQueryRetry } from '../queries';
+import { apiKey, useQueryRetry } from '../queries';
 import type { CompareAllLines, CompareGlobals, CompareLines, Reports } from './compareApi';
 import { CODING_TASK, DETECTION_EVALUATION, DETECTION_TASK, LINE_TABLE_EVALUATION } from '../constants';
 import type { Report } from './report/types';
 import { EvalLink, type CompareNavigate } from './CompareLink';
-import type { ComboLegendEntry } from './compareTypes';
 import { ALL_SESSIONS, type CompareUrlState } from './compareUrl';
 import { ComboSelector, type RunChoice } from './ComboSelector';
-import { failedCombos, type FailedCombo } from './failedCombos';
+import { failedCombos } from './failedCombos';
 import { ComparisonHeader } from './ComparisonHeader';
 import { DeepDive } from './DeepDive';
 import { ReportView } from './report/ReportView';
@@ -21,20 +20,10 @@ import { GlobalView, selectedGlobals } from './GlobalView';
 import { LineView } from './LineView';
 import { changedInputsMessage } from './line/lineShared';
 import { comboLetter } from '../ui/chart/theme';
-import { comparisonIssue } from './eligibility';
-import { canCompareRun, runName } from '../run/RunStatus';
-import { engineVersionLabel } from '../run/engineVersion';
 import './compare.css';
 
 type Projection = Report | CompareLines | CompareAllLines | CompareGlobals;
 type Cohort = { overview: Report; reports: Reports };
-type Candidate = { legend: ComboLegendEntry; failure?: FailedCombo };
-
-/** Distinguish similarly named runs using their saved experiment settings. */
-function choiceLabel(run: RunSummary) {
- const model = [run.combo.model, run.combo.tier, run.combo.effort].filter(Boolean).join('/');
- return `${runName(run)} · ${model} · ${run.engine} · ${engineVersionLabel(run.engine_version)}`;
-}
 
 /** Explain why the comparison failed and offer a retry when it can be loaded again. */
 function Failure({error,runId,retry,pending}:{error:unknown;runId?:string;retry:()=>void;pending:boolean}) {
@@ -52,7 +41,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const runs=state.runs??[];
  const runsKey=JSON.stringify([...runs].sort());
  const runId=runs.length===1?runs[0]:undefined;
- const [candidateState,setCandidateState]=useState<{source?:Cohort;candidates:Candidate[]}>({candidates:[]});
+ const [candidateState,setCandidateState]=useState<{source?:Cohort;candidates:RunChoice[]}>({candidates:[]});
  const tabRefs=useRef<(HTMLButtonElement|null)[]>([]);
  const selected=JSON.parse(runsKey) as string[];
  const scope=apiKey(api);
@@ -67,7 +56,6 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   },
   staleTime:Infinity,retryOnMount:false,
  });
- const directoryQuery=useQuery({queryKey:runDirectoryKey(api),queryFn:({signal})=>api.runs(signal)});
  const cohortRetry=useQueryRetry(cohortKey,cohortQuery);
  const cohort=cohortQuery.data;
  const data=cohort?.overview;
@@ -77,7 +65,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   const failures=new Map(failedCombos(cohort.overview.meta).filter(failure=>failure.all).map(failure=>[failure.combo_key,failure]));
   const next=[...candidateState.candidates];
   for(const combo of cohort.overview.meta.combos){
-   if(!next.some(item=>item.legend.combo.combo_key===combo.combo_key))next.push({legend:{letter:comboLetter(next.length),index:next.length,combo,label:combo.label},failure:failures.get(combo.combo_key)});
+   if(!next.some(item=>item.legend.combo.combo_key===combo.combo_key))next.push({legend:{letter:comboLetter(next.length),index:next.length,combo,label:combo.label},failure:failures.get(combo.combo_key)?.code});
   }
   setCandidateState({source:cohort,candidates:next});
  }
@@ -126,31 +114,12 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
   navigate({...activeState,runs:next,turn:undefined,...(tab==='lines'?{session}:{}),...(clear?{combo:undefined,code:undefined,metric:undefined,only:undefined}:{})});
  };
  const cohortCombos=new Map(data?.meta.combos.map(combo=>[combo.combo_key,combo]));
- const candidateLegend=candidates.map(({legend})=>{
-  const combo=cohortCombos.get(legend.combo.combo_key);
-  if(combo)return {...legend,combo,label:combo.label};
-  // Duplicate run numbers belong to the cohort that assigned them.
-  return {...legend,label:legend.label.replace(/ · Run \d+$/,'')};
+ const choices=candidates.filter(({legend})=>runs.includes(legend.combo.combo_key)).map(candidate=>{
+  const combo=cohortCombos.get(candidate.legend.combo.combo_key);
+  return combo?{...candidate,legend:{...candidate.legend,combo,label:combo.label}}:candidate;
  });
- const directory=directoryQuery.data?.runs;
- const summaries=new Map(directory?.map(item=>[item.run_id,item]));
- const selectedSummaries=runs.flatMap(id=>summaries.get(id) ?? []);
- const options=new Map<string,RunChoice>();
- for(const [index, legend] of candidateLegend.entries()){
-  const key=legend.combo.combo_key;
-  if(!directory || runs.includes(key))options.set(key,{key,label:legend.label,index:legend.index,letter:legend.letter,failure:candidates[index].failure?.code});
- }
- for(const candidate of directory??[]){
-  const key=candidate.run_id;
-  if(!canCompareRun(candidate)&&!runs.includes(key))continue;
-  const saved=options.get(key);
-  const reason=selectedSummaries.length!==runs.length?'Selected run details are unavailable'
-   :comparisonIssue([...selectedSummaries,candidate]);
-  options.set(key,{...saved,key,label:choiceLabel(candidate),reason});
- }
- const pick=options.size>0&&<ComboSelector options={[...options.values()]} selected={runs} onChange={changeRuns}/>;
  const active=tab===home?data:entry;
- const legend=candidateLegend.filter(item=>runs.includes(item.combo.combo_key));
+ const legend=choices.map(choice=>choice.legend);
  const props={state:tab==='lines'||tab==='global'?{...activeState,session}:activeState,navigate,legend,api};
  const tabFailure=tabRetry.error?<Failure {...tabRetry} runId={runId}/>:undefined;
  const loadingTab=<p role="status">Loading {tabs.find(item=>item.id===tab)?.label}…</p>;
@@ -165,7 +134,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
 
  return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} task={detection?DETECTION_TASK:CODING_TASK}/>}
  {runQuery.error&&<p role="alert">{errorMessage(runQuery.error)}</p>}
- {pick}
+ {choices.length>0&&<ComboSelector choices={choices} onRemove={key=>changeRuns(runs.filter(id=>id!==key))}/>}
  {data?<>
  {tabs.length>1&&<div role="tablist" aria-label="Compare screens">{tabs.map((item,index)=><Button key={item.id} ref={node=>{tabRefs.current[index]=node;}} type="button" role="tab" variant={tab===item.id?'default':'secondary'} id={`compare-tab-${item.id}`} aria-selected={tab===item.id} aria-controls="compare-panel" tabIndex={tab===item.id?0:-1} onClick={()=>navigate({...activeState,tab:item.id})} onKeyDown={event=>{
   let next:number;if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;

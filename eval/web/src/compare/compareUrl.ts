@@ -14,6 +14,11 @@ export interface CompareUrlState {
  only?: string;
 }
 
+/** Open the overview for the runs explicitly picked by the caller. */
+export function compareOverview(runs: string[]): CompareUrlState {
+ return { view: 'compare', tab: 'overview', runs };
+}
+
 const drilldown = ['combo', 'code', 'metric', 'session', 'globals', 'turn', 'only'] as const;
 const keys = ['run', 'runs', 'view', 'tab', ...drilldown] as const;
 const /** Drop empty and repeated run IDs while retaining the first occurrence of each. */ uniqueRuns = (runs: string[]) => [...new Set(runs.filter(Boolean))];

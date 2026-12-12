@@ -1,7 +1,7 @@
 import { useCallback, type ComponentProps } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import type { RunSummary } from '../api';
-import { buildCompareUrl, type CompareUrlState } from './compareUrl';
+import { buildCompareUrl, compareOverview, type CompareUrlState } from './compareUrl';
 export type CompareNavigate = (state: CompareUrlState, replace?: boolean) => void;
 /** Programmatic navigation to an eval view: keeps unrelated query parameters and pushes (or replaces) a history entry. */
 export function useEvalNavigate(): CompareNavigate {
@@ -16,5 +16,5 @@ export function EvalLink({ state, ...props }: { state: CompareUrlState } & Omit<
 }
 /** Open the overview with a single run selected for comparison. */
 export function CompareLink({ run, ...props }: { run: Pick<RunSummary,'run_id'> } & Omit<ComponentProps<typeof Link>, 'to' | 'children'>) {
- return <EvalLink state={{runs:[run.run_id],view:'compare',tab:'overview'}} {...props}>Compare</EvalLink>;
+ return <EvalLink state={compareOverview([run.run_id])} {...props}>Compare</EvalLink>;
 }
