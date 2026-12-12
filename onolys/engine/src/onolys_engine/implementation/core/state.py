@@ -5,11 +5,11 @@ Slots marked [run] are reset for each repeated run and collected into `RunResult
 
 import asyncio
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from ..scoring.result import Classifier, GlobalScore, Instance, ResultWarning, Summary
 from ..scoring.span import SpanChoice
-from ..utils.constants import DEFAULT_TIER, MODEL_KINDS
+from ..utils.constants import DEFAULT_TIER
 from .allowed_pipelines import AllowedPipeline
 from .clinician_detection import ClinicianDetection
 from .request import RunRequest
@@ -53,7 +53,6 @@ class RunCtx:
     protocol: Any = None  # ProtocolInfo
     folder: Any = None  # the evaluation folder
     model: str = DEFAULT_TIER  # the one model spec of this run
-    clinician_detection_model_kind: Literal[*MODEL_KINDS] | None = None  # pinned Eval selection
     # Set by the runner for each repeated run; a step calls `mark_warm` after its warm-up call.
     warmed: asyncio.Event | None = None
     # Stages a step marks failed without raising (degraded output).

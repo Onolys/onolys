@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -19,11 +20,12 @@ from ..utils.constants import (
     PIPELINE_FILE,
     PIPELINES_DIR,
     ROLE_OTHER,
+    ROLE_SUBJECT,
 )
 from ..utils.errors import ConfigError, InputError, OutputInvalid
 from ..utils.validate import build_feedback, validate_output
 from .allowed_pipelines import AllowedPipeline
-from .clinician_detection import ClinicianDetection, detection_speakers
+from .clinician_detection import ClinicianDetection, detection_needed, detection_speakers
 from .loader import (
     LineComparison,
     Pipeline,
@@ -151,7 +153,7 @@ class Engine:
         for entry in self.pipeline.entries:
             if (
                 isinstance(entry, StepCall) and entry.step.early
-                and (speaker_map or not entry.step.known_roles)
+                and (request.speaker_map.get(ROLE_SUBJECT) or not entry.step.known_roles)
             ):
                 state = entry.step.fn(state, **entry.with_)
         return [rt.turn for rt in state.turns]
@@ -177,25 +179,30 @@ class Engine:
     def should_detect_clinician(self, clinician: str | None) -> bool:
         """Check the configured detection policy against the current role assignment."""
         call = self._clinician_detection_call()
-        return call is not None and (clinician is None or call.with_["when"] == "always")
+        return call is not None and detection_needed(clinician, call.with_["when"])
 
     async def detect_clinician(
         self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str | None = None,
         model_kind: Literal[*MODEL_KINDS] | None = None,
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
-        """Run the declared detection pipeline, optionally with a pinned Eval model."""
-        if self._clinician_detection_call() is None:
+        """Run just the declared detector, optionally with a pinned Eval model."""
+        call = self._clinician_detection_call()
+        if call is None:
             raise ConfigError(
                 f"pipeline {self.folder.name!r} does not declare clinician detection"
             )
 
+        settings = dict(call.with_)
+        if model is not None:
+            settings["model"] = model
+        if model_kind is not None:
+            settings["model_kind"] = model_kind
         state = self._state(
-            RunRequest(transcript=Transcript(turns=turns), model=model),
+            RunRequest(transcript=Transcript(turns=turns)),
             RunOptions(llm=llm, deadline=deadline), metrics,
         )
-        state.ctx.clinician_detection_model_kind = model_kind
-        state = await run_entries(self.pipeline.entries, state)
+        state = await run_entries([replace(call, with_=settings)], state)
         if state.clinician_detection is None:
             raise ConfigError(f"pipeline {self.folder.name!r} did not return a clinician detection")
         return state.clinician_detection

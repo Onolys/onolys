@@ -5,9 +5,17 @@ protocol: miti-4.2.1
 output_schema: ../../shared/schemas/report.schema.json
 line_comparison: with_reasons
 steps:
-  - {use: prepare.mark_roles, stage: code}
-  - use: prepare.select_span
-  - include: ../../shared/input_checks.yaml
+  - {use: prepare.select_span, stage: code}
+  - use: checks.portion_limits
+  - use: prepare.detect_clinician
+    with:
+      when: clinician_unknown
+      model: typesafe/jev-1.14.0
+      model_kind: classifier
+      prompt: ../../pipelines/clinician_detection/detect_clinician.md
+  - use: prepare.mark_roles
+  - use: checks.short_session
+  - use: checks.miti_readiness
   - use: segment.volleys
   - repeat: n_runs
     steps:

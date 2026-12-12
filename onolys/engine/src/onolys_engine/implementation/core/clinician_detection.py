@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from ..utils.constants import UNKNOWN_SPEAKER
+from ..utils.constants import CLINICIAN_DETECTION_WHEN_UNKNOWN, UNKNOWN_SPEAKER
 from ..utils.errors import InputError
 from .transcript_v1 import TranscriptTurn
 
@@ -23,6 +23,11 @@ class ClinicianDetection(ClinicianDetectionResponse):
     speaker: str
     model: str
     probabilities: dict[str, float] | None = None
+
+
+def detection_needed(clinician: str | None, when: str) -> bool:
+    """Apply the detector's policy to the current speaker assignment."""
+    return when == CLINICIAN_DETECTION_WHEN_UNKNOWN and not clinician
 
 
 def detection_speakers(turns: list[TranscriptTurn]) -> list[str]:

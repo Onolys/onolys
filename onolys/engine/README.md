@@ -27,11 +27,12 @@ that omits `line_comparison` defaults to `none`. `run()` returns the output, art
 provenance. Eval reads `Engine.allowed_pipeline` to find the model kind required by the
 loaded evaluation.
 
-Load the [clinician detection pipeline](src/onolys_engine/config/pipelines/clinician_detection/pipeline.yaml)
-with `Engine.load(CLINICIAN_DETECTION_PIPELINE)`. Its `should_detect_clinician(speaker)`
-checks the role assignment and configuration. Its `detect_clinician(turns, llm=client)`
-runs the pipeline and returns the selected speaker. The pipeline defines the prompt and
-defaults to Jev when the clinician is unknown.
+The [MITI pipeline](src/onolys_engine/config/evaluations/miti/pipeline.yaml) runs
+`prepare.detect_clinician` with Jev when no clinician speaker is assigned. A caller can
+use `should_detect_clinician(speaker)` to check for that condition and
+`detect_clinician(turns, llm=client)` to run only the declared detector. Eval loads the
+[standalone pipeline](src/onolys_engine/config/pipelines/clinician_detection/pipeline.yaml)
+with `Engine.load(CLINICIAN_DETECTION_PIPELINE)` and can pin a detection model.
 
 See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 

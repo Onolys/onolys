@@ -76,7 +76,7 @@ DETECT_CLINICIAN_UNIT = "detect_clinician"
 DETECT_CLINICIAN_TURNS = 10
 DETECT_CLINICIAN_TURN_CHARS = 300
 DETECT_CLINICIAN_STEP = "prepare.detect_clinician"
-CLINICIAN_DETECTION_CONDITIONS = ("always", "clinician_unknown")
+CLINICIAN_DETECTION_WHEN_UNKNOWN = "clinician_unknown"
 
 # Progress stages.
 STAGE_CODE = "code"
