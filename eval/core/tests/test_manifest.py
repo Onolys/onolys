@@ -136,7 +136,14 @@ def test_committed_casaa_practice_manifest_and_overrides():
     assert m.source_media == ["audio", "transcript"] and m.transcript_origin == "human"
     emmy = next(s for s in m.sessions if s.session_id == "emmys-first-encounter")
     assert emmy.source_media == ["video", "transcript"]
-    assert all(s.audio_url is None and s.clinician_labels == ["P"] for s in m.sessions)
+    assert all(s.clinician_labels == ["P"] for s in m.sessions)
+    assert emmy.audio_url is None
+    assert all(
+        s.audio_url is not None
+        and s.audio_url.startswith("https://casaa.unm.edu/assets/files/")
+        and s.audio_url.endswith(".mp3")
+        for s in m.sessions if s.session_id != emmy.session_id
+    )
     ids = {s.session_id for s in m.sessions}
     for path in (base / "overrides").glob("*.yaml"):
         assert path.stem in ids

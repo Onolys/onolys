@@ -111,7 +111,9 @@ describe('new run', () => {
     api.datasetPreview.mockResolvedValue({
       recording: { title: 'Recording sample', url: 'https://storage.googleapis.com/signed' },
       transcript: { title: 'Transcript sample', turns: [
-        { id: 't1', speaker: 'I', role: 'clinician', text: 'Does this work for you?', truncated: false, codes: ['question'] },
+        { id: 't3', speaker: 'I', role: 'clinician', text: 'Does this work for you?', truncated: false, codes: ['question'] },
+        { id: 't1', speaker: 'II', role: 'client', text: 'I think so.', truncated: false, codes: [] },
+        { id: 't2', speaker: 'Speaker 3', role: null, text: 'One more thing', truncated: true, codes: null },
       ] },
     });
     expect(api.datasetPreview).not.toHaveBeenCalled();
@@ -119,8 +121,11 @@ describe('new run', () => {
     trigger.focus();
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: 'Sample dataset' });
-    expect(await within(dialog).findByText('Question')).toBeTruthy();
-    expect(within(dialog).getByText('Does this work for you?')).toBeTruthy();
+    const turns = await within(dialog).findAllByRole('listitem');
+    expect(turns.map(turn => turn.textContent)).toEqual([
+      'P: Does this work for you?', 'C: I think so.', 'Speaker 3: One more thing…',
+    ]);
+    expect(turns.map(turn => turn.querySelector('strong')?.textContent)).toEqual(['P:', 'C:', 'Speaker 3:']);
     expect(dialog.querySelector('audio')?.getAttribute('src')).toBe('https://storage.googleapis.com/signed');
     expect(api.datasetPreview).toHaveBeenCalledExactlyOnceWith('sample', expect.any(AbortSignal));
     expect(api.start).not.toHaveBeenCalled();

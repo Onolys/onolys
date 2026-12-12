@@ -528,3 +528,32 @@ def test_preview_requires_auth_and_joins_real_gold_by_turn_id(catalog_services, 
     bucket.delete("datasets/synthetic/one/raw/audio.mp3")
     assert c.get(path, headers=AUTH).json()["recording"] is None
     assert len(signed) == 1
+
+
+def test_preview_prefers_the_transcript_sessions_published_audio(catalog_services, monkeypatch):
+    bucket = catalog_services.datasets
+    source = manifest()
+    source["source_media"] = ["audio", "transcript"]
+    source["sessions"].append({**source["sessions"][0], "session_id": "two", "title": "Two"})
+    write_json(bucket, "datasets/synthetic/manifest.json", source)
+    write_json(bucket, "datasets/synthetic/two/transcript.json", {
+        "turns": [{"id": "t1", "speaker": "I", "role": "clinician", "text": "Sample."}],
+    })
+    one = "datasets/synthetic/one/raw/audio.mp3"
+    two = "datasets/synthetic/two/raw/audio.mp3"
+    for key in (one, two):
+        bucket.put_bytes(key, b"test", "audio/mpeg")
+    signed = []
+
+    def sign(key, expires_in):
+        signed.append((key, expires_in))
+        return "https://storage.googleapis.com/signed"
+
+    monkeypatch.setattr(bucket, "signed_read_url", sign)
+    c = client(catalog_services)
+    path = "/v1/datasets/synthetic/preview"
+    response = c.get(path, headers=AUTH).json()
+    assert response["recording"]["title"] == response["transcript"]["title"] == "Two"
+    bucket.delete(two)
+    assert c.get(path, headers=AUTH).json()["recording"]["title"] == "One"
+    assert signed == [(two, SIGNED_URL_TTL_S), (one, SIGNED_URL_TTL_S)]

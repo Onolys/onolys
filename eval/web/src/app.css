@@ -70,3 +70,17 @@ summary { cursor: pointer; padding: .5rem 0; }
   .new-run [data-slot=input]::file-selector-button { min-height: 1.5rem; }
   .new-run [data-slot=textarea] { min-height: 2.625rem; padding-block: .25rem; }
 }
+
+.new-run .dataset-picker :is([data-slot=select], [data-slot=button]) {
+  min-block-size: calc(var(--space-1) * 11);
+}
+.new-run [data-slot=radio-group-item] {
+  width: var(--space-8);
+  height: var(--space-8);
+  min-width: var(--space-8);
+  min-height: var(--space-8);
+}
+.new-run [data-slot=radio-group-indicator] {
+  width: calc(var(--space-1) * 2.5);
+  height: calc(var(--space-1) * 2.5);
+}
