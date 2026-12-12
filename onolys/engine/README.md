@@ -33,6 +33,8 @@ use `should_detect_clinician(speaker)` to check for that condition and
 `detect_clinician(turns, llm=client)` to run only the declared detector. Eval loads the
 [standalone pipeline](src/onolys_engine/config/pipelines/clinician_detection/pipeline.yaml)
 with `Engine.load(CLINICIAN_DETECTION_PIPELINE)` and can pin a detection model.
+For a direct MITI `Engine.run()` call without a clinician speaker, supply a client in
+`RunOptions(llm=...)` with both the configured detection route and the scoring routes.
 
 See [CHANGELOG](src/onolys_engine/CHANGELOG.md) for engine releases.
 
