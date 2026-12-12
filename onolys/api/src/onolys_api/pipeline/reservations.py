@@ -3,17 +3,23 @@
 from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
+from uuid import uuid4
 
 from pydantic import ValidationError
 
+from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.doc import utcnow
-from onolys_api.external.firestore.store import Db, in_transaction, load, owned
+from onolys_api.external.firestore.store import Db, NotFoundError, in_transaction, load, owned
 from onolys_api.runs.docs import RunDoc
+from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionDoc, error_status_fields
 from onolys_api.sessions.state import entry_fields
+from onolys_api.tasks.errors import Cancelled, PermanentError, RetryableError
+from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import constants as c
 from onolys_api.utils import paths
 from onolys_api.utils.constants import SESSION_RUNNING
+from onolys_api.utils.error_codes import ErrorCode
 
 
 class StartOutcome(StrEnum):
@@ -26,8 +32,14 @@ class StartOutcome(StrEnum):
 
 def _ready_to_start(session: SessionDoc) -> bool:
     """Require all inputs before taking the session into coding."""
+    transcribe = session.steps.get(c.TASK_TRANSCRIBE)
+    transcript_published = (
+        session.state == c.SESSION_TRANSCRIBING
+        and transcribe is not None
+        and transcribe.status == c.TASK_DONE
+    )
     return (
-        session.state == c.SESSION_DETECTING
+        (session.state == c.SESSION_DETECTING or transcript_published)
         and session.transcript_ready
         and session.has_final_change_goal
     )
@@ -108,3 +120,40 @@ def start_run(
         return StartOutcome.STARTED
 
     return in_transaction(db, txn_fn)
+
+
+def dispatch_first_run(
+    ctx: TaskContext, code_version: str, *, clinician: str | None = None,
+    detection: dict[str, Any] | None = None, guard: Callable[[SessionDoc], None] | None = None,
+) -> None:
+    """Reserve the first run once and retry queueing with its stable task name."""
+    def require_active(session: SessionDoc) -> None:
+        if session.state == c.SESSION_CANCELLED:
+            raise Cancelled()
+        if session.state == c.SESSION_DELETING:
+            raise NotFoundError()
+        if guard is not None:
+            guard(session)
+
+    session = sessions_docs.get_session(ctx.db, ctx.uid, ctx.sid)
+    require_active(session)
+    run_id = session.first_run_id
+    if session.state != SESSION_RUNNING:
+        if clinician is None:
+            raise PermanentError(ErrorCode.CLINICIAN_DETECTION_FAILED)
+        run_id = uuid4().hex
+        outcome = start_run(
+            ctx.db, ctx.uid, ctx.sid, run_id, code_version, c.RUN_START_PROGRESS,
+            clinician=clinician, detection=detection, guard=require_active,
+        )
+        if outcome is StartOutcome.NOT_READY:
+            raise PermanentError(ErrorCode.INTERNAL_ERROR)
+        if outcome is StartOutcome.ALREADY:
+            run_id = sessions_docs.get_session(ctx.db, ctx.uid, ctx.sid).first_run_id
+    if run_id is None:
+        raise PermanentError(ErrorCode.INTERNAL_ERROR)
+    try:
+        ctx.enqueue(TaskPayload(kind=c.TASK_RUN, uid=ctx.uid, sid=ctx.sid, run_id=run_id))
+    except Exception as exc:
+        # An ambiguous enqueue failure must never abort a scorer already in flight.
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE, exc=exc) from exc

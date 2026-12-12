@@ -1,0 +1,8 @@
+# Loaded by onolys_engine.implementation.core.loader:load_pipeline -> Pipeline
+steps:
+  - use: prepare.detect_clinician
+    with:
+      when: clinician_unknown
+      model: typesafe/jev-1.14.0
+      model_kind: classifier
+      prompt: detect_clinician.md

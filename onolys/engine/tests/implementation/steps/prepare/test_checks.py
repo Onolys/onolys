@@ -59,12 +59,10 @@ async def test_role_requirements_stop_the_run_before_coding(evaluation, speakers
 
 @pytest.mark.parametrize("evaluation", MITI_EVALUATIONS)
 async def test_every_evaluation_runs_the_same_input_checks(evaluation):
-    reference = Engine.load("miti")
-
-    def names(engine):
-        return [c.step.name for c in engine.pipeline.entries[:5] if isinstance(c, StepCall)]
-
-    assert names(Engine.load(evaluation)) == names(reference)
-    assert names(reference)[2:5] == [
+    checks = [
+        call.step.name for call in Engine.load(evaluation).pipeline.entries
+        if isinstance(call, StepCall) and call.step.name.startswith("checks.")
+    ]
+    assert checks == [
         "checks.portion_limits", "checks.short_session", "checks.miti_readiness",
     ]

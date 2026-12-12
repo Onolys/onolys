@@ -10,7 +10,7 @@ import pytest
 from google.api_core.exceptions import ServiceUnavailable
 from helpers.native import create_cell, source
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import Engine, fixture_client, fixture_transcript
+from onolys_engine import CLINICIAN_DETECTION_PIPELINE, Engine, fixture_client, fixture_transcript
 
 from onolys_eval_backend.cell_worker import CellWorker
 from onolys_eval_backend.constants import DETECT_ENGINE, REPORT_PREFIX
@@ -300,7 +300,7 @@ def _detect_cell(services, *, model_kind="chat", **overrides):
 
 
 def _detect_worker(services, hint="ok"):
-    client = fixture_client("miti", hint)
+    client = fixture_client(CLINICIAN_DETECTION_PIPELINE, hint)
     return client, CellWorker(services.repository, llm_factory=lambda cell: client)
 
 
@@ -355,3 +355,24 @@ def test_detection_cell_with_one_speaker_is_failed_not_scored(native_services):
     saved = services.repository.get_cell(cell.cell_id)
     assert saved.status == "failed" and saved.report is None and saved.report_pointer is None
     assert saved.error_code == ErrorCode.SPEAKERS_NOT_SEPARATED.code
+
+
+def test_saved_detection_cell_fails_before_model_initialization_when_step_removed(native_services):
+    cell = _detect_cell(native_services)
+    detector = Engine.load(CLINICIAN_DETECTION_PIPELINE)
+    empty = Engine(detector.folder, replace(detector.pipeline, entries=[]), None)
+    loads, initializations = [], []
+
+    def load(name):
+        loads.append(name)
+        return empty
+
+    executor = CellWorker(
+        native_services.repository, engine_loader=load,
+        llm_factory=lambda cell: initializations.append(cell.cell_id),
+    )
+    assert asyncio.run(executor.execute(cell.cell_id)) == "failed"
+    saved = native_services.repository.get_cell(cell.cell_id)
+    assert saved.error_code == ErrorCode.CONFIGURATION_ERROR.code
+    assert saved.usage.get("calls", 0) == 0 and initializations == []
+    assert loads == [CLINICIAN_DETECTION_PIPELINE]

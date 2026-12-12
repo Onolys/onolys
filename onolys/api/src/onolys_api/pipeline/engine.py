@@ -7,6 +7,7 @@ from typing import Any, Protocol
 
 from onolys_engine import (
     CodedSpan,
+    ConfigError,
     Engine,
     InputError,
     InvalidCodedSpan,
@@ -25,14 +26,16 @@ from onolys_engine import (
     fixture_client,
     is_transient,
     make_client,
+    make_model_client,
 )
 from pydantic import BaseModel, Field
 
 from onolys_api.external.stt.providers import stub_hint
 from onolys_api.tasks.errors import PermanentError
-from onolys_api.utils.config import Settings
+from onolys_api.utils.config import Settings, provider_config_path
 from onolys_api.utils.constants import (
     MITI_EVALUATION,
+    MODEL_CATALOG_FILE,
     STUB_HINT_KEY,
     TASK_DEADLINE_S,
 )
@@ -120,12 +123,16 @@ def _llm_from_preset(preset: str | None) -> Any:
     return make_client(LLMConfig(preset=preset))
 
 
-def detection_llm(settings: Settings, preset: str | None, title: str | None) -> Any:
-    """The model client for clinician detection: the offline fixture in stub mode (steered by the
-    session title, like STT), else the session preset's routing."""
+def detection_llm(settings: Settings, title: str | None) -> Any:
+    """Bind transport for the detector declared by the MITI pipeline."""
+    model = miti_engine().clinician_detection_model
+    if model is None:
+        raise ConfigError("the MITI pipeline has no clinician detector")
     if settings.adapters == "stub":
         return fixture_client(MITI_EVALUATION, stub_hint(title))
-    return _llm_from_preset(preset)
+    return make_model_client(
+        model, models_path=provider_config_path(MODEL_CATALOG_FILE, settings.routes_file),
+    )
 
 
 class RealEvaluation:

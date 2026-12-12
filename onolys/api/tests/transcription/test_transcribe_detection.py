@@ -7,13 +7,14 @@ import pytest
 from helpers.transcription import SID, UID, CountingLLM, Env, fixture_stt
 from helpers.transcription import make_env as make_env
 from helpers.upload_requests import _lines
-from onolys_engine import LLMBadOutput, LLMUnavailable, Transcript, TranscriptTurn
+from onolys_engine import Engine, LLMBadOutput, LLMUnavailable, Transcript, TranscriptTurn
 
 from onolys_api.external.firestore.store import in_transaction
 from onolys_api.runs.docs import list_runs
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.lifecycle import cancel_session
 from onolys_api.sessions.sweep import settle_if_stale
+from onolys_api.tasks.errors import RetryableError
 from onolys_api.transcription import transcribe as stt_worker
 from onolys_api.usage.allowance import Usage
 from onolys_api.usage.limits import LimitDefaults
@@ -66,25 +67,107 @@ def test_transcript_and_detection_tasks_handoff_without_delay(make_env):
     assert (f"{run.run_id}-run", 0) in env.queue.delays
 
 
-def test_fully_roled_transcript_makes_no_llm_call(blobs, *, db_factory):
+@pytest.fixture
+def roled_stt(blobs, monkeypatch):
     roled = Transcript(turns=[
         TranscriptTurn(id=f"t{i}", speaker=f"S{i % 2 + 1}", text="word " * 40,
                        role="clinician" if i % 2 == 0 else "client")
         for i in range(4)
     ])
     stt = fixture_stt(blobs, {"A": 60, "B": 60})
-    env = Env(blobs, stt, db_factory=db_factory)
     real_poll = stt.poll
 
     async def poll(handle):
         done = await real_poll(handle)
         return done.model_copy(update={"transcript": roled}) if done else done
 
-    stt.poll = poll
-    env.runner.handle(_transcribe(env))
-    assert env.llm.calls == 0
+    monkeypatch.setattr(stt, "poll", poll)
+    return stt
+
+
+@pytest.mark.parametrize("detection_configured", [False, True])
+def test_fully_roled_transcript_queues_scoring_directly(
+    blobs, monkeypatch, roled_stt, detection_configured, *, db_factory,
+):
+    if not detection_configured:
+        monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: False)
+    env = Env(blobs, roled_stt, db_factory=db_factory)
+    assert env.start().outcome == "done"
+    env.run_polls()
+    assert env.llm.calls == 0 and not env.detection_tasks
     assert (env.session.state, env.session.clinician_speaker) == ("running", "S1")
     assert env.session.clinician_detection is None
+    (scoring,) = [p for p in env.queue.pending if p.kind == "run"]
+    assert scoring.run_id == env.session.first_run_id
+
+
+def test_direct_scoring_handoff_retries_without_reserving_twice(
+    blobs, monkeypatch, roled_stt, *, db_factory,
+):
+    env = Env(blobs, roled_stt, db_factory=db_factory)
+    enqueue = env.queue.enqueue
+
+    def fail_scoring(payload, delay_s=0.0):
+        if payload.kind == "run":
+            raise RuntimeError("queue unavailable")
+        enqueue(payload, delay_s)
+
+    monkeypatch.setattr(env.queue, "enqueue", fail_scoring)
+    assert env.start().outcome == "done"
+    assert env.poll(1).outcome == "retry"
+    assert env.session.state == "running" and not env.detection_tasks
+    run_id = env.session.first_run_id
+    monkeypatch.setattr(env.queue, "enqueue", enqueue)
+    assert env.poll(1, 1).outcome == "done"
+    (scoring,) = [task for task in env.queue.pending if task.kind == "run"]
+    (run,) = list_runs(env.db, UID, SID)
+    assert scoring.run_id == run.run_id == run_id
+    assert env.llm.calls == 0
+
+
+def test_interrupted_direct_handoff_keeps_the_published_phase_after_policy_changes(
+    blobs, monkeypatch, roled_stt, *, db_factory,
+):
+    env = Env(blobs, roled_stt, db_factory=db_factory)
+    dispatch = stt_worker.dispatch_first_run
+
+    def interrupt_dispatch(*args, **kwargs):
+        raise RetryableError(ErrorCode.UPSTREAM_UNAVAILABLE)
+
+    monkeypatch.setattr(stt_worker, "dispatch_first_run", interrupt_dispatch)
+    assert env.start().outcome == "done"
+    assert env.poll(1).outcome == "retry"
+    assert env.session.state == "transcribing" and env.session.transcript_ready
+    assert not list_runs(env.db, UID, SID)
+
+    monkeypatch.setattr(stt_worker, "dispatch_first_run", dispatch)
+    monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: True)
+    assert env.poll(1, 1).outcome == "done"
+    assert env.session.state == "running" and env.llm.calls == 0
+    assert not env.detection_tasks
+    (scoring,) = [task for task in env.queue.pending if task.kind == "run"]
+    assert scoring.run_id == env.session.first_run_id
+
+
+def test_omitted_detection_with_unknown_roles_fails_without_a_followup(make_env, monkeypatch):
+    monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: False)
+    env = make_env()
+    _charge(env)
+    assert env.start().outcome == "done"
+    assert env.poll(1).outcome == "failed"
+    assert env.session.error.code == ErrorCode.CLINICIAN_DETECTION_FAILED.code
+    assert env.session.charge.state == "refunded"
+    assert env.session.clinician_speaker is None and env.llm.calls == 0
+    assert not env.detection_tasks and not list_runs(env.db, UID, SID)
+
+
+def test_stale_detection_delivery_after_omission_makes_no_model_call(make_env, monkeypatch):
+    env = make_env()
+    task = _transcribe(env)
+    monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: False)
+    assert env.runner.handle(task).outcome == "failed"
+    assert env.session.error.code == ErrorCode.CLINICIAN_DETECTION_FAILED.code
+    assert env.llm.calls == 0 and not list_runs(env.db, UID, SID)
 
 
 def test_late_stt_failure_cannot_stop_detection(make_env, monkeypatch):
@@ -104,7 +187,10 @@ def test_late_stt_failure_cannot_stop_detection(make_env, monkeypatch):
     assert len(env.detection_tasks) == 1
 
 
-def test_transcribe_replay_recovers_dispatch_without_republishing(make_env, monkeypatch):
+@pytest.mark.parametrize("detection_removed", [False, True])
+def test_transcribe_replay_recovers_dispatch_without_republishing(
+    make_env, monkeypatch, detection_removed,
+):
     env = make_env()
     enqueue = env.queue.enqueue
 
@@ -119,9 +205,15 @@ def test_transcribe_replay_recovers_dispatch_without_republishing(make_env, monk
     published = sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID)
     assert env.session.state == "detecting" and env.detection_tasks == []
     monkeypatch.setattr(env.queue, "enqueue", enqueue)
+    if detection_removed:
+        monkeypatch.setattr(Engine, "should_detect_clinician", lambda self, clinician: False)
     assert env.poll(1, 1).outcome == "done"
-    assert len(env.detection_tasks) == 1
+    (task,) = env.detection_tasks
     assert sessions_docs.get_transcript(env.db, UID, SID, TRANSCRIPT_ID) == published
+    if detection_removed:
+        assert env.runner.handle(task).outcome == "failed"
+        assert env.session.error.code == ErrorCode.CLINICIAN_DETECTION_FAILED.code
+        assert env.llm.calls == 0 and not list_runs(env.db, UID, SID)
 
 
 def test_detection_replay_recovers_run_dispatch_with_existing_live_claim(make_env, monkeypatch):

@@ -16,16 +16,16 @@ Each environment is its own Google Cloud project with its own database, buckets,
 | Cloud Run services | `onolys-api-prod`, `onolys-worker-prod`, `onolys-voice-prod` | `onolys-api-staging`, `onolys-worker-staging`, `onolys-voice-staging` | `onolys-eval-backend-eval`, `onolys-worker-eval` | none |
 | Session bucket | `onolys-prod-sessions` | `onolys-staging-sessions` | `onolys-eval-sessions` (datasets in `onolys-eval-datasets`) | local files |
 | Terraform state bucket | `onolys-tfstate` (prefix `infra`) | `onolys-staging-tfstate` (prefix `environment`) | `onolys-eval-tfstate` (prefix `environment`) | none |
-| Text model (LLM) | Claude Sonnet 5.5 | Claude Sonnet 5.5 | chosen per run in the eval site | stub providers |
+| MITI scoring model (LLM) | Claude Sonnet 5.5 | Claude Sonnet 5.5 | chosen per run in the eval site | stub providers |
 | api instances (min to max) | 1 to 10 | 0 to 3 | 0 to 3 | none |
 
-The staging and prod LLM come from [`onolys/infra/staging/routes.yaml`](../../../onolys/infra/staging/routes.yaml) and [`onolys/infra/prod/routes.yaml`](../../../onolys/infra/prod/routes.yaml), laid over [`routes-base.yaml`](../../../onolys/infra/routes-base.yaml). A deploy can override it with the repository variables `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` (staging) or `PROD_LLM_*` (prod); see [LLM provider and model](#llm-provider-and-model). Local uses the Firebase emulators and fixture providers ([local setup](../testing/local-setup.md)). Eval's own text routes are picked per launch ([eval launches](../../eval/concepts/combos-and-runs.md)).
+The staging and prod scoring routes come from [`onolys/infra/staging/routes.yaml`](../../../onolys/infra/staging/routes.yaml) and [`onolys/infra/prod/routes.yaml`](../../../onolys/infra/prod/routes.yaml), laid over [`routes-base.yaml`](../../../onolys/infra/routes-base.yaml). A deploy can override it with the repository variables `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` (staging) or `PROD_LLM_*` (prod); see [LLM provider and model](#llm-provider-and-model). Local uses the Firebase emulators and fixture providers ([local setup](../testing/local-setup.md)). Eval's own text routes are picked per launch ([eval launches](../../eval/concepts/combos-and-runs.md)).
 
 Sources: [prod values](../../../onolys/infra/prod/terraform.tfvars), [prod state](../../../onolys/infra/prod/backend.hcl), [staging values](../../../onolys/infra/staging/terraform.tfvars), [staging state](../../../onolys/infra/staging/backend.hcl), [eval values](../../../eval/infra/eval/terraform.tfvars), [eval state](../../../eval/infra/eval/backend.hcl), [Hosting site map](../../../onolys/web/.firebaserc), [eval custom domain](../../../eval/infra/identity.tf), [eval scaling](../../../eval/infra/modules/environment/services.tf).
 
 ## Request path
 
-The browser talks to the API. Cloud Tasks runs validation, transcription, clinician detection and scoring as separate worker tasks. The 15-second polling interval applies to speech-to-text provider checks. When transcription finishes, the worker queues clinician detection without that polling delay. [Worker task kinds](../../../onolys/api/src/onolys_api/tasks/handlers.py) · [Transcription polling](../../../onolys/api/src/onolys_api/transcription/transcribe.py)
+The browser talks to the API. Cloud Tasks runs validation, transcription, clinician detection and scoring as separate worker tasks. The 15-second polling interval applies to speech-to-text provider checks. When transcription finishes, the worker queues any clinician detection required by the pipeline without that polling delay. [Worker task kinds](../../../onolys/api/src/onolys_api/tasks/handlers.py) · [Transcription polling](../../../onolys/api/src/onolys_api/transcription/transcribe.py)
 
 ```mermaid
 flowchart LR
@@ -148,9 +148,8 @@ A secret holds a value that must not appear in the repository, such as an API ke
 | Secret id | Holds | Read by |
 | --- | --- | --- |
 | `uid-hmac-key-<env>` | Key that pseudonymizes user ids in logs | api, worker, voice (eval: backend, worker) |
-| `gemini-api-key-<env>`, `anthropic-api-key-<env>`, `openai-api-key-<env>` | LLM provider keys | worker only |
+| `gemini-api-key-<env>`, `anthropic-api-key-<env>`, `openai-api-key-<env>`, `typesafe-api-key-<env>` | Model provider keys | The matching environment's worker only |
 | `resend-api-key-<env>` | Resend key for login emails (product only, because only the product sends email) | api and worker, but the `RESEND_API_KEY` setting is only passed to them when `resend_secret_wired` is true. The api can always read the secret; the worker gets read access only when the flag is true |
-| `typesafe-api-key-eval` | Key for the Typesafe Jev classifier ([model catalog](../../../onolys/infra/models.yaml)) | eval worker only |
 | `eval-allowed-emails-eval` | Comma-separated list of people allowed into eval | eval backend and worker |
 
 The cost report script reads two admin keys, `anthropic-admin-api-key` and `openai-admin-api-key`, in project `onolys`. An operator creates them by hand; Terraform does not manage them and Cloud Run services are not wired to them. Only the [cost report script](../../../scripts/cost_report/cost_report.py) reads them. [Cost report](cost-report.md#credentials)
@@ -167,6 +166,12 @@ flowchart LR
 Source: [secret shells](../../../onolys/infra/modules/runtime-secrets/main.tf), [Resend shell](../../../onolys/infra/modules/environment/secrets.tf), [eval secrets](../../../eval/infra/modules/environment/secrets.tf), [seed script](../../../onolys/infra/scripts/seed-secrets.py) and [service definitions](../../../onolys/infra/modules/environment/services.tf).
 
 Steps for a new environment: apply Terraform, run `uv run onolys/infra/scripts/seed-secrets.py --env <env>` with the keys in your shell environment, then deploy. The script writes `GEMINI_API_KEY` and `ANTHROPIC_API_KEY` by default, generates the HMAC key once, and skips values that have not changed. Use `--map ENVVAR=base-secret-id` for other keys and `--allowlist` for the eval allowlist. To rotate, add a version and restart, as described next. Secret values never go to GitHub or to Terraform state. [Seed script](../../../onolys/infra/scripts/seed-secrets.py)
+
+## Clinician detection model
+
+The MITI evaluation declares `prepare.detect_clinician` in its `steps` list with TypeSafe Jev and `when: clinician_unknown`. The worker queues detection for transcripts without a complete role assignment. Remove that step from the evaluation to disable model-based detection. A transcript then needs a complete role assignment to proceed to scoring. Other evaluations can opt in by declaring the same step. The model receives the opening turns of the two main speakers with speaker labels replaced by A and B. Presets and the `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` deployment overrides control scoring routes. Detection uses the declared model and requires its credential. The task saves the model that answered in the session's `clinician_detection.model` field. [MITI evaluation pipeline](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
+
+The product's Terraform provider-key map includes `TYPESAFE_API_KEY`. As with the other model keys, each worker receives its environment's secret from Secret Manager at `latest`. Image deployments retain those references. [Product provider keys](../../../onolys/infra/variables.tf) · [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
 
 ## Rotating Cloud Run secrets
 

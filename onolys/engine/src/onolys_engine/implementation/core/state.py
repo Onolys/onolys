@@ -11,6 +11,7 @@ from ..scoring.result import Classifier, GlobalScore, Instance, ResultWarning, S
 from ..scoring.span import SpanChoice
 from ..utils.constants import DEFAULT_TIER
 from .allowed_pipelines import AllowedPipeline
+from .clinician_detection import ClinicianDetection
 from .request import RunRequest
 from .transcript_v1 import Transcript, TranscriptTurn
 
@@ -77,6 +78,7 @@ class State:
     transcript: Transcript
     ctx: RunCtx
     turns: list[RoleTurn] = field(default_factory=list)
+    clinician_detection: ClinicianDetection | None = None
     span: SpanChoice | None = None
     volleys: list[Volley] = field(default_factory=list)
     parts: list[Part] = field(default_factory=list)  # run-invariant, set once like volleys

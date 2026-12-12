@@ -27,7 +27,7 @@ from onolys_api.external.voice.provider import (
 )
 from onolys_api.factory import Adapters, build_adapters, build_db
 from onolys_api.flags.service import FlagService
-from onolys_api.pipeline.clinician import make_detect_clinician_handler
+from onolys_api.pipeline.clinician_detection import make_detect_clinician_handler
 from onolys_api.pipeline.engine import coded_input_error, detection_llm
 from onolys_api.pipeline.presets import PresetResolver
 from onolys_api.pipeline.run import fail_run_attempt, make_run_handler
@@ -158,7 +158,7 @@ def create_app(
                     settings=settings, coded_input_error=coded_input_error,
                 ),
                 detect_clinician=make_detect_clinician_handler(
-                    lambda s: detection_llm(settings, s.preset, s.title),
+                    lambda s: detection_llm(settings, s.title),
                     code_version=settings.git_sha,
                 ),
                 run=make_run_handler(

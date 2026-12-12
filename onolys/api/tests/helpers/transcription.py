@@ -8,7 +8,7 @@ from onolys_engine import Transcript, fixture_client
 from onolys_api.external.cloud_tasks.queue import InProcessQueue, TaskPayload
 from onolys_api.external.stt.providers import FixtureStt, uri_hash
 from onolys_api.external.stt.types import AudioRef, SttAdapter, SttParams, Word
-from onolys_api.pipeline.clinician import make_detect_clinician_handler
+from onolys_api.pipeline.clinician_detection import make_detect_clinician_handler
 from onolys_api.pipeline.engine import coded_input_error
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import (
@@ -95,13 +95,13 @@ class CountingLLM:
         self.fail = fail
         self.on_call = on_call
 
-    async def send(self, request, metrics=None):
+    async def decide(self, request, metrics=None):
         self.calls += 1
         if self.on_call is not None:
             self.on_call()
         if self.fail is not None:
             raise self.fail
-        return await self.inner.send(request, metrics)
+        return await self.inner.decide(request, metrics)
 
 
 class Env:
@@ -129,7 +129,9 @@ class Env:
                     ),
                 ),
                 "detect-clinician": HANDLER_SPECS["detect-clinician"].bind(
-                    make_detect_clinician_handler(lambda _session: self.llm, code_version="test"),
+                    make_detect_clinician_handler(
+                        lambda _session: self.llm, code_version="test",
+                    ),
                 ),
             },
             advance=advance,

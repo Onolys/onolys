@@ -11,7 +11,7 @@ from helpers.litellm_capture import mock_reply, route
 
 from onolys_engine import Engine, FixtureClient, RunOptions, RunRequest, SessionTooLong, Transcript
 from onolys_engine.implementation.llm import LLMBadOutput, MetricsCollector
-from onolys_engine.implementation.utils.constants import EVALUATIONS_DIR
+from onolys_engine.implementation.utils.constants import DETECT_CLINICIAN_STEP, EVALUATIONS_DIR
 from onolys_engine.implementation.utils.errors import AllRunsFailed
 from onolys_engine.implementation.utils.validate import validate_output
 
@@ -140,7 +140,7 @@ async def test_oversized_portion_fails_before_calls(words, duration):
     assert client.received == []
 
 
-def test_builtins_share_report_schema_and_name_no_model():
+def test_builtins_share_report_schema_and_name_models_only_for_detection():
     assert {"miti", "oneshot-single", "oneshot-split"} <= set(Engine.evaluations())
     schema = Engine.load("miti").output_schema()
     for name in ("miti", "oneshot-single", "oneshot-split"):
@@ -150,12 +150,19 @@ def test_builtins_share_report_schema_and_name_no_model():
 
         def walk(entries):
             for entry in entries:
-                assert "model" not in entry.get("with", {})
                 yield entry
                 yield from walk(entry.get("parallel", []))
                 yield from walk(entry.get("steps", []))
 
-        list(walk(raw["steps"]))
+        fixed_models = [
+            (entry.get("use"), entry["with"]["model"])
+            for entry in walk(raw["steps"])
+            if "model" in entry.get("with", {})
+        ]
+        if name == "miti":
+            assert fixed_models == [(DETECT_CLINICIAN_STEP, engine.clinician_detection_model)]
+        else:
+            assert fixed_models == []
 
 
 @pytest.mark.parametrize("evaluation", ["oneshot-single", "oneshot-split"])

@@ -12,6 +12,7 @@ ENVS = (*LOCAL_ENVS, "staging", ENV_PROD)
 SERVICE_MODES = ("api", "worker", "combined", "voice")
 ADAPTER_KINDS = ("stub", "real")
 MITI_EVALUATION = "miti"
+MODEL_CATALOG_FILE = "models.yaml"
 TEST_PRESET_PREFIX = "test-"  # forced-failure presets: every env except prod
 # The web's DEFAULT_APP_HOSTS (onolys/web/src/constants.ts) is the same list;
 # onolys/api/tests/test_app_hosts.py keeps them equal.

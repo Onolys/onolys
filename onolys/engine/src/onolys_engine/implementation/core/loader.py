@@ -1,5 +1,6 @@
-"""Read `pipeline.yaml` into runner entries. The load checks: the step exists; the `with` keys
-fit the step function's signature (none unknown, none missing); a pipeline with a coder uses an
+"""Read `pipeline.yaml` into runner entries.
+
+The loader checks that each step exists and its `with` keys match its signature. A coder uses an
 allowed (segment, coder) combination, and its steps and batch settings fit that combination;
 a tips step's `show` is an integer from 1 to its `keep`.
 A missing prompt file or unresolved placeholder fails where it is used."""
@@ -12,7 +13,11 @@ from typing import Any, Literal
 import yaml
 
 from .. import steps  # noqa: F401 - registers the step library
-from ..utils.constants import ALLOWED_PIPELINES_DIR, LINE_COMPARISON_MODES, PIPELINE_FILE
+from ..utils.constants import (
+    ALLOWED_PIPELINES_DIR,
+    LINE_COMPARISON_MODES,
+    PIPELINE_FILE,
+)
 from ..utils.errors import ConfigError
 from .allowed_pipelines import AllowedPipeline, load_allowed_pipelines
 from .runner import STEPS, Entry, Parallel, Repeat, StepCall
@@ -30,7 +35,7 @@ class ResolvedAllowedPipeline:
 
 @dataclass
 class Pipeline:
-    """The validated sequence of runner entries and settings for one evaluation."""
+    """The validated sequence of runner entries and settings for one pipeline."""
     entries: list[Entry]
     protocol: str | None = None
     output_schema: str | None = None
@@ -171,8 +176,6 @@ def _resolve_allowed_pipeline(
     _check_needs(entries, (coder, SEGMENT_SLOTS[segment]))
     if part_mode:
         _require_all_runs(entries, coder)
-    if coder.step.check_with is not None:
-        coder.step.check_with(coder.with_, part_mode=part_mode)
     return ResolvedAllowedPipeline(match)
 
 
@@ -182,7 +185,7 @@ def _segment_steps() -> str:
 
 
 def load_pipeline(folder: Path, allowed_pipelines_dir: Path = ALLOWED_PIPELINES_DIR) -> Pipeline:
-    """Load the evaluation's `pipeline.yaml` and validate its step wiring."""
+    """Load the configuration folder's `pipeline.yaml` and validate its step wiring."""
     raw = yaml.safe_load((folder / PIPELINE_FILE).read_text(encoding="utf-8"))
     entries = _entries(raw["steps"], folder)
     n_runs = raw.get("n_runs")
@@ -191,13 +194,18 @@ def load_pipeline(folder: Path, allowed_pipelines_dir: Path = ALLOWED_PIPELINES_
     line_comparison = raw.get("line_comparison", "none")
     if line_comparison not in LINE_COMPARISON_MODES:
         raise ConfigError(f"pipeline line_comparison must be one of {LINE_COMPARISON_MODES}")
+    allowed = _resolve_allowed_pipeline(entries, allowed_pipelines_dir)
+    part_mode = allowed is not None and allowed.match.segment == "parts"
+    for call in calls_of(entries):
+        if call.step.check_with is not None:
+            call.step.check_with(call.with_, part_mode=part_mode)
     return Pipeline(
         entries=entries,
         protocol=raw.get("protocol"),
         output_schema=raw.get("output_schema"),
         output_retry=raw.get("output_retry", 0),
         raw=raw,
-        allowed_pipeline=_resolve_allowed_pipeline(entries, allowed_pipelines_dir),
+        allowed_pipeline=allowed,
         n_runs=n_runs,
         line_comparison=line_comparison,
     )

@@ -1,35 +1,38 @@
-"""`Engine`: one loaded evaluation (a folder with `pipeline.yaml`) that can run a request."""
+"""`Engine`: one loaded pipeline that can run a request."""
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from ..llm import DecisionQuestion, DecisionRequest, LLMClient, Message, MetricsCollector, send_json
+from ..llm import LLMClient, MetricsCollector
 from ..scoring.provenance import RunUsage, usage_of
 from ..scoring.result import CodedSpan
 from ..steps.code.part_prompt import load_part_fewshot
-from ..steps.common.prompt import output_format, render
 from ..utils.constants import (
     DEFAULT_TIER,
-    DETECT_CLINICIAN_PROMPT,
-    DETECT_CLINICIAN_QUESTION,
-    DETECT_CLINICIAN_TIER,
-    DETECT_CLINICIAN_TURN_CHARS,
-    DETECT_CLINICIAN_TURNS,
-    DETECT_CLINICIAN_UNIT,
+    DETECT_CLINICIAN_STEP,
     EVALUATIONS_DIR,
     MODEL_KINDS,
     PIPELINE_FILE,
+    PIPELINES_DIR,
     ROLE_OTHER,
-    UNKNOWN_SPEAKER,
+    ROLE_SUBJECT,
 )
 from ..utils.errors import ConfigError, InputError, OutputInvalid
 from ..utils.validate import build_feedback, validate_output
 from .allowed_pipelines import AllowedPipeline
-from .loader import LineComparison, Pipeline, calls_of, coder_call, load_pipeline
+from .clinician_detection import ClinicianDetection, detection_needed, detection_speakers
+from .loader import (
+    LineComparison,
+    Pipeline,
+    calls_of,
+    coder_call,
+    load_pipeline,
+)
 from .protocol import load_protocol
 from .request import ProtocolInfo, RunOptions, RunRequest
 from .runner import StepCall, run_entries
@@ -47,22 +50,6 @@ class EngineRunInfo(BaseModel):
     validation: dict[str, int] | None = None
 
 
-class ClinicianDetectionResponse(BaseModel):
-    """The model's structured answer about speaker A."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    first_speaker_is: Literal["clinician", "client"]
-
-
-class ClinicianDetection(ClinicianDetectionResponse):
-    """The original speaker label, speaker A's role, the model and any classifier probabilities."""
-
-    speaker: str
-    model: str
-    probabilities: dict[str, float] | None = None
-
-
 class EngineResult(BaseModel):
     """The validated output and artifacts, with usage including any retried attempts."""
     output: dict
@@ -71,7 +58,7 @@ class EngineResult(BaseModel):
 
 
 class Engine:
-    """A loaded evaluation that applies a configured sequence of steps to a transcript."""
+    """A loaded pipeline that applies a configured sequence of steps to a transcript."""
     def __init__(
         self, folder: Path, pipeline: Pipeline, protocol: ProtocolInfo | None, *,
         part_fewshot: str | None = None,
@@ -81,10 +68,10 @@ class Engine:
 
     @classmethod
     def load(cls, evaluation: str | Path) -> "Engine":
-        """Load a name from `config/evaluations/` or a folder holding `pipeline.yaml`."""
-        folder = EVALUATIONS_DIR / str(evaluation)
-        if not folder.is_dir():
-            folder = Path(evaluation)
+        """Load a `pipeline.yaml` from `config/evaluations/`, `config/pipelines/`, or a path."""
+        path = Path(evaluation)
+        bundled = (root / path for root in (EVALUATIONS_DIR, PIPELINES_DIR))
+        folder = next((candidate for candidate in bundled if candidate.is_dir()), path)
         if not folder.is_dir():
             raise InputError(f"unknown evaluation {str(evaluation)!r}")
         pipeline = load_pipeline(folder)
@@ -166,70 +153,59 @@ class Engine:
         for entry in self.pipeline.entries:
             if (
                 isinstance(entry, StepCall) and entry.step.early
-                and (speaker_map or not entry.step.known_roles)
+                and (request.speaker_map.get(ROLE_SUBJECT) or not entry.step.known_roles)
             ):
                 state = entry.step.fn(state, **entry.with_)
         return [rt.turn for rt in state.turns]
 
-    @staticmethod
-    def detection_speakers(turns: list[TranscriptTurn]) -> list[str]:
-        """Find the two main known speakers or reject a transcript with too few candidates."""
-        words: dict[str, int] = {}
-        for t in turns:
-            if t.speaker != UNKNOWN_SPEAKER:
-                words[t.speaker] = words.get(t.speaker, 0) + len(t.text.split())
-        if len(words) < 2:
-            raise InputError("clinician detection needs two distinct speakers")
-        return sorted(words, key=lambda s: -words[s])[:2]  # stable: ties by first seen
+    detection_speakers = staticmethod(detection_speakers)
+
+    def _clinician_detection_call(self) -> StepCall | None:
+        """Find the registered detector in this pipeline's entries."""
+        return next(
+            (
+                call for call in calls_of(self.pipeline.entries)
+                if call.step.name == DETECT_CLINICIAN_STEP
+            ),
+            None,
+        )
+
+    @property
+    def clinician_detection_model(self) -> str | None:
+        """Return the model configured for clinician detection, if the pipeline declares it."""
+        call = self._clinician_detection_call()
+        return call.with_["model"] if call else None
+
+    def should_detect_clinician(self, clinician: str | None) -> bool:
+        """Check the configured detection policy against the current role assignment."""
+        call = self._clinician_detection_call()
+        return call is not None and detection_needed(clinician, call.with_["when"])
 
     async def detect_clinician(
-        self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str = DETECT_CLINICIAN_TIER,
-        model_kind: Literal[*MODEL_KINDS] = "chat",
+        self, turns: list[TranscriptTurn], *, llm: LLMClient, model: str | None = None,
+        model_kind: Literal[*MODEL_KINDS] | None = None,
         metrics: MetricsCollector | None = None, deadline: float | None = None,
     ) -> ClinicianDetection:
-        """Identify the clinician from anonymized opening turns of the two main speakers."""
-        pair = set(self.detection_speakers(turns))
-        window = [t for t in turns if t.speaker in pair][:DETECT_CLINICIAN_TURNS]
-        names = list(dict.fromkeys(t.speaker for t in window))
-        if len(names) < 2:  # the other speaker first appears after the window: still B
-            names = [*names, *(s for s in pair if s not in names)]
-        letters = dict(zip(names, "AB", strict=False))
-        text = "\n".join(
-            f"{letters[t.speaker]}: " + " ".join(t.text.split())[:DETECT_CLINICIAN_TURN_CHARS]
-            for t in window
+        """Run just the declared detector, optionally with a pinned Eval model."""
+        call = self._clinician_detection_call()
+        if call is None:
+            raise ConfigError(
+                f"pipeline {self.folder.name!r} does not declare clinician detection"
+            )
+
+        settings = dict(call.with_)
+        if model is not None:
+            settings["model"] = model
+        if model_kind is not None:
+            settings["model_kind"] = model_kind
+        state = self._state(
+            RunRequest(transcript=Transcript(turns=turns)),
+            RunOptions(llm=llm, deadline=deadline), metrics,
         )
-        instructions = self.protocol().data["instructions"][DETECT_CLINICIAN_PROMPT]
-        probabilities = None
-        if model_kind == "classifier":
-            question = DecisionQuestion(
-                name=DETECT_CLINICIAN_QUESTION,
-                instructions=render(instructions, output_format=None).strip(),
-                choices=[
-                    ("clinician", "Speaker A is the clinician and speaker B is the client."),
-                    ("client", "Speaker A is the client and speaker B is the clinician."),
-                ],
-            )
-            decision = await llm.decide(DecisionRequest(
-                model=model, input=text, questions=[question],
-                unit=DETECT_CLINICIAN_UNIT, deadline=deadline,
-            ), metrics)
-            answer = decision.answers[question.name]
-            first_speaker_is, probabilities, used_model = (
-                answer.choice, answer.probabilities, decision.model,
-            )
-        else:
-            system = render(instructions, output_format=output_format(ClinicianDetectionResponse))
-            result = await send_json(
-                llm, [Message("system", system), Message("user", text)], ClinicianDetectionResponse,
-                model=model, metrics=metrics, deadline=deadline, unit=DETECT_CLINICIAN_UNIT,
-            )
-            first_speaker_is, used_model = result.parsed.first_speaker_is, result.model
-        return ClinicianDetection(
-            speaker=names[0] if first_speaker_is == "clinician" else names[1],
-            first_speaker_is=first_speaker_is,
-            model=used_model,
-            probabilities=probabilities,
-        )
+        state = await run_entries([replace(call, with_=settings)], state)
+        if state.clinician_detection is None:
+            raise ConfigError(f"pipeline {self.folder.name!r} did not return a clinician detection")
+        return state.clinician_detection
 
     async def run(self, request: RunRequest, options: RunOptions | None = None) -> EngineResult:
         """Execute the evaluation within the caller's deadline when one is supplied."""

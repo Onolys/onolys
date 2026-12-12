@@ -5,8 +5,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from onolys_api.utils.error_codes import ErrorCode
-from onolys_engine import ConfigError, Engine, InputError
-from onolys_eval.constants import DEFAULT_EVALUATION
+from onolys_engine import CLINICIAN_DETECTION_PIPELINE, ConfigError, Engine, InputError
 from pydantic import TypeAdapter
 
 from onolys_eval_backend.constants import (
@@ -166,8 +165,14 @@ def _persist_run(services, doc):
     }
 
 
-def _check_model_kind(engine_name: str, engine: Engine, model_id: str, kind: ModelKind) -> None:
-    """Reject provider model kinds that the selected evaluation pipeline cannot use."""
+def _check_pipeline_selection(
+    engine_name: str, engine: Engine, model_id: str, kind: ModelKind,
+) -> None:
+    """Require the selected task and model kind to be supported by the loaded pipeline."""
+    if engine_name == DETECT_ENGINE:
+        if not engine.should_detect_clinician(None):
+            raise RunInputError("Clinician detection is unavailable for this pipeline.")
+        return
     allowed_pipeline = engine.allowed_pipeline
     if allowed_pipeline is None:
         raise ConfigError(f"Evaluation {engine_name!r} has no model kind.")
@@ -195,14 +200,14 @@ def create_run(services, config, body, created_by, owner_uid):
     n_requested = len(ref.session_ids or [ref.upload_id])
     plan_units([{"session_id": str(i)} for i in range(n_requested)], engines, combos, body.repeats)
 
-    # Detection shares the default protocol and supports both kinds of model.
-    loaded_engines = {name: Engine.load(DEFAULT_EVALUATION if detection else name)
-                      for name in engines}
+    loaded_engines = {
+        name: Engine.load(CLINICIAN_DETECTION_PIPELINE if detection else name)
+        for name in engines
+    }
     model_kinds = {model_id: models[model_id].kind for model_id in body.selection.models}
-    if not detection:
-        for name, engine in loaded_engines.items():
-            for model_id, model_kind in model_kinds.items():
-                _check_model_kind(name, engine, model_id, model_kind)
+    for name, engine in loaded_engines.items():
+        for model_id, model_kind in model_kinds.items():
+            _check_pipeline_selection(name, engine, model_id, model_kind)
 
     requires_goal = not detection and any(e.requires_change_goal for e in loaded_engines.values())
     if ref.upload_id:
@@ -229,7 +234,7 @@ def create_run(services, config, body, created_by, owner_uid):
 
     docs = {}
     for name, engine in loaded_engines.items():
-        protocol_version = str(engine.protocol().version)
+        protocol_version = None if detection else str(engine.protocol().version)
         for combo, snapshot in zip(combos, snapshots, strict=True):
             rid = uuid4().hex if docs else launch_id
             docs[rid] = _run_doc(
@@ -283,14 +288,13 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     ref = InputRef.model_validate(saved["input"])
     name = saved["engine"]
     detection = task_of_engine(name) == DETECTION_TASK
-    engine = Engine.load(DEFAULT_EVALUATION if detection else name)
+    engine = Engine.load(CLINICIAN_DETECTION_PIPELINE if detection else name)
     combo = saved["combo"]
     model_id = combo["model"]
     if not isinstance(model_id, str) or not model_id:
         raise ValueError("Invalid saved model ID.")
     model_kind = _model_kind_adapter.validate_python(saved["model_kind"])
-    if not detection:
-        _check_model_kind(name, engine, model_id, model_kind)
+    _check_pipeline_selection(name, engine, model_id, model_kind)
 
     sessions = pinned_sessions(services, ref, saved.get("sessions") or {})
     set_hash = session_set_hash(sessions)
@@ -299,7 +303,7 @@ def rerun_saved(services, config, saved, body, created_by, owner_uid):
     snapshot = RouteSnapshot.model_validate(saved["route_snapshot"])
     provenance = {
         **_provenance(config.git_sha),
-        "protocol_version": str(engine.protocol().version),
+        "protocol_version": None if detection else str(engine.protocol().version),
     }
     settings = dict(saved)
     if body is not None:

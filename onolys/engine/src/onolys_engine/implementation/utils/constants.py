@@ -5,6 +5,7 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).parents[2]
 CONFIG_DIR = PACKAGE_DIR / "config"
 EVALUATIONS_DIR = CONFIG_DIR / "evaluations"
+PIPELINES_DIR = CONFIG_DIR / "pipelines"
 SHARED_DIR = CONFIG_DIR / "shared"
 SCHEMAS_DIR = SHARED_DIR / "schemas"
 PROTOCOLS_DIR = CONFIG_DIR / "protocols"
@@ -69,12 +70,13 @@ ROLE_OTHER = "other"
 UNKNOWN_SPEAKER = "unknown"  # a transcript turn whose speaker is not known
 
 # Clinician detection: one structured model request on the opening turns of the two main speakers.
-DETECT_CLINICIAN_PROMPT = "detect_clinician"  # instruction file name in the protocol
+CLINICIAN_DETECTION_PIPELINE = "clinician_detection"
 DETECT_CLINICIAN_QUESTION = "first_speaker"
 DETECT_CLINICIAN_UNIT = "detect_clinician"
 DETECT_CLINICIAN_TURNS = 10
 DETECT_CLINICIAN_TURN_CHARS = 300
-DETECT_CLINICIAN_TIER = "cheap"
+DETECT_CLINICIAN_STEP = "prepare.detect_clinician"
+CLINICIAN_DETECTION_WHEN_UNKNOWN = "clinician_unknown"
 
 # Progress stages.
 STAGE_CODE = "code"

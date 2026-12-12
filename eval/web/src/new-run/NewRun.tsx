@@ -101,6 +101,7 @@ export function NewRun({ api, onLaunchCreated }: { api: EvalApi; onLaunchCreated
       const { defaults } = result;
       const choices = modelChoices(result, defaults.engines);
       setOptions(result);
+      setTask(current => result.tasks.some(option => option.id === current) ? current : CODING_TASK);
       setEngines(defaults.engines);
       setSelection(choices.mixed ? defaults.selection : restrictSelection(choices.models, defaults.selection));
       setOptionsLoading(false);

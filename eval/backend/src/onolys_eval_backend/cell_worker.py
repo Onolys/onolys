@@ -22,6 +22,7 @@ from onolys_api.external.gcs.blobs import drop, pack
 from onolys_api.utils.error_codes import ErrorCode
 from onolys_api.utils.log import log_context
 from onolys_engine import (
+    CLINICIAN_DETECTION_PIPELINE,
     ConfigError,
     Engine,
     EngineError,
@@ -36,7 +37,6 @@ from onolys_engine import (
     is_transient,
     make_client,
 )
-from onolys_eval.constants import DEFAULT_EVALUATION
 from pydantic import BaseModel, ConfigDict, Field
 
 from onolys_eval_backend.constants import (
@@ -138,9 +138,8 @@ class CellWorker:
             ))
         return make_client(LLMConfig(routes={alias: route}), router=shared)
 
-    async def _code(self, cell, session, transcript, llm, metrics):
+    async def _code(self, engine, cell, session, transcript, llm, metrics):
         """Run the coding evaluation; return its validated report, usage and run info."""
-        engine = self.engine_loader(cell.engine)
         schema = engine.output_schema()
         if schema is None:
             raise ConfigError("Evaluation has no output schema")
@@ -159,9 +158,8 @@ class CellWorker:
         return (result.output, result.run_info.usage.model_dump(mode="json"),
                 result.run_info.model_dump(mode="json"))
 
-    async def _detect(self, cell, session, transcript, llm, metrics):
+    async def _detect(self, engine, cell, session, transcript, llm, metrics):
         """Score detection from the role-blind turns against the session's clinician speaker."""
-        engine = self.engine_loader(DEFAULT_EVALUATION)  # holds the detection prompt
         detection = await engine.detect_clinician(
             transcript.turns, llm=llm, model=cell.route_snapshot.alias,
             model_kind=cell.model_kind, metrics=metrics,
@@ -211,18 +209,21 @@ class CellWorker:
             fields = {"run_id": cell_id, "eval_run_id": cell.eval_run_id}
             emit(logger, "cell_started", **fields, attempt=cell.attempt)
             try:
+                is_detection = cell.engine == DETECT_ENGINE
+                pipeline = CLINICIAN_DETECTION_PIPELINE if is_detection else cell.engine
+                engine = self.engine_loader(pipeline)
+                if is_detection and not engine.should_detect_clinician(None):
+                    raise ConfigError(f"pipeline {pipeline!r} has no detection step")
                 session = await asyncio.to_thread(repo.get_session, cell.sid)
                 if session is None:
                     raise ValueError("Eval session not found")
                 transcript = await asyncio.to_thread(read_transcript, repo.db.blobs, session)
                 llm = await asyncio.to_thread(self._llm, cell)
                 with log_context(**fields):
-                    if cell.engine == DETECT_ENGINE:
-                        output, usage, run_info = await self._detect(cell, session, transcript,
-                                                                     llm, metrics)
-                    else:
-                        output, usage, run_info = await self._code(cell, session, transcript,
-                                                                   llm, metrics)
+                    run = self._detect if is_detection else self._code
+                    output, usage, run_info = await run(
+                        engine, cell, session, transcript, llm, metrics,
+                    )
                 key = (f"{REPORT_PREFIX}/{cell.cell_id}/{cell.attempt}/"
                        f"{canonical_sha256(output)}.json")
                 pointer = await asyncio.to_thread(pack, repo.db.blobs, key, output)

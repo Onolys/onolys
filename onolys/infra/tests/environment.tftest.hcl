@@ -74,6 +74,7 @@ variables {
     GEMINI_API_KEY    = "gemini-api-key"
     ANTHROPIC_API_KEY = "anthropic-api-key"
     OPENAI_API_KEY    = "openai-api-key"
+    TYPESAFE_API_KEY  = "typesafe-api-key"
   }
 }
 
@@ -621,7 +622,7 @@ run "voice_least_privilege_staging" {
     condition = {
       for entry in google_cloud_run_v2_service.worker.template[0].containers[0].env :
       entry.name => entry.value_source[0].secret_key_ref[0].version if length(entry.value_source) > 0
-    } == { UID_HMAC_KEY = "latest", RESEND_API_KEY = "latest", GEMINI_API_KEY = "latest", ANTHROPIC_API_KEY = "latest", OPENAI_API_KEY = "latest", DEEPGRAM_API_KEY = "latest" }
+    } == { UID_HMAC_KEY = "latest", RESEND_API_KEY = "latest", GEMINI_API_KEY = "latest", ANTHROPIC_API_KEY = "latest", OPENAI_API_KEY = "latest", TYPESAFE_API_KEY = "latest", DEEPGRAM_API_KEY = "latest" }
     error_message = "The worker must use the latest HMAC, Resend and enabled LLM and STT secret versions."
   }
   assert {

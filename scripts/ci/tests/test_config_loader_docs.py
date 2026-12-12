@@ -36,6 +36,12 @@ LOADER_DOCS = (
     ),
     (
         ENGINE_CONFIG,
+        "pipelines/*/pipeline.yaml",
+        f"{IMPLEMENTATION}.core.loader:load_pipeline",
+        "Pipeline",
+    ),
+    (
+        ENGINE_CONFIG,
         "protocols/*/protocol.yaml",
         f"{IMPLEMENTATION}.core.protocol:load_protocol",
         "ProtocolInfo",

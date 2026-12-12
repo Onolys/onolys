@@ -10,7 +10,7 @@ from onolys_engine import fixture_client
 
 from onolys_api.external.cloud_tasks.queue import TaskPayload
 from onolys_api.external.firestore.doc import utcnow
-from onolys_api.pipeline.clinician import make_detect_clinician_handler
+from onolys_api.pipeline.clinician_detection import make_detect_clinician_handler
 from onolys_api.runs import docs as run_docs
 from onolys_api.tasks.runner import TaskContext
 from onolys_api.utils import constants as c

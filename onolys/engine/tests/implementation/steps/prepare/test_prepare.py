@@ -44,6 +44,18 @@ def test_mark_roles_step_stores_turns_and_warnings(tmp_path):
     assert len(state.turns) == len(state.transcript.turns) and state.warnings == []
 
 
+def test_role_marking_preserves_selected_span_and_warns_about_unknown_speakers(tmp_path):
+    transcript = Transcript(turns=[turn("t0", "Z"), turn("t1", "A"), turn("t2", "B")])
+    state = make_state(
+        tmp_path, transcript=transcript, speaker_map=SM,
+        coded_span={"start_turn": 1, "end_turn": 3},
+    )
+    state.turns = role_turns([("Z", "x"), ("A", "x"), ("B", "x")])
+    state = mark_roles_step(select_span(state))
+    assert [(rt.turn.id, rt.role) for rt in state.turns] == [("t1", "subject"), ("t2", "other")]
+    assert [warning.code for warning in state.warnings] == ["unknown_speaker"]
+
+
 def timed_turns(bounds):
     turns = role_turns([("A", "x")] * len(bounds))
     for rt, (s, e) in zip(turns, bounds, strict=True):

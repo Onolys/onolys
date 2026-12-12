@@ -11,7 +11,8 @@ from typing import Any
 
 from ..llm import DecisionRequest, FixtureClient, FixtureMiss, LLMBadOutput, LLMRequest
 from ..utils.constants import DETECT_CLINICIAN_QUESTION, DETECT_CLINICIAN_UNIT
-from .engine import ClinicianDetectionResponse, Engine
+from .clinician_detection import ClinicianDetectionResponse
+from .engine import Engine
 from .transcript_v1 import Transcript
 
 

@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v34 — 2026-12-11
+- [Engine] The MITI evaluation declares a Jev clinician detection step for transcripts without a clinician assignment. Eval's standalone detection task uses the same detector and prompt with its selected chat or classifier route.
+
 ## engine-v33 — 2026-12-11
 - [Engine] Offline input checks can validate coding readiness when the clinician speaker and change goal are known. Clinician detection shares its speaker selection with dataset preflight.
 
