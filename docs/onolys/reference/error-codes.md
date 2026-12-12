@@ -100,7 +100,7 @@ An upload rejected by the file checks leaves no session: the session and its aud
 | [Request handlers](../../../onolys/api/src/onolys_api/utils/http.py) | Generic HTTP and validation errors: `unauthenticated`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `body_too_large`, `unsupported_media_type`, `rate_limited`, `invalid_parameters`, `invalid_coded_span`, `request_rejected`, `internal_error` |
 | [Session creation](../../../onolys/api/src/onolys_api/sessions/creation.py) and [coded-span check](../../../onolys/api/src/onolys_api/pipeline/engine.py) | `session_too_long`, `invalid_coded_span` before anything is stored or charged |
 | [Audio validation](../../../onolys/api/src/onolys_api/audio/validate.py) | The audio file-check codes, then the recording-length and span checks, all before transcription |
-| [Transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py) and [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py) | `no_speech`, `speakers_not_separated`, `transcription_failed`, `clinician_detection_failed` |
+| [Transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py) and [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician_detection.py) | `no_speech`, `speakers_not_separated`, `transcription_failed`, `clinician_detection_failed` |
 | [Failure mapping](../../../onolys/api/src/onolys_api/tasks/errors.py) | Turns an exception from a step into one code and category. STT setup `InputError` becomes `internal_error`; a run-stage `InputError` becomes `invalid_parameters` |
 | [Usage](../../../onolys/api/src/onolys_api/usage/allowance.py) | `monthly_cap_reached`, `interview_cap_reached` |
 

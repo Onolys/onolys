@@ -7,7 +7,7 @@ from typing import Any
 from onolys_engine import ConfigError
 
 from onolys_api.external.firestore.store import NotFoundError
-from onolys_api.pipeline.engine import detect_clinician, miti_engine
+from onolys_api.pipeline.engine import clinician_detection_engine, detect_clinician
 from onolys_api.pipeline.reservations import dispatch_first_run
 from onolys_api.sessions import docs as sessions_docs
 from onolys_api.sessions.models import SessionDoc
@@ -49,7 +49,7 @@ def make_detect_clinician_handler(
         assert doc.transcript is not None
         clinician = inferred_clinician_speaker(doc.transcript)
         record = None
-        if miti_engine().should_detect_clinician(clinician):
+        if clinician_detection_engine().should_detect_clinician(clinician):
             try:
                 llm = llm_factory(session)
             except ConfigError as exc:

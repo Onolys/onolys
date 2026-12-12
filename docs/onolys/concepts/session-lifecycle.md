@@ -2,7 +2,7 @@
 
 Audience: contributors and coding agents.
 
-Completing a recording upload requires a final change goal. The worker validates the audio and saves the transcript. If the MITI pipeline calls for clinician detection, the session enters `detecting` and the worker queues a separate task. The worker reserves the first scoring run and records the clinician in one transaction. With a complete role assignment, transcription reserves the run directly. A successful run ends in `report_ready`.
+Completing a recording upload requires a final change goal. The worker validates the audio and saves the transcript. If the standalone clinician detection pipeline calls for detection, the session enters `detecting` and the worker queues a separate task. The worker reserves the first scoring run and records the clinician in one transaction. With a complete role assignment, transcription reserves the run directly. A successful run ends in `report_ready`.
 
 ```mermaid
 flowchart TD
@@ -44,7 +44,7 @@ flowchart TD
     detecting --> cancelled
     running --> cancelled
 ```
-Source: [`STATES` and `TRANSITIONS`](../../../onolys/api/src/onolys_api/utils/constants.py), [upload](../../../onolys/api/src/onolys_api/audio/uploads.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician.py), [run reservation](../../../onolys/api/src/onolys_api/pipeline/reservations.py), [run](../../../onolys/api/src/onolys_api/pipeline/run.py) and [stale-upload sweep](../../../onolys/api/src/onolys_api/sessions/sweep.py).
+Source: [`STATES` and `TRANSITIONS`](../../../onolys/api/src/onolys_api/utils/constants.py), [upload](../../../onolys/api/src/onolys_api/audio/uploads.py), [validation](../../../onolys/api/src/onolys_api/audio/validate.py), [transcription](../../../onolys/api/src/onolys_api/transcription/transcribe.py), [clinician detection](../../../onolys/api/src/onolys_api/pipeline/clinician_detection.py), [run reservation](../../../onolys/api/src/onolys_api/pipeline/reservations.py), [run](../../../onolys/api/src/onolys_api/pipeline/run.py) and [stale-upload sweep](../../../onolys/api/src/onolys_api/sessions/sweep.py).
 
 Every state shown can move to `deleting`. That state is terminal and has no outgoing transitions. `upload_failed` belongs only to the status document, which briefly keeps the error after a rejected upload is discarded. [Upload cleanup](../../../onolys/api/src/onolys_api/sessions/deletion.py).
 

@@ -148,9 +148,8 @@ A secret holds a value that must not appear in the repository, such as an API ke
 | Secret id | Holds | Read by |
 | --- | --- | --- |
 | `uid-hmac-key-<env>` | Key that pseudonymizes user ids in logs | api, worker, voice (eval: backend, worker) |
-| `gemini-api-key-<env>`, `anthropic-api-key-<env>`, `openai-api-key-<env>` | LLM provider keys | worker only |
+| `gemini-api-key-<env>`, `anthropic-api-key-<env>`, `openai-api-key-<env>`, `typesafe-api-key-<env>` | Model provider keys | The matching environment's worker only |
 | `resend-api-key-<env>` | Resend key for login emails (product only, because only the product sends email) | api and worker, but the `RESEND_API_KEY` setting is only passed to them when `resend_secret_wired` is true. The api can always read the secret; the worker gets read access only when the flag is true |
-| `typesafe-api-key-staging`, `typesafe-api-key-prod`, `typesafe-api-key-eval` | Key for the TypeSafe Jev classifier ([model catalog](../../../onolys/infra/models.yaml)) | The matching environment's worker only |
 | `eval-allowed-emails-eval` | Comma-separated list of people allowed into eval | eval backend and worker |
 
 The cost report script reads two admin keys, `anthropic-admin-api-key` and `openai-admin-api-key`, in project `onolys`. An operator creates them by hand; Terraform does not manage them and Cloud Run services are not wired to them. Only the [cost report script](../../../scripts/cost_report/cost_report.py) reads them. [Cost report](cost-report.md#credentials)
@@ -170,9 +169,9 @@ Steps for a new environment: apply Terraform, run `uv run onolys/infra/scripts/s
 
 ## Clinician detection model
 
-The MITI pipeline declares TypeSafe Jev through its native Decisions API and schedules a separate task for transcripts without a complete role assignment. The model receives the opening turns of the two main speakers with speaker labels replaced by A and B. Presets and the `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` deployment overrides control scoring routes. Detection uses the declared model and requires its credential. The task saves the model that answered in the session's `clinician_detection.model` field. [MITI pipeline](../../../onolys/engine/src/onolys_engine/config/evaluations/miti/pipeline.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
+The standalone clinician detection pipeline declares TypeSafe Jev through its native Decisions API. The worker queues detection for transcripts without a complete role assignment. Set `steps: []` in that file to disable model-based detection. A transcript then needs a complete role assignment to proceed to scoring. The file itself must exist and contain valid pipeline configuration. The model receives the opening turns of the two main speakers with speaker labels replaced by A and B. Presets and the `LLM_PROVIDER`, `LLM_MODEL` and `LLM_EFFORT` deployment overrides control scoring routes. Detection uses the declared model and requires its credential. The task saves the model that answered in the session's `clinician_detection.model` field. [Clinician detection pipeline](../../../onolys/engine/src/onolys_engine/config/pipelines/clinician_detection/pipeline.yaml) · [Worker routing](../../../onolys/api/src/onolys_api/pipeline/engine.py)
 
-Each product worker receives its own `TYPESAFE_API_KEY` from Secret Manager at `latest`. Routine image deployments retain the worker’s secret reference. [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
+The product's Terraform provider-key map includes `TYPESAFE_API_KEY`. As with the other model keys, each worker receives its environment's secret from Secret Manager at `latest`. Image deployments retain those references. [Product provider keys](../../../onolys/infra/variables.tf) · [Worker deployment](../../../.github/workflows/_deploy-cloudrun.yml)
 
 ## Rotating Cloud Run secrets
 
