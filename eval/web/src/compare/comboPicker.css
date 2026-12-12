@@ -5,5 +5,4 @@
 .compare-choice [role="checkbox"] { flex: none; }
 .compare-choice:has([aria-checked="true"]) { background: var(--selected); border-color: var(--primary); }
 .compare-choice:has([disabled]) { cursor: default; }
-.compare-choice:has([disabled][aria-checked="false"]) { color: var(--muted-foreground); }
 .compare-picker .picker-fail { font-size: .75rem; font-weight: 500; }

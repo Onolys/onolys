@@ -206,12 +206,18 @@ it('signed-out login page is the prod login and still never calls the API', asyn
 it('opens Compare separately and restores tab URL navigation and browser back',async()=>{
  const {reportFixture}=await import('tests/helpers/testReports');
  const overview=reportFixture('overview'), analysis=reportFixture('analysis');
- window.history.replaceState({},'', '/?runs=r1&view=compare&tab=overview');
+ window.history.replaceState({},'', '/?runs=r1&view=compare&tab=overview&source=test');
  const baseFetch=vi.fn(async(input:RequestInfo|URL)=>{
   const path=new URL(reqUrl(input),'https://eval').pathname;return new Response(JSON.stringify(path.endsWith('/reports')?{evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'more-analysis',title:'More analysis'}],codes:[]}:path.includes('/reports/overview')?overview:path.includes('/reports/more-analysis')?analysis:path.endsWith('/me')?{}:{run_id:'r1',status:'done',input:{dataset_id:'saved',session_ids:['s1']},units:[]}));
  });
  render(<Root service={await signedInService()} baseFetch={baseFetch}/>);
  expect(await screen.findByRole('heading',{name:'Compare - Synthetic lines'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Unit progress'})).toBeNull();
+ const history = screen.getByRole('link', { name: 'History' });
+ const newRun = screen.getByRole('link', { name: 'New Run' });
+ expect(history.getAttribute('aria-current')).toBe('page');
+ expect(newRun.getAttribute('aria-current')).toBeNull();
+ expect(history.getAttribute('href')).toBe('/?source=test&view=history');
+ expect(newRun.getAttribute('href')).toBe('/?source=test');
  fireEvent.click(screen.getByRole('tab',{name:'More analysis'}));await waitFor(()=>expect(window.location.search).toContain('tab=more-analysis'));
  await waitFor(()=>expect(screen.getByRole('tab',{name:'More analysis'}).getAttribute('aria-selected')).toBe('true'));
  window.history.back();await waitFor(()=>expect(screen.getByRole('tab',{name:'Overview'}).getAttribute('aria-selected')).toBe('true'));

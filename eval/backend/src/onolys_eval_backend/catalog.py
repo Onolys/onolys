@@ -466,8 +466,7 @@ def dataset_preview(request: Request, dataset_id: str) -> DatasetPreview:
         recordings = []
         for session in manifest.sessions:
             key = f"{prefix}{session.session_id}/{DATASET_AUDIO}"
-            media = session.source_media or manifest.source_media
-            if key in objects and (session.audio_url or "audio" in media):
+            if key in objects:
                 recordings.append((session, key))
         selected = max(
             recordings, key=lambda item: item[0].session_id == transcript_session_id, default=None,

@@ -66,7 +66,7 @@ summary { cursor: pointer; padding: .5rem 0; }
 
 /* Override the shared touch-sized field utilities for precision pointers. */
 @media (pointer: fine) {
-  .new-run [data-slot=input], .new-run [data-slot=select] { min-height: 2.125rem; padding-block: .25rem; }
+  .new-run [data-slot=input], [data-slot=select] { min-height: 2.125rem; padding-block: .25rem; }
   .new-run [data-slot=input]::file-selector-button { min-height: 1.5rem; }
   .new-run [data-slot=textarea] { min-height: 2.625rem; padding-block: .25rem; }
 }
@@ -74,13 +74,14 @@ summary { cursor: pointer; padding: .5rem 0; }
 .new-run .dataset-picker :is([data-slot=select], [data-slot=button]) {
   min-block-size: calc(var(--space-1) * 11);
 }
-.new-run [data-slot=radio-group-item] {
-  width: var(--space-8);
-  height: var(--space-8);
-  min-width: var(--space-8);
-  min-height: var(--space-8);
+/* Match Eval's compact History checkboxes. The surrounding labels stay clickable. */
+:is([data-slot=checkbox], [data-slot=radio-group-item]) {
+  inline-size: calc(var(--space-1) * 5);
+  block-size: calc(var(--space-1) * 5);
+  min-inline-size: calc(var(--space-1) * 5);
+  min-block-size: calc(var(--space-1) * 5);
 }
-.new-run [data-slot=radio-group-indicator] {
+[data-slot=radio-group-indicator] {
   width: calc(var(--space-1) * 2.5);
   height: calc(var(--space-1) * 2.5);
 }

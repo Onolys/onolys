@@ -582,6 +582,20 @@ it('uses saved versions and makes detection and missing protocol versions filter
   expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['clinician-detect', 'miti', 'miti-jev']);
 });
 
+it('opens the same comparison from a single History selection and the run detail', async () => {
+ const run = { ...detail(), name: 'Selected run' };
+ const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [run] }), run: vi.fn().mockResolvedValue(run) };
+ const history = render(<History api={api} />, { route: '/?view=history&source=history' });
+ fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Selected run' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+ const fromHistory = currentLocation();
+ history.unmount();
+ render(<RunView api={api} runId={run.run_id} />, { route: '/?run=r1&source=history' });
+ const compareLink = await screen.findByRole('link', { name: 'Compare' });
+ expect(fromHistory).toBe(compareLink.getAttribute('href'));
+ expect(fromHistory).toContain('source=history');
+});
+
 it('opens and selects terminal detection failures while active detection stays in Run', async () => {
   const onOpen = vi.fn();
   const detection = { ...summary(), task: 'clinician_detection' as const, engine: 'clinician-detect', done_units: 0, failed_units: 1 };

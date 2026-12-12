@@ -122,9 +122,21 @@ jobs:
         run: |
           [[ "$PREVIEW_PR" =~ ^[1-9][0-9]*$ ]]
           channel="pr-$PREVIEW_PR"
-          ../firebase-cli/node_modules/.bin/firebase hosting:channel:deploy "$channel" \
-            --expires 3d --no-authorized-domains --project "$HOSTING_PROJECT" --non-interactive --json > "$RUNNER_TEMP/firebase-preview.json"
-          url="$(jq -er --arg site "$HOSTING_SITE" '.result[$site].url' "$RUNNER_TEMP/firebase-preview.json")"
+          deploy_result="$RUNNER_TEMP/firebase-preview.json"
+          if ! ../firebase-cli/node_modules/.bin/firebase hosting:channel:deploy "$channel" \
+            --expires 3d --no-authorized-domains --project "$HOSTING_PROJECT" --non-interactive --json > "$deploy_result"; then
+            diagnostic="$(jq -ers '
+              select(length == 1) | .[0].error | strings
+              | gsub("[[:cntrl:]]"; " ")
+              | gsub("https?://[^[:space:]]+"; "[URL]")
+              | split("##[") | join("# #[")
+              | .[:400] | select(length > 0)
+            ' "$deploy_result" 2>/dev/null)" ||
+              diagnostic="Firebase CLI returned no error details"
+            printf 'Firebase preview deployment failed: %s\n' "$diagnostic" >&2
+            exit 1
+          fi
+          url="$(jq -er --arg site "$HOSTING_SITE" '.result[$site].url' "$deploy_result")"
           [[ "$url" =~ ^https://${HOSTING_SITE}--${channel}-[a-z0-9]+\.web\.app$ ]]
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Check the preview page and unauthenticated API response

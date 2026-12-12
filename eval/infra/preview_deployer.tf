@@ -51,3 +51,12 @@ resource "google_project_iam_member" "preview_deployer" {
   role    = each.key
   member  = "serviceAccount:${local.preview_deployer_email}"
 }
+
+# Firebase Hosting validates the Cloud Run service in the preview's API rewrite.
+resource "google_cloud_run_v2_service_iam_member" "preview_backend_viewer" {
+  project  = var.project
+  location = var.region
+  name     = module.environment.eval_backend_service_name
+  role     = "roles/run.viewer"
+  member   = "serviceAccount:${local.preview_deployer_email}"
+}

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { RefObject } from 'react';
-import { Button, NOTE } from '@ds';
+import { useState, type RefObject } from 'react';
+import { Button, LINK, NOTE } from '@ds';
 import type { DatasetMetadata, EvalApi } from '../api';
 import { apiKey } from '../queries';
 import { AppDialog } from '../ui/AppDialog';
@@ -14,16 +14,17 @@ export function DatasetPreviewDialog({ api, dataset, open, onOpenChange, returnF
   returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
   return <AppDialog open={open} onOpenChange={onOpenChange} title={dataset.title}
-    description="Sample recording and transcript from this dataset." returnFocus={returnFocus} wide>
-    {open && <DatasetPreviewContent api={api} datasetId={dataset.dataset_id} />}
+    description="Preview the dataset transcript and any available recording." returnFocus={returnFocus} wide>
+    {open && <DatasetPreviewContent api={api} dataset={dataset} />}
   </AppDialog>;
 }
 
 /** Fetch a fresh sample and player URL when the dialog is opened. */
-function DatasetPreviewContent({ api, datasetId }: { api: EvalApi; datasetId: string }) {
+function DatasetPreviewContent({ api, dataset }: { api: EvalApi; dataset: DatasetMetadata }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
   const preview = useQuery({
-    queryKey: ['dataset-preview', apiKey(api), datasetId],
-    queryFn: ({ signal }) => api.datasetPreview(datasetId, signal),
+    queryKey: ['dataset-preview', apiKey(api), dataset.dataset_id],
+    queryFn: ({ signal }) => api.datasetPreview(dataset.dataset_id, signal),
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -35,15 +36,20 @@ function DatasetPreviewContent({ api, datasetId }: { api: EvalApi; datasetId: st
   </>;
 
   const { recording, transcript } = preview.data;
+  const originalHasRecording = dataset.source_media?.some(media => media === 'audio' || media === 'video');
   return <div className="space-y-5">
     <section className="space-y-2">
-      <h3 className="font-semibold">Recording</h3>
+      <h3 className="font-semibold">Published recording</h3>
       {recording ? <>
         <p className={NOTE}>{recording.title}</p>
         {/* Published recordings may lack timed captions. The dataset transcript sample is shown below. */}
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-        <audio className="w-full" src={recording.url} controls preload="none" aria-label={recording.title} />
-      </> : <p className={NOTE}>No recording is published.</p>}
+        <audio className="w-full" src={recording.url} controls preload="none" aria-label={recording.title} onError={() => setFailedUrl(recording.url)} />
+        {recording.url === failedUrl && <p className={NOTE} role="alert">The recording could not be played. Reopen the preview to try again.</p>}
+      </> : <>
+        <p className={NOTE}>{transcript?.turns.length ? 'Transcript-only preview. No recording is stored in Eval.' : 'No recording is stored in Eval.'}</p>
+        {originalHasRecording && dataset.source_page && <a className={LINK} href={dataset.source_page} target="_blank" rel="noreferrer">Visit original dataset source</a>}
+      </>}
     </section>
     <section className="space-y-2">
       <h3 className="font-semibold">Transcript excerpt</h3>
