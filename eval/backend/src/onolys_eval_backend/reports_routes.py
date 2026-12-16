@@ -360,9 +360,7 @@ def turn_popup(v: CompareView, session: str, turn_id: str, model_codes: bool = F
                            if i.turn_id == turn_id]}
     context = {}
     if include_context:
-        with _source_errors():
-            transcript = v.loader.session_transcript(v.projection, session)
-        context["context"] = [item.to_dict() for item in line_context(transcript, turn_id)]
+        context["context"] = [item.to_dict() for item in line_context(turns, turn_id)]
     return {**v.common, **context, "session_id": session, "turn_id": turn_id, "text": turn.text,
             "human": {"codes": list(human.codes), "note": human.note} if human else None,
             "combos": combos_out if model_codes or s.human.utterance_codes is not None else {},

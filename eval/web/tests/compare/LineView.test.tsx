@@ -385,12 +385,12 @@ it('keeps the agreement panel open while navigating from its rows to a session o
  expect(api.compareLineTable).toHaveBeenCalledExactlyOnceWith([...p.state.runs].sort(), expect.any(AbortSignal));
 });
 
-it('gives the transcript row a focusable dialog control and shows context outside the coded span', async () => {
+it('gives the transcript row a focusable dialog control and shows the saved context within the coded span', async () => {
  const p = props();
  const turn = (id: string, is_clinician: boolean) => ({ id, is_clinician, speaker: 'saved speaker', text: `Saved ${id}.` });
  const popup = await p.api.compareTurn();
  popup.context = [turn('p1', true), turn('p1b', true), turn('c1', false), turn('p2', true), turn('c2', false), turn('c2b', false), turn('t5', true), turn('reply', false), turn('p3', true), turn('c3', false), turn('p4', true), turn('c4', false)];
- p.data.turns = [turn('t5', true)];
+ p.data.turns = popup.context;
  const view = render(<LineView {...p} />);
  expect(screen.queryByRole('columnheader', { name: /^(Turn|Speaker)$/ })).toBeNull();
  expect(screen.queryByRole('button', { name: 'Show global ratings' })).toBeNull();
