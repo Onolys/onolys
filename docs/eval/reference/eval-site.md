@@ -49,8 +49,10 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 
 ## Inspect a comparison
 
-Select up to four runs with finished results in **History** and choose **Compare**. Change the selection using the run checkboxes. Compare shows results for the shared saved sessions. In **Overview**, check pairing and the count-error verdict. Use **Deep dive** for line, slot and global evidence, and **More analysis** for cost, reliability and the human baseline. Switch the **Globals** chips or select a turn in **Line view** for individual evidence and any available human notes. The same coded input can give several different answers across repeats.
+Select up to four runs with finished results in **History** and choose **Compare**. Use the run checkboxes to adjust which runs contribute to results for the shared saved sessions. Unchecked runs stay available to select again. In **Overview**, check pairing, read the leaderboard and choose a line agreement metric. Use the **Confusion** row and column pickers to compare human or run codes, then select a nonzero cell to see the matching transcript lines.
+
+Use **More analysis** for reliability, count error by interview and a chart of count error against turns, words or cost. In **Session view**, select a transcript row to see the line in context, with saved codes, run reasons and any human note. In **Global view**, select a session to see its four ratings and expand a run's **Reasons** section to see the saved rationale and evidence. The same coded input can give several different answers across repeats.
 
 Detection runs open a **Clinician detection** view with a leaderboard. Open **Per session** to see human and model labels, or **Cost by session** to see each run's average cost per repeat. Both tables start collapsed. Select runs of the same task.
 
-The line table displays n/a with a reason when an output cannot be scored. Jev supplies classifier probabilities in saved unit output and leaves global reasons, evidence and tips empty. In a multi-version comparison, **Show changes** displays engine release notes. [Compare guide](../concepts/compare.md), [metrics](../concepts/metrics.md).
+The session transcript table uses a dash for missing or empty codes. Jev supplies classifier probabilities in saved unit output and leaves global reasons, evidence and tips empty. In a multi-version comparison, **Show changes** displays engine and protocol release notes. [Compare guide](../concepts/compare.md), [metrics](../concepts/metrics.md).
