@@ -105,15 +105,18 @@ def test_line_comparison_distinguishes_same_version_runs(native_services):
     assert labels[ids[0]].endswith("(engine-v1) · Run 1")
     assert labels[ids[1]].endswith("(engine-v1) · Run 2")
     assert not any(rid in label for rid in ids for label in labels.values())
-    overview = http.get("/v1/compare/reports/overview", params={
+    assert set(payload["lanes"]) == {"human", *ids}
+    report = http.get("/v1/compare/reports/overview", params={
         "runs": ",".join(reversed(ids)),
-    }, headers=AUTH).json()
+    }, headers=AUTH)
+    assert report.status_code == 200, report.text
+    overview = report.json()
+    assert overview["meta"]["run_ids"] == list(reversed(ids))
     assert {combo["combo_key"]: combo["label"] for combo in overview["meta"]["combos"]} == labels
-    verdict = next(section for section in overview["sections"] if section["id"] == "verdict")
-    assert verdict["rows"]
-    for row in verdict["rows"]:
-        assert labels[row["combo"]] in row["extra"]["text"]
-        assert row["extra"]["claims"][0]["combo"] == row["combo"]
+    leaderboard = next(section for section in overview["sections"] if section["id"] == "leaderboard")
+    accuracy = [row for row in leaderboard["rows"] if row["metric"] == "line_accuracy"]
+    assert sorted(row["combo"] for row in accuracy) == sorted(ids)
+    assert all(row["value"] is not None for row in accuracy)
 
 
 @pytest.mark.parametrize("status", ["partial", "cancelled"])
