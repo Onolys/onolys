@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
 import { ALL_SESSIONS, type CompareUrlState } from '../../compareUrl';
-import { HUMAN } from '../../../constants';
+import { HUMAN, LINE_MULTI } from '../../../constants';
 import { useReportContext } from '../context';
 import { round2, uniq } from '../helpers';
 import { registerChart } from '../registry';
@@ -37,9 +37,10 @@ function ConfusionGrid({ rows, combos }: ChartProps) {
         <TableHead scope="row">{code}</TableHead>
         {columnCodes.map(metric => {
           const value = matrix[code][metric] ?? 0;
+          const exact = value > 0 && code === metric && code !== LINE_MULTI;
           const next: CompareUrlState = { ...state, tab: 'lines', session: ALL_SESSIONS,
             rowLane, columnLane, code, metric, combo: undefined, turn: undefined, only: undefined };
-          return <TableCell key={metric} label={metric} className={value && code === metric ? 'chart-confusion-match' : undefined}>
+          return <TableCell key={metric} label={metric} className={exact ? 'chart-confusion-match' : undefined}>
             {value > 0 ? <Button type="button" variant="ghost" size="xs" className="chart-confusion-value"
               aria-label={`Rows ${names.get(rowLane)} ${code}, columns ${names.get(columnLane)} ${metric}, ${round2(value)}`}
               onClick={() => navigate(next)}>{round2(value)}</Button> : 0}

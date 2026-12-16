@@ -292,7 +292,7 @@
    "title": "Count error"
   },
   {
-   "caption": "Same MITI level measures how often Technical or Relational proficiency matches the human. Repeat agreement measures how often a run's repeats give the same answer.",
+   "caption": "Same MITI level measures how often a run matches the human proficiency level for each MITI summary measure (Technical, Relational, %CR and R:Q). Repeat agreement measures how often a run’s repeats give the same answer.",
    "chart": {
     "use": "table.ranked",
     "with": {}

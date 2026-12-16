@@ -19,7 +19,9 @@ it('opens one count error scatter, explains reliability and shows interview erro
   expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
     'Count error', 'Reliability', 'Count error by interview',
   ]);
-  expect(screen.getByText(/Same MITI level measures how often/).textContent).toContain('Repeat agreement measures');
+  const caption = screen.getByText(/Same MITI level measures how often/).textContent;
+  expect(caption).toContain('Technical, Relational, %CR and R:Q');
+  expect(caption).toContain('Repeat agreement measures');
   expect(screen.getByRole('table', { name: 'Count error by interview' }).querySelector('a')?.href).toContain('tab=lines');
   const reliability = screen.getByRole('table', { name: 'Ranked combos' });
   expect(reliability.textContent).toContain('★ best');
@@ -34,12 +36,14 @@ it('switches between turns, words and cost within the same count error scatter',
   const pointXs = () => [...document.querySelectorAll('[data-scatter-point]')].map(point => Number(point.getAttribute('data-x')));
   const turns = pointXs();
   expect(turns.length).toBeGreaterThan(0);
-  expect(screen.getByRole('img', { name: 'Count error by turns per interview' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Count error by turns in coded span' })).toBeTruthy();
+  expect(screen.getByText(/one run’s count error for one interview/)).toBeTruthy();
   fireEvent.click(within(group).getByRole('button', { name: 'Words' }));
-  expect(screen.getByRole('img', { name: 'Count error by words per interview' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Count error by words in coded span' })).toBeTruthy();
   expect(pointXs()).not.toEqual(turns);
   fireEvent.click(within(group).getByRole('button', { name: 'Cost' }));
-  expect(screen.getByRole('img', { name: 'Count error by cost per run' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Average count error by estimated cost per run' })).toBeTruthy();
+  expect(screen.getByText(/average count error across paired interviews/)).toBeTruthy();
   expect(pointXs()).toHaveLength(data.meta.run_ids.length);
 });
 

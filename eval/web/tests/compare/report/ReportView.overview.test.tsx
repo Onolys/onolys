@@ -95,3 +95,14 @@ it('offers only line-output runs and defaults to the first of them', () => {
   expect((columns as HTMLSelectElement).value).toBe(available);
   expect(within(columns).getAllByRole('option').map(option => option.textContent)).toEqual(['Human', 'B']);
 });
+
+it('opens multi-code cells without highlighting them as exact matches', () => {
+  const navigate = show();
+  const grid = within(screen.getByRole('table', { name: 'Confusion grid' }));
+  const exact = grid.getByRole('button', { name: /Rows Human question, columns A question/ });
+  const multi = grid.getByRole('button', { name: /Rows Human multi, columns A multi/ });
+  expect(exact.closest('td')?.classList.contains('chart-confusion-match')).toBe(true);
+  expect(multi.closest('td')?.classList.contains('chart-confusion-match')).toBe(false);
+  fireEvent.click(multi);
+  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ code: 'multi', metric: 'multi' }));
+});

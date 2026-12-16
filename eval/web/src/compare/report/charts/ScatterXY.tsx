@@ -11,14 +11,15 @@ import type { ChartProps } from '../types';
 type AxisKey = 'turns' | 'words' | 'cost';
 type Point = { id: string; combo: string; x: number; error: number; interview?: string; frontier?: boolean };
 const AXES = [{ value: 'turns', children: 'Turns' }, { value: 'words', children: 'Words' }, { value: 'cost', children: 'Cost' }] as const;
-const AXIS_LABELS = { turns: 'Turns per interview', words: 'Words per interview', cost: 'Cost per run' };
+const AXIS_LABELS = { turns: 'Turns in coded span', words: 'Words in coded span', cost: 'Estimated cost per run' };
 const W = 640, H = 340;
 
-/** Plot count error by interview length or run cost, using the same vertical scale for all three views. */
+/** Plot count error by coded span length or estimated run cost, using the same vertical scale for all three views. */
 function ScatterXY({ rows, combos, labels }: ChartProps) {
   const { failed } = useReportContext();
   const [axis, setAxis] = useState<AxisKey>('turns');
   const cost = axis === 'cost';
+  const errorLabel = cost ? 'Average count error' : 'Count error';
   const plotted = rows.filter(row => row.value !== null && !row.na && !failed.has(row.combo));
   const points = plotted.flatMap((row): Point[] => {
     if (cost && row.metric === 'frontier') {
@@ -44,9 +45,12 @@ function ScatterXY({ rows, combos, labels }: ChartProps) {
   })), { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }) : [];
   return <>
     <ToggleChipGroup single label="Count error horizontal axis" value={[axis]} items={AXES} onValueChange={([next]) => setAxis(next)} />
-    {points.length ? <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Count error by ${AXIS_LABELS[axis].toLowerCase()}`} className="chart-svg">
+    <p className="ui-chart-caption">{cost
+      ? 'Each point shows a run’s average count error across paired interviews and its estimated cost per run.'
+      : 'Each point shows one run’s count error for one interview.'}</p>
+    {points.length ? <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${errorLabel} by ${AXIS_LABELS[axis].toLowerCase()}`} className="chart-svg">
       {ticks.map(t => <line key={t} x1={box.left} x2={box.left + box.width} y1={y(t)} y2={y(t)} stroke={CHART_COLORS.grid} strokeDasharray="3 4" />)}
-      <Axis orientation="left" scale={y} tickValues={ticks} left={CHART_GUTTER.left} label="Count error" />
+      <Axis orientation="left" scale={y} tickValues={ticks} left={CHART_GUTTER.left} label={errorLabel} />
       <Axis orientation="bottom" scale={x} top={box.top + box.height} left={0} numTicks={5} tickFormat={cost ? amount => usd(amount) : undefined} label={AXIS_LABELS[axis]} />
       {frontier.length > 1 && <path d={step} fill="none" stroke={CHART_COLORS.primary} strokeWidth={2} strokeDasharray="5 4" />}
       {points.map((point, k) => {
@@ -55,13 +59,13 @@ function ScatterXY({ rows, combos, labels }: ChartProps) {
         const label = pointLabels[k];
         return <g key={point.id} color={comboColor(index)}>
           <g data-scatter-point={point.id} data-combo={combo} data-x={point.x} transform={`translate(${x(point.x) - 8} ${y(error) - 8}) scale(1.33)`}>
-            <title>{`${interview ? `${interview}, ` : ''}${name(combo)} · ${cost ? usd(point.x) : `${point.x} ${axis}`} · Count error ${round2(error)}`}</title>
+            <title>{`${interview ? `${interview}, ` : ''}${name(combo)} · ${cost ? usd(point.x) : `${point.x} ${axis}`} · ${errorLabel} ${round2(error)}`}</title>
             <path d={SHAPES[comboShape(index)]} fill="currentColor" fillOpacity={0.85} />
           </g>
           {label && <text x={label.x} y={label.y + label.h - 3} fill="currentColor" fontSize={12} fontWeight={700}>{name(combo)}</text>}
         </g>;
       })}
-    </svg> : <p className="chart-empty">{cost ? 'No priced results available' : 'No interview length results available'}</p>}
+    </svg> : <p className="chart-empty">{cost ? 'No priced results available' : 'No coded span length results available'}</p>}
   </>;
 }
 
