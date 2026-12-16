@@ -1,22 +1,20 @@
 import { ApiErrorCode } from '../../../../onolys/web/src/api/errorCodes';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@ds';
 import { ApiError, type EvalApi } from '../api';
 import { errorMessage } from '../ui/errorMessage';
 import { apiKey, useQueryRetry } from '../queries';
 import type { CompareAllLines, CompareGlobals, CompareLines, Reports } from './compareApi';
-import { CODING_TASK, DETECTION_EVALUATION, DETECTION_TASK, LINE_TABLE_EVALUATION } from '../constants';
+import { CODING_TASK, DETECTION_EVALUATION, DETECTION_TASK, GLOBAL_RATING_IDS, HUMAN, LINE_TABLE_EVALUATION } from '../constants';
 import type { Report } from './report/types';
 import { EvalLink, type CompareNavigate } from './CompareLink';
-import { ALL_SESSIONS, type CompareUrlState } from './compareUrl';
+import { ALL_SESSIONS, modelPairFilter, type CompareUrlState } from './compareUrl';
 import { ComboSelector, type RunChoice } from './ComboSelector';
 import { failedCombos } from './failedCombos';
 import { ComparisonHeader } from './ComparisonHeader';
-import { DeepDive } from './DeepDive';
 import { ReportView } from './report/ReportView';
-import { CodeLegend } from './CodeLegend';
-import { GlobalView, selectedGlobals } from './GlobalView';
+import { GlobalView } from './GlobalView';
 import { LineView } from './LineView';
 import { changedInputsMessage } from './line/lineShared';
 import { comboLetter } from '../ui/chart/theme';
@@ -24,6 +22,23 @@ import './compare.css';
 
 type Projection = Report | CompareLines | CompareAllLines | CompareGlobals;
 type Cohort = { overview: Report; reports: Reports };
+const globals = GLOBAL_RATING_IDS.join(',');
+
+/** Share the discovered tabs and overview for each set of saved runs. */
+function cohortOptions(api: EvalApi, runs: string[]) {
+ const selected = [...runs].sort();
+ return {
+  queryKey: ['compare-cohort', apiKey(api), JSON.stringify(selected)],
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Cohort> => {
+   const reports = await api.compareReports(selected, signal);
+   const tab = reports.evaluation === DETECTION_EVALUATION ? reports.tabs[0].id : 'overview';
+   const overview = await api.compareReport(selected, tab, signal);
+   return { overview, reports };
+  },
+  staleTime: Infinity,
+  retryOnMount: false,
+ };
+}
 
 /** Explain why the comparison failed and offer a retry when it can be loaded again. */
 function Failure({error,runId,retry,pending}:{error:unknown;runId?:string;retry:()=>void;pending:boolean}) {
@@ -41,58 +56,42 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const runs=state.runs??[];
  const runsKey=JSON.stringify([...runs].sort());
  const runId=runs.length===1?runs[0]:undefined;
- const [candidateState,setCandidateState]=useState<{source?:Cohort;candidates:RunChoice[]}>({candidates:[]});
+ const candidateIds=state.candidates??runs;
  const tabRefs=useRef<(HTMLButtonElement|null)[]>([]);
- const selected=JSON.parse(runsKey) as string[];
+ const selected=[...runs].sort();
  const scope=apiKey(api);
- const cohortKey=['compare-cohort',scope,runsKey];
- const cohortQuery=useQuery({
-  queryKey:cohortKey,
-  queryFn:async({signal})=>{
-   // Detection runs have one tab and no overview; every other cohort opens on the overview.
-   const reports=await api.compareReports(selected,signal);
-   const overview=await api.compareReport(selected,reports.evaluation===DETECTION_EVALUATION?reports.tabs[0].id:'overview',signal);
-   return {overview,reports} as Cohort;
-  },
-  staleTime:Infinity,retryOnMount:false,
- });
- const cohortRetry=useQueryRetry(cohortKey,cohortQuery);
- const cohort=cohortQuery.data;
- const data=cohort?.overview;
- const reports=cohort?.reports;
- // Keep assigned chart markers stable as runs are added and removed.
- if(cohort&&candidateState.source!==cohort){
-  const failures=new Map(failedCombos(cohort.overview.meta).filter(failure=>failure.all).map(failure=>[failure.combo_key,failure]));
-  const next=[...candidateState.candidates];
-  for(const combo of cohort.overview.meta.combos){
-   if(!next.some(item=>item.legend.combo.combo_key===combo.combo_key))next.push({legend:{letter:comboLetter(next.length),index:next.length,combo,label:combo.label},failure:failures.get(combo.combo_key)?.code});
-  }
-  setCandidateState({source:cohort,candidates:next});
- }
- const candidates=candidateState.candidates;
+ const cohortSource=cohortOptions(api,runs);
+ const cohortQuery=useQuery(cohortSource);
+ const cohortRetry=useQueryRetry(cohortSource.queryKey,cohortQuery);
+ const possible=useQuery({...cohortOptions(api,candidateIds),enabled:candidateIds.length>runs.length});
+ const data=cohortQuery.data?.overview;
+ const reports=cohortQuery.data?.reports;
+ const backRun=state.origin==='history'?undefined:state.originRun??runId;
  // Supplemental run details do not block comparison.
  const runQuery=useQuery({queryKey:['compare-run',scope,runId],queryFn:({signal})=>api.run(runId!,signal),enabled:Boolean(runId),staleTime:Infinity});
  const run=runQuery.data;
  const detection=reports?.evaluation===DETECTION_EVALUATION;
  const home=detection?reports.tabs[0].id:'overview';
- const tabs=[...(reports?.tabs.map(report=>({id:report.id,label:report.title}))??[]),...(detection?[]:[{id:'lines',label:'Line view'},{id:'global',label:'Global view'}])];
+ const tabs=[...(reports?.tabs.filter(report=>report.id!=='deep-dive').map(report=>({id:report.id,label:report.title}))??[]),...(detection?[]:[{id:'lines',label:'Session view'},{id:'global',label:'Global view'}])];
  const requestedTab=state.tab??home;
  const tab=data&&!tabs.some(item=>item.id===requestedTab)?home:requestedTab;
  const sessions=data?.meta.header.line_sessions??[];
  const defaultSession=[...sessions].sort((a,b)=>(b.matched_lines??-1)-(a.matched_lines??-1))[0]?.session_id;
  const staleSession=Boolean(data&&state.session&&state.session!==ALL_SESSIONS&&!sessions.some(item=>item.session_id===state.session));
  // A confusion-cell jump has no session and shows all matching lines.
- const filtered=Boolean(state.code&&state.metric&&state.combo);
+ const filtered=Boolean(state.code&&state.metric&&(state.combo||(state.rowLane&&state.columnLane)));
  const pickedSession=staleSession?undefined:state.session;
  const session=pickedSession??(tab==='global'||filtered?ALL_SESSIONS:defaultSession);
- const globals=tab==='global'?selectedGlobals(state.globals).join(','):undefined;
  const activeState={...state,tab,...(staleSession?{session:undefined,turn:undefined}:{})};
- const tabKey=['compare-tab',scope,runsKey,tab,tab==='lines'||tab==='global'?session:null,globals];
+ const tabKey=['compare-tab',scope,runsKey,tab,tab==='lines'||tab==='global'?session:null,tab==='lines'&&modelPairFilter(state)];
  const tabQuery=useQuery({
   queryKey:tabKey,
   queryFn:({signal}):Promise<Projection>=>{
-   if(tab==='lines')return session===ALL_SESSIONS?api.compareAllLines(selected,signal):api.compareLines(selected,session!,signal);
-   if(tab==='global')return api.compareGlobals(selected,session??ALL_SESSIONS,globals!,signal);
+   if(tab==='lines'){
+    const modelCodes: [true] | []=modelPairFilter(state)?[true]:[];
+    return session===ALL_SESSIONS?api.compareAllLines(selected,signal,...modelCodes):api.compareLines(selected,session!,signal,...modelCodes);
+   }
+   if(tab==='global')return api.compareGlobals(selected,session??ALL_SESSIONS,globals,signal);
    return api.compareReport(selected,tab,signal);
   },
   enabled:tab!==home&&Boolean(data)&&!(tab==='lines'&&!session),
@@ -109,37 +108,43 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const agreementQuery=useQuery({queryKey:agreementKey,queryFn:({signal})=>api.compareLineTable(selected,signal),enabled:showAgreement,staleTime:Infinity,retryOnMount:false});
  const agreementRetry=useQueryRetry(agreementKey,agreementQuery);
 
- const changeRuns=(next:string[])=>{
-  const clear=state.combo&&!next.includes(state.combo);
-  navigate({...activeState,runs:next,turn:undefined,...(tab==='lines'?{session}:{}),...(clear?{combo:undefined,code:undefined,metric:undefined,only:undefined}:{})});
+ const toggleRun=(key:string)=>{
+  const next=candidateIds.filter(id=>id===key?!runs.includes(id):runs.includes(id));
+  if(!next.length)return;
+  const clear=[state.combo,state.rowLane,state.columnLane].some(id=>id&&id!==HUMAN&&!next.includes(id));
+  const origin=state.origin??(backRun?'run':'history');
+  const originRun=origin==='run'?backRun:undefined;
+  navigate({...activeState,runs:next,candidates:candidateIds,origin,originRun,turn:undefined,...(tab==='lines'?{session}:{}),...(clear?{combo:undefined,rowLane:undefined,columnLane:undefined,code:undefined,metric:undefined,only:undefined}:{})});
  };
- const cohortCombos=new Map(data?.meta.combos.map(combo=>[combo.combo_key,combo]));
- const choices=candidates.filter(({legend})=>runs.includes(legend.combo.combo_key)).map(candidate=>{
-  const combo=cohortCombos.get(candidate.legend.combo.combo_key);
-  return combo?{...candidate,legend:{...candidate.legend,combo,label:combo.label}}:candidate;
- });
+ const candidateMeta=possible.data?.overview.meta??data?.meta;
+ const available=new Map(candidateMeta?.combos.map(combo=>[combo.combo_key,combo]));
+ const failures=new Map((candidateMeta?failedCombos(candidateMeta):[]).filter(failure=>failure.all).map(failure=>[failure.combo_key,failure.code]));
+ const choices=candidateMeta?candidateIds.map((key,index):RunChoice=>{
+  const combo=available.get(key);
+  const letter=comboLetter(index);
+  return {key,letter,index,legend:combo?{letter,index,combo,label:combo.label}:undefined,failure:failures.get(key)};
+ }):[];
  const active=tab===home?data:entry;
- const legend=choices.map(choice=>choice.legend);
+ const legend=choices.flatMap(choice=>choice.legend&&runs.includes(choice.key)?[choice.legend]:[]);
  const props={state:tab==='lines'||tab==='global'?{...activeState,session}:activeState,navigate,legend,api};
- const tabFailure=tabRetry.error?<Failure {...tabRetry} runId={runId}/>:undefined;
+ const tabFailure=tabRetry.error?<Failure {...tabRetry} runId={backRun}/>:undefined;
  const loadingTab=<p role="status">Loading {tabs.find(item=>item.id===tab)?.label}…</p>;
  const lineView=data&&tab==='lines'&&<LineView {...props} meta={data.meta} codes={reports?.codes??[]}
   data={entry as CompareLines|CompareAllLines|undefined}
   agreement={agreementQuery.data}
-  agreementFailure={agreementRetry.error?<Failure {...agreementRetry} runId={runId}/>:undefined}
+  agreementFailure={agreementRetry.error?<Failure {...agreementRetry} runId={backRun}/>:undefined}
   fallback={tabFailure??(session?loadingTab:<p>No sessions available</p>)}/>;
 
  const globalView=data&&tab==='global'&&<GlobalView {...props} meta={data.meta}
   data={entry as CompareGlobals|undefined} fallback={tabFailure??loadingTab}/>;
 
- return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} task={detection?DETECTION_TASK:CODING_TASK}/>}
+ return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} origin={state.origin} originRun={state.originRun} task={detection?DETECTION_TASK:CODING_TASK}/>}
  {runQuery.error&&<p role="alert">{errorMessage(runQuery.error)}</p>}
- {choices.length>0&&<ComboSelector choices={choices} onRemove={key=>changeRuns(runs.filter(id=>id!==key))}/>}
+ {choices.length>0&&<ComboSelector choices={choices} selected={runs} onToggle={toggleRun}/>}
  {data?<>
  {tabs.length>1&&<div role="tablist" aria-label="Compare screens">{tabs.map((item,index)=><Button key={item.id} ref={node=>{tabRefs.current[index]=node;}} type="button" role="tab" variant={tab===item.id?'default':'secondary'} id={`compare-tab-${item.id}`} aria-selected={tab===item.id} aria-controls="compare-panel" tabIndex={tab===item.id?0:-1} onClick={()=>navigate({...activeState,tab:item.id})} onKeyDown={event=>{
   let next:number;if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;
   event.preventDefault();tabRefs.current[next]?.focus();navigate({...activeState,tab:tabs[next].id});
  }}>{item.label}</Button>)}</div>}
- <CodeLegend codes={reports?.codes??[]}/>
- <div role={tabs.length>1?'tabpanel':undefined} id="compare-panel" aria-labelledby={tabs.length>1?`compare-tab-${tab}`:undefined} tabIndex={tabs.length>1?0:undefined}>{lineView||globalView||tabFailure||(!active?loadingTab:tab==='deep-dive'?<DeepDive {...props} meta={data.meta} codes={reports?.codes??[]} data={active as Report}/>:<ReportView key={tab} report={active as Report} legend={legend} linked={!detection} showTitle={!detection} state={activeState} navigate={navigate}/>)}</div></>:cohortRetry.error?<Failure {...cohortRetry} runId={runId}/>:<p role="status">Loading Compare…</p>}</section>;
+ <div role={tabs.length>1?'tabpanel':undefined} id="compare-panel" aria-labelledby={tabs.length>1?`compare-tab-${tab}`:undefined} tabIndex={tabs.length>1?0:undefined}>{lineView||globalView||tabFailure||(!active?loadingTab:<ReportView key={tab} report={active as Report} legend={legend} linked={!detection} showTitle={!detection} state={activeState} navigate={navigate}/>)}</div></>:cohortRetry.error?<Failure {...cohortRetry} runId={backRun}/>:<p role="status">Loading Compare…</p>}</section>;
 }

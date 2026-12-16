@@ -807,6 +807,8 @@ export type components = {
             combos: {
                 [key: string]: components["schemas"]["PopupLane"];
             };
+            /** Context */
+            context?: components["schemas"]["TranscriptTurn"][];
             coverage: components["schemas"]["CompareCoverage"];
             /** Excluded */
             excluded: components["schemas"]["Exclusion"][];
@@ -2314,6 +2316,7 @@ export interface operations {
         parameters: {
             query?: {
                 session?: string | null;
+                model_codes?: boolean;
                 runs?: string;
             };
             header?: never;
@@ -2447,6 +2450,8 @@ export interface operations {
             query: {
                 session: string;
                 turn_id: string;
+                model_codes?: boolean;
+                include_context?: boolean;
                 runs?: string;
             };
             header?: never;

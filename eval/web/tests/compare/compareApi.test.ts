@@ -12,7 +12,7 @@ it('loads the drill-down projections with the selected runs and endpoint-specifi
  for (const [call,payload,path,filters] of [
   [() => api.compareReasoning(runs,{code:'question',combo:'r1',cursor:'next'},signal),reasoning,'reasoning',{code:'question',combo:'r1',cursor:'next'}],
   [() => api.compareLines(runs,'s/1',signal),lines,'lines',{session:'s/1'}],
-  [() => api.compareTurn(runs,'s/1','t/1',signal),turn,'turn',{session:'s/1',turn_id:'t/1'}],
+  [() => api.compareTurn(runs,'s/1','t/1',signal),turn,'turn',{session:'s/1',turn_id:'t/1',include_context:'true'}],
  ] as const) {
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify(payload)));
   expect(await call()).toEqual(payload);
@@ -106,14 +106,14 @@ it.each([
 });
 it('loads a report through the authenticated request with the selected runs and rejects a malformed one', async () => {
  const fetcher=vi.fn(); const api=createEvalApi('https://eval/',fetcher); const signal=new AbortController().signal;
- const report=reportFixture('deep-dive');
+ const report=reportFixture('analysis');
  fetcher.mockResolvedValueOnce(new Response(JSON.stringify(report)));
- expect(await api.compareReport(runs,'deep-dive',signal)).toEqual(report);
+ expect(await api.compareReport(runs,'more-analysis',signal)).toEqual(report);
  const [request]=fetcher.mock.calls.at(-1)!; const parsed=new URL(request.url);
- expect(parsed.pathname).toBe('/v1/compare/reports/deep-dive');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2'});expect(request.signal).toBeInstanceOf(AbortSignal);
+ expect(parsed.pathname).toBe('/v1/compare/reports/more-analysis');expect(Object.fromEntries(parsed.searchParams)).toEqual({runs:'r1,r2'});expect(request.signal).toBeInstanceOf(AbortSignal);
  const broken={...report,meta:{...report.meta,header:undefined}};
  fetcher.mockResolvedValueOnce(new Response(JSON.stringify(broken)));
- await expect(api.compareReport(runs,'deep-dive')).rejects.toBeInstanceOf(ComparePayloadError);
+ await expect(api.compareReport(runs,'more-analysis')).rejects.toBeInstanceOf(ComparePayloadError);
 });
 
 it('discovers report ids and titles through the authenticated transport',async()=>{
@@ -184,4 +184,15 @@ it('rejects a report without the session labels used in Compare', async () => {
  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({...report,meta})));
  const api=createEvalApi('',fetcher);
  await expect(api.compareReport(runs,'overview')).rejects.toBeInstanceOf(ComparePayloadError);
+});
+
+
+it('opts into unmasked model codes only for a model-pair drill-down', async () => {
+ const fetcher = vi.fn().mockResolvedValueOnce(Response.json(lines)).mockResolvedValueOnce(Response.json(turn));
+ const api = createEvalApi('https://eval', fetcher);
+ await api.compareLines(runs, 's/1', undefined, true);
+ await api.compareTurn(runs, 's/1', 't/1', undefined, true);
+ for (const [request] of fetcher.mock.calls) {
+  expect(new URL(request.url).searchParams.get('model_codes')).toBe('true');
+ }
 });

@@ -8,7 +8,7 @@ export function AppDialog({ open, onOpenChange, title, description, footer, retu
   footer?: ReactNode; returnFocus?: RefObject<HTMLElement | null>; children?: ReactNode;
 }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className={wide ? "ui-dialog ui-dialog-wide" : "ui-dialog"} onCloseAutoFocus={returnFocus ? (event) => { event.preventDefault(); returnFocus.current?.focus(); } : undefined}>
+    <DialogContent {...(description ? {} : { "aria-describedby": undefined })} className={wide ? "ui-dialog ui-dialog-wide" : "ui-dialog"} onCloseAutoFocus={returnFocus ? (event) => { event.preventDefault(); returnFocus.current?.focus(); } : undefined}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         {description ? <DialogDescription>{description}</DialogDescription> : null}

@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..constants import uses_quotes_only
+from ..constants import LINE_CONTEXT_EXCHANGES, uses_quotes_only
 from ..summary.projections import Instance, ParsedRun, TurnView
 from .lines import (
     NO_LINE_OUTPUT,
@@ -48,7 +48,7 @@ def _repeat_reasons(run: ParsedRun, turns: Mapping[str, TurnView],
 
 
 def session_lanes(human, runs_of: Mapping[str, Sequence[ParsedRun]], engines: Mapping[str, str],
-                  keys: Sequence[str], turns: Sequence[TurnView]):
+                  keys: Sequence[str], turns: Sequence[TurnView], *, model_codes: bool = False):
     """Per-turn code lanes, model reasons by repeat and per-turn disagreement flags."""
     universe = set(human.counts)
     turns_by_id = {t.id: t for t in turns}
@@ -72,21 +72,43 @@ def session_lanes(human, runs_of: Mapping[str, Sequence[ParsedRun]], engines: Ma
                                for tid in turns_by_id}
         if missing is None:
             for t in turns:
-                sets = [sorted(r.turn_codes.get(t.id, frozenset()) & universe) for r in runs]
-                lane["turns"][t.id] = sets
-                if t.id in rows and any(set(x) != set(rows[t.id].codes) & universe for x in sets):
+                sets = [r.turn_codes.get(t.id, frozenset()) for r in runs]
+                lane["turns"][t.id] = [sorted(codes if model_codes else codes & universe)
+                                       for codes in sets]
+                if t.id in rows and any(codes & universe != set(rows[t.id].codes) & universe for codes in sets):
                     disagreement[t.id] = True
         lanes[key] = lane
     return lanes, disagreement
 
 
 def turn_lane(human_row, human_counts, runs: Sequence[ParsedRun], engine: str,
-              turn_id: str) -> dict[str, Any]:
+              turn_id: str, *, model_codes: bool = False) -> dict[str, Any]:
     """One combo's popup entry for a turn: its code sets per repeat and `agree k of r`."""
     missing = _missing_reason(runs, engine)
-    counts = list(human_counts)
+    counts = set(human_counts)
+    codes = [run.turn_codes.get(turn_id, frozenset()) for run in runs]
     return {"missing": missing,
             "codes": [] if missing else [
-                sorted(r.turn_codes.get(turn_id, frozenset()) & set(counts)) for r in runs],
+                sorted(value if model_codes else value & counts) for value in codes],
             "agree": turn_agreement(human_row.codes, runs, turn_id, counts)
             if human_row and not missing else None}
+
+
+def line_context(turns: Sequence[TurnView], turn_id: str) -> list[TurnView]:
+    """Keep the selected exchange and the nearest complete clinician–client exchanges."""
+    starts = [0, *(index for index in range(1, len(turns))
+                   if turns[index].is_clinician and not turns[index - 1].is_clinician),
+              len(turns)]
+    exchanges = [turns[start:end] for start, end in zip(starts[:-1], starts[1:], strict=True)]
+    selected = next((index for index, exchange in enumerate(exchanges)
+                     if any(turn.id == turn_id for turn in exchange)), None)
+    if selected is None:
+        return []
+
+    def complete(exchange):
+        return exchange[0].is_clinician and not exchange[-1].is_clinician
+
+    before = [exchange for exchange in exchanges[:selected] if complete(exchange)]
+    after = [exchange for exchange in exchanges[selected + 1:] if complete(exchange)]
+    return [turn for exchange in (*before[-LINE_CONTEXT_EXCHANGES:], exchanges[selected],
+                                  *after[:LINE_CONTEXT_EXCHANGES]) for turn in exchange]

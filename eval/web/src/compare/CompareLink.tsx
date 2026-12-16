@@ -16,5 +16,5 @@ export function EvalLink({ state, ...props }: { state: CompareUrlState } & Omit<
 }
 /** Open the overview with a single run selected for comparison. */
 export function CompareLink({ run, ...props }: { run: Pick<RunSummary,'run_id'> } & Omit<ComponentProps<typeof Link>, 'to' | 'children'>) {
- return <EvalLink state={compareOverview([run.run_id])} {...props}>Compare</EvalLink>;
+ return <EvalLink state={compareOverview([run.run_id], 'run')} {...props}>Compare</EvalLink>;
 }

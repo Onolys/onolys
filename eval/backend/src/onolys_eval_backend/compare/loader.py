@@ -301,6 +301,14 @@ class CompareLoader:
             turns[run.cell["run_id"]] = project_transcript(run.doc, transcripts[source_sid])
         return turns
 
+    def session_transcript(self, projection: CompareProjection, sid: str) -> tuple[TurnView, ...]:
+        """Return verified source context in the same transcript and roles as the line view."""
+        run = next((run for run in projection.runs if run.cell["sid"] == sid), None)
+        if run is None:
+            raise SourceNotFound(sid)
+        source = self.source.transcript(run.cell["source_sid"])
+        return project_transcript(run.doc, source, include_ungraded=True)
+
     def session_turns(self, projection: CompareProjection, sid: str) -> tuple[TurnView, ...]:
         """Return the freshly verified turns that all selected results have in common."""
         turns = self.session_run_turns(projection, sid)

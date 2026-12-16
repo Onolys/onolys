@@ -50,6 +50,10 @@ it('shows four run columns and the repeat scores, with verified reasons and save
  expect(within(row).getAllByRole('cell').map(cell => cell.textContent))
   .toEqual(['Cultivating change talk', '5', '3 / 4', '2', '1', 'n/a']);
  expect(within(row).getByText('n/a').closest('td')?.getAttribute('title')).toContain('no global output');
+ const toggle = screen.getByRole('button', { name: 'Reasons for Combo A' });
+ expect(toggle.getAttribute('aria-expanded')).toBe('false');
+ expect(screen.queryByText('Asked about change.')).toBeNull();
+ fireEvent.click(toggle);
  const reasons = screen.getByRole('region', { name: 'Reasons for Combo A' });
  expect(within(reasons).getByText('Asked about change.')).toBeTruthy();
  expect(within(reasons).getByText('What would you change?')).toBeTruthy();
@@ -73,7 +77,7 @@ it('shows an unavailable first repeat and labels the two saved reasons with thei
   { repeat: 4, globals: {}, reasons: {}, tips: [], na: { reason: 'No saved output' } },
  ] } };
  render(<GlobalView data={{ sessions: [row] }} meta={meta}
-  state={{ view: 'compare', tab: 'global', runs: ['a'], session: 's/1', globals: 'cct' }}
+  state={{ view: 'compare', tab: 'global', runs: ['a'], session: 's/1' }}
   legend={legend} navigate={vi.fn()} />);
  const table = screen.getByRole('table', { name: 'Global scores' });
  const scores = within(table).getByText('n/a / 3 / 4 / n/a / n/a');
@@ -82,6 +86,10 @@ it('shows an unavailable first repeat and labels the two saved reasons with thei
  expect(screen.getByText('Repeat 4 · n/a · Run cancelled')).toBeTruthy();
  expect(screen.getByText('Repeat 5 · n/a · No saved output')).toBeTruthy();
 
+ const toggle = screen.getByRole('button', { name: 'Reasons for Combo A' });
+ expect(toggle.getAttribute('aria-expanded')).toBe('false');
+ expect(screen.queryByText('Asked about change.')).toBeNull();
+ fireEvent.click(toggle);
  const reasons = screen.getByRole('region', { name: 'Reasons for Combo A' });
  const secondReason = within(reasons).getByText('What would you change?').closest('article')!;
  const thirdReason = within(reasons).getByText('Change is possible.').closest('article')!;
@@ -91,23 +99,23 @@ it('shows an unavailable first repeat and labels the two saved reasons with thei
  expect(within(tips).getByText('Repeat 2')).toBeTruthy();
 });
 
-it('shows one matrix row per session with a score column for each selected global', () => {
+it('shows one matrix row per session with all four globals', () => {
  render(<GlobalView data={data} meta={meta}
-  state={{ view: 'compare', tab: 'global', runs: ['a', 'd'], session: 'all', globals: 'cct,empathy' }}
+  state={{ view: 'compare', tab: 'global', runs: ['a', 'd'], session: 'all' }}
   legend={legend} navigate={vi.fn()} />);
  const table = screen.getByRole('table', { name: 'Global scores by session' });
  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent))
-  .toEqual(['Session', 'Cultivating change talk', 'Empathy']);
+  .toEqual(['Session', 'Cultivating change talk', 'Softening sustain talk', 'Partnership', 'Empathy']);
  const rows = within(table).getAllByRole('row').slice(1);
  expect(rows).toHaveLength(2);
- const [firstSession, changeTalk, empathy] = within(rows[0]).getAllByRole('cell');
+ const [firstSession, changeTalk, , , empathy] = within(rows[0]).getAllByRole('cell');
  expect(firstSession.textContent).toBe('First interview');
  expect(within(changeTalk).getByText('Human: 5')).toBeTruthy();
  expect(within(changeTalk).getByText('Combo A: 3 / 4')).toBeTruthy();
  expect(within(changeTalk).getByText('Combo D: n/a').getAttribute('title')).toContain('no global output');
  expect(within(empathy).getByText('Human: 2')).toBeTruthy();
  expect(within(empathy).getByText('Combo A: 4 / n/a').getAttribute('title')).toContain('No saved score for this global');
- const [secondSession, , secondEmpathy] = within(rows[1]).getAllByRole('cell');
+ const [secondSession, , , , secondEmpathy] = within(rows[1]).getAllByRole('cell');
  expect(secondSession.textContent).toBe('Second interview');
  expect(within(secondEmpathy).getByText('Human: n/a').getAttribute('title')).toContain('No human rating');
  expect(within(secondEmpathy).getByText('Combo A: n/a').getAttribute('title')).toContain('No saved output');
@@ -116,26 +124,25 @@ it('shows one matrix row per session with a score column for each selected globa
 it('lists session scores first and expands only the selected session details', () => {
  const navigate = vi.fn();
  render(<GlobalView data={data} meta={meta}
-  state={{ view: 'compare', tab: 'global', runs: ['a'], session: 'all', globals: 'cct' }} legend={legend} navigate={navigate} />);
+  state={{ view: 'compare', tab: 'global', runs: ['a'], session: 'all' }} legend={legend} navigate={navigate} />);
  const table = screen.getByRole('table', { name: 'Global scores by session' });
  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent))
-  .toEqual(['Session', 'Cultivating change talk']);
- expect(within(table).queryByText('Empathy')).toBeNull();
+  .toEqual(['Session', 'Cultivating change talk', 'Softening sustain talk', 'Partnership', 'Empathy']);
  const first = screen.getByRole('button', { name: 'Show details for First interview' });
  const second = screen.getByRole('button', { name: 'Show details for Second interview' });
  expect(first.getAttribute('aria-expanded')).toBe('false');
  expect(second.getAttribute('aria-expanded')).toBe('false');
  expect(screen.queryByText('Asked about change.')).toBeNull();
  fireEvent.click(first);
+ expect(screen.queryByText('Asked about change.')).toBeNull();
+ fireEvent.click(screen.getByRole('button', { name: 'Reasons for Combo A' }));
  expect(screen.getByText('Asked about change.')).toBeTruthy();
  expect(screen.getByText('1. Reflect first')).toBeTruthy();
- expect(screen.queryByText('reason withheld')).toBeNull();
+ expect(screen.getByText('reason withheld')).toBeTruthy();
  expect(second.getAttribute('aria-expanded')).toBe('false');
  fireEvent.change(screen.getByLabelText('Session'), { target: { value: 's2' } });
- expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ session: 's2', globals: 'cct' }));
- fireEvent.click(screen.getByRole('button', { name: 'Empathy' }));
- expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ session: 'all', globals: 'cct,empathy' }));
- expect(screen.getByRole('button', { name: 'Cultivating change talk' })).toHaveProperty('disabled', true);
+ expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ session: 's2' }));
+ expect(screen.queryByRole('button', { name: 'Empathy' })).toBeNull();
 });
 
 it.each([2, 3])('keeps the human rating and first of %i runs visible at medium widths', count => {

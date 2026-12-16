@@ -268,6 +268,7 @@ class CompareTurn(CompareEnvelope):
     session_id: str
     turn_id: str
     text: str
+    context: NotRequired[list[TranscriptTurn]]
     human: HumanCodes | None
     missing: str | None
     combos: dict[str, PopupLane]

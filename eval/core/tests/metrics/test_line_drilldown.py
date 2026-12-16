@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from onolys_eval.metrics.line_drilldown import session_lanes, turn_lane
+from onolys_eval.metrics.line_drilldown import line_context, session_lanes, turn_lane
 from onolys_eval.metrics.lines import NO_LINE_OUTPUT, no_line_output
 from onolys_eval.summary.gold_view import GoldProjection, LineLabel
 from onolys_eval.summary.projections import Instance, ParsedRun, TurnView
@@ -100,3 +100,20 @@ def test_turn_lane_reports_codes_and_agreement_or_missing():
     assert turn_lane(row, COUNTS, runs, "oneshot-single", "t1") == {
         "missing": NO_LINE_OUTPUT, "codes": [], "agree": None}
     assert turn_lane(None, COUNTS, runs, "miti", "t1")["agree"] is None
+
+
+def test_model_code_drilldown_keeps_saved_codes_without_human_annotations():
+    repeats = [run({"t1": ["affirm"], "t3": ["sr"]})]
+    lanes, _ = session_lanes(human(None), {"A": repeats},
+                             {"A": "miti"}, ["A"], turns(3), model_codes=True)
+    assert lanes["human"] == {}
+    assert lanes["A"]["turns"]["t1"] == [["affirm"]]
+    assert turn_lane(None, COUNTS, repeats, "miti", "t1", model_codes=True)["codes"] == [["affirm"]]
+
+
+def test_line_context_uses_complete_dialogue_exchanges_and_saved_roles():
+    roles = [False, True, True, False, True, False, False, True, False,
+             True, False, True, False, True, False, True]
+    all_turns = [replace(turn, is_clinician=role) for turn, role in zip(turns(len(roles)), roles, strict=True)]
+    assert [turn.id for turn in line_context(all_turns, "t8")] == [f"t{i}" for i in range(2, 14)]
+    assert [turn.id for turn in line_context(all_turns, "t2")] == [f"t{i}" for i in range(2, 10)]

@@ -33,13 +33,13 @@ class TurnView:
                 "text": self.text, "start_ms": self.start_ms, "end_ms": self.end_ms}
 
 
-def project_transcript(run_doc: Mapping[str, Any], transcript_doc: Mapping[str, Any]
-                       ) -> tuple[TurnView, ...]:
-    """Check the pinned transcript hash and select its coded turns with clinician flags."""
+def project_transcript(run_doc: Mapping[str, Any], transcript_doc: Mapping[str, Any],
+                       *, include_ungraded: bool = False) -> tuple[TurnView, ...]:
+    """Check the pinned transcript hash and identify clinician turns in the requested span."""
     if transcript_doc.get("sha256") != run_doc.get("transcript_sha256"):
         raise TranscriptChanged(run_doc.get("transcript_sha256"))
     transcript = Transcript.model_validate(transcript_doc["transcript"])
-    chosen = select_turns(transcript, run_doc.get("coded_span"))
+    chosen = transcript.turns if include_ungraded else select_turns(transcript, run_doc.get("coded_span"))
     clinician = run_doc.get("clinician_speaker")
     return tuple(TurnView(id=t.id, speaker=t.speaker, is_clinician=t.speaker == clinician,
                           text=t.text, start_ms=t.start_ms, end_ms=t.end_ms)

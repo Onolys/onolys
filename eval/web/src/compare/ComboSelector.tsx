@@ -1,34 +1,43 @@
 import { Checkbox, NOTE } from '@ds';
-import { useRef } from 'react';
+import { engineVersionLabel } from '../run/engineVersion';
 import { ComboTag } from '../ui/ComboTag';
 import type { ComboLegendEntry } from './compareTypes';
 import './comboPicker.css';
 
 export interface RunChoice {
- legend: ComboLegendEntry & { index: number };
+ key: string;
+ letter: string;
+ index: number;
+ legend?: ComboLegendEntry;
  failure?: string;
 }
 
-/** Show selected AI runs and let users narrow the comparison. */
-export function ComboSelector({ choices, onRemove }: {
- choices: RunChoice[]; onRemove: (key: string) => void;
+/** Include the engine and version in every checkbox label, keeping saved duplicate-run numbers. */
+function choiceLabel({ combo, label }: ComboLegendEntry) {
+ const config = [combo.model, combo.tier, combo.effort].filter(Boolean).join('/');
+ const suffix = label.match(/ · Run \d+$/)?.[0] ?? '';
+ return config ? `${combo.engine} · ${config} (${engineVersionLabel(combo.engine_version)})${suffix}` : `${combo.engine} (${engineVersionLabel(combo.engine_version)})${suffix}`;
+}
+
+/** Keep every candidate visible and require one checked run to compare. */
+export function ComboSelector({ choices, selected, onToggle }: {
+ choices: RunChoice[]; selected: string[]; onToggle: (key: string) => void;
 }) {
- const group = useRef<HTMLDivElement>(null);
- const reason = choices.length === 1 ? 'Keep at least one run selected' : undefined;
  return <section className="compare-picker" aria-label="Compare runs">
   <p className={NOTE}>Human is always shown.</p>
-  <div ref={group} tabIndex={-1} role="group" aria-label="Runs to compare" className="compare-choices">
-   {choices.map(({ legend, failure }) => <label key={legend.combo.combo_key} className="compare-choice" title={reason}>
-    <Checkbox checked disabled={Boolean(reason)} aria-label={legend.label} aria-description={reason}
-     onCheckedChange={() => {
-      if (reason) return;
-      group.current?.focus();
-      onRemove(legend.combo.combo_key);
-     }} />
-    <ComboTag index={legend.index} letter={legend.letter}/>
-    <span>{legend.label}</span>
-    {failure && <span className="picker-fail">failed: {failure}</span>}
-   </label>)}
+  <div role="group" aria-label="Runs to compare" className="compare-choices">
+   {choices.map(({ key, letter, index, legend, failure }) => {
+    const checked = selected.includes(key);
+    const reason = checked && selected.length === 1 ? 'Keep at least one run selected' : undefined;
+    const label = legend ? choiceLabel(legend) : key;
+    return <label key={key} className="compare-choice" title={reason}>
+     <Checkbox checked={checked} disabled={Boolean(reason)} aria-label={`${letter} · ${label}`} aria-description={reason}
+      onCheckedChange={() => onToggle(key)} />
+     <ComboTag index={index} letter={letter}/>
+     <span>{label}</span>
+     {failure && <span className="picker-fail">failed: {failure}</span>}
+    </label>;
+   })}
   </div>
  </section>;
 }

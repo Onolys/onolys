@@ -27,8 +27,17 @@ it.each(['custom-insights','deep-dive','more-analysis'])('round trips report id 
  expect(parseCompareUrl(buildCompareUrl({runs:['r'],view:'compare',tab})).tab).toBe(tab);
 });
 
-it('round trips global filters with the shared session and clears them outside Compare', () => {
- const state = { view: 'compare' as const, runs: ['r1', 'r2'], tab: 'global', session: 'all', globals: 'cct,empathy' };
+it('keeps a Global view bookmark and drops the former chip query from subsequent navigation', () => {
+ const state = parseCompareUrl('?view=compare&runs=r1,r2&tab=global&session=all&globals=cct,empathy');
+ expect(state).toEqual({ view: 'compare', runs: ['r1', 'r2'], tab: 'global', session: 'all' });
+ expect(buildCompareUrl({ view: 'history' }, '?other=keep&globals=cct')).toBe('?other=keep&view=history');
+});
+
+it('keeps unchecked candidates, ordered confusion axes and the original run on a bookmark', () => {
+ const state = {
+  view: 'compare' as const, runs: ['a', 'c'], candidates: ['a', 'b', 'c'], tab: 'lines',
+  origin: 'run' as const, originRun: 'b', rowLane: 'c', columnLane: 'human', code: 'sr', metric: 'cr',
+ };
  const url = buildCompareUrl(state, '?other=keep');
  expect(parseCompareUrl(url)).toEqual(state);
  expect(buildCompareUrl({ view: 'history' }, url)).toBe('?other=keep&view=history');

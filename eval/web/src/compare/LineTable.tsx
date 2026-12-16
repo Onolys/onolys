@@ -1,33 +1,14 @@
-import type { MouseEvent } from 'react';
-import { NOTE, DataTable, type Column, Disclosure } from '@ds';
-import { NO_LINE_OUTPUT } from '../constants';
-import type { CompareLineTable, LineAgreementCell, LineAgreementRow } from './compareApi';
+import { DataTable, type Column, Disclosure } from '@ds';
+import type { CompareLineTable, LineAgreementRow } from './compareApi';
 import { EvalLink } from './CompareLink';
 import type { ComboLegendEntry } from './compareTypes';
 import { ALL_SESSIONS, type CompareUrlState } from './compareUrl';
 import { comboLetterOf, pct } from './report/helpers';
 import { sessionLabel, type SessionLabels } from './sessionLabel';
+import { followRow } from './line/lineShared';
 
 const title = 'Agreement by session';
-const /** Add the singular or plural label to the number of aligned lines. */ count = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
-
-/** Show line agreement as a percentage beside the aligned count, or explain why it is unavailable. */
-function Score({ cell }: { cell?: LineAgreementCell }) {
- if (cell?.value == null) {
-  const reason = cell?.na?.reason;
-  return <>n/a{reason && <> <small className={NOTE}>{reason === NO_LINE_OUTPUT ? 'no line output' : reason}</small></>}</>;
- }
- return <>{pct(cell.value)} <small className={NOTE}>{count(cell.aligned)}</small></>;
-}
-
-/** Send an unmodified primary click on a table row through its session link. */
-function followRow(event: MouseEvent<HTMLDivElement>) {
- if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
- if (!(event.target instanceof Element) || event.target.closest('a')) return;
- event.target.closest('tbody tr')?.querySelector<HTMLAnchorElement>('a')?.click();
-}
-
-/** List human line counts and combo agreement by session, with links to inspect the saved lines. */
+/** List run agreement percentages by session, with links to inspect the saved lines. */
 export function LineTable({ data, state, labels, legend }: {
  data: CompareLineTable;
  state: CompareUrlState;
@@ -42,12 +23,11 @@ export function LineTable({ data, state, labels, legend }: {
    render: row => <EvalLink state={{ ...state, view: 'compare', tab: 'lines', session: row.session_id, turn: undefined }}
     aria-current={row.session_id === state.session ? 'true' : undefined}>{label(row)}</EvalLink>,
   },
-  { key: 'human', header: 'Human', value: row => row.human.aligned, render: row => count(row.human.aligned) },
   ...(state.runs ?? []).map((key, index): Column<LineAgreementRow> => ({
-   key: `run:${key}`, header: `Combo ${comboLetterOf(legend, key)}`,
+   key: `run:${key}`, header: comboLetterOf(legend, key),
    priority: index === 0 ? undefined : 'low',
    value: row => row.runs[key]?.value,
-   render: row => <Score cell={row.runs[key]} />,
+   render: row => row.runs[key]?.value == null ? 'n/a' : pct(row.runs[key].value),
   })),
  ];
  return <Disclosure label={title}>

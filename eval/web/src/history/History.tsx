@@ -238,7 +238,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     } },
     ...historyColumns,
     { key: 'actions', header: '', srHeader: 'Actions', width: '6%', compact: true, value: () => null, sortable: false, render: run =>
-      <RunActions run={run} onOpen={() => openRun(run.run_id)} onCompare={() => evalNavigate(compareOverview([run.run_id]))}
+      <RunActions run={run} onOpen={() => openRun(run.run_id)} onCompare={() => evalNavigate(compareOverview([run.run_id], 'history'))}
         onRerun={() => void rerun.rerun(run)} rerunPending={rerun.pending} onDialog={(dialog, trigger) => {
           if (dialog === 'cancel') { cancelTrigger.current = trigger; setToCancel(run); }
           else { deleteTrigger.current = trigger; setToDelete([run]); }
@@ -250,7 +250,7 @@ export function History({ api, onOpen }: { api: EvalApi; onOpen?: (id: string) =
     {rerun.error && <p role="alert">{rerun.error}</p>}
     {list.data && <>
       {runs.length > 0 && <div className="history-compare">
-        <Button type="button" size="xs" disabled={!selection.length || Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate(compareOverview(selection))}>Compare</Button>
+        <Button type="button" size="xs" disabled={!selection.length || Boolean(compareReason)} title={compareReason} aria-describedby={compareReason ? 'history-compare-reason' : undefined} onClick={() => evalNavigate(compareOverview(selection, 'history'))}>Compare</Button>
         {compareReason && <span id="history-compare-reason" className="text-xs text-muted-foreground">{compareReason}</span>}
         <Button type="button" size="xs" variant="outline" disabled={!selection.length || Boolean(deleteReason)} title={deleteReason} aria-describedby={deleteReason ? 'history-delete-reason' : undefined} onClick={event => { deleteTrigger.current = event.currentTarget; setToDelete(selectedRuns); }}>Delete</Button>
         {deleteReason && <span id="history-delete-reason" className="text-xs text-muted-foreground">{deleteReason}</span>}

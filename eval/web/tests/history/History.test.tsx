@@ -582,7 +582,7 @@ it('uses saved versions and makes detection and missing protocol versions filter
   expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['clinician-detect', 'miti', 'miti-jev']);
 });
 
-it('opens the same comparison from a single History selection and the run detail', async () => {
+it('records whether a single run was opened from History or the Run detail', async () => {
  const run = { ...detail(), name: 'Selected run' };
  const api = { ...historyApi(), runs: vi.fn().mockResolvedValue({ runs: [run] }), run: vi.fn().mockResolvedValue(run) };
  const history = render(<History api={api} />, { route: '/?view=history&source=history' });
@@ -592,8 +592,13 @@ it('opens the same comparison from a single History selection and the run detail
  history.unmount();
  render(<RunView api={api} runId={run.run_id} />, { route: '/?run=r1&source=history' });
  const compareLink = await screen.findByRole('link', { name: 'Compare' });
- expect(fromHistory).toBe(compareLink.getAttribute('href'));
- expect(fromHistory).toContain('source=history');
+ const historyParams = new URL(fromHistory, 'https://eval.test').searchParams;
+ const runParams = new URL(compareLink.getAttribute('href')!, 'https://eval.test').searchParams;
+ expect(historyParams.get('origin')).toBe('history');
+ expect(runParams.get('origin')).toBe('run');
+ expect(runParams.get('originRun')).toBe(run.run_id);
+ expect(runParams.get('runs')).toBe(historyParams.get('runs'));
+ expect(historyParams.get('source')).toBe('history');
 });
 
 it('opens and selects terminal detection failures while active detection stays in Run', async () => {

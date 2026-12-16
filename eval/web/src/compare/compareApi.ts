@@ -73,6 +73,7 @@ const globalTip=shape({
 const globalRepeat=shape({
  repeat:number,globals:numericRecord,reasons:record(globalReason),tips:array(globalTip),
 },{na:shape({reason:string})});
+const transcriptTurn=shape({id:string,speaker:string,is_clinician:boolean,text:string},{start_ms:nullable(number),end_ms:nullable(number)});
 const globalResults=shape({sessions:array(shape({session_id:string,human:numericRecord,runs:record(array(globalRepeat))}))});
 const note=shape({turn_id:string,codes:strings,note:nullable(string)});
 const snippet=shape({session_id:string,combo_key:string,repeat:number,rationale:string,withheld:boolean},{turn_id:string,quote:nullable(string),quote_verified:boolean,evidence:array(shape({turn_id:string,quote:string}))});
@@ -87,11 +88,11 @@ const projections:Record<'reasoning'|'lines'|'turn',Check>={
  reasoning:shape({groups:array(shape({code:string,snippets:array(snippet)},{human_notes:array(shape({session_id:string,turn_id:string,note:string}))})),next_cursor:nullable(string)}),
  lines:shape({
   session_id:string,missing:nullable(string),dataset_notes:strings,
-  turns:array(shape({id:string,speaker:string,is_clinician:boolean,text:string},{start_ms:nullable(number),end_ms:nullable(number)})),
+  turns:array(transcriptTurn),
   gold:shape({counts:numericRecord,globals:numericRecord,quality_label:nullable(string),utterance_codes:nullable(array(note))}),
   lanes:lineLanes,disagreement:record(boolean),globals:shape({human:numericRecord,combos:record(array(numericRecord))}),
  }),
- turn:shape({session_id:string,turn_id:string,text:string,human:nullable(shape({codes:strings,note:nullable(string)})),missing:nullable(string),combos:record(popupLane)}),
+ turn:shape({session_id:string,turn_id:string,text:string,human:nullable(shape({codes:strings,note:nullable(string)})),missing:nullable(string),combos:record(popupLane)},{context:array(transcriptTurn)}),
 };
 const reportRow=shape({metric:string,combo:string,item:nullable(string),session:nullable(string),value:nullable(number),n:number,of:number,repeats:number,na,best:boolean,extra:object});
 const reportMeta=shape({
@@ -134,9 +135,9 @@ export function createCompareApi(client: Client<paths>) {
       checked(await responseData(client.GET('/v1/compare/line-table', {
         params: { query: runQuery(runs) }, signal,
       })), lineAgreementTable),
-    compareAllLines: async (runs: string[], signal?: AbortSignal): Promise<CompareAllLines> => {
+    compareAllLines: async (runs: string[], signal?: AbortSignal, modelCodes = false): Promise<CompareAllLines> => {
       const data = checked(await responseData(client.GET('/v1/compare/lines', {
-        params: { query: { ...runQuery(runs), session: 'all' } }, signal,
+        params: { query: { ...runQuery(runs), session: 'all', ...(modelCodes ? { model_codes: true } : {}) } }, signal,
       })), shape({ sessions: array(projection('lines')), unavailable: array(shape({ session_id: string, reason: string })) }));
       if (!('sessions' in data)) throw new ComparePayloadError();
       return data;
@@ -145,16 +146,16 @@ export function createCompareApi(client: Client<paths>) {
       checked(await responseData(client.GET('/v1/compare/reasoning', {
         params: { query: { ...runQuery(runs), ...options } }, signal,
       })), projection('reasoning')),
-    compareLines: async (runs: string[], session: string, signal?: AbortSignal): Promise<CompareLines> => {
+    compareLines: async (runs: string[], session: string, signal?: AbortSignal, modelCodes = false): Promise<CompareLines> => {
       const data = checked(await responseData(client.GET('/v1/compare/lines', {
-        params: { query: { ...runQuery(runs), session } }, signal,
+        params: { query: { ...runQuery(runs), session, ...(modelCodes ? { model_codes: true } : {}) } }, signal,
       })), projection('lines'));
       if (!('session_id' in data)) throw new ComparePayloadError();
       return data;
     },
-    compareTurn: async (runs: string[], session: string, turn_id: string, signal?: AbortSignal) =>
+    compareTurn: async (runs: string[], session: string, turn_id: string, signal?: AbortSignal, modelCodes = false) =>
       checked(await responseData(client.GET('/v1/compare/turn', {
-        params: { query: { ...runQuery(runs), session, turn_id } }, signal,
+        params: { query: { ...runQuery(runs), session, turn_id, include_context: true, ...(modelCodes ? { model_codes: true } : {}) } }, signal,
       })), projection('turn')),
   };
 }
