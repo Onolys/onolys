@@ -20,8 +20,8 @@ A paired session has a usable result for every selected run and the labels neede
 
 | Metric | Computation |
 |---|---|
-| Count error | For each session, sum absolute count differences over the shared labeled codes, then average over repeats and give each paired session equal weight. The verdict lists the lowest count error, including ties. |
-| Item miss | Average each item's absolute difference over repeats, then over the sessions paired on that item. The heatmap includes counts, globals and the two ratios. |
+| Count error | For each session, sum absolute count differences over the shared labeled codes, then average over repeats and give each paired session equal weight. |
+| Item miss | For behavior counts, global ratings and the two ratios, average each item's absolute difference over repeats, then over the sessions paired on that item. |
 | Globals exact | Share of comparisons where the repeat's global rating equals the human's, averaged within each session before averaging across sessions. |
 | Global ratings | Each repeat's saved 1–5 rating for Cultivating Change Talk, Softening Sustain Talk, Partnership and Empathy. The row also includes the repeat mean and any human value. |
 | Level agreement | For a summary with MITI reference levels, compare the repeat's level with the human's. Average the matching share within the session first. |
