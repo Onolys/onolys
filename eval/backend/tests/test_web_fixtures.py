@@ -18,7 +18,6 @@ FIXTURES = Path(__file__).resolve().parents[2] / "web/tests/fixtures"
 REPORTS = Path(__file__).resolve().parent / "compare/fixtures"
 ENDPOINTS = {
     "report-overview": "reports/overview",
-    "report-deep-dive": "reports/deep-dive",
     "report-analysis": "reports/more-analysis",
     "reasoning": "reasoning",
     "lines": "lines",
@@ -89,7 +88,8 @@ def test_part_coding_report_and_web_fixture(native_services, evaluation, combo):
             assert response.status_code == 200, response.text
             return response.json()
 
-        leaderboard = get("reports/overview")["sections"][0]["rows"]
+        sections = get("reports/overview")["sections"]
+        leaderboard = sections[0]["rows"]
         if is_jev:
             cell = seeded.services.repository.get_cell(cell_id)
             assert cell.route_snapshot.route.litellm_id == "typesafe/jev-1.14.0"
@@ -112,7 +112,7 @@ def test_part_coding_report_and_web_fixture(native_services, evaluation, combo):
                     {"turn_id": "t1", "quote": text},
                     {"turn_id": "t2", "quote": "Synthetic client turn 2."},
                 ]
-        metrics = {"line_accuracy", "macro_f1", "slot_accuracy", "slot_macro_f1"}
+        metrics = {"line_accuracy", "macro_f1"}
         scores = {row["metric"]: (row["value"], row["na"]) for row in leaderboard
                   if row["combo"] == key and row["metric"] in metrics}
         assert scores == dict.fromkeys(metrics, (1.0, None))
@@ -121,12 +121,11 @@ def test_part_coding_report_and_web_fixture(native_services, evaluation, combo):
             "session_id": seeded.items[0], "combo_key": key, "repeat": 0, "turn_id": "t1",
             "quote": quotes["question"], "quote_verified": True, "rationale": "", "withheld": False,
         }]}]
-        sections = get("reports/deep-dive")["sections"]
-        rationale_rows = next(section["rows"] for section in sections if section["id"] == "rationales")
-        assert not any(row["metric"] == "rationale_count" for row in rationale_rows)
-        for section_id, metric in (("lines", "line_detail"), ("slots", "slot_detail")):
-            [row] = next(section["rows"] for section in sections if section["id"] == section_id)
-            assert (row["metric"], row["combo"], row["value"], row["na"]) == (metric, key, 1.0, None)
+        [row] = next(section["rows"] for section in sections if section["id"] == "lines")
+        assert (row["metric"], row["combo"], row["value"], row["na"]) == ("line_detail", key, 1.0, None)
+        matrices = {(row["combo"], row["item"]): row["extra"]["matrix"]
+                    for section in sections if section["id"] == "confusion" for row in section["rows"]}
+        assert matrices["human", key]["multi"]["multi"] == 1
         lines = get("lines", session=seeded.items[0])
         turn = get("turn", session=seeded.items[0], turn_id="t1")
 

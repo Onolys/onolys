@@ -8,7 +8,6 @@ from compare.data import SCENARIOS
 from helpers.app import AUTH, client
 from helpers.snapshots import CompactJSONSnapshotExtension, ignore_elapsed_s, round_floats
 from onolys_engine import Engine
-from onolys_eval.gold import COUNT_IDS
 
 from onolys_eval_backend.constants import DETECT_ENGINE
 from onolys_eval_backend.reports import REPORTS_DIR, load_reports
@@ -67,25 +66,19 @@ def test_shipped_reports_load():
     assert reports["miti-parts"] is reports["miti"]
     assert reports["miti-jev"] is reports["miti"]
     assert reports["miti"].model_dump()["evaluations"] == Engine.evaluations()
-    assert [t.id for t in reports["miti"].tabs] == ["overview", "deep-dive", "more-analysis"]
-    sections = {s.id: s for t in reports["miti"].tabs for s in t.sections}
-    assert set(sections) == {
-        "leaderboard", "verdict", "heatmap", "globals", "lines", "slots", "confusion", "rationales",
-        "analysis-verdict", "frontier", "reliability", "grid", "error-vs-length", "baseline"}
-    assert sections["globals"].chart.model_dump(by_alias=True) == {
-        "use": "table.ranked", "with": {"per": "per_session"}}
-    assert [m.use for m in sections["globals"].metrics] == ["global_ratings"]
-    assert [m.use for m in sections["leaderboard"].metrics] == [
+    overview, analysis = reports["miti"].tabs
+    assert (overview.id, analysis.id) == ("overview", "more-analysis")
+    assert [s.id for s in overview.sections] == ["leaderboard", "lines", "confusion"]
+    assert [s.id for s in analysis.sections] == ["count-error", "reliability", "grid"]
+    assert all(not s.collapsed for tab in (overview, analysis) for s in tab.sections)
+    leaderboard, lines, confusion = overview.sections
+    assert [m.use for m in leaderboard.metrics] == [
         "count_error", "globals_exact", "line_accuracy", "macro_f1",
-        "slot_accuracy", "slot_macro_f1", "ops_cost", "ops_time", "ops_failures"]
-    assert sections["leaderboard"].chart.with_["sort"] == "count_error"
-    assert [s.id for s in reports["miti"].tabs[1].sections] == [
-        "globals", "lines", "slots", "confusion", "rationales"]
-    slots = sections["slots"]
-    assert slots.title == "Slot-level agreement"
-    assert [m.use for m in slots.metrics] == ["slot_detail"]
-    assert slots.chart.model_dump(by_alias=True) == {
-        "use": "table.ranked", "with": {"per": "per_code"}}
+        "ops_cost", "ops_time", "ops_failures"]
+    assert leaderboard.chart.with_["sort"] == "count_error"
+    assert [m.use for m in lines.metrics] == ["line_detail"]
+    assert [m.use for m in confusion.metrics] == ["line_confusion"]
+    assert [m.use for m in analysis.sections[0].metrics] == ["error_vs_length", "frontier"]
 
 
 def test_unknown_metric_is_a_load_error(tmp_path):
@@ -154,7 +147,6 @@ def test_list_and_get_report(served):
     assert listed["evaluation"] == "miti"
     assert listed["tabs"] == [
         {"id": "overview", "title": "Overview"},
-        {"id": "deep-dive", "title": "Deep dive"},
         {"id": "more-analysis", "title": "More analysis"}]
     expected = [{key: item[key] for key in ("id", "label", "definition")}
                 for item in Engine.load("miti").protocol().data["items"] if item["kind"] == "count"]
@@ -164,6 +156,7 @@ def test_list_and_get_report(served):
     assert all(c["label"] and c["definition"] for c in listed["codes"])
     assert get("/more-analysis").status_code == 200
     assert get("/analysis").status_code == 404
+    assert get("/deep-dive").status_code == 404
     body = get("/overview").json()
     assert body["title"] == "Overview"
     section = body["sections"][0]
@@ -182,49 +175,13 @@ def test_run_selection_limits_rows(served):
     full = get("/overview").json()
     one = full["sections"][0]["rows"][0]["combo"]
     only = get("/overview", params={"runs": one}).json()
-    assert {r["combo"] for s in only["sections"] for r in s["rows"]} == {one}
-
-
-def test_report_serves_slot_agreement(served):
-    get, _, _, seeded = served("lines")
-    key = seeded.key("miti", "A")
-    overview = get("/overview", params={"runs": key})
-    assert overview.status_code == 200, overview.text
-    leaderboard = overview.json()["sections"][0]
-    assert [row["metric"] for row in leaderboard["rows"]] == [
-        "count_error", "globals_exact", "line_accuracy", "macro_f1",
-        "slot_accuracy", "slot_macro_f1", "ops_cost", "ops_time", "ops_failures"]
-
-    deep_dive = get("/deep-dive", params={"runs": key})
-    assert deep_dive.status_code == 200, deep_dive.text
-    sections = deep_dive.json()["sections"]
-    assert [section["id"] for section in sections] == [
-        "globals", "lines", "slots", "confusion", "rationales"]
-    slots = sections[2]
-    assert slots["title"] == "Slot-level agreement"
-    assert slots["chart"] == {"use": "table.ranked", "with": {"per": "per_code"}}
-    [row] = slots["rows"]
-    assert (row["metric"], row["combo"]) == ("slot_detail", key)
-    values = {row["metric"]: row["value"] for row in leaderboard["rows"]}
-    assert row["value"] == values["slot_accuracy"]
-    assert row["extra"]["macro_f1"] == values["slot_macro_f1"]
-    assert row["extra"]["per_code"].keys() == set(row["extra"]["codes_labeled"])
-    assert set(row["extra"]["per_code"]["question"]) == {"p", "r", "f1"}
-    assert row["extra"]["per_code"]["question"]["f1"] > 0
-
-
-def test_rationales_section_carries_human_count_rows(served):
-    """The reasoning roll-up shows each code's paired human count from `item_miss` rows."""
-    get, _, _, _ = served("lines")
-    section = next(s for s in get("/deep-dive").json()["sections"] if s["id"] == "rationales")
-    rows = [r for r in section["rows"] if r["metric"] == "item_miss"]
-    assert {r["item"] for r in rows} == set(COUNT_IDS)
-    assert all(r["extra"]["paired_human"]["n"] >= 0 for r in rows)
-    assert {r["metric"] for r in section["rows"]} == {"rationale_count", "item_miss"}
+    for section in only["sections"]:
+        assert {r["combo"] for r in section["rows"]} == (
+            {"human", one} if section["id"] == "confusion" else {one})
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
-@pytest.mark.parametrize("report", ["overview", "deep-dive", "more-analysis"])
+@pytest.mark.parametrize("report", ["overview", "more-analysis"])
 def test_report_matches_snapshot(served, snapshot, name, report):
     """Every shipped report on every saved scenario: status and body (numbers must not move).
 

@@ -1,10 +1,9 @@
 import type { Report, ReportRow } from '@/compare/report/types';
 import overviewReport from 'tests/fixtures/report-overview.json';
-import deepReport from 'tests/fixtures/report-deep-dive.json';
 import analysisReport from 'tests/fixtures/report-analysis.json';
 
-export function reportFixture(id: 'overview' | 'deep-dive' | 'analysis'): Report {
-  return structuredClone({ overview: overviewReport, 'deep-dive': deepReport, analysis: analysisReport }[id]) as Report;
+export function reportFixture(id: 'overview' | 'analysis'): Report {
+  return structuredClone({ overview: overviewReport, analysis: analysisReport }[id]) as Report;
 }
 
 /** Replace the overview's Count error rows, in place: one row per combo in `cells`, each a copy of the first existing row with `patch` applied. */

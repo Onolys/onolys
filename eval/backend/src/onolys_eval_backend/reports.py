@@ -15,6 +15,7 @@ from onolys_eval.metrics import (  # noqa: F401  (register)
 from onolys_eval.metrics.registry import METRICS, MetricResult, run_metric
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from onolys_eval_backend.compare import confusion  # noqa: F401  (register)
 from onolys_eval_backend.constants import DETECT_ENGINE
 
 REPORTS_DIR = Path(__file__).parent / "reports"

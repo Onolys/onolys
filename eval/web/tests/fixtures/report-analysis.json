@@ -182,87 +182,76 @@
   {
    "caption": "",
    "chart": {
-    "use": "text.clauses",
-    "with": {}
-   },
-   "cohort": null,
-   "collapsed": false,
-   "id": "analysis-verdict",
-   "notes": [],
-   "rows": [
-    {
-     "best": true,
-     "combo": "eval-lines-1",
-     "extra": {
-      "claims": [
-       {
-        "combo": "eval-lines-1",
-        "metric": "count_error",
-        "n": 2,
-        "value": 0.0
-       }
-      ],
-      "text": "Lowest Count error: openai/synthetic-mid/low (0.0; 2 sessions)."
-     },
-     "item": null,
-     "metric": "verdict",
-     "n": 2,
-     "na": null,
-     "of": 0,
-     "repeats": 0,
-     "session": null,
-     "value": 0.0
-    }
-   ],
-   "title": "Verdict"
-  },
-  {
-   "caption": "",
-   "chart": {
     "use": "scatter.xy",
     "with": {}
    },
    "cohort": null,
    "collapsed": false,
-   "id": "frontier",
+   "id": "count-error",
    "notes": [],
    "rows": [
     {
      "best": false,
      "combo": "eval-lines",
      "extra": {
-      "bias": -0.8333333333333333,
-      "codes_labeled": 10,
-      "codes_total": 10,
-      "mean": null,
-      "within_tolerance": null
+      "turns": 11,
+      "words": 53
      },
      "item": null,
-     "metric": "count_error",
-     "n": 2,
+     "metric": "error_vs_length",
+     "n": 1,
      "na": null,
-     "of": 2,
+     "of": 0,
      "repeats": 3,
-     "session": null,
-     "value": 1.4999999999999998
+     "session": "item:syn-01",
+     "value": 2.3333333333333335
     },
     {
      "best": true,
      "combo": "eval-lines-1",
      "extra": {
-      "bias": 0.0,
-      "codes_labeled": 10,
-      "codes_total": 10,
-      "mean": null,
-      "within_tolerance": null
+      "turns": 11,
+      "words": 53
      },
      "item": null,
-     "metric": "count_error",
-     "n": 2,
+     "metric": "error_vs_length",
+     "n": 1,
      "na": null,
-     "of": 2,
+     "of": 0,
      "repeats": 3,
-     "session": null,
+     "session": "item:syn-01",
+     "value": 0.0
+    },
+    {
+     "best": false,
+     "combo": "eval-lines",
+     "extra": {
+      "turns": 9,
+      "words": 39
+     },
+     "item": null,
+     "metric": "error_vs_length",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-02",
+     "value": 0.6666666666666666
+    },
+    {
+     "best": true,
+     "combo": "eval-lines-1",
+     "extra": {
+      "turns": 9,
+      "words": 39
+     },
+     "item": null,
+     "metric": "error_vs_length",
+     "n": 1,
+     "na": null,
+     "of": 0,
+     "repeats": 3,
+     "session": "item:syn-02",
      "value": 0.0
     },
     {
@@ -300,10 +289,10 @@
      "value": 0.05295
     }
    ],
-   "title": "Cost against count error"
+   "title": "Count error"
   },
   {
-   "caption": "",
+   "caption": "Same MITI level measures how often Technical or Relational proficiency matches the human. Repeat agreement measures how often a run's repeats give the same answer.",
    "chart": {
     "use": "table.ranked",
     "with": {}
@@ -599,14 +588,11 @@
   {
    "caption": "",
    "chart": {
-    "use": "heatmap.grid",
-    "with": {
-     "cols": "combo",
-     "rows": "session"
-    }
+    "use": "table.interview-error",
+    "with": {}
    },
    "cohort": null,
-   "collapsed": true,
+   "collapsed": false,
    "id": "grid",
    "notes": [],
    "rows": [
@@ -692,113 +678,6 @@
     }
    ],
    "title": "Count error by interview"
-  },
-  {
-   "caption": "",
-   "chart": {
-    "use": "scatter.xy",
-    "with": {}
-   },
-   "cohort": null,
-   "collapsed": true,
-   "id": "error-vs-length",
-   "notes": [],
-   "rows": [
-    {
-     "best": false,
-     "combo": "eval-lines",
-     "extra": {
-      "turns": 11,
-      "words": 53
-     },
-     "item": null,
-     "metric": "error_vs_length",
-     "n": 1,
-     "na": null,
-     "of": 0,
-     "repeats": 3,
-     "session": "item:syn-01",
-     "value": 2.3333333333333335
-    },
-    {
-     "best": true,
-     "combo": "eval-lines-1",
-     "extra": {
-      "turns": 11,
-      "words": 53
-     },
-     "item": null,
-     "metric": "error_vs_length",
-     "n": 1,
-     "na": null,
-     "of": 0,
-     "repeats": 3,
-     "session": "item:syn-01",
-     "value": 0.0
-    },
-    {
-     "best": false,
-     "combo": "eval-lines",
-     "extra": {
-      "turns": 9,
-      "words": 39
-     },
-     "item": null,
-     "metric": "error_vs_length",
-     "n": 1,
-     "na": null,
-     "of": 0,
-     "repeats": 3,
-     "session": "item:syn-02",
-     "value": 0.6666666666666666
-    },
-    {
-     "best": true,
-     "combo": "eval-lines-1",
-     "extra": {
-      "turns": 9,
-      "words": 39
-     },
-     "item": null,
-     "metric": "error_vs_length",
-     "n": 1,
-     "na": null,
-     "of": 0,
-     "repeats": 3,
-     "session": "item:syn-02",
-     "value": 0.0
-    }
-   ],
-   "title": "Error against session length"
-  },
-  {
-   "caption": "",
-   "chart": {
-    "use": "stat.tiles",
-    "with": {}
-   },
-   "cohort": null,
-   "collapsed": true,
-   "id": "baseline",
-   "notes": [],
-   "rows": [
-    {
-     "best": false,
-     "combo": "",
-     "extra": {},
-     "item": null,
-     "metric": "baseline",
-     "n": 0,
-     "na": {
-      "reason": "needs a second human coder, not in this dataset"
-     },
-     "of": 0,
-     "repeats": 0,
-     "session": null,
-     "value": null
-    }
-   ],
-   "title": "Human baseline"
   }
  ],
  "title": "More analysis"

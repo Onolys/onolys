@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { reportFixture } from 'tests/helpers/testReports';
@@ -7,29 +7,27 @@ import { legendOf } from 'tests/helpers/testChart';
 import { ReportView } from '@/compare/report/ReportView';
 
 afterEach(cleanup);
-const view = (report = reportFixture('overview')) => render(<ReportView report={report} legend={legendOf(report)} state={{ view: 'compare', runs: ['r1'] }} navigate={vi.fn()} />);
+const view = (report = reportFixture('overview')) => render(<ReportView report={report} legend={legendOf(report)} state={{ view: 'compare', runs: report.meta.run_ids }} navigate={vi.fn()} />);
 
-it('loops the sections of a report in order, one card each, collapsed ones behind a verb toggle', () => {
+it('honors sections configured to open on demand', () => {
   const report = reportFixture('overview');
+  report.sections[0].collapsed = true;
   view(report);
-  expect(screen.getByRole('heading', { level: 2, name: 'Overview' })).toBeTruthy();
-  expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Leaderboard', 'Verdict']);
-  const toggle = screen.getByRole('button', { name: 'Show metric heatmap' });
+  const toggle = screen.getByRole('button', { name: 'Show leaderboard' });
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(toggle);
-  expect(screen.getByRole('heading', { level: 3, name: 'Metric heatmap' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 3, name: 'Leaderboard' })).toBeTruthy();
 });
-it('card shows caption, legend, cohort line, notes and n/a reasons from the section', () => {
+
+it('renders a section caption, cohort coverage and supporting notes', () => {
   const report = reportFixture('overview');
   Object.assign(report.sections[0], { cohort: { paired: 1, of: 2 }, notes: ['Started resets on re-claim.'] });
-  report.sections[0].rows[0].na = { reason: 'no completed runs' };
   view(report);
   expect(screen.getByText('Paired 1 of 2 sessions')).toBeTruthy();
   expect(screen.getByText('Started resets on re-claim.').className).toContain('text-muted-foreground');
-  expect(screen.getByLabelText('Not available').textContent).toContain('n/a - no completed runs');
-  expect(within(document.querySelector('.ui-chart-legend') as HTMLElement).getAllByRole('img')).toHaveLength(2);
 });
-it('a new report is data only: an unknown chart id is reported, not rendered', () => {
+
+it('reports an unknown chart id without a chart', () => {
   const report = reportFixture('overview');
   report.sections = [{ ...report.sections[0], id: 'x', chart: { use: 'no.such', with: {} } }];
   view(report);
