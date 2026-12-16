@@ -23,10 +23,11 @@ function compare(entries: EngineChangelog['entries'], oldestVersion = 1) {
 
 it('loads the selected interval on demand and offers all or one version newest first', async () => {
  const fetcher = compare([initial, engine, protocol]);
- expect(screen.getByText(/engine-v3,.*engine-v1/)).toBeTruthy();
+ const showChanges = screen.getByRole('button', { name: 'Show changes' });
  expect(fetcher).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
- const dialog = within(await screen.findByRole('dialog', { name: 'Engine changes' }));
+ fireEvent.click(showChanges);
+ const popup = await screen.findByRole('dialog', { name: 'Engine changes', description: 'engine-v1 to engine-v3' });
+ const dialog = within(popup);
  const select = await dialog.findByRole<HTMLSelectElement>('combobox', { name: 'Version' });
  expect(fetcher).toHaveBeenCalledTimes(1);
  expect(fetcher.mock.calls[0][0]).toMatchObject({

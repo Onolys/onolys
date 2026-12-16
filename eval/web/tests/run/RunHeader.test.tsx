@@ -4,7 +4,7 @@ import { currentLocation, render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RunDetail } from '@/api';
 import { RunHeader } from '@/run/RunHeader';
-import { buildCompareUrl } from '@/compare/compareUrl';
+import { parseCompareUrl } from '@/compare/compareUrl';
 import { runLogsUrl } from '@/run/logsUrl';
 
 afterEach(cleanup);
@@ -77,15 +77,16 @@ it.each(['done', 'partial', 'failed', 'cancelled'] as const)('Cancel hidden for 
   setup(run({ status })); expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
   expect(within(screen.getByRole('region', { name: 'Run summary' })).getByRole('button', { name: 'Config' })).toBeTruthy();
 });
-it('done: green Compare link-button right beside Rerun, href is the compare overview', () => {
-  setup(run({ status: 'done', done_units: 1 }));
-  const compare = screen.getByRole('link', { name: 'Compare' });
-  expect(compare.getAttribute('href')).toBe('/' + buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }));
-  expect(compare.getAttribute('href')).toContain('view=compare');
+it('done: green Compare link beside Rerun opens the overview with the current run as origin', () => {
+  const finished = run({ status: 'done', done_units: 1 });
+  setup(finished);
+  const compare = screen.getByRole<HTMLAnchorElement>('link', { name: 'Compare' });
+  const expected = { runs: [finished.run_id], view: 'compare', tab: 'overview', origin: 'run', originRun: finished.run_id };
+  expect(parseCompareUrl(compare.search)).toEqual(expected);
   expect(compare.className).toContain('run-compare-go');
   expect(compare.nextElementSibling).toBe(screen.getByRole('button', { name: 'Rerun…' }));
   fireEvent.click(compare);
-  expect(currentLocation()).toBe('/' + buildCompareUrl({ runs: ['run_7f3a91c2e8b4'], view: 'compare', tab: 'overview' }));
+  expect(parseCompareUrl(new URL(currentLocation(), window.location.origin).search)).toEqual(expected);
 });
 it('done: modified click is left to the browser (new tab still works)', () => {
   setup(run({ status: 'done', done_units: 1 }));
