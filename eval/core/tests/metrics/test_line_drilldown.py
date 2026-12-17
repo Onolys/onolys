@@ -35,8 +35,9 @@ def test_no_line_output_rule():
     assert no_line_output([run({}, has_lines=False)])
     assert not no_line_output([run({})])
     assert no_line_output([run({})], "unknown-evaluation")
-    assert no_line_output([run({})], "oneshot-single")
-    assert no_line_output([run({})], "oneshot-split")
+    assert not no_line_output([run({})], "oneshot-single")
+    assert not no_line_output([run({})], "oneshot-split")
+    assert no_line_output([run({}, has_lines=False)], "oneshot-single")
     assert not no_line_output([run({})], "miti")
     assert not no_line_output([run({})], "miti-parts")
     assert not no_line_output([run({})], "miti-jev")
@@ -98,6 +99,8 @@ def test_turn_lane_reports_codes_and_agreement_or_missing():
     assert turn_lane(row, COUNTS, runs, "miti", "t1") == {
         "missing": None, "codes": [["question"], ["sr"]], "agree": {"k": 1, "r": 2}}
     assert turn_lane(row, COUNTS, runs, "oneshot-single", "t1") == {
+        "missing": None, "codes": [["question"], ["sr"]], "agree": {"k": 1, "r": 2}}
+    assert turn_lane(row, COUNTS, [run({}, has_lines=False)], "miti", "t1") == {
         "missing": NO_LINE_OUTPUT, "codes": [], "agree": None}
     assert turn_lane(None, COUNTS, runs, "miti", "t1")["agree"] is None
 

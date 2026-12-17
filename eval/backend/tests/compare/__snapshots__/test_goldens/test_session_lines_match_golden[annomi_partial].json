@@ -933,9 +933,227 @@
           }
         },
         "eval-annomi_partial-2": {
-          "missing": "no line-level output",
+          "missing": null,
           "n": 1,
-          "reasons": {},
+          "reasons": {
+            "t1": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 11.",
+                  "rationale": "Synthetic rationale for cr at t11.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 11.",
+                  "rationale": "Synthetic rationale for cr at t11.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 11.",
+                  "rationale": "Synthetic rationale for cr at t11.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t13": [
+              [
+                {
+                  "code": "gi",
+                  "quote": "Synthetic clinician turn 13.",
+                  "rationale": "Synthetic rationale for gi at t13.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "gi",
+                  "quote": "Synthetic clinician turn 13.",
+                  "rationale": "Synthetic rationale for gi at t13.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "gi",
+                  "quote": "Synthetic clinician turn 13.",
+                  "rationale": "Synthetic rationale for gi at t13.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t14": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for question at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for question at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for question at t3.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for sr at t5.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for sr at t5.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for sr at t5.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for sr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for sr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for sr at t9.",
+                  "withheld": false
+                }
+              ]
+            ]
+          },
           "repeat_indices": [
             0,
             1,
@@ -943,12 +1161,343 @@
           ],
           "repeats": 3,
           "supports_reasons": true,
-          "turns": {}
+          "turns": {
+            "t1": [
+              [
+                "question"
+              ],
+              [
+                "question"
+              ],
+              [
+                "question"
+              ]
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ]
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t13": [
+              [
+                "gi"
+              ],
+              [
+                "gi"
+              ],
+              [
+                "gi"
+              ]
+            ],
+            "t14": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                "question"
+              ],
+              [
+                "question"
+              ],
+              [
+                "question"
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ]
+          }
         },
         "eval-annomi_partial-3": {
-          "missing": "no line-level output",
+          "missing": null,
           "n": 1,
-          "reasons": {},
+          "reasons": {
+            "t1": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 11.",
+                  "rationale": "Synthetic rationale for cr at t11.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 11.",
+                  "rationale": "Synthetic rationale for cr at t11.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 11.",
+                  "rationale": "Synthetic rationale for cr at t11.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t13": [
+              [
+                {
+                  "code": "gi",
+                  "quote": "Synthetic clinician turn 13.",
+                  "rationale": "Synthetic rationale for gi at t13.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "gi",
+                  "quote": "Synthetic clinician turn 13.",
+                  "rationale": "Synthetic rationale for gi at t13.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "gi",
+                  "quote": "Synthetic clinician turn 13.",
+                  "rationale": "Synthetic rationale for gi at t13.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t14": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for question at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for question at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for question at t3.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for sr at t5.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for sr at t5.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for sr at t5.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for sr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for sr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for sr at t9.",
+                  "withheld": false
+                }
+              ]
+            ]
+          },
           "repeat_indices": [
             0,
             1,
@@ -956,7 +1505,120 @@
           ],
           "repeats": 3,
           "supports_reasons": true,
-          "turns": {}
+          "turns": {
+            "t1": [
+              [
+                "question"
+              ],
+              [
+                "question"
+              ],
+              [
+                "question"
+              ]
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ]
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t13": [
+              [
+                "gi"
+              ],
+              [
+                "gi"
+              ],
+              [
+                "gi"
+              ]
+            ],
+            "t14": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                "question"
+              ],
+              [
+                "question"
+              ],
+              [
+                "question"
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ]
+          }
         },
         "human": {
           "t1": [
@@ -1855,9 +2517,147 @@
           }
         },
         "eval-annomi_partial-2": {
-          "missing": "no line-level output",
+          "missing": null,
           "n": 1,
-          "reasons": {},
+          "reasons": {
+            "t1": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [],
+              []
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [],
+              [],
+              []
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for sr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for sr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for sr at t3.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for question at t5.",
+                  "withheld": false
+                }
+              ],
+              [],
+              []
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for cr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for cr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for cr at t9.",
+                  "withheld": false
+                }
+              ]
+            ]
+          },
           "repeat_indices": [
             0,
             1,
@@ -1865,12 +2665,261 @@
           ],
           "repeats": 3,
           "supports_reasons": true,
-          "turns": {}
+          "turns": {
+            "t1": [
+              [
+                "question"
+              ],
+              [],
+              []
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [],
+              [],
+              []
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                "question"
+              ],
+              [],
+              []
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ]
+            ]
+          }
         },
         "eval-annomi_partial-3": {
-          "missing": "no line-level output",
+          "missing": null,
           "n": 1,
-          "reasons": {},
+          "reasons": {
+            "t1": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for question at t1.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [],
+              [],
+              []
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for sr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for sr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for sr at t3.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for question at t5.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for question at t5.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "question",
+                  "quote": "Synthetic clinician turn 5.",
+                  "rationale": "Synthetic rationale for question at t5.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 7.",
+                  "rationale": "Synthetic rationale for sr at t7.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for cr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for cr at t9.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 9.",
+                  "rationale": "Synthetic rationale for cr at t9.",
+                  "withheld": false
+                }
+              ]
+            ]
+          },
           "repeat_indices": [
             0,
             1,
@@ -1878,7 +2927,98 @@
           ],
           "repeats": 3,
           "supports_reasons": true,
-          "turns": {}
+          "turns": {
+            "t1": [
+              [
+                "question"
+              ],
+              [
+                "question"
+              ],
+              [
+                "question"
+              ]
+            ],
+            "t10": [
+              [],
+              [],
+              []
+            ],
+            "t11": [
+              [],
+              [],
+              []
+            ],
+            "t12": [
+              [],
+              [],
+              []
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [
+                "question"
+              ],
+              [
+                "question"
+              ],
+              [
+                "question"
+              ]
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ],
+            "t7": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t8": [
+              [],
+              [],
+              []
+            ],
+            "t9": [
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ]
+            ]
+          }
         },
         "human": {
           "t1": [
@@ -2546,9 +3686,97 @@
           }
         },
         "eval-annomi_partial-2": {
-          "missing": "no line-level output",
+          "missing": null,
           "n": 1,
-          "reasons": {},
+          "reasons": {
+            "padding-client-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-1": [
+              [],
+              [],
+              []
+            ],
+            "t1": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for sr at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for sr at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for sr at t1.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for cr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for cr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for cr at t3.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [],
+              [],
+              []
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ]
+          },
           "repeat_indices": [
             0,
             1,
@@ -2556,12 +3784,158 @@
           ],
           "repeats": 3,
           "supports_reasons": true,
-          "turns": {}
+          "turns": {
+            "padding-client-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-1": [
+              [],
+              [],
+              []
+            ],
+            "t1": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [],
+              [],
+              []
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ]
+          }
         },
         "eval-annomi_partial-3": {
-          "missing": "no line-level output",
+          "missing": null,
           "n": 1,
-          "reasons": {},
+          "reasons": {
+            "padding-client-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-1": [
+              [],
+              [],
+              []
+            ],
+            "t1": [
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for sr at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for sr at t1.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "sr",
+                  "quote": "Synthetic clinician turn 1.",
+                  "rationale": "Synthetic rationale for sr at t1.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for cr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for cr at t3.",
+                  "withheld": false
+                }
+              ],
+              [
+                {
+                  "code": "cr",
+                  "quote": "Synthetic clinician turn 3.",
+                  "rationale": "Synthetic rationale for cr at t3.",
+                  "withheld": false
+                }
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [],
+              [],
+              []
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ]
+          },
           "repeat_indices": [
             0,
             1,
@@ -2569,7 +3943,65 @@
           ],
           "repeats": 3,
           "supports_reasons": true,
-          "turns": {}
+          "turns": {
+            "padding-client-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-0": [
+              [],
+              [],
+              []
+            ],
+            "padding-clinician-1": [
+              [],
+              [],
+              []
+            ],
+            "t1": [
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ],
+              [
+                "sr"
+              ]
+            ],
+            "t2": [
+              [],
+              [],
+              []
+            ],
+            "t3": [
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ],
+              [
+                "cr"
+              ]
+            ],
+            "t4": [
+              [],
+              [],
+              []
+            ],
+            "t5": [
+              [],
+              [],
+              []
+            ],
+            "t6": [
+              [],
+              [],
+              []
+            ]
+          }
         },
         "human": {
           "t1": [

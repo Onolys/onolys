@@ -40,7 +40,7 @@ Summary values use the same [MITI formulas](../../../onolys/engine/src/onolys_en
 
 ## Lines and slots
 
-A **line** is an aligned clinician turn with a human label row in the coded portion. Mask labels unavailable in the dataset. MITI, MITI Parts and Jev support line and slot scoring. The two oneshot evaluations provide count and global results with no line-level agreement score.
+A **line** is an aligned clinician turn with a human label row in the coded portion. Mask labels unavailable in the dataset. All five evaluations support line and slot scoring, using each run's saved per-turn codes.
 
 | Metric | Computation |
 |---|---|

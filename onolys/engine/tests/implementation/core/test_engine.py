@@ -66,8 +66,8 @@ def test_evaluations_lists_packaged_names():
         ("miti", "with_reasons"),
         ("miti-jev", "quote_only"),
         ("miti-parts", "quote_only"),
-        ("oneshot-single", "none"),
-        ("oneshot-split", "none"),
+        ("oneshot-single", "with_reasons"),
+        ("oneshot-split", "with_reasons"),
     ],
 )
 def test_shipped_line_comparison_modes(evaluation_name, line_comparison):

@@ -51,9 +51,25 @@
    ]
   },
   "eval-lines-3": {
-   "agree": null,
-   "codes": [],
-   "missing": "no line-level output",
+   "agree": {
+    "k": 0,
+    "r": 3
+   },
+   "codes": [
+    [
+     "cr",
+     "gi"
+    ],
+    [
+     "cr",
+     "gi"
+    ],
+    [
+     "cr",
+     "gi"
+    ]
+   ],
+   "missing": null,
    "rationales": [
     {
      "combo_key": "eval-lines-3",

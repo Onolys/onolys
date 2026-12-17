@@ -372,7 +372,7 @@ it('tints labeled disagreements without adding text or tinting missing outputs a
  const lane=p.data.lanes[key] as ModelLane;
  delete lane.turns.t7;
  p.data.disagreement.t4=true;
- const view=render(<LineView {...p}/>);
+ const view=render(<LineView {...p} state={{...p.state,runs:[key]}}/>);
  const row=(id:string)=>view.container.querySelector(`[data-turn="${id}"]`)!;
  expect(row('t5').classList.contains('ui-row-danger')).toBe(true);
  for (const id of ['t3','t4','t7']) expect(row(id).classList.contains('ui-row-danger')).toBe(false);
