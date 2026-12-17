@@ -22,14 +22,8 @@ def restore_fixture_ids(value, ids):
     return ids.get(value, value) if isinstance(value, str) else value
 
 
-def row_counts(rows, ids=None):
-    counts = Counter()
-    for row in rows:
-        if row["metric"] == "verdict":
-            extra = {key: value for key, value in row["extra"].items() if key != "text"}
-            row = {**row, "extra": extra}
-        counts[json.dumps(restore_fixture_ids(row, ids or {}), sort_keys=True)] += 1
-    return counts
+def row_counts(rows):
+    return Counter(json.dumps(row, sort_keys=True) for row in rows)
 
 
 def saved_report_rows(native_services):
@@ -47,7 +41,7 @@ def saved_report_rows(native_services):
 
     http = client(services=native_services)
     result = {}
-    for tab in ("overview", "deep-dive", "more-analysis"):
+    for tab in ("overview", "more-analysis"):
         response = http.get(f"/v1/compare/reports/{tab}",
                             params={"runs": ",".join(combo_keys)}, headers=AUTH)
         assert response.status_code == 200, response.text

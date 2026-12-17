@@ -2,7 +2,7 @@ import { humanLane } from '@/compare/compareApi';
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { currentLocation, render } from 'tests/helpers/testRender';
 import { buildCompareUrl } from '@/compare/compareUrl';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -14,23 +14,22 @@ import hlqcFixture from '../../../backend/tests/compare/__snapshots__/test_golde
 import linesFixture from 'tests/fixtures/lines.json';
 import jevFixture from 'tests/fixtures/miti-jev.json';
 import partsFixture from 'tests/fixtures/miti-parts.json';
-import { reportFixture, setCountError } from 'tests/helpers/testReports';
+import { reportFixture } from 'tests/helpers/testReports';
 import turnFixture from 'tests/fixtures/turn.json';
 afterEach(cleanup);
 const cssFile='lineView.css'; // variable so Vite does not rewrite new URL() into an asset URL
 const lineCss=readFileSync(resolve(import.meta.dirname,'../../src/compare',cssFile),'utf8');
-const openRatings=()=>fireEvent.click(screen.getByRole('button',{name:'Show global ratings'}));
-const openReasoning=async()=>fireEvent.click(await screen.findByRole('button',{name:'Show reasoning'}));
 const testCodes=['affirm','confront','cr','emphasize_autonomy','gi','persuade','persuade_permission','question','seek_collab','sr','none','multi'].map(id=>({id,label:id,definition:''}));
+const transcript = (data: CompareLines, id: string) => data.turns.find(turn => turn.id === id)!.text;
 function props() {
  const data=structuredClone(linesFixture) as CompareLines, report=reportFixture('overview');
  report.meta.session_labels={...data.session_labels,'uploaded-real-id':'uploaded-real-id'};
  report.meta.header.line_sessions=[{session_id:linesFixture.session_id,matched_lines:5},{session_id:'uploaded-real-id',matched_lines:8}];
  const second={...structuredClone(data),session_id:'uploaded-real-id'} as CompareLines;
  const popup=structuredClone(turnFixture) as CompareTurn;
- popup.turn_id='t5';popup.text='Saved text.\n  Spaces preserved.';popup.human={codes:['sr'],note:'Human note.'};
+ popup.turn_id='t5';popup.context=data.turns;popup.text='Saved text.\n  Spaces preserved.';popup.human={codes:['sr'],note:'Human note.'};
  popup.combos[data.combos[0].combo_key]={missing:null,codes:[['sr'],['cr'],['sr']],rationales:[{session_id:data.session_id,combo_key:data.combos[0].combo_key,repeat:1,rationale:'',withheld:true}],agree:{k:2,r:3}};
- const api={...createEvalApi('',vi.fn()),compareReports:vi.fn().mockResolvedValue({evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]}),compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'}),run:vi.fn().mockRejectedValue(new Error('unused')),compareReport:vi.fn(async()=>report),compareLines:vi.fn().mockResolvedValue(data),compareAllLines:vi.fn().mockResolvedValue({sessions:[data,second],unavailable:[]}),compareTurn:vi.fn().mockResolvedValue(popup),compareReasoning:vi.fn().mockResolvedValue({...linesFixture,groups:[{code:'empathy',snippets:[{session_id:data.session_id,combo_key:data.combos[0].combo_key,repeat:1,rationale:'Exact global reason.\nMore.',withheld:false,evidence:[{turn_id:'t3',quote:'Synthetic clinician turn 3.'}]}]}],next_cursor:null})};
+ const api={...createEvalApi('',vi.fn()),compareReports:vi.fn().mockResolvedValue({evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'more-analysis',title:'More analysis'}],codes:[]}),compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'}),run:vi.fn().mockRejectedValue(new Error('unused')),compareReport:vi.fn(async()=>report),compareLines:vi.fn().mockResolvedValue(data),compareAllLines:vi.fn().mockResolvedValue({sessions:[data,second],unavailable:[]}),compareTurn:vi.fn().mockResolvedValue(popup)};
  return {data,second,report,get meta(){return report.meta;},api,state:{view:'compare' as const,runs:data.run_ids,tab:'lines' as const,session:data.session_id},navigate:vi.fn(),legend:data.combos.map((combo,index)=>({combo,letter:String.fromCharCode(65+index),label:combo.combo_key})),codes:testCodes};
 }
 it('shows n/a in the human lane header when the session has no quality label', () => {
@@ -75,20 +74,36 @@ it('shows inline reasons in repeat order and toggles them locally without changi
  const view=render(<LineView {...p}/>);
  const toggle=screen.getByRole('switch',{name:'Show reasons'});
  expect(toggle.getAttribute('aria-checked')).toBe('true');
- expect(screen.getByText('r1 sr: Reflects the client.')).toBeTruthy();
- expect(screen.getByText('r2 cr: reason withheld')).toBeTruthy();
- expect(screen.getByText('r3 sr: Restates the goal.')).toBeTruthy();
- expect(screen.getByText('sr: "Verified text"')).toBeTruthy();
+ expect(screen.getByText('Reflects the client.')).toBeTruthy();
+ expect(screen.getByText('reason withheld')).toBeTruthy();
+ expect(screen.getByText('Restates the goal.')).toBeTruthy();
+ expect(screen.getByText('"Verified text"')).toBeTruthy();
  fireEvent.click(toggle);
  expect(screen.queryByText(/Reflects the client|reason withheld|Restates the goal|Verified text/)).toBeNull();
  expect(p.navigate).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Inspect turn t5'}));
+ fireEvent.click(screen.getByRole('button',{name:transcript(p.data, 't5')}));
  expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({turn:'t5'}));
  view.rerender(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
  await within(await screen.findByRole('dialog')).findByText('withheld');
 });
 
-it('labels reasons by the saved repeat when the first planned repeat failed', () => {
+it('keeps each repeat reason under its own code when a middle repeat has no reason', () => {
+ const p=props(), [key]=p.state.runs;
+ const lane=p.data.lanes[key] as ModelLane;
+ lane.turns.t5=[['sr'],['cr'],['question']];
+ lane.reasons.t5=[
+  [{code:'sr',rationale:'First reason.',quote:null}],
+  [],
+  [{code:'question',rationale:'Last reason.',quote:null}],
+ ];
+ const view=render(<LineView {...p}/>);
+ const cell=view.container.querySelector('[data-turn="t5"] td[data-label="A"]')!;
+ expect([...cell.querySelectorAll('.line-repeat')].map(repeat=>repeat.textContent)).toEqual([
+  'srFirst reason.', 'cr', 'questionLast reason.',
+ ]);
+});
+
+it('keeps reasons from later saved repeats when the first repeat failed', () => {
  const p=props(), [key]=p.state.runs;
  const lane=p.data.lanes[key] as ModelLane;
  lane.repeat_indices=[1,2];
@@ -97,8 +112,8 @@ it('labels reasons by the saved repeat when the first planned repeat failed', ()
   [{code:'cr',rationale:'Evidence from repeat three.',quote:null,withheld:false}],
  ]};
  render(<LineView {...p}/>);
- expect(screen.getByText('r2 sr: Evidence from repeat two.')).toBeTruthy();
- expect(screen.getByText('r3 cr: Evidence from repeat three.')).toBeTruthy();
+ expect(screen.getByText('Evidence from repeat two.')).toBeTruthy();
+ expect(screen.getByText('Evidence from repeat three.')).toBeTruthy();
 });
 
 it.each(['miti-parts','miti-jev'])('keeps only verified quotes and omits the switch for %s', evaluation => {
@@ -114,9 +129,9 @@ it.each(['miti-parts','miti-jev'])('keeps only verified quotes and omits the swi
  fireEvent.click(screen.getByRole('switch',{name:'Show reasons'}));
  view.rerender(<LineView {...p} state={{...p.state,runs:[key]}}/>);
  expect(screen.queryByRole('switch',{name:'Show reasons'})).toBeNull();
- const row=screen.getByRole('button',{name:'Inspect turn t5'}).closest('tr')!;
+ const row=screen.getByRole('button',{name:transcript(p.data, 't5')}).closest('tr')!;
  const cell=within(row).getAllByRole('cell').at(-1)!;
- expect(within(cell).getByText('sr: "Verified text"')).toBeTruthy();
+ expect(within(cell).getByText('"Verified text"')).toBeTruthy();
  expect(within(cell).queryByText(/cr:|question:|reason withheld/)).toBeNull();
 });
 
@@ -130,20 +145,14 @@ it.each([['miti-parts', partsFixture], ['miti-jev', jevFixture]])(
  p.api.compareTurn.mockResolvedValue(popup);
  const view = render(<LineView {...p} data={data} state={state} legend={legend}/>);
 
- const trigger = screen.getByRole('button', { name: 'Inspect turn t1' });
+ const trigger = screen.getByRole('button', { name: transcript(data, 't1') });
  const lane = within(trigger.closest('tr')!).getAllByRole('cell').at(-1)!;
  expect(within(lane).getByText('affirm, question')).toBeTruthy();
- expect(within(lane).getByText('question: "What has helped?"')).toBeTruthy();
- expect(within(lane).getByText('affirm: "You have worked hard."')).toBeTruthy();
+ expect(within(lane).getByText('"What has helped?"')).toBeTruthy();
+ expect(within(lane).getByText('"You have worked hard."')).toBeTruthy();
  expect(within(lane).queryByText(/withheld/)).toBeNull();
  expect(screen.queryByRole('switch', { name: 'Show reasons' })).toBeNull();
- if ('global_reasoning' in fixture) {
-  p.api.compareReasoning.mockResolvedValue(fixture.global_reasoning);
-  openRatings();
-  await waitFor(() => expect(screen.queryByText('Loading global reasons…')).toBeNull());
-  expect(screen.getByRole('table', { name: 'Session global ratings' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Show reasoning' })).toBeNull();
- }
+
 
  fireEvent.click(trigger);
  expect(p.navigate).toHaveBeenCalledWith({ ...state, turn: 't1' });
@@ -156,101 +165,58 @@ it.each([['miti-parts', partsFixture], ['miti-jev', jevFixture]])(
  expect(dialog.queryAllByText(/withheld/)).toHaveLength(0);
 });
 
-it('keeps verified global quotes for a quote-only lane alongside saved reasons for another lane', async () => {
- const p = props(), [reasonKey, quoteKey] = p.state.runs;
- (p.data.lanes[quoteKey] as ModelLane).supports_reasons = false;
- const response = await p.api.compareReasoning();
- response.groups[0].snippets.push({
-  session_id: p.data.session_id, combo_key: quoteKey, repeat: 1,
-  rationale: '', withheld: false, evidence: [{ turn_id: 't3', quote: 'Verified quote only.' }],
- });
- render(<LineView {...p}/>);
- openRatings();
- await openReasoning();
- const quote = await screen.findByText('Verified quote only.');
- expect(within(quote.closest('article')!).queryByText('withheld')).toBeNull();
- expect(await screen.findByText(/Exact global reason/)).toBeTruthy();
- expect(p.api.compareReasoning).toHaveBeenLastCalledWith(
-  [reasonKey, quoteKey], { session: p.data.session_id, kind: 'global' }, expect.any(AbortSignal),
- );
-});
 
-it('preserves transcript, absent Human vs labelled none, missing lanes and scoped globals',async()=>{
- const p=props();humanLane(p.data.lanes).t3=[];const view=render(<LineView {...p}/>);
- expect(view.container.querySelector('[data-turn="t2"] [data-human]')?.textContent).toBe('');expect(view.container.querySelector('[data-turn="t3"] [data-human]')?.textContent).toBe('none');
- expect(view.container.querySelector('[data-turn="t5"] [data-transcript]')?.textContent).toBe(p.data.turns[3].text);expect(screen.getAllByText('no line-level output').length).toBeGreaterThan(0);
- openRatings();await openReasoning();expect(await screen.findByText(/Exact global reason/)).toHaveProperty('textContent','Exact global reason.\nMore.');
- expect(p.api.compareReasoning).toHaveBeenCalledWith(p.state.runs,{session:linesFixture.session_id,kind:'global'},expect.any(AbortSignal));expect(p.api.compareTurn).not.toHaveBeenCalled();
+it('preserves transcript text and shows a dash for unlabeled, empty and missing lanes', () => {
+ const p=props(); humanLane(p.data.lanes).t3=[];
+ const view=render(<LineView {...p}/>);
+ expect(view.container.querySelector('[data-turn="t2"] [data-human]')?.textContent).toBe('—');
+ expect(view.container.querySelector('[data-turn="t3"] [data-human]')?.textContent).toBe('—');
+ expect(view.container.querySelector('[data-turn="t5"] [data-transcript]')?.textContent).toBe(p.data.turns[3].text);
+ expect(screen.queryByRole('button',{name:'Show global ratings'})).toBeNull();
+ expect(p.api.compareTurn).not.toHaveBeenCalled();
  expect(screen.getByRole('option',{name:'uploaded-real-id · 8 matched lines'})).toBeTruthy();
 });
 it('opens URL popup, preserves rationale and repeats, Escape restores focus',async()=>{
- const p=props();const view=render(<LineView {...p}/>);const trigger=screen.getByRole('button',{name:'Inspect turn t5'});trigger.focus();fireEvent.click(trigger);expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({turn:'t5'}));
+ const p=props();const view=render(<LineView {...p}/>);const trigger=screen.getByRole('button',{name:transcript(p.data, 't5')});trigger.focus();fireEvent.click(trigger);expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({turn:'t5'}));
  view.rerender(<LineView {...p} state={{...p.state,turn:'t5'}}/>);const dialog=await screen.findByRole('dialog');await within(dialog).findByText('withheld');
- expect(within(dialog).getByText(/Saved text/)).toHaveProperty('textContent','Saved text.\n  Spaces preserved.');expect(within(dialog).getByText('2 of 3 repeats agree')).toBeTruthy();expect(within(dialog).getByText('Human note.')).toBeTruthy();
+ expect(dialog.querySelector('[data-graded-line]')?.textContent).toContain(trigger.textContent);expect(within(dialog).queryByText(/repeats agree/)).toBeNull();expect(within(dialog).getByText('Human note.')).toBeTruthy();
  fireEvent.keyDown(dialog,{key:'Escape'});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({turn:undefined}));view.rerender(<LineView {...p}/>);await waitFor(()=>expect(document.activeElement).toBe(trigger));
 });
 it('caps lanes at four combo columns with ComboTag headers and has no lane checkboxes or combo select',()=>{
  const p=props(),first=p.data.combos[0],lane=p.data.lanes[first.combo_key];p.data.combos=Array.from({length:4},(_,i)=>({...first,combo_key:`c${i}`}));p.legend=p.data.combos.map((combo,i)=>({combo,letter:String.fromCharCode(65+i),label:combo.combo_key}));for(const combo of p.data.combos)p.data.lanes[combo.combo_key]=structuredClone(lane);
  p.state.runs=p.data.combos.map(combo=>combo.combo_key);
- const view=render(<LineView {...p}/>);const heads=[...view.container.querySelectorAll('thead th')].slice(4);
+ const view=render(<LineView {...p}/>);const heads=[...view.container.querySelectorAll('thead th')].slice(2);
  expect(heads.map(h=>h.getAttribute('aria-label')??h.querySelector('[role=img]')?.getAttribute('aria-label'))).toEqual(['Combo A','Combo B','Combo C','Combo D']);
- const row=view.container.querySelector('[data-turn="t3"]') as HTMLElement;expect(row.querySelectorAll('td[data-label^="Combo "]')).toHaveLength(4);expect(within(row).queryByRole('button',{name:/agree/})).toBeNull();
+ const row=view.container.querySelector('[data-turn="t3"]') as HTMLElement;expect(row.querySelectorAll('td[data-label=A], td[data-label=B], td[data-label=C], td[data-label=D]')).toHaveLength(4);expect(within(row).queryByRole('button',{name:/agree/})).toBeNull();
  expect(screen.queryByRole('group',{name:/Combo lanes/})).toBeNull();expect(screen.queryByLabelText('Combo')).toBeNull();
 });
-it('uses legend index for ComboTag in headers, popup and ratings when selection order differs from the legend',async()=>{
+it('uses legend index for ComboTag in headers and popup when selection order differs from the legend',async()=>{
  const p=props(),[a,b]=p.data.combos.map(c=>c.combo_key);const popup=await p.api.compareTurn();popup.combos[b]={missing:null,codes:[['sr']],rationales:[],agree:{k:1,r:1}};
  const state={...p.state,runs:[b,a],turn:'t5'};const view=render(<LineView {...p} state={state}/>);
  const shapeOf=(el:Element)=>el.querySelector('svg')?.getAttribute('data-shape');const colourOf=(el:Element)=>(el as HTMLElement).style.color;
  const ref=(letter:string)=>{const t=view.container.querySelector('.line-view thead [aria-label="Combo '+letter+'"]') as Element;return {shape:shapeOf(t),color:colourOf(t)};};
  const {shape:shapeA,color:colorA}=ref('A'),{shape:shapeB,color:colorB}=ref('B');expect(shapeA).not.toBe(shapeB);expect(colorA).not.toBe(colorB);
  const heads=[...view.container.querySelectorAll('thead [role=img]')];expect(heads.map(h=>h.getAttribute('aria-label'))).toEqual(['Combo B','Combo A']);
- const dialog=await screen.findByRole('dialog');await within(dialog).findByText('1 of 1 repeats agree');
+ const dialog=await screen.findByRole('dialog');await within(dialog).findByText('Human note.');
  const inDialogB=within(dialog).getByRole('img',{name:'Combo B'}),inDialogA=within(dialog).getByRole('img',{name:'Combo A'});
  expect(shapeOf(inDialogB)).toBe(shapeB);expect(colourOf(inDialogB)).toBe(colorB);expect(shapeOf(inDialogA)).toBe(shapeA);expect(colourOf(inDialogA)).toBe(colorA);
- fireEvent.click(screen.getByRole('button',{name:'Show global ratings',hidden:true}));const table=await screen.findByRole('table',{name:'Session global ratings',hidden:true});
- for(const [letter,shape,color] of [['A',shapeA,colorA],['B',shapeB,colorB]] as const){const tags=within(table).queryAllByRole('img',{name:'Combo '+letter,hidden:true});for(const tag of tags){expect(shapeOf(tag)).toBe(shape);expect(colourOf(tag)).toBe(color);}}
+
 });
 it('keeps human none/multi, prediction and disagreement filters in URL',()=>{
  const p=props();render(<LineView {...p}/>);fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'multi'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({code:'multi',turn:undefined}));fireEvent.change(screen.getByLabelText('Prediction code'),{target:{value:'none'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({metric:'none'}));fireEvent.click(screen.getByLabelText('Only disagreements'));expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({only:'disagree'}));
 });
-it.each(['human','both'])('replaces unavailable %s labels',missing=>{const p=props();p.data.missing=missing;render(<LineView {...p}/>);expect(screen.getByText('no line-level output (human)')).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t5'})).toBeNull();});
+it.each(['human','both'])('replaces unavailable %s labels',missing=>{const p=props();p.data.missing=missing;render(<LineView {...p}/>);expect(screen.getByText('no line-level output (human)')).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't5')})).toBeNull();});
 it('defaults to the most matched real uploaded session',async()=>{
- const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines'}} navigate={p.navigate}/>);await screen.findByRole('button',{name:'Inspect turn t5'});expect(p.api.compareLines).toHaveBeenCalledWith([...p.state.runs].sort(),'uploaded-real-id',expect.any(AbortSignal));
-});
-it('paginates global reasons once per page, preserves old pages and isolates a retry',async()=>{
- const p=props(),payload=await p.api.compareReasoning();
- let finishRetry!: (page: typeof payload) => void;
- let finishPage!: (page: typeof payload) => void;
- p.api.compareReasoning.mockReset().mockRejectedValueOnce(new Error('Global reasons unavailable'))
-  .mockImplementationOnce(() => new Promise(resolve => { finishRetry = resolve; }))
-  .mockImplementationOnce(() => new Promise(resolve => { finishPage = resolve; }));
- render(<LineView {...p}/>);openRatings();expect(await screen.findByText('Global reasons unavailable')).toBeTruthy();
- const retry = screen.getByRole('button',{name:'Retry'}) as HTMLButtonElement;
- fireEvent.click(retry);
- expect(retry.getAttribute('aria-busy')).toBe('true');
- expect(retry.disabled).toBe(true);
- await act(async () => finishRetry({...payload,next_cursor:'page2'}));
- await openReasoning();await screen.findByText(/Exact global reason/);
- const loadMore = screen.getByRole('button',{name:'Load more global reasons'}) as HTMLButtonElement;
- fireEvent.click(loadMore);
- await waitFor(() => expect(loadMore.getAttribute('aria-busy')).toBe('true'));
- expect(loadMore.disabled).toBe(true);
- await act(async () => finishPage({...payload,groups:[{code:'empathy',snippets:[{...payload.groups[0].snippets[0],rationale:'Second page'}]}]}));
- await screen.findByText('Second page');expect(screen.getByText(/Exact global reason/)).toBeTruthy();expect(p.api.compareReasoning).toHaveBeenLastCalledWith(p.state.runs,expect.objectContaining({session:linesFixture.session_id,kind:'global',cursor:'page2'}),expect.any(AbortSignal));expect(p.api.compareTurn).not.toHaveBeenCalled();
+ const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines'}} navigate={p.navigate}/>);await screen.findByRole('button',{name:transcript(p.data, 't5')});expect(p.api.compareLines).toHaveBeenCalledWith([...p.state.runs].sort(),'uploaded-real-id',expect.any(AbortSignal));
 });
 it('filters none and multi against explicit Human labels and selected prediction repeats',()=>{
  const p=props();humanLane(p.data.lanes).t3=[];
- const view=render(<LineView {...p} state={{...p.state,code:'none'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t3'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t2'})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'multi',metric:'multi',combo:p.data.combos[0].combo_key}}/>);expect(screen.getByRole('button',{name:'Inspect turn t7'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t3'})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',combo:p.data.combos[0].combo_key,only:'disagree'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t5'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Inspect turn t7'})).toBeNull();
+ const view=render(<LineView {...p} state={{...p.state,code:'none'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't3')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't2')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,code:'multi'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
-it('aborts global and popup requests when scope changes and shows the transcript conflict locally',async()=>{
- const p=props();const {ApiError}=await import('@/api');p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'conflict'));p.api.compareReasoning.mockImplementation(()=>new Promise(()=>{}));
- const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);fireEvent.click(screen.getByRole('button',{name:'Show global ratings',hidden:true}));expect(await screen.findByText('The saved inputs changed since this run.')).toBeTruthy();expect(screen.getByRole('heading',{name:'Line view',hidden:true})).toBeTruthy();
- const reasonSignal=p.api.compareReasoning.mock.calls[0][2] as AbortSignal;view.unmount();expect(reasonSignal.aborted).toBe(true);
-});
-it('shows no human reference with no global request',()=>{
- const p=props();p.data.has_human=false;render(<LineView {...p}/>);expect(screen.getByText('no human reference')).toBeTruthy();expect(p.api.compareReasoning).not.toHaveBeenCalled();
+it('shows no human reference in the ordinary session view',()=>{
+ const p=props();p.data.has_human=false;render(<LineView {...p}/>);expect(screen.getByText('no human reference')).toBeTruthy();expect(p.api.compareTurn).not.toHaveBeenCalled();
 });
 it('preserves nonempty popup rationale and verified quote verbatim',async()=>{
  const p=props(),popup=await p.api.compareTurn(),key=p.data.combos[0].combo_key;
@@ -264,22 +230,7 @@ it('keeps cancelled, failed and empty turn lanes out of agreement ',()=>{
  p.state.runs=p.data.combos.map(combo=>combo.combo_key);
  p.data.excluded=[{session_id:p.data.session_id,combo_key:'c0',reason:'cancelled'},{session_id:p.data.session_id,combo_key:'c1',reason:'failed',failed_code:'provider error'}];
  const view=render(<LineView {...p}/>),row=view.container.querySelector('[data-turn="t3"]') as HTMLElement;
- expect(within(row).getByText('cancelled')).toBeTruthy();expect(within(row).getByText('failed: provider error')).toBeTruthy();expect(within(row).getByText('no line-level output for this turn')).toBeTruthy();
-});
-it('filters and marks disagreement for the selected combo instead of another combo',()=>{
- const p=props(),a=p.data.combos[0].combo_key,b=p.data.combos[1].combo_key;
- p.data.lanes[b]={missing:null,n:1,repeats:1,repeat_indices:[0],reasons:{},supports_reasons:true,turns:{t5:[['sr']]}};
- const view=render(<LineView {...p} state={{...p.state,combo:b,only:'disagree'}}/>);expect(screen.queryByRole('button',{name:'Inspect turn t5'})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,combo:a,only:'disagree'}}/>);expect(screen.getByRole('button',{name:'Inspect turn t5'})).toBeTruthy();
- view.rerender(<LineView {...p} state={{...p.state,combo:b}}/>);const row=view.container.querySelector('[data-turn="t5"]') as HTMLElement;expect(within(row).queryByLabelText('Disagreement')).toBeNull();
-});
-it('shows the active combo filter as a removable chip that clears it',()=>{
- const p=props(),key=p.data.combos[0].combo_key;
- const view=render(<LineView {...p} state={{...p.state,combo:key,code:'sr',metric:'cr'}}/>);
- expect(view.container.querySelector('.line-combo-filter')?.textContent).toContain(`Combo ${p.legend[0].letter}`);
- fireEvent.click(screen.getByRole('button',{name:'Clear combo filter'}));
- expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({combo:undefined,code:'sr',metric:'cr'}));
- view.rerender(<LineView {...p}/>);expect(view.container.querySelector('.line-combo-filter')).toBeNull();
+ expect(within(row).getAllByText('—')).toHaveLength(4);
 });
 it('shows differing-lines chip count for the selected scope',()=>{
  const p=props();const view=render(<LineView {...p}/>);const n=p.data.turns.filter(t=>p.data.disagreement[t.id]).length;
@@ -291,91 +242,21 @@ it('filters by session, human code and prediction code through the URL',()=>{
  fireEvent.change(screen.getByLabelText('Session'),{target:{value:'uploaded-real-id'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({session:'uploaded-real-id',turn:undefined}));
  fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'sr'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({code:'sr'}));
 });
-it('marks disagreeing rows with a warning chip and text, others unmarked; muted note present',()=>{
- const p=props();const view=render(<LineView {...p}/>);
- const flagged=[...view.container.querySelectorAll('tr.line-disagree')];expect(flagged.length).toBeGreaterThan(0);
- for(const row of flagged){const mark=within(row as HTMLElement).getByLabelText('Disagreement');expect(mark.textContent).toMatch(/Disagrees/);expect(mark.querySelector('[data-tone="differs"]')).toBeTruthy();}
- const rows=[...view.container.querySelectorAll('tbody tr')];expect(rows.length-flagged.length).toBeGreaterThan(0);
- expect(view.container.querySelector('p.text-muted-foreground')?.textContent).toMatch(/^How to read:/);
-});
-it('renders speaker chips, a human lane and one lane chip per combo in a fixed, non-scrolling layout',()=>{
- const p=props();const view=render(<LineView {...p}/>);const row=view.container.querySelector('[data-turn="t5"]') as HTMLElement;
- expect(row.querySelector('td[data-label="Speaker"] [data-slot="badge"]')?.textContent).toBe('Speaker A');expect(row.querySelector('[data-human]')).toBeTruthy();
- expect(row.querySelectorAll('td[data-label^="Combo "] .line-chip')).toHaveLength(p.data.combos.length);expect([...view.container.querySelectorAll('thead th')].slice(4)).toHaveLength(p.data.combos.length);
- const css=lineCss;expect(css).toMatch(/table-layout:\s*fixed/);expect(css).not.toMatch(/overflow(-x)?\s*:\s*(auto|scroll)/);expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*display: block/);
-});
 it('wraps long unbroken transcript text in a wrapping cell',()=>{
  const p=props();p.data.turns[3].text='x'.repeat(500);const view=render(<LineView {...p}/>);
- const cell=view.container.querySelector('[data-turn="t5"] [data-transcript]') as HTMLElement;expect(cell.textContent).toBe('x'.repeat(500));expect(cell.className).toContain('line-verbatim');
+ const cell=view.container.querySelector('[data-turn="t5"] [data-transcript]') as HTMLElement;expect(cell.textContent).toBe('x'.repeat(500));expect(cell.querySelector('button')?.className).toContain('line-verbatim');
  expect(lineCss).toMatch(/\.line-verbatim[^}]*overflow-wrap:\s*anywhere/);
-});
-it('composes filters, lanes, one verbatim note, ratings toggle and popup in spec order with ratings closed',()=>{
- const p=props();const view=render(<LineView {...p}/>);
- const root=view.container.querySelector('.line-view') as HTMLElement;
- const at=(sel:string)=>{const node=root.querySelector(sel);expect(node,sel).toBeTruthy();return node as Element;};
- const before=(a:Element,b:Element)=>expect(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- const filters=at('.line-filters'),lanes=at('.line-lanes'),ratings=at('.line-ratings');
- before(filters,lanes);before(lanes,ratings);
- expect(screen.getByRole('button',{name:'Show global ratings'}).getAttribute('aria-expanded')).toBe('false');
- expect(screen.queryByRole('table',{name:'Session global ratings'})).toBeNull();expect(p.api.compareReasoning).not.toHaveBeenCalled();
- expect(screen.queryByRole('dialog')).toBeNull();expect(root.querySelectorAll('.line-lanes p.text-muted-foreground')).toHaveLength(1);
 });
 function fourCombos() {
  const p=props(),first=p.data.combos[0],keys=['c0','c1','c2','c3'];
  const combos=keys.map(key=>({...first,combo_key:key}));
  p.state.runs=keys;p.data.combos=combos;p.report.meta.combos=combos;
- setCountError(p.report,Object.fromEntries(keys.map(key=>[key,{}])));
  return p;
 }
 it('sends the shared four-combo default selection to the line endpoint',async()=>{
  const p=fourCombos();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',session:linesFixture.session_id,only:'disagree'}} navigate={p.navigate}/>);
  await screen.findByLabelText('Session');
  expect(p.api.compareLines).toHaveBeenCalledWith(['c0','c1','c2','c3'],linesFixture.session_id,expect.any(AbortSignal));
-});
-it('keeps the shared selection when navigating to a particular combo',async()=>{
- const p=fourCombos();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',session:linesFixture.session_id,combo:'c3'}} navigate={p.navigate}/>);
- await screen.findByLabelText('Session');
- expect(p.api.compareLines).toHaveBeenCalledWith(['c0','c1','c2','c3'],linesFixture.session_id,expect.any(AbortSignal));
-});
-
-it('renders popup codes as chips; combo codes disagreeing with the human code are warning chips with text',async()=>{
- const p=props();render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
- const dialog=await screen.findByRole('dialog');await within(dialog).findByText('withheld');
- const chips=[...dialog.querySelectorAll('[data-slot="badge"]')];const sr=chips.filter(c=>c.textContent==='sr'),cr=chips.filter(c=>c.textContent==='cr');
- expect(sr.length).toBeGreaterThanOrEqual(3);expect(sr.every(c=>(c as HTMLElement).dataset.tone!=='differs')).toBe(true);
- expect(cr).toHaveLength(1);expect((cr[0] as HTMLElement).dataset.tone==='differs').toBe(true);expect(cr[0].textContent).toBe('cr');
- expect(dialog.querySelectorAll('.line-dialog-heading').length).toBeGreaterThanOrEqual(2);expect(dialog.querySelector('h3:not(.line-dialog-heading)')).toBeNull();
-});
-it('uses all four combos by default when their count fits the shared limit',async()=>{
- const p=fourCombos();const err=(value:number|null)=>({value,na:value===null?{reason:'failed'}:null});
- setCountError(p.report,{c0:err(9),c1:err(2),c2:err(5),c3:err(null)});
- render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',session:linesFixture.session_id}} navigate={p.navigate}/>);
- await screen.findByLabelText('Session');
- expect(p.api.compareLines).toHaveBeenCalledWith(['c0','c1','c2','c3'],linesFixture.session_id,expect.any(AbortSignal));
-});
-it('keeps an explicit combo selection over the shared default',async()=>{
- const p=fourCombos();const err=(value:number)=>({value,na:null});
- setCountError(p.report,{c0:err(9),c1:err(2),c2:err(5),c3:err(1)});
- render(<CompareApp api={p.api} state={{view:'compare',runs:['c0','c1'],tab:'lines',session:linesFixture.session_id}} navigate={p.navigate}/>);
- await screen.findByLabelText('Session');
- expect(p.api.compareLines).toHaveBeenCalledWith(['c0','c1'],linesFixture.session_id,expect.any(AbortSignal));
-});
-
-it('speaker chips differ from combo tag letters and use a compact label',()=>{
- const p=props();const view=render(<LineView {...p}/>);
- const speakers=[...view.container.querySelectorAll('td[data-label="Speaker"] [data-slot="badge"]')].map(c=>c.textContent??'');
- const letters=new Set(p.legend.map(l=>l.letter));expect(speakers.length).toBeGreaterThan(0);
- for(const text of speakers){expect(letters.has(text)).toBe(false);expect(text).toMatch(/^Speaker /);}
- expect(lineCss.replace(/@media[^{]*/g,"")).not.toMatch(/(^|[^-])width:\s*\d+px/);
-});
-it('does not warn when combo codes equal the human codes in a different order',async()=>{
- const p=props(),popup=await p.api.compareTurn(),key=p.data.combos[0].combo_key;
- popup.human={codes:['sr','cr'],note:null};popup.combos[key]={missing:null,codes:[['cr','sr'],['cr']],rationales:[],agree:{k:1,r:2}};
- render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
- const dialog=await screen.findByRole('dialog');await within(dialog).findByText('cr, sr');
- const chips=[...dialog.querySelectorAll('[data-slot="badge"]')];
- expect((chips.find(c=>c.textContent==='cr, sr') as HTMLElement).dataset.tone==='differs').toBe(false);
- expect((chips.find(c=>c.textContent==='cr') as HTMLElement).dataset.tone==='differs').toBe(true);
 });
 it('lists sessions by dataset session name, falling back to the id, while option values stay ids',()=>{
  const p=props();render(<LineView {...p}/>);
@@ -388,8 +269,8 @@ const allData=(p:ReturnType<typeof props>)=>({sessions:[p.data,p.second],unavail
 it('All lists lines from every session under a session heading',()=>{
  const p=allProps();render(<LineView {...p} data={allData(p)}/>);
  expect(screen.getAllByRole('table')).toHaveLength(2);expect(screen.getByRole('heading',{name:'syn-01'})).toBeTruthy();expect(screen.getByRole('heading',{name:'uploaded-real-id'})).toBeTruthy();
- expect(screen.getAllByRole('button',{name:'Inspect turn t5'})).toHaveLength(2);
- const reason='r1 gi: Synthetic rationale for gi at t11.';
+ expect(screen.getAllByRole('button',{name:transcript(p.data, 't5')})).toHaveLength(2);
+ const reason='Synthetic rationale for gi at t11.';
  expect(screen.getAllByText(reason)).toHaveLength(2);
  fireEvent.click(screen.getByRole('switch',{name:'Show reasons'}));
  expect(screen.queryByText(reason)).toBeNull();
@@ -422,18 +303,18 @@ it.each([true,false])('All shows unavailable sessions alongside available data (
 it('All applies code, prediction and disagreement filters across every session',()=>{
  const p=allProps();const key=p.data.combos[0].combo_key,lane=p.second.lanes[key] as {turns:Record<string,string[][]>};
  lane.turns.t11=[['gi'],['gi']];// session 2 predicts gi on its gi line, so only session 1 has a gi/none mismatch
- const view=render(<LineView {...p} data={allData(p)} state={{...p.state,code:'gi',metric:'none',combo:key,only:'disagree'}}/>);
+ const view=render(<LineView {...p} data={allData(p)} state={{...p.state,code:'gi',metric:'none',rowLane:'human',columnLane:key}}/>);
  expect(view.container.querySelectorAll('[data-turn]')).toHaveLength(1);expect(screen.getByRole('heading',{name:'syn-01'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'uploaded-real-id'})).toBeNull();
- view.rerender(<LineView {...p} data={allData(p)} state={{...p.state,code:'sr',metric:'cr',combo:key,only:'disagree'}}/>);
- expect(screen.getAllByRole('button',{name:'Inspect turn t5'})).toHaveLength(2);expect(screen.queryByRole('button',{name:'Inspect turn t7'})).toBeNull();
+ view.rerender(<LineView {...p} data={allData(p)} state={{...p.state,code:'sr',metric:'cr',rowLane:'human',columnLane:key}}/>);
+ expect(screen.getAllByRole('button',{name:transcript(p.data, 't5')})).toHaveLength(2);expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
 it('All popup link carries session and turn in the URL',()=>{
  const p=allProps();render(<LineView {...p} data={allData(p)}/>);
- fireEvent.click(screen.getAllByRole('button',{name:'Inspect turn t5'})[1]);
+ fireEvent.click(screen.getAllByRole('button',{name:transcript(p.data, 't5')})[1]);
  expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({session:'uploaded-real-id',turn:'t5',tab:'lines'}));
 });
 it('a confusion-cell jump lands on All and loads every session at once',async()=>{
- const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',code:'sr',metric:'cr',combo:p.data.combos[0].combo_key}} navigate={p.navigate}/>);
+ const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',code:'sr',metric:'cr',rowLane:'human',columnLane:p.data.combos[0].combo_key}} navigate={p.navigate}/>);
  await screen.findAllByRole('table');expect(p.api.compareAllLines).toHaveBeenCalledWith([...p.state.runs].sort(),expect.any(AbortSignal));expect(p.api.compareLines).not.toHaveBeenCalled();
 });
 
@@ -480,4 +361,87 @@ it('keeps the agreement panel open while navigating from its rows to a session o
  expect(within(table).getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBe('true');
  expect(api.compareAllLines).toHaveBeenCalledWith([...p.state.runs].sort(), expect.any(AbortSignal));
  expect(api.compareLineTable).toHaveBeenCalledExactlyOnceWith([...p.state.runs].sort(), expect.any(AbortSignal));
+});
+
+it('tints labeled disagreements without adding text or tinting missing outputs and labels', () => {
+ const p=props();
+ const [key]=p.state.runs;
+ const lane=p.data.lanes[key] as ModelLane;
+ delete lane.turns.t7;
+ p.data.disagreement.t4=true;
+ const view=render(<LineView {...p}/>);
+ const row=(id:string)=>view.container.querySelector(`[data-turn="${id}"]`)!;
+ expect(row('t5').classList.contains('ui-row-danger')).toBe(true);
+ for (const id of ['t3','t4','t7']) expect(row(id).classList.contains('ui-row-danger')).toBe(false);
+ expect(screen.queryByText('Disagrees')).toBeNull();
+});
+
+it('gives the transcript row a focusable dialog control and shows the saved context within the coded span', async () => {
+ const p = props();
+ const turn = (id: string, is_clinician: boolean) => ({ id, is_clinician, speaker: 'saved speaker', text: `Saved ${id}.` });
+ const popup = await p.api.compareTurn();
+ popup.context = [turn('p1', true), turn('p1b', true), turn('c1', false), turn('p2', true), turn('c2', false), turn('c2b', false), turn('t5', true), turn('reply', false), turn('p3', true), turn('c3', false), turn('p4', true), turn('c4', false)];
+ p.data.turns = [...popup.context.slice(0, 7), turn('local-only', true), ...popup.context.slice(7)];
+ const view = render(<LineView {...p} />);
+ expect(screen.queryByRole('columnheader', { name: /^(Turn|Speaker)$/ })).toBeNull();
+ expect(screen.queryByRole('button', { name: 'Show global ratings' })).toBeNull();
+ const row = view.container.querySelector('[data-turn="t5"]')!;
+ const transcript = within(row as HTMLElement).getByRole('button', { name: 'Saved t5.' });
+ fireEvent.click(row);
+ expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({ turn: 't5' }));
+ transcript.focus();
+ expect(document.activeElement).toBe(transcript);
+ view.rerender(<LineView {...p} state={{ ...p.state, turn: 't5' }} />);
+ const dialog = within(await screen.findByRole('dialog', { name: 'Line details' }));
+ await dialog.findByText(/Saved t5/);
+ expect(dialog.getByRole('list', { name: 'Conversation context' }).textContent).toBe('P: Saved p1.P: Saved p1b.C: Saved c1.P: Saved p2.C: Saved c2.C: Saved c2b.P: Saved t5.C: Saved reply.P: Saved p3.C: Saved c3.P: Saved p4.C: Saved c4.');
+ expect(dialog.getByRole('list', { name: 'Conversation context' }).querySelector('[data-graded-line]')?.textContent).toBe('P: Saved t5.');
+ expect(dialog.queryByText(/repeats agree|Turn t5/)).toBeNull();
+});
+
+it('filters a bookmarked model pair without human labels and keeps the axes when opening the line', async () => {
+ const p = props();
+ p.data.has_human = false;
+ p.data.gold.utterance_codes = null;
+ p.data.missing = 'human';
+ const [rowLane, columnLane] = p.state.runs;
+ for (const [run, code] of [[rowLane, 'affirm'], [columnLane, 'sr']]) {
+  const lane = p.data.lanes[run] as ModelLane;
+  lane.missing = null;
+  lane.turns = { t5: [[code]] };
+ }
+ const state = { ...p.state, rowLane, columnLane, code: 'affirm', metric: 'sr' };
+ const view = render(<LineView {...p} state={state} />);
+ expect(view.container.querySelector('[data-turn="t5"]')).toBeTruthy();
+ expect(view.container.querySelectorAll('[data-turn]')).toHaveLength(1);
+ fireEvent.click(view.container.querySelector('[data-turn="t5"]')!);
+ expect(p.navigate).toHaveBeenLastCalledWith({ ...state, turn: 't5' });
+ view.rerender(<LineView {...p} state={{ ...state, turn: 't5' }} />);
+ await waitFor(() => expect(p.api.compareTurn).toHaveBeenCalledWith(state.runs, state.session, 't5', expect.any(AbortSignal), true));
+});
+
+
+it('puts plain human and run codes with reasons in separate boxes',async()=>{
+ const p=props(); render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
+ const dialog=await screen.findByRole('dialog');
+ await within(dialog).findByText('withheld');
+ expect(dialog.querySelectorAll('[data-slot="badge"]')).toHaveLength(0);
+ const human=within(dialog).getByRole('heading',{name:'Human'}).closest('section')!;
+ const run=within(dialog).getByRole('img',{name:'Combo A'}).closest('section')!;
+ expect(within(human).getByText('sr')).toBeTruthy();
+ expect([...run.querySelectorAll('.line-repeat')].map(repeat=>repeat.textContent)).toEqual(['sr','crwithheld','sr']);
+});
+
+it('shows popup source conflicts and aborts in-flight popup requests on unmount', async () => {
+ const p=props();
+ const {ApiError}=await import('@/api');
+ p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'conflict')).mockImplementationOnce(()=>new Promise(()=>{}));
+ const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
+ expect(await screen.findByText('The saved inputs changed since this run.')).toBeTruthy();
+ expect(screen.queryByRole('list',{name:'Conversation context'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+ await waitFor(() => expect(p.api.compareTurn).toHaveBeenCalledTimes(2));
+ const signal=p.api.compareTurn.mock.calls[1][3] as AbortSignal;
+ view.unmount();
+ expect(signal.aborted).toBe(true);
 });

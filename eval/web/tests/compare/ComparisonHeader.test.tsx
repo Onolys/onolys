@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEvalApi } from '@/api';
@@ -8,7 +8,7 @@ import { ComparisonHeader } from '@/compare/ComparisonHeader';
 import { reportFixture } from 'tests/helpers/testReports';
 afterEach(cleanup);
 const base = reportFixture('overview').meta;
-const show = (data: ReportMeta, extra: Record<string, unknown> = {}) => render(<ComparisonHeader api={createEvalApi('', vi.fn())} data={data} runId="r1" task="coding" {...extra}/>);
+const show = (data: ReportMeta, extra: Record<string, unknown> = {}) => render(<ComparisonHeader api={createEvalApi('', vi.fn())} data={data} runId="r1" task="coding" backRun="r1" {...extra}/>);
 it('titles the page exactly "Compare - <name>" with a Back to run link and no jumbled text', () => {
  show(base);
  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare - Synthetic lines');
@@ -21,19 +21,14 @@ it('falls back to the run id when the run has no name', () => {
  show({ ...base, header: { ...base.header, name: null } });
  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare - r1');
 });
-it('renders only Task and Engine + version, grouping the distinct engine revisions', () => {
- const [first, second] = base.combos;
- const { container } = show({ ...base, combos: [
-  { ...first, engine: 'miti', engine_version: 1 },
-  { ...second, engine: 'oneshot-single', engine_version: 2 },
-  { ...first, combo_key: 'another', engine: 'miti', engine_version: 1 },
- ] });
- const tiles = container.querySelectorAll<HTMLElement>('.compare-cards .ui-stat');
- expect(tiles).toHaveLength(2);
- expect(within(tiles[0]).getByText('Task')).toBeTruthy();
- expect(within(tiles[0]).getByText('MITI coding')).toBeTruthy();
- expect(within(tiles[1]).getByText('Engine + version')).toBeTruthy();
- expect(within(tiles[1]).getByText('miti · engine-v1, oneshot-single · engine-v2')).toBeTruthy();
+it('shows a plain task line and follows the original History or Run entry point', () => {
+ const { container } = show(base, { backRun: undefined });
+ expect(screen.getByText('Task: MITI coding')).toBeTruthy();
+ expect(screen.getByRole('link', { name: 'Back to history' }).getAttribute('href')).toBe('/?view=history');
+ expect(container.querySelector('.ui-stat')).toBeNull();
+ cleanup();
+ show(base, { backRun: 'original' });
+ expect(screen.getByRole('link', { name: 'Back to run' }).getAttribute('href')).toBe('/?run=original');
 });
 it('keeps the partial badge with the saved counts', () => {
  const partial = { ...base, header: { ...base.header, progress: { done_units: 11, total_units: 15 } }, coverage: { ...base.coverage, eval_status: 'partial' } } as ReportMeta;

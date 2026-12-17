@@ -35,9 +35,9 @@ it('collapses the four-run comparison and marks the current session', () => {
  expect(toggle.getAttribute('aria-expanded')).toBe('false');
  fireEvent.click(toggle);
  const table = screen.getByRole('table', { name: 'Agreement by session' });
- expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Session', 'Human', 'Combo A', 'Combo B', 'Combo C', 'Combo D']);
+ expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['Session', 'A', 'B', 'C', 'D']);
  const row = within(table).getByRole('row', { name: /Saved session/ });
- expect(within(row).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['Saved session', '4 lines', '75% 4 lines', '0% 4 lines', '100% 1 line', 'n/a no line output']);
+ expect(within(row).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['Saved session', '75%', '0%', '100%', 'n/a']);
  expect(within(row).getByRole('link').getAttribute('aria-current')).toBe('true');
  expect(within(table).getByRole('link', { name: 'Second session' }).getAttribute('aria-current')).toBeNull();
  expect(within(table).getByRole('link', { name: 'All' })).toBeTruthy();

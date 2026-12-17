@@ -1,34 +1,59 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { render } from 'tests/helpers/testRender';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ReportView } from '@/compare/report/ReportView';
 import { parseCompareUrl } from '@/compare/compareUrl';
 import { failAll, legendOf } from 'tests/helpers/testChart';
 import { reportFixture } from 'tests/helpers/testReports';
+
 afterEach(cleanup);
+
 function show(data = reportFixture('analysis')) {
- const navigate = vi.fn();
- const view = render(<ReportView report={data} legend={legendOf(data)} state={parseCompareUrl('?runs=r1&view=compare&tab=more-analysis')} navigate={navigate}/>);
- return {navigate,view};
+  const state = parseCompareUrl(`?runs=${data.meta.run_ids.join(',')}&view=compare&tab=more-analysis`);
+  render(<ReportView report={data} legend={legendOf(data)} state={state} navigate={vi.fn()} />);
 }
-it('shows verdict, cost against count error and reliability by default; the rest sits behind verb toggles', () => {
- show();
- expect(screen.getByRole('heading',{level:2,name:'More analysis'})).toBeTruthy();
- for(const title of ['Verdict','Cost against count error','Reliability'])expect(screen.getByRole('heading',{level:3,name:title})).toBeTruthy();
- for(const label of ['Show count error by interview','Show error against session length','Show human baseline'])expect(screen.getByRole('button',{name:label}).getAttribute('aria-expanded')).toBe('false');
+
+it('opens one count error scatter, explains reliability and shows interview errors without a disclosure', () => {
+  show();
+  expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
+    'Count error', 'Reliability', 'Count error by interview',
+  ]);
+  const caption = screen.getByText(/Same MITI level measures how often/).textContent;
+  expect(caption).toContain('Technical, Relational, %CR and R:Q');
+  expect(caption).toContain('Repeat agreement measures');
+  expect(screen.getByRole('table', { name: 'Count error by interview' }).querySelector('a')?.href).toContain('tab=lines');
+  const reliability = screen.getByRole('table', { name: 'Ranked combos' });
+  expect(reliability.textContent).toContain('★ best');
+  expect(reliability.textContent).not.toMatch(/n=|paired|needs at least two/);
+  expect(screen.queryByRole('button', { name: 'Show data' })).toBeNull();
 });
-it('opens a toggled section and draws its chart', () => {
- show();
- fireEvent.click(screen.getByRole('button',{name:'Show human baseline'}));
- expect(screen.getByText('Inter-rater agreement')).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'Show error against session length'}));
- expect(document.querySelectorAll('[data-length-point]').length).toBeGreaterThan(0);
+
+it('switches between turns, words and cost within the same count error scatter', () => {
+  const data = reportFixture('analysis');
+  show(data);
+  const group = screen.getByRole('group', { name: 'Count error horizontal axis' });
+  const pointXs = () => [...document.querySelectorAll('[data-scatter-point]')].map(point => Number(point.getAttribute('data-x')));
+  const turns = pointXs();
+  expect(turns.length).toBeGreaterThan(0);
+  expect(screen.getByRole('img', { name: 'Count error by turns in coded span' })).toBeTruthy();
+  expect(screen.getByText(/one run’s count error for one interview/)).toBeTruthy();
+  fireEvent.click(within(group).getByRole('button', { name: 'Words' }));
+  expect(screen.getByRole('img', { name: 'Count error by words in coded span' })).toBeTruthy();
+  expect(pointXs()).not.toEqual(turns);
+  fireEvent.click(within(group).getByRole('button', { name: 'Cost' }));
+  expect(screen.getByRole('img', { name: 'Average count error by estimated cost per run' })).toBeTruthy();
+  expect(screen.getByText(/average count error across paired interviews/)).toBeTruthy();
+  expect(pointXs()).toHaveLength(data.meta.run_ids.length);
 });
-it('keeps a failed combo muted and never best in reliability, and out of the cost scatter', () => {
- const data=reportFixture('analysis'),bad=data.meta.combos[0].combo_key;failAll(data,bad);show(data);
- const table=screen.getByRole('table',{name:'Ranked combos'});
- expect(table.querySelector('.ui-row-danger')?.textContent).not.toContain('★ best');
- expect(document.querySelector(`[data-cost-point="${bad}"]`)).toBeNull();
- expect(screen.getAllByLabelText('Not plotted')[0].textContent).toContain('all runs failed: invalid_parameters');
+
+it('keeps a failed run out of best markers and the scatter', () => {
+  const data = reportFixture('analysis');
+  const bad = data.meta.combos[0].combo_key;
+  failAll(data, bad);
+  show(data);
+  const table = screen.getByRole('table', { name: 'Ranked combos' });
+  expect(table.querySelector('.ui-row-danger')?.textContent).not.toContain('★ best');
+  fireEvent.click(screen.getByRole('button', { name: 'Cost' }));
+  expect(document.querySelector(`[data-combo="${bad}"]`)).toBeNull();
 });

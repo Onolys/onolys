@@ -44,4 +44,4 @@ function DetectionSessionTable({ rows, options, combos, labels }: ChartProps<Opt
   </Table>;
 }
 
-registerChart<Options>({ id: 'table.detection-session', Component: DetectionSessionTable });
+registerChart<Options>({ id: 'table.detection-session', Component: DetectionSessionTable, standalone: true });

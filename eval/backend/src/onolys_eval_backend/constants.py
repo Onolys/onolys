@@ -11,6 +11,7 @@ ModelKind = Literal[*MODEL_KINDS]
 # Reserved engine value of detection runs: not an evaluation folder, so outside
 # `Engine.evaluations()`. A run's task derives from it.
 DETECT_ENGINE = "clinician-detect"
+HUMAN_LANE = "human"
 DETECTION_SCHEMA = "detection.v1"
 
 

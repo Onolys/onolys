@@ -4,7 +4,9 @@ Audience: eval users and contributors.
 
 The saved synthetic [`twelve_sessions`](../../../eval/fixtures/compare/twelve_sessions.json) replay pairs 11 of 12 interviews for the selected comparison. A run failed on the fifth interview. Read the paired count next to the scores, then open that interview's available outputs to see where evidence is missing.
 
-Select up to four finished runs of the same task and from the same dataset or upload in **History**, then choose **Compare**. Use the checkboxes on Compare to adjust the selection. Human results stay visible where labels are available. Coding runs qualify with completed units, including partial or cancelled runs. Detection runs qualify with completed or failed units. Engine, engine version, model and repeat count can differ.
+Select up to four finished runs of the same task and from the same dataset or upload in **History**, then choose **Compare**. The run checkboxes show each run's letter, engine and configuration. Unchecked runs stay in the list so you can select them again, even after reloading the comparison. Keep at least one run checked. Human results stay visible where labels are available. **Back to history** or **Back to run** returns you to where you opened Compare.
+
+Coding runs qualify with completed units, including partial or cancelled runs. Detection runs qualify with completed or failed units. Engine, engine version, model and repeat count can differ.
 
 Each result uses only sessions shared by every selected run. Compare requires at least one shared item whose pinned transcript, gold, coded span, language, clinician speaker and change goal all agree. For example, runs on the first 5 and first 10 sessions of a dataset can compare on the first 5.
 
@@ -12,15 +14,18 @@ Each result uses only sessions shared by every selected run. Compare requires at
 
 | View | What to read |
 |---|---|
-| **Overview** | Read the leaderboard, count-error verdict and item heatmap. Check coverage and exclusion details before comparing scores. |
-| **Deep dive** | Read saved globals, line and slot scores, confusion and rationales. Open a metric or session to inspect the available evidence. |
-| **More analysis** | Inspect reliability, cost versus count error, error by interview and coded length, and the human baseline. |
-| **Global view** | Switch between a session matrix and one session. Inspect the original ratings, saved reasons, evidence and tips by run and repeat. |
-| **Line view** | Select a session and turn to inspect aligned human codes, saved model instances and available human notes. The view displays a high/low quality label when supplied. |
+| **Overview** | Check pairing and compare scores on the leaderboard. In **Line-level agreement**, choose **F1**, **R** for recall or **P** for precision to see one score per code and run. Use **Confusion** to find lines where two sets of codes agree or differ. |
+| **More analysis** | Plot count error against **Turns**, **Words** or **Cost**. Read **Reliability** for agreement with human proficiency levels and agreement across repeats. Select an interview in **Count error by interview** to open its transcript. |
+| **Session view** | Read agreement percentages by session and compare the saved human and run codes alongside the transcript. |
+| **Global view** | See all four global ratings across sessions or choose one session. Expand a run's collapsed **Reasons** section to see saved reasons and evidence. Tips are shown by run and repeat when available. |
+
+In **Confusion**, the **Rows** and **Columns** pickers each offer **Human** and the selected runs with line-level results. The grid starts with **Human** in the rows and the first eligible run in the columns. You can compare any pair, including a run with itself. Select a nonzero cell to open **Session view** filtered to its two codes across all sessions.
+
+The session transcript table shows plain-text codes with saved run reasons beneath them when available. A dash indicates missing or empty codes. **Session view** also shows the dataset's high/low quality label when available. Select a row to open **Line details**. The dialog highlights the line in its exchange and shows up to two complete clinician–client exchanges on either side. Below the conversation are the human codes and any note, followed by each run's codes and saved reasons.
 
 If selected runs used different engine versions, **Show changes** brings up the installed Engine and Protocol release notes for the version range. The report combines verified saved inputs, scores and quotes. A missing line, a withheld rationale and an explicit empty code set carry different meanings.
 
-Changing the selected run checkboxes can change the paired cohort. The **All** view lists unavailable sessions separately when their saved transcript changed or is missing, while continuing to show the sessions that can be read. See [metric definitions](metrics.md) and the [site walkthrough](../reference/eval-site.md).
+Changing the selected run checkboxes can change the paired cohort. In **Session view**, **All sessions** lists unavailable sessions separately when their saved transcript changed or is missing. See [metric definitions](metrics.md) and the [site walkthrough](../reference/eval-site.md).
 
 ## Clinician detection results
 

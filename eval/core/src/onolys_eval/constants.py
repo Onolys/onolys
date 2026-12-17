@@ -9,6 +9,7 @@ LINE_TABLE_EVALUATION = DEFAULT_EVALUATION
 IDENTIFIER_PATTERN = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # dataset ids: lowercase words joined by hyphens
 COUNT_TOLERANCE = 0.6  # lines, inclusive
 GLOBAL_TOLERANCE = 0.4  # points, inclusive
+LINE_CONTEXT_EXCHANGES = 2  # complete exchanges on either side
 UPLOAD_WORKERS = 16
 RunTask = Literal["coding", "clinician_detection"]
 CODING_TASK: RunTask = "coding"

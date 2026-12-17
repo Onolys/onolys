@@ -1,42 +1,40 @@
 import type { RefObject } from 'react';
 import { AppDialog } from '../../ui/AppDialog';
 import { ComboTag } from '../../ui/ComboTag';
-import type { CompareTurn } from '../compareApi';
-import { ErrorNotice, Snippets } from './lineShared';
-import { laneLabel } from './LaneTable';
-import '../lineView.css';
-import { StatusChip } from '@ds';
+import type { CompareTurn, ModelLane } from '../compareApi';
+import { ErrorNotice, laneLabel, RepeatCode, Snippets } from './lineShared';
 
-const /** Build a stable comparison key by sorting and deduplicating codes before joining them. */ codeSet = (codes: string[]) => [...new Set(codes)].sort().join('\u0000');
-
-/** Line popup: line text, human code, each combo's codes + rationale, and "k of r repeats agree". Focus returns to the clicked line button. */
-export function LinePopup({ turnId, selected, letter, index, loaded, supportsReasons, unavailable, retry, onClose, returnFocus }: {
+/** Show the graded line in its saved conversation, with human codes and each run's reasons. */
+export function LinePopup({ turnId, selected, letter, index, loaded, lane, retry, onClose, returnFocus }: {
  turnId: string | undefined; selected: string[]; letter: (key: string) => string; index: (key: string) => number;
- supportsReasons: (key: string) => boolean;
- loaded: { data?: CompareTurn; error?: unknown; pending?: boolean } | undefined; unavailable: (key: string, turnId: string) => string | null;
+ lane: (key: string) => ModelLane | undefined;
+ loaded: { data?: CompareTurn; error?: unknown; pending?: boolean } | undefined;
  retry: () => void; onClose: () => void; returnFocus: RefObject<HTMLElement | null>;
 }) {
  const turn = loaded?.data;
- const humanLabel = turn?.human ? laneLabel(turn.human.codes) : null;
- // Order-insensitive: the server sorts combo codes but not human codes. The turn payload carries no scored-code set, so sets are compared as-is.
- const humanSet = turn?.human ? codeSet(turn.human.codes) : null;
- return <AppDialog open={Boolean(turnId)} onOpenChange={open => { if (!open) onClose(); }} title={`Turn ${turnId ?? ''}`} description="Saved human labels and combo output" returnFocus={returnFocus}>
+ return <AppDialog open={Boolean(turnId)} onOpenChange={open => { if (!open) onClose(); }} title="Line details" returnFocus={returnFocus}>
   <div className="line-dialog">
+   {turn && <ol aria-label="Conversation context" className="line-context">
+    {turn.context.map(item => <li key={item.id} className="line-verbatim" data-graded-line={item.id === turnId ? '' : undefined}>
+     <strong>{item.is_clinician ? 'P' : 'C'}:</strong> {item.text}
+    </li>)}
+   </ol>}
    {!loaded && <p role="status">Loading line…</p>}
    {loaded?.error !== undefined && <ErrorNotice error={loaded.error} retry={retry} pending={Boolean(loaded.pending)} />}
    {turn && <>
-    <p className="line-verbatim">{turn.text}</p>
     <section className="line-dialog-card"><h3 className="line-dialog-heading">Human</h3>
-     <p>{turn.human ? <StatusChip tone="neutral" className="font-mono">{humanLabel}</StatusChip> : ''}</p>
-    {turn.human?.note != null && <p className="line-verbatim">{turn.human.note}</p>}</section>
+     <p>{laneLabel(turn.human?.codes)}</p>
+     {turn.human?.note != null && <p className="line-verbatim">{turn.human.note}</p>}
+    </section>
     {selected.map(key => {
      const item = turn.combos[key];
-     return <section key={key} className="line-dialog-card"><h3 className="line-dialog-heading"><ComboTag index={index(key)} letter={letter(key)} /> {key}</h3>
-      {!item || item.missing || item.codes.length === 0 ? <p>{item?.missing ?? unavailable(key, turn.turn_id) ?? 'no completed runs'}</p> : <>
-       <p className="line-dialog-codes">{item.codes.map((codes, i) => { const label = laneLabel(codes); return <StatusChip key={i} tone={humanSet !== null && codeSet(codes) !== humanSet ? 'differs' : 'neutral'} className="font-mono">{label}</StatusChip>; })}</p>
-       <Snippets snippets={item.rationales} showRationale={supportsReasons(key)} />
-       {item.agree && <p>{item.agree.k} of {item.agree.r} repeats agree</p>}
-      </>}
+     const model = lane(key);
+     return <section key={key} className="line-dialog-card"><h3 className="line-dialog-heading"><ComboTag index={index(key)} letter={letter(key)} /></h3>
+      {item?.codes.length && !item.missing ? item.codes.map((codes, index) => {
+       const repeat = model?.repeat_indices[index] ?? index;
+       const reasons = item.rationales.filter(snippet => snippet.repeat === repeat);
+       return <RepeatCode key={repeat} codes={codes}><Snippets snippets={reasons} showRationale={model?.supports_reasons !== false} /></RepeatCode>;
+      }) : <p>—</p>}
      </section>;
     })}
    </>}

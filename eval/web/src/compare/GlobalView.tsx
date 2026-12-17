@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { NOTE, Select, DataTable, type Column, Disclosure } from '@ds';
-import { ToggleChipGroup } from '../ui/ToggleChipGroup';
 import { GLOBAL_RATING_IDS } from '../constants';
 import type { CompareGlobals, GlobalRepeat, GlobalSession, GlobalTip } from './compareApi';
 import type { CompareTabProps } from './compareTypes';
@@ -8,17 +7,10 @@ import { ALL_SESSIONS } from './compareUrl';
 import { comboLetterOf, itemLabel } from './report/helpers';
 import { sessionLabel, type SessionLabels } from './sessionLabel';
 
-/** Keep supported global IDs in display order and select all when the query contains no valid ID. */
-export function selectedGlobals(value: string | undefined) {
- const keys = value?.split(',');
- const selected = GLOBAL_RATING_IDS.filter(key => keys?.includes(key));
- return selected.length ? selected : GLOBAL_RATING_IDS;
-}
-
 type GlobalKey = (typeof GLOBAL_RATING_IDS)[number];
 type GlobalRow = { session: GlobalSession; global: GlobalKey };
 type ScoreRun = { key: string; label: string };
-type ScoreTableProps = { sessions: GlobalSession[]; globals: readonly GlobalKey[]; runs: ScoreRun[] };
+type ScoreTableProps = { sessions: GlobalSession[]; runs: ScoreRun[] };
 
 /** Sort saved attempts by repeat number without mutating the session data. */
 function orderedRepeats(session: GlobalSession, run: string) {
@@ -37,8 +29,8 @@ function scoreText({ session, global }: GlobalRow, run: string, withReason = fal
 }
 
 /** Compare one session's human ratings with each run, placing each global on its own row. */
-function SessionScoreTable({ sessions, globals, runs }: ScoreTableProps) {
- const rows = sessions.flatMap(session => globals.map(global => ({ session, global })));
+function SessionScoreTable({ sessions, runs }: ScoreTableProps) {
+ const rows = sessions.flatMap(session => GLOBAL_RATING_IDS.map(global => ({ session, global })));
  const columns: Column<GlobalRow>[] = [
   { key: 'global', header: 'Global', value: row => itemLabel(row.global), sortable: false },
   { key: 'human', header: 'Human', value: row => row.session.human[row.global] ?? 'n/a',
@@ -54,10 +46,10 @@ function SessionScoreTable({ sessions, globals, runs }: ScoreTableProps) {
 }
 
 /** Place one session per row and stack the human and run ratings under each global. */
-function GlobalScoreMatrix({ sessions, globals, runs, labels }: ScoreTableProps & { labels: SessionLabels }) {
+function GlobalScoreMatrix({ sessions, runs, labels }: ScoreTableProps & { labels: SessionLabels }) {
  const columns: Column<GlobalSession>[] = [
   { key: 'session', header: 'Session', value: session => sessionLabel(labels, session.session_id) },
-  ...globals.map((global): Column<GlobalSession> => ({
+  ...GLOBAL_RATING_IDS.map((global): Column<GlobalSession> => ({
    key: global, header: itemLabel(global), sortable: false,
    value: session => [
     `Human: ${session.human[global] ?? 'n/a · No human rating'}`,
@@ -94,25 +86,21 @@ function TipDetails({ tip }: { tip: GlobalTip }) {
  </article>;
 }
 
-/** Show a combo's saved reasons for the selected globals alongside evidence and per-repeat tips. */
-function RunDetails({ repeats, globals, combo }: {
- repeats: GlobalRepeat[];
- globals: readonly GlobalKey[];
- combo: string;
-}) {
- const reasons = repeats.flatMap(repeat => globals.flatMap(global => {
-  const reason = repeat.reasons[global];
-  return reason && (reason.reason || reason.withheld || reason.evidence.length) ? [{ repeat: repeat.repeat, global, reason }] : [];
- }));
- const withTips = repeats.filter(repeat => repeat.tips.length);
- return <section className="space-y-4 rounded-lg border border-border p-4">
-  <h3 className="font-semibold">{combo}</h3>
-  {!repeats.length && <p className={NOTE}>n/a · No saved output</p>}
-  {repeats.map(repeat => repeat.na && <p key={repeat.repeat} className={NOTE}>
-   {repeats.length > 1 && `Repeat ${repeat.repeat + 1} · `}n/a · {repeat.na.reason}
-  </p>)}
-  {reasons.length > 0 && <section aria-label={`Reasons for ${combo}`} className="space-y-3">
-   <h4 className="font-medium">Reasons</h4>
+/** Keep each run's reasoning collapsed and group its saved entries by session. */
+function RunReasons({ run, sessions, labels }: { run: ScoreRun; sessions: GlobalSession[]; labels?: SessionLabels }) {
+ const groups = sessions.flatMap(session => {
+  const repeats = orderedRepeats(session, run.key);
+  const reasons = repeats.flatMap(repeat => GLOBAL_RATING_IDS.flatMap(global => {
+   const reason = repeat.reasons[global];
+   return reason && (reason.reason || reason.withheld || reason.evidence.length) ? [{ repeat: repeat.repeat, global, reason }] : [];
+  }));
+  return reasons.length ? [{ session, repeats, reasons }] : [];
+ });
+ const label = `Reasons for ${run.label}`;
+ return <Disclosure label={label}><section aria-label={label} className="space-y-3">
+  {groups.length === 0 && <p className={NOTE}>No saved reasons.</p>}
+  {groups.map(({ session, repeats, reasons }) => <div key={session.session_id} className="space-y-3">
+   {labels && <h4 className="font-medium">{sessionLabel(labels, session.session_id)}</h4>}
    {reasons.map(({ repeat, global, reason }) => <article key={`${repeat}:${global}`}>
     <h5 className="font-medium">{itemLabel(global)}</h5>
     {repeats.length > 1 && <p className={NOTE}>Repeat {repeat + 1}</p>}
@@ -121,7 +109,24 @@ function RunDetails({ repeats, globals, combo }: {
     {reason.evidence.map(({ turn_id, quote }, index) =>
      <blockquote key={`${turn_id}:${index}`} title={turn_id} className="whitespace-pre-wrap border-s border-border ps-3">{quote}</blockquote>)}
    </article>)}
-  </section>}
+  </div>)}
+ </section></Disclosure>;
+}
+
+/** Show a run's output status and saved coaching tips. */
+function RunDetails({ repeats, combo, children }: {
+ repeats: GlobalRepeat[];
+ combo: string;
+ children?: ReactNode;
+}) {
+ const withTips = repeats.filter(repeat => repeat.tips.length);
+ return <section className="space-y-4 rounded-lg border border-border p-4">
+  <h3 className="font-semibold">{combo}</h3>
+  {!repeats.length && <p className={NOTE}>n/a · No saved output</p>}
+  {repeats.map(repeat => repeat.na && <p key={repeat.repeat} className={NOTE}>
+   {repeats.length > 1 && `Repeat ${repeat.repeat + 1} · `}n/a · {repeat.na.reason}
+  </p>)}
+  {children}
   {withTips.length > 0 && <section aria-label={`Tips for ${combo}`} className="space-y-3">
    <h4 className="font-medium">Tips</h4>
    {withTips.map(repeat => <div key={repeat.repeat} className="space-y-3 whitespace-pre-wrap">
@@ -132,14 +137,13 @@ function RunDetails({ repeats, globals, combo }: {
  </section>;
 }
 
-/** Switch between the session matrix and detailed ratings as the session and global filters change. */
+/** Switch between the session matrix and detailed ratings as the session changes. */
 export function GlobalView({ data, meta, state, navigate, legend, fallback }: {
  data?: CompareGlobals;
  fallback?: ReactNode;
 } & Pick<CompareTabProps<CompareGlobals>, 'meta' | 'state' | 'navigate' | 'legend'>) {
  const selected = state.session ?? ALL_SESSIONS;
  const all = selected === ALL_SESSIONS;
- const globals = selectedGlobals(state.globals);
  const runs = (state.runs ?? []).map(key => ({ key, label: `Combo ${comboLetterOf(legend, key)}` }));
  const labels = meta.session_labels;
  const sessions = data?.sessions ?? [];
@@ -158,16 +162,17 @@ export function GlobalView({ data, meta, state, navigate, legend, fallback }: {
      {[...options].map(id => <option key={id} value={id}>{sessionLabel(labels, id)}</option>)}
     </Select>
    </label>
-   <ToggleChipGroup label="Globals" value={globals} items={GLOBAL_RATING_IDS.map(global => ({
-    value: global, children: itemLabel(global), disabled: globals.length === 1 && globals[0] === global,
-   }))} onValueChange={next => navigate({ ...state, globals: selectedGlobals(next.join(',')).join(',') })} />
+
   </div>
   {!data ? fallback : sessions.length === 0 ? <p>No sessions available</p> : <>
-   {all ? <GlobalScoreMatrix sessions={sessions} globals={globals} runs={runs} labels={labels} /> :
-    <SessionScoreTable sessions={sessions} globals={globals} runs={runs} />}
+   {all ? <GlobalScoreMatrix sessions={sessions} runs={runs} labels={labels} /> :
+    <SessionScoreTable sessions={sessions} runs={runs} />}
+   {all && runs.map(run => <RunReasons key={run.key} run={run} sessions={sessions} labels={labels} />)}
    {sessions.map(session => {
-    const details = <div className="space-y-3">{runs.map(({ key, label }) => <RunDetails key={key}
-     combo={label} repeats={orderedRepeats(session, key)} globals={globals} />)}</div>;
+    const details = <div className="space-y-3">{runs.map(run => <RunDetails key={run.key}
+     combo={run.label} repeats={orderedRepeats(session, run.key)}>
+     {!all && <RunReasons run={run} sessions={[session]} />}
+    </RunDetails>)}</div>;
     return all ? <Disclosure key={session.session_id}
      label={`Show details for ${sessionLabel(labels, session.session_id)}`}>{details}</Disclosure> :
      <div key={session.session_id}>{details}</div>;

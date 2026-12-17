@@ -15,7 +15,12 @@ from onolys_eval.constants import (
     uses_quotes_only,
 )
 from onolys_eval.gold import COUNT_IDS, GLOBAL_IDS
-from onolys_eval.metrics.line_drilldown import instance_snippet, session_lanes, turn_lane
+from onolys_eval.metrics.line_drilldown import (
+    instance_snippet,
+    line_context,
+    session_lanes,
+    turn_lane,
+)
 from onolys_eval.metrics.line_table import line_table
 from onolys_eval.metrics.lines import MULTI, NONE, LineSession, aligned
 from onolys_eval.summary.source import SourceNotFound
@@ -250,13 +255,14 @@ def _session(v, sid):
     return s, turns
 
 
-def _session_lines(v, sid):
+def _session_lines(v, sid, model_codes=False):
     """Build one session's line payload from the shared compare view."""
     s, turns = _session(v, sid)
     missing = "human" if s.human.utterance_codes is None else None
-    lanes, disagreement = ({}, {}) if missing else session_lanes(
-        s.human, s.runs, _engines(v), v.keys, turns)
-    if not missing:
+    lanes, disagreement = {}, {}
+    if not missing or model_codes:
+        lanes, disagreement = session_lanes(
+            s.human, s.runs, _engines(v), v.keys, turns, model_codes=model_codes)
         for key in v.keys:
             lanes[key]["repeat_indices"] = []
         # Match the parseable projection order used to build s.runs.
@@ -304,12 +310,12 @@ def _all_sessions(projection, build):
 
 
 @compare_router.get("/lines", response_model=CompareLines | CompareAllLines)
-def lines(v: CompareView, session: str | None = None):
+def lines(v: CompareView, session: str | None = None, model_codes: bool = False):
     """Get transcript turns and coding disagreements for one session or all available sessions."""
     if session not in (None, "all"):
         with _source_errors():
-            return _session_lines(v, session)
-    return _all_sessions(v.projection, lambda sid: _session_lines(v, sid))
+            return _session_lines(v, session, model_codes)
+    return _all_sessions(v.projection, lambda sid: _session_lines(v, sid, model_codes))
 
 
 @compare_router.get("/globals", response_model=CompareGlobals)
@@ -333,8 +339,8 @@ def globals_view(view: SavedView, session: str | None = None,
 
 
 @compare_router.get("/turn", response_model=CompareTurn)
-def turn_popup(v: CompareView, session: str, turn_id: str):
-    """Get one transcript turn with human codes and model coding evidence where available."""
+def turn_popup(v: CompareView, session: str, turn_id: str, model_codes: bool = False):
+    """Get one transcript turn, shared-span context and saved coding evidence."""
     with _source_errors():
         s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
@@ -347,10 +353,12 @@ def turn_popup(v: CompareView, session: str, turn_id: str):
         loaded = [r for r in v.projection.runs if r.cell["sid"] == session
                   and r.cell["combo_key"] == key and r.parsed.status == "ok"]
         combos_out[key] = {
-            **turn_lane(human, s.human.counts, [r.parsed for r in loaded], engines[key], turn_id),
+            **turn_lane(human, s.human.counts, [r.parsed for r in loaded], engines[key], turn_id,
+                        model_codes=model_codes),
             "rationales": [_snippet(r, i) for r in loaded for i in r.parsed.instances
                            if i.turn_id == turn_id]}
     return {**v.common, "session_id": session, "turn_id": turn_id, "text": turn.text,
+            "context": [item.to_dict() for item in line_context(turns, turn_id)],
             "human": {"codes": list(human.codes), "note": human.note} if human else None,
-            "combos": combos_out if s.human.utterance_codes is not None else {},
+            "combos": combos_out if model_codes or s.human.utterance_codes is not None else {},
             "missing": "human" if s.human.utterance_codes is None else None}
