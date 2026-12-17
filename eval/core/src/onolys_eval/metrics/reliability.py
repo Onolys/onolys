@@ -61,8 +61,6 @@ def interview_grid(sessions: Sequence[SessionInput], combos: Sequence[str]) -> l
                           if k in COUNT_IDS) for r in runs] if reason is None else []
             cells[combo] = {"off": sum(errors) / len(errors) if errors else None,
                             "n": int(bool(errors)), "repeats": len(runs),
-                            "codes_labeled": len(s.human.counts),
-                            "observed": observed_range(errors),
                             "na": {"reason": reason} if reason else None}
         rows.append({"session_id": s.session_id, "cells": cells})
     return rows

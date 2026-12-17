@@ -14,12 +14,12 @@ Each result uses only sessions shared by every selected run. Compare requires at
 
 | View | What to read |
 |---|---|
-| **Overview** | Check pairing and compare scores on the leaderboard. In **Line-level agreement**, choose **F1**, **R** for recall or **P** for precision to see one score per code and run. Use **Confusion** to find lines where two sets of codes agree or differ. |
+| **Overview** | Check pairing and compare scores on the leaderboard. In **Line-level agreement**, choose **F1**, **R** for recall or **P** for precision to see one score per code and run. Use **Confusion matrix** to find lines where two sets of codes agree or differ. |
 | **More analysis** | Plot count error against **Turns**, **Words** or **Cost**. Read **Reliability** for agreement with human proficiency levels and agreement across repeats. |
 | **Session view** | Read agreement percentages by session and compare the saved human and run codes alongside the transcript. |
 | **Global view** | See all four global ratings across sessions or choose one session. Expand a run's collapsed **Reasons** section to see saved reasons and evidence. Tips are shown by run and repeat when available. |
 
-In **Confusion**, the **Rows** and **Columns** pickers each offer **Human** and the selected runs with line-level results. The grid starts with **Human** in the rows and the first eligible run in the columns. You can compare any pair, including a run with itself. Select a nonzero cell to open **Session view** filtered to its two codes across all sessions.
+In **Confusion matrix**, the **Rows** and **Columns** pickers each offer **Human** and the selected runs with line-level results. The grid starts with **Human** in the rows and the first eligible run in the columns. You can compare any pair, including a run with itself. Select a nonzero cell to open **Session view** filtered to its two codes across all sessions.
 
 The session transcript table shows plain-text codes with saved run reasons beneath them when available. A dash indicates missing or empty codes. **Session view** also shows the dataset's high/low quality label when available. Select a row to open **Line details**. The dialog highlights the line in its exchange and shows up to two complete clinician–client exchanges on either side. Below the conversation are the human codes and any note, followed by each run's codes and saved reasons.
 

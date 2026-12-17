@@ -9,7 +9,7 @@ import { reportFixture } from 'tests/helpers/testReports';
 
 afterEach(cleanup);
 
-const CANONICAL = ['gi', 'question', 'sr', 'cr', 'confront', 'affirm', 'none', 'multi'];
+const CANONICAL = ['gi', 'question', 'sr', 'cr', 'confront', 'affirm', 'none'];
 
 function show(data = reportFixture('overview'), codes = CANONICAL.map(id => ({ id, label: id, definition: id }))) {
   const navigate = vi.fn();
