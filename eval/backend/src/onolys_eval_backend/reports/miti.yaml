@@ -15,7 +15,7 @@ tabs:
         metrics: [line_detail]
         chart: {use: table.line-agreement}
       - id: confusion
-        title: Confusion
+        title: Confusion matrix
         metrics: [line_confusion]
         chart: {use: table.confusion}
   - id: more-analysis

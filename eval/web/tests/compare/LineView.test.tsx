@@ -421,6 +421,14 @@ it('filters a bookmarked model pair without human labels and keeps the axes when
 });
 
 
+it('has no confusion-specific control for a model-pair filter', () => {
+ const p = props();
+ const [rowLane, columnLane] = p.state.runs;
+ render(<LineView {...p} state={{ ...p.state, rowLane, columnLane, code: 'sr', metric: 'cr' }} />);
+ expect(screen.queryByRole('button', { name: /confusion/i })).toBeNull();
+ expect(screen.getByLabelText(/^Rows/)).toBeTruthy();
+});
+
 it('puts plain human and run codes with reasons in separate boxes',async()=>{
  const p=props(); render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
  const dialog=await screen.findByRole('dialog');

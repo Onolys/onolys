@@ -47,6 +47,27 @@ it('switches between turns, words and cost within the same count error scatter',
   expect(pointXs()).toHaveLength(data.meta.run_ids.length);
 });
 
+it('connects each run\'s dots with a line on the turns and words axes only', () => {
+  show();
+  const group = screen.getByRole('group', { name: 'Count error horizontal axis' });
+  const dotsPerRun = () => {
+    const counts = new Map<string, number>();
+    for (const dot of document.querySelectorAll('[data-scatter-point]')) counts.set(dot.getAttribute('data-combo')!, (counts.get(dot.getAttribute('data-combo')!) ?? 0) + 1);
+    return counts;
+  };
+  const lines = () => [...document.querySelectorAll('[data-scatter-line]')];
+  const counts = dotsPerRun();
+  expect(counts.size).toBeGreaterThan(0);
+  expect(lines().map(line => line.getAttribute('data-scatter-line')).sort()).toEqual([...counts.keys()].sort());
+  for (const line of lines()) {
+    expect(line.getAttribute('d')!.match(/L/g)).toHaveLength(counts.get(line.getAttribute('data-scatter-line')!)! - 1);
+  }
+  fireEvent.click(within(group).getByRole('button', { name: 'Words' }));
+  expect(lines().length).toBeGreaterThan(0);
+  fireEvent.click(within(group).getByRole('button', { name: 'Cost' }));
+  expect(lines()).toHaveLength(0);
+});
+
 it('keeps a failed run out of best markers and the scatter', () => {
   const data = reportFixture('analysis');
   const bad = data.meta.combos[0].combo_key;

@@ -3,6 +3,7 @@ import { Disclosure } from '@ds';
 import { failedCombos } from '../failedCombos';
 import type { CompareNavigate } from '../CompareLink';
 import type { ComboLegendEntry } from '../compareTypes';
+import type { ReportCode } from '../compareApi';
 import type { CompareUrlState } from '../compareUrl';
 import { ChartCard } from './ChartCard';
 import { ReportCtx, type ReportContext } from './context';
@@ -11,12 +12,12 @@ import { getChart } from './registry';
 import type { Report } from './types';
 
 /** Render each report section with its registered renderer and its configured disclosure. */
-export function ReportView({ report, legend, state, navigate, linked = true, showTitle = true }: { report: Report; legend: ComboLegendEntry[]; state: CompareUrlState; navigate: CompareNavigate; linked?: boolean; showTitle?: boolean }) {
+export function ReportView({ report, legend, state, navigate, linked = true, showTitle = true, codes = [] }: { codes?: ReportCode[]; report: Report; legend: ComboLegendEntry[]; state: CompareUrlState; navigate: CompareNavigate; linked?: boolean; showTitle?: boolean }) {
   const { meta } = report;
   const ctx = useMemo<ReportContext>(() => ({
-    state, navigate, linked,
+    state, navigate, linked, codes,
     failed: new Map(failedCombos(meta).filter(f => f.all).map(f => [f.combo_key, f])),
-  }), [state, navigate, meta, linked]);
+  }), [state, navigate, meta, linked, codes]);
   return <ReportCtx.Provider value={ctx}><div className="report-view" data-report={report.title}>
     {showTitle && <h2>{report.title}</h2>}
     {report.sections.map(section => {

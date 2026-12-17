@@ -49,7 +49,7 @@ Run details show saved configuration, progress, unit outputs and usage. Open **C
 
 ## Inspect a comparison
 
-Select up to four runs with finished results in **History** and choose **Compare**. Use the run checkboxes to adjust which runs contribute to results for the shared saved sessions. Unchecked runs stay available to select again. In **Overview**, check pairing, read the leaderboard and choose a line agreement metric. Use the **Confusion** row and column pickers to compare human or run codes, then select a nonzero cell to see the matching transcript lines.
+Select up to four runs with finished results in **History** and choose **Compare**. Use the run checkboxes to adjust which runs contribute to results for the shared saved sessions. Unchecked runs stay available to select again. In **Overview**, check pairing, read the leaderboard and choose a line agreement metric. Use the **Confusion matrix** row and column pickers to compare human or run codes, then select a nonzero cell to see the matching transcript lines.
 
 Use **More analysis** for reliability, count error by interview and a chart of count error against turns, words or cost. In **Session view**, select a transcript row to see the line in context, with saved codes, run reasons and any human note. In **Global view**, select a session to see its four ratings and expand a run's **Reasons** section to see the saved rationale and evidence. The same coded input can give several different answers across repeats.
 
