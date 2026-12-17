@@ -15,7 +15,7 @@ Each result uses only sessions shared by every selected run. Compare requires at
 | View | What to read |
 |---|---|
 | **Overview** | Check pairing and compare scores on the leaderboard. In **Line-level agreement**, choose **F1**, **R** for recall or **P** for precision to see one score per code and run. Use **Confusion** to find lines where two sets of codes agree or differ. |
-| **More analysis** | Plot count error against **Turns**, **Words** or **Cost**. Read **Reliability** for agreement with human proficiency levels and agreement across repeats. Select an interview in **Count error by interview** to open its transcript. |
+| **More analysis** | Plot count error against **Turns**, **Words** or **Cost**. Read **Reliability** for agreement with human proficiency levels and agreement across repeats. |
 | **Session view** | Read agreement percentages by session and compare the saved human and run codes alongside the transcript. |
 | **Global view** | See all four global ratings across sessions or choose one session. Expand a run's collapsed **Reasons** section to see saved reasons and evidence. Tips are shown by run and repeat when available. |
 

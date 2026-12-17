@@ -90,15 +90,12 @@ def test_repeat_agreement_uses_global_and_labeled_clinician_turn_units():
     assert all(row.value is None and row.na for row in one.values())
 
 
-def test_grid_and_length_rows_retain_observed_values():
+def test_length_rows_retain_observed_values():
     s = session(A=[run(8), run(10), run(12)])
     s = replace(s, human=replace(s.human, counts={**ZERO, "question": 10}))
     turns = [TurnView("t1", "c", True, "one two three", None, None),
              TurnView("t2", "p", False, "four five", None, None)]
     source = data([s], line_sessions=[LineSession("s1", s.human, turns, s.runs)])
-    [cell] = run_metric("interview_miss", source, ["A"]).rows
-    assert cell.value == pytest.approx(4 / 3) and cell.n == 1 and cell.repeats == 3
-    assert cell.session == "s1" and cell.combo == "A"
     [point] = run_metric("error_vs_length", source, ["A"]).rows
     assert (point.value, point.n, point.repeats) == (pytest.approx(4 / 3), 1, 3)
     assert point.session == "s1" and point.combo == "A"

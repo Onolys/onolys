@@ -174,19 +174,6 @@ def repeat_agreement(data, combos: Sequence[str], **opts) -> MetricResult:
     return MetricResult(rows)
 
 
-@register_metric("interview_miss", better="lower")
-def interview_miss(data, combos: Sequence[str], **opts) -> MetricResult:
-    """Count error per interview and combo, on each interview's own labeled codes."""
-    rows = []
-    for entry in interview_grid(data.sessions, combos):
-        for combo, cell in entry["cells"].items():
-            rows.append(Row("interview_miss", combo, session=entry["session_id"],
-                            value=cell["off"], n=cell["n"], repeats=cell["repeats"],
-                            na=cell["na"], extra={"codes_labeled": cell["codes_labeled"],
-                                                  "observed": cell["observed"]}))
-    return MetricResult(rows)
-
-
 @register_metric("error_vs_length", better="lower")
 def error_vs_length(data, combos: Sequence[str], **opts) -> MetricResult:
     """Count error against session length (turns and words of the saved coded span)."""

@@ -14,15 +14,14 @@ function show(data = reportFixture('analysis')) {
   render(<ReportView report={data} legend={legendOf(data)} state={state} navigate={vi.fn()} />);
 }
 
-it('opens one count error scatter, explains reliability and shows interview errors without a disclosure', () => {
+it('opens one count error scatter, explains reliability without a disclosure', () => {
   show();
   expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
-    'Count error', 'Reliability', 'Count error by interview',
+    'Count error', 'Reliability',
   ]);
   const caption = screen.getByText(/Same MITI level measures how often/).textContent;
   expect(caption).toContain('Technical, Relational, %CR and R:Q');
   expect(caption).toContain('Repeat agreement measures');
-  expect(screen.getByRole('table', { name: 'Count error by interview' }).querySelector('a')?.href).toContain('tab=lines');
   const reliability = screen.getByRole('table', { name: 'Ranked combos' });
   expect(reliability.textContent).toContain('★ best');
   expect(reliability.textContent).not.toMatch(/n=|paired|needs at least two/);

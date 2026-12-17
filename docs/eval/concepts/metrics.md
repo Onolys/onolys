@@ -25,7 +25,6 @@ A paired session has a usable result for every selected run and the labels neede
 | Globals exact | Share of comparisons where the repeat's global rating equals the human's, averaged within each session before averaging across sessions. |
 | Global ratings | Each repeat's saved 1–5 rating for Cultivating Change Talk, Softening Sustain Talk, Partnership and Empathy. The row also includes the repeat mean and any human value. |
 | Level agreement | For a summary with MITI reference levels, compare the repeat's level with the human's. Average the matching share within the session first. |
-| Count error by interview | Average the sum of absolute count differences using that interview's own labeled codes. |
 | Error against length | Plot each interview's count error against the turn and word counts in its saved coded portion. |
 
 Summary values use the same [MITI formulas](../../../onolys/engine/src/onolys_engine/config/protocols/miti-4.2.1/protocol.yaml) for the human and engine data.

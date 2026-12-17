@@ -69,7 +69,7 @@ def test_shipped_reports_load():
     overview, analysis = reports["miti"].tabs
     assert (overview.id, analysis.id) == ("overview", "more-analysis")
     assert [s.id for s in overview.sections] == ["leaderboard", "lines", "confusion"]
-    assert [s.id for s in analysis.sections] == ["count-error", "reliability", "grid"]
+    assert [s.id for s in analysis.sections] == ["count-error", "reliability"]
     assert all(not s.collapsed for tab in (overview, analysis) for s in tab.sections)
     leaderboard, lines, confusion = overview.sections
     assert [m.use for m in leaderboard.metrics] == [
