@@ -6,7 +6,8 @@ sides. Gold codes and report `item_id`s are the same ids (`COUNT_IDS`), so no re
 A combo's codes on a turn = the set of `item_id`s with a counted instance there; an empty set is
 "none" (only engines with line output). Each repeat is scored alone, repeats are averaged within a
 session, sessions then count equally. Confusion counts are pooled (summed) over sessions after the
-repeat mean, so matrix total + `multi` equals the aligned lines.
+repeat mean. A line with several codes spreads its weight over several cells (see `confusion_cells`),
+so the matrix total is not the number of aligned lines.
 """
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -21,7 +22,6 @@ from .registry import MetricResult, Row, metric
 
 NO_LINE_OUTPUT = "no line-level output"
 NONE = "none"
-MULTI = "multi"
 MISSING_HUMAN = "human"
 NO_HUMAN_LINE_LABELS = "no human line labels"
 
@@ -46,7 +46,6 @@ class ComboLines:
     macro_f1: float | None = None
     line_accuracy: float | None = None
     confusion: dict[str, dict[str, float]] = field(default_factory=dict)  # human row -> col -> n
-    multi: float = 0
 
 
 @dataclass
@@ -69,17 +68,37 @@ def aligned(s: LineSession, universe: frozenset[str]) -> list[tuple[str, frozens
     return [(t.id, gold[t.id]) for t in s.turns if t.is_clinician and t.id in gold]
 
 
-def label(codes: Collection[str]) -> str | None:
-    """Single label (or NONE for the empty set); None when several labels (multi)."""
-    if not codes:
-        return NONE
-    return next(iter(codes)) if len(codes) == 1 else None
+def confusion_cells(gold: Collection[str], pred: Collection[str]) -> dict[tuple[str, str], float]:
+    """Confusion weight (row code, column code) one line adds, from the row side's and column side's code sets.
 
+    Each shared code counts once on the diagonal. A leftover row code pairs with the column side's leftover
+    codes (splitting its weight between them), or else with all the column codes, or with `none` when that
+    side has no code; leftover column codes pair with the row codes the same way. Two empty sets count `none`.
+    """
+    gold, pred = set(gold), set(pred)
+    cells: dict[tuple[str, str], float] = {}
 
-def confusion_cell(gold: Collection[str], pred: Collection[str]) -> tuple[str, str] | None:
-    """Confusion (human row, combo column) for one line; None when either side has several labels."""
-    row, col = label(gold), label(pred)
-    return None if row is None or col is None else (row, col)
+    def add(row: str, col: str, weight: float) -> None:
+        cells[row, col] = cells.get((row, col), 0) + weight
+
+    if not gold and not pred:
+        return {(NONE, NONE): 1}
+    for code in gold & pred:
+        add(code, code, 1)
+    gold_left, pred_left = sorted(gold - pred), sorted(pred - gold)
+    if gold_left and pred_left:
+        for row in gold_left:
+            for col in pred_left:
+                add(row, col, 1 / len(pred_left))
+    elif gold_left:
+        for row in gold_left:
+            for col in sorted(pred) or [NONE]:
+                add(row, col, 1 / max(len(pred), 1))
+    else:
+        for col in pred_left:
+            for row in sorted(gold) or [NONE]:
+                add(row, col, 1 / max(len(gold), 1))
+    return cells
 
 
 def no_line_output(runs: Sequence[ParsedRun], engine: str | None = None) -> bool:
@@ -90,10 +109,10 @@ def no_line_output(runs: Sequence[ParsedRun], engine: str | None = None) -> bool
 
 
 def _score_repeat(aligned, run: ParsedRun, universe: frozenset[str], order: Sequence[str]):
-    """Tally presence by code and exact matches, counting multi-label turns outside the confusion matrix."""
+    """Tally presence by code, exact matches and the confusion weight of each aligned turn."""
     tp, fp, fn = dict.fromkeys(order, 0), dict.fromkeys(order, 0), dict.fromkeys(order, 0)
-    confusion: dict[str, dict[str, int]] = {}
-    multi = exact = 0
+    confusion: dict[str, dict[str, float]] = {}
+    exact = 0
     for turn_id, gold in aligned:
         pred = run.turn_codes.get(turn_id, frozenset()) & universe
         exact += gold == pred
@@ -101,17 +120,13 @@ def _score_repeat(aligned, run: ParsedRun, universe: frozenset[str], order: Sequ
             tp[code] += code in gold and code in pred
             fp[code] += code not in gold and code in pred
             fn[code] += code in gold and code not in pred
-        cell = confusion_cell(gold, pred)
-        if cell is None:
-            multi += 1
-        else:
-            row, col = cell
+        for (row, col), weight in confusion_cells(gold, pred).items():
             confusion.setdefault(row, {}).setdefault(col, 0)
-            confusion[row][col] += 1
+            confusion[row][col] += weight
     prf = {code: precision_recall_f1(tp[code], fp[code], fn[code]) for code in order}
     f1s = [v["f1"] for v in prf.values() if v["f1"] is not None]
     return {"prf": prf, "macro": _mean(f1s), "acc": exact / len(aligned) if aligned else None,
-            "confusion": confusion, "multi": multi}
+            "confusion": confusion}
 
 
 def _session_score(aligned, runs: Sequence[ParsedRun], universe, order):
@@ -126,7 +141,7 @@ def _session_score(aligned, runs: Sequence[ParsedRun], universe, order):
                 cells.setdefault(row, {})[col] = cells.get(row, {}).get(col, 0) + n / len(reps)
     return {"prf": prf, "macro": _mean([x["macro"] for x in reps if x["macro"] is not None]),
             "acc": _mean([x["acc"] for x in reps if x["acc"] is not None]),
-            "confusion": cells, "multi": sum(x["multi"] for x in reps) / len(reps)}
+            "confusion": cells}
 
 
 def compute_line_metrics(sessions: Sequence[LineSession], combos: Sequence[str],
@@ -156,7 +171,6 @@ def compute_line_metrics(sessions: Sequence[LineSession], combos: Sequence[str],
                        for code in order}
         cl.macro_f1 = _mean([x["macro"] for _, x in scored if x["macro"] is not None])
         cl.line_accuracy = _mean([x["acc"] for _, x in scored if x["acc"] is not None])
-        cl.multi = sum(x["multi"] for _, x in scored)
         for _, x in scored:
             for row, cols in x["confusion"].items():
                 for col, n in cols.items():
@@ -223,7 +237,7 @@ def macro_f1(data, combos: Sequence[str], **opts) -> MetricResult:
 
 @metric("line_detail", better="higher")
 def line_detail(data, combos: Sequence[str], **opts) -> MetricResult:
-    """Per combo line scores in full: per-code precision/recall/F1, confusion and multi-label share.
+    """Per combo line scores in full: per-code precision/recall/F1, and confusion.
 
     `value` is line accuracy; the rest rides in `extra`."""
     result = data.line_result
@@ -234,7 +248,7 @@ def line_detail(data, combos: Sequence[str], **opts) -> MetricResult:
         value = None if line is None else line.line_accuracy
         extra = {} if line is None else {
             "lane": line.lane, "aligned": line.aligned, "per_code": line.per_code,
-            "macro_f1": line.macro_f1, "confusion": line.confusion, "multi": line.multi}
+            "macro_f1": line.macro_f1, "confusion": line.confusion}
         rows.append(Row("line_detail", key, value=value, n=line.sessions if line else 0,
                         repeats=line.repeats if line else 0,
                         na=None if value is not None else {"reason": reason},

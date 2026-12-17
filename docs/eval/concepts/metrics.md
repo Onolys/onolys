@@ -25,7 +25,6 @@ A paired session has a usable result for every selected run and the labels neede
 | Globals exact | Share of comparisons where the repeat's global rating equals the human's, averaged within each session before averaging across sessions. |
 | Global ratings | Each repeat's saved 1–5 rating for Cultivating Change Talk, Softening Sustain Talk, Partnership and Empathy. The row also includes the repeat mean and any human value. |
 | Level agreement | For a summary with MITI reference levels, compare the repeat's level with the human's. Average the matching share within the session first. |
-| Count error by interview | Average the sum of absolute count differences using that interview's own labeled codes. |
 | Error against length | Plot each interview's count error against the turn and word counts in its saved coded portion. |
 
 Summary values use the same [MITI formulas](../../../onolys/engine/src/onolys_engine/config/protocols/miti-4.2.1/protocol.yaml) for the human and engine data.
@@ -41,13 +40,13 @@ Summary values use the same [MITI formulas](../../../onolys/engine/src/onolys_en
 
 ## Lines and slots
 
-A **line** is an aligned clinician turn with a human label row in the coded portion. Mask labels unavailable in the dataset. MITI, MITI Parts and Jev support line and slot scoring. The two oneshot evaluations provide count and global results with no line-level agreement score.
+A **line** is an aligned clinician turn with a human label row in the coded portion. Mask labels unavailable in the dataset. All five evaluations support line and slot scoring, using each run's saved per-turn codes.
 
 | Metric | Computation |
 |---|---|
 | Line accuracy | Exact code-set matches ÷ aligned clinician turns. Several labeled codes can occur on one turn. |
 | Line macro F1 and per-code detail | For each labeled code, precision is matched predictions ÷ predictions and recall is matched labels ÷ human labels. F1 is `2 × TP / (2 × TP + FP + FN)`, where TP is a matched code, FP an extra code and FN a missed code. Macro F1 averages the defined per-code F1 values. |
-| Confusion | Count the human–predicted label pairs. The matrix uses single labels and the empty label set. Multi-code turns are counted separately. |
+| Confusion | Count the human–predicted label pairs. Each shared code counts on the diagonal. A turn's other human codes pair with the other predicted codes (splitting the weight between them), so every human code adds one in total; an empty label set pairs as none. |
 | Slot accuracy | Use fixed clinician volleys, or groups of turns. Apply the same volley merge rules to human and model labels, then count the share of volleys with identical code sets. Volleys with incomplete human coverage are skipped. |
 | Slot macro F1 and per-code detail | Score presence of a code in the same fixed volley. Apply the F1 formula to the matched, extra and missed slots, then average the defined scores. |
 | Rationale count | Count saved instances in usable runs from evaluations that support rationale output. Inspect individual snippets in Compare. |

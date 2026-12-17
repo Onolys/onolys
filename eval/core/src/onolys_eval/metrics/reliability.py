@@ -61,8 +61,6 @@ def interview_grid(sessions: Sequence[SessionInput], combos: Sequence[str]) -> l
                           if k in COUNT_IDS) for r in runs] if reason is None else []
             cells[combo] = {"off": sum(errors) / len(errors) if errors else None,
                             "n": int(bool(errors)), "repeats": len(runs),
-                            "codes_labeled": len(s.human.counts),
-                            "observed": observed_range(errors),
                             "na": {"reason": reason} if reason else None}
         rows.append({"session_id": s.session_id, "cells": cells})
     return rows
@@ -171,19 +169,6 @@ def repeat_agreement(data, combos: Sequence[str], **opts) -> MetricResult:
         for item, cell in _repeat_agreement(data.sessions, data.line_sessions, combo).items():
             rows.append(Row("repeat_agreement", combo, item=item, value=cell["value"],
                             n=cell["n"], na=cell["na"], extra={"agree": cell["agree"]}))
-    return MetricResult(rows)
-
-
-@register_metric("interview_miss", better="lower")
-def interview_miss(data, combos: Sequence[str], **opts) -> MetricResult:
-    """Count error per interview and combo, on each interview's own labeled codes."""
-    rows = []
-    for entry in interview_grid(data.sessions, combos):
-        for combo, cell in entry["cells"].items():
-            rows.append(Row("interview_miss", combo, session=entry["session_id"],
-                            value=cell["off"], n=cell["n"], repeats=cell["repeats"],
-                            na=cell["na"], extra={"codes_labeled": cell["codes_labeled"],
-                                                  "observed": cell["observed"]}))
     return MetricResult(rows)
 
 

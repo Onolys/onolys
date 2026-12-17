@@ -14,15 +14,14 @@ function show(data = reportFixture('analysis')) {
   render(<ReportView report={data} legend={legendOf(data)} state={state} navigate={vi.fn()} />);
 }
 
-it('opens one count error scatter, explains reliability and shows interview errors without a disclosure', () => {
+it('opens one count error scatter, explains reliability without a disclosure', () => {
   show();
   expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
-    'Count error', 'Reliability', 'Count error by interview',
+    'Count error', 'Reliability',
   ]);
   const caption = screen.getByText(/Same MITI level measures how often/).textContent;
   expect(caption).toContain('Technical, Relational, %CR and R:Q');
   expect(caption).toContain('Repeat agreement measures');
-  expect(screen.getByRole('table', { name: 'Count error by interview' }).querySelector('a')?.href).toContain('tab=lines');
   const reliability = screen.getByRole('table', { name: 'Ranked combos' });
   expect(reliability.textContent).toContain('★ best');
   expect(reliability.textContent).not.toMatch(/n=|paired|needs at least two/);
@@ -45,6 +44,27 @@ it('switches between turns, words and cost within the same count error scatter',
   expect(screen.getByRole('img', { name: 'Average count error by estimated cost per run' })).toBeTruthy();
   expect(screen.getByText(/average count error across paired interviews/)).toBeTruthy();
   expect(pointXs()).toHaveLength(data.meta.run_ids.length);
+});
+
+it('connects each run\'s dots with a line on the turns and words axes only', () => {
+  show();
+  const group = screen.getByRole('group', { name: 'Count error horizontal axis' });
+  const dotsPerRun = () => {
+    const counts = new Map<string, number>();
+    for (const dot of document.querySelectorAll('[data-scatter-point]')) counts.set(dot.getAttribute('data-combo')!, (counts.get(dot.getAttribute('data-combo')!) ?? 0) + 1);
+    return counts;
+  };
+  const lines = () => [...document.querySelectorAll('[data-scatter-line]')];
+  const counts = dotsPerRun();
+  expect(counts.size).toBeGreaterThan(0);
+  expect(lines().map(line => line.getAttribute('data-scatter-line')).sort()).toEqual([...counts.keys()].sort());
+  for (const line of lines()) {
+    expect(line.getAttribute('d')!.match(/L/g)).toHaveLength(counts.get(line.getAttribute('data-scatter-line')!)! - 1);
+  }
+  fireEvent.click(within(group).getByRole('button', { name: 'Words' }));
+  expect(lines().length).toBeGreaterThan(0);
+  fireEvent.click(within(group).getByRole('button', { name: 'Cost' }));
+  expect(lines()).toHaveLength(0);
 });
 
 it('keeps a failed run out of best markers and the scatter', () => {

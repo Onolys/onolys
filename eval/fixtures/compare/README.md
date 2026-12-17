@@ -20,7 +20,7 @@ the full `report.schema.json`.
 |---|---|
 | counts_golden | human question 10, repeats 8/10/12 (miss 1.33); second session miss 2 (off 1.67, n 2, 3 repeats); global buckets same/off1/off2plus; oneshot combo; retried attempt |
 | annomi_partial | AnnoMI-style partial labels (question, sr, cr, gi), no globals; SR=3 CR=1 Q=2; repeat with Question 0; human Question 0; one code per line |
-| lines | multi-code turns on both sides, repeat disagreement, turn outside coded span, withheld rationale, oneshot without lines |
+| lines | multi-code turns on both sides, repeat disagreement, turn outside coded span, withheld rationale, oneshot with lines |
 | twelve_sessions | 12 sessions x 3 combos, one combo failed in one session (11 paired of 12), real zeros, retry, unpriced model |
 | cancelled_partial | cancelled after 4 of 12 sessions, one combo missing in session 4; status partial |
 | no_labels_hlqc / no_labels_phac | gold with no counts/globals/line labels (HLQC keeps a quality label) |

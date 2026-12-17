@@ -3,7 +3,7 @@ import { Axis, CHART_COLORS, CHART_GUTTER, comboColor, comboShape, linearScale, 
 import { SHAPES } from '../../../ui/ComboTag';
 import { ToggleChipGroup } from '../../../ui/ToggleChipGroup';
 import { useReportContext } from '../context';
-import { comboIndex, comboLetterOf, num, round2, usd } from '../helpers';
+import { comboIndex, comboLetterOf, num, round2, uniq, usd } from '../helpers';
 import { layoutLabels } from '../labelLayout';
 import { registerChart } from '../registry';
 import type { ChartProps } from '../types';
@@ -40,6 +40,7 @@ function ScatterXY({ rows, combos, labels }: ChartProps) {
   const ticks = y.ticks(5);
   const frontier = points.filter(p => p.frontier).sort((a, b) => a.x - b.x);
   const step = frontier.map((p, i) => i === 0 ? `M${x(p.x)},${y(p.error)}` : `H${x(p.x)}V${y(p.error)}`).join(' ');
+  const series = uniq(points.map(p => p.combo)).map(combo => ({ combo, items: points.filter(p => p.combo === combo).sort((a, b) => a.x - b.x) })).filter(({ items }) => items.length > 1);
   const pointLabels = cost ? layoutLabels(points.map(p => ({
     id: p.id, px: x(p.x), py: y(p.error), w: Math.max(10, name(p.combo).length * 8), h: 14,
   })), { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height }) : [];
@@ -53,6 +54,8 @@ function ScatterXY({ rows, combos, labels }: ChartProps) {
       <Axis orientation="left" scale={y} tickValues={ticks} left={CHART_GUTTER.left} label={errorLabel} />
       <Axis orientation="bottom" scale={x} top={box.top + box.height} left={0} numTicks={5} tickFormat={cost ? amount => usd(amount) : undefined} label={AXIS_LABELS[axis]} />
       {frontier.length > 1 && <path d={step} fill="none" stroke={CHART_COLORS.primary} strokeWidth={2} strokeDasharray="5 4" />}
+      {series.map(({ combo, items }) => <path key={combo} data-scatter-line={combo} d={items.map((p, i) => `${i ? 'L' : 'M'}${x(p.x)},${y(p.error)}`).join(' ')}
+        fill="none" stroke={comboColor(comboIndex(combos, combo))} strokeOpacity={0.6} strokeWidth={1.5} />)}
       {points.map((point, k) => {
         const { combo, interview, error } = point;
         const index = comboIndex(combos, combo);

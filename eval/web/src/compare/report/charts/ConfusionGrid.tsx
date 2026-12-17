@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { Button, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
 import { ALL_SESSIONS, type CompareUrlState } from '../../compareUrl';
-import { HUMAN, LINE_MULTI } from '../../../constants';
+import { HUMAN } from '../../../constants';
 import { useReportContext } from '../context';
-import { round2, uniq } from '../helpers';
+import { orderCodes, round2 } from '../helpers';
 import { registerChart } from '../registry';
 import type { ChartProps } from '../types';
 
 type Matrix = Record<string, Record<string, number>>;
 
+/** Turn a clicked cell into one code filter per lane: the row lane has the row code and the column lane has the column code. */
+function lineFilters(state: CompareUrlState, { rowLane, columnLane, code, metric }: Record<'rowLane' | 'columnLane' | 'code' | 'metric', string>): CompareUrlState {
+  return { ...state, tab: 'lines', session: ALL_SESSIONS, turn: undefined, only: undefined, codes: { [rowLane]: code, [columnLane]: metric } };
+}
+
 /** Show the selected pair of code lanes and open transcript lines for any populated cell. */
 function ConfusionGrid({ rows, combos }: ChartProps) {
-  const { state, navigate } = useReportContext();
+  const { state, navigate, codes } = useReportContext();
   const [rowChoice, setRow] = useState(HUMAN);
   const [columnChoice, setColumn] = useState<string>();
   const eligible = new Set(rows.map(row => row.combo));
@@ -20,8 +25,7 @@ function ConfusionGrid({ rows, combos }: ChartProps) {
   const rowLane = lanes.includes(rowChoice) ? rowChoice : HUMAN;
   const columnLane = columnChoice && lanes.includes(columnChoice) ? columnChoice : lanes[1] ?? HUMAN;
   const matrix = (rows.find(row => row.combo === rowLane && row.item === columnLane)?.extra.matrix ?? {}) as Matrix;
-  const rowCodes = Object.keys(matrix);
-  const columnCodes = uniq(Object.values(matrix).flatMap(row => Object.keys(row)));
+  const axisCodes = orderCodes([...Object.keys(matrix), ...Object.values(matrix).flatMap(row => Object.keys(row))], codes.map(({ id }) => id));
   const options = lanes.map(key => <option key={key} value={key}>{names.get(key)}</option>);
 
   return <>
@@ -29,17 +33,16 @@ function ConfusionGrid({ rows, combos }: ChartProps) {
       <label>Rows <Select value={rowLane} onChange={event => setRow(event.target.value)}>{options}</Select></label>
       <label>Columns <Select value={columnLane} onChange={event => setColumn(event.target.value)}>{options}</Select></label>
     </div>
-    {rowCodes.length > 0 ? <Table className="chart-grid chart-confusion" aria-label="Confusion grid">
+    {axisCodes.length > 0 ? <Table className="chart-grid chart-confusion" aria-label="Confusion grid">
       <TableHeader><TableRow><TableHead scope="col">Code</TableHead>
-        {columnCodes.map(code => <TableHead key={code} scope="col">{code}</TableHead>)}
+        {axisCodes.map(code => <TableHead key={code} scope="col">{code}</TableHead>)}
       </TableRow></TableHeader>
-      <TableBody>{rowCodes.map(code => <TableRow key={code}>
+      <TableBody>{axisCodes.map(code => <TableRow key={code}>
         <TableHead scope="row">{code}</TableHead>
-        {columnCodes.map(metric => {
-          const value = matrix[code][metric] ?? 0;
-          const exact = value > 0 && code === metric && code !== LINE_MULTI;
-          const next: CompareUrlState = { ...state, tab: 'lines', session: ALL_SESSIONS,
-            rowLane, columnLane, code, metric, turn: undefined, only: undefined };
+        {axisCodes.map(metric => {
+          const value = matrix[code]?.[metric] ?? 0;
+          const exact = value > 0 && code === metric;
+          const next = lineFilters(state, { rowLane, columnLane, code, metric });
           return <TableCell key={metric} label={metric} className={exact ? 'chart-confusion-match' : undefined}>
             {value > 0 ? <Button type="button" variant="ghost" size="xs" className="chart-confusion-value"
               aria-label={`Rows ${names.get(rowLane)} ${code}, columns ${names.get(columnLane)} ${metric}, ${round2(value)}`}

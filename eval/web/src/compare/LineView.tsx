@@ -11,10 +11,10 @@ import { HumanQualityLabel, LaneTable } from './line/LaneTable';
 import { LinePopup } from './line/LinePopup';
 import { changedInputsMessage } from './line/lineShared';
 import { LineTable } from './LineTable';
-import { HUMAN, LINE_MULTI, LINE_NONE } from '../constants';
+import { HUMAN, LINE_NONE } from '../constants';
 import { humanLane, isModelLane } from './compareApi';
 import './lineView.css';
-const /** Group turns with several codes under the multi-code filter and empty sets under none. */ category=(value:string[])=>value.length>1?LINE_MULTI:value[0]??LINE_NONE;
+const /** Match a code set against a filter code, where none means no code at all. */ holds=(codes:string[],code?:string)=>!code||(code===LINE_NONE?codes.length===0:codes.includes(code));
 const /** Compare the human and predicted codes without depending on their order. */ same=(a:string[],b:string[])=>a.length===b.length&&a.every(code=>b.includes(code));
 type LineLanesProps = CompareTabProps<CompareLines|CompareAllLines> & { codes: ReportCode[] };
 
@@ -42,7 +42,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const [showReasons,setShowReasons]=useState(true);
  const returnFocus=useRef<HTMLElement|null>(null);const triggers=useRef<Record<string,HTMLButtonElement|null>>({});
  const selected=state.runs??[],keys=JSON.stringify(selected);
- const modelCodes=modelPairFilter(state);
+ const modelCodes=modelPairFilter(state),filters=Object.entries(state.codes??{});
  const popupKey=JSON.stringify([single?.session_id,state.turn,keys,modelCodes]);
  useEffect(()=>{
   if(!single||!state.turn||(!modelCodes&&(!single.has_human||single.missing==='human'||single.missing==='both')))return;
@@ -55,7 +55,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const change=(next:Partial<typeof state>)=>navigate({...state,...next,view:'compare',tab:'lines',turn:undefined});
  const letter=(key:string)=>comboLetterOf(legend,key);
  const index=(key:string)=>comboIndex(legend,key);
- /** Per-session rows after the code / prediction / only-disagree filters; the same filters apply to every session. */
+ /** Per-session rows after the per-lane code and only-disagree filters; the same filters apply to every session. */
  const derive=(d:CompareLines)=>{
   const human=humanLane(d.lanes);
   const lane=(key:string)=>{
@@ -73,21 +73,14 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
    if(!turn.is_clinician||human[turn.id]===undefined)return false;
    return Boolean(d.disagreement[turn.id]&&selected.some(key=>laneDisagrees(key,turn.id)));
   };
-  const axisMatches=(key:string,code:string|undefined,turnId:string)=>{
+  const laneSets=(key:string,turnId:string)=>{
    const item=lane(key);
-   const rows=key===HUMAN?[human[turnId]]:item?.missing?undefined:item?.turns[turnId];
-   return rows?.some(row=>!code||category(row)===code);
+   return key===HUMAN?human[turnId]&&[human[turnId]]:!selected.includes(key)||item?.missing?undefined:item?.turns[turnId];
   };
   const turns=d.turns.filter(turn=>{
-   if(state.rowLane&&state.columnLane){
-    if(!turn.is_clinician||(!modelCodes&&human[turn.id]===undefined))return false;
-    if(state.rowLane===state.columnLane&&state.code&&state.metric&&state.code!==state.metric)return false;
-    return axisMatches(state.rowLane,state.code,turn.id)&&axisMatches(state.columnLane,state.metric,turn.id);
-   }
    if(state.only==='disagree'&&!isDisagreement(turn))return false;
-   if(state.code&&(human[turn.id]===undefined||category(human[turn.id])!==state.code))return false;
-   if(state.metric&&!selected.some(key=>lane(key)?.turns[turn.id]?.some(row=>category(row)===state.metric)))return false;
-   return true;
+   if(filters.length&&!turn.is_clinician)return false;
+   return filters.every(([key,code])=>laneSets(key,turn.id)?.some(row=>holds(row,code)));
   });
   const unusable=!modelCodes&&(!d.has_human||d.missing==='human'||d.missing==='both'||d.gold.utterance_codes===null);
   return {human,lane,turns,unusable,isDisagreement,differing:unusable?0:d.turns.filter(isDisagreement).length};
@@ -100,7 +93,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const differingCount=derived.reduce((sum,item)=>sum+item.differing,0);
  const labels=meta.session_labels;
  const inspect=(sessionId:string)=>(id:string,trigger:HTMLElement)=>{returnFocus.current=trigger;navigate({...state,view:'compare',tab:'lines',session:sessionId,turn:id});};
- const filtering=Boolean(state.code||state.metric||state.only||state.rowLane||state.columnLane);
+ const filtering=Boolean(filters.length||state.only);
  const section=(d:CompareLines,item:ReturnType<typeof derive>)=><Fragment key={d.session_id}>
   {all&&<h3>{sessionLabel(labels,d.session_id)}</h3>}
   {item.unusable?<UnavailableHuman data={d}/>:<>
@@ -108,7 +101,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
    {d.dataset_notes.map((note,i)=><p key={i} className={`line-verbatim ${NOTE}`}>{note}</p>)}
    </>}
  </Fragment>;
- return <><LineFilters sessionOnly={sessionOnly} state={state} sessionId={all?ALL_SESSIONS:first.session_id} sessions={meta.header.line_sessions??sessions.map(d=>({session_id:d.session_id,matched_lines:null}))} labels={labels} codes={codes} differing={differingCount} laneLabel={key=>key===HUMAN?'Human':letter(key)} reasons={canToggleReasons?{shown:showReasons,setShown:setShowReasons}:undefined} change={change}/>
+ return <><LineFilters sessionOnly={sessionOnly} state={state} sessionId={all?ALL_SESSIONS:first.session_id} sessions={meta.header.line_sessions??sessions.map(d=>({session_id:d.session_id,matched_lines:null}))} labels={labels} codes={codes} differing={differingCount} runs={selected.map(key=>({key,label:letter(key)}))} reasons={canToggleReasons?{shown:showReasons,setShown:setShowReasons}:undefined} change={change}/>
  {sessions.map((d,i)=>all&&filtering&&derived[i].turns.length===0&&!derived[i].unusable?null:section(d,derived[i]))}
  {all&&data.unavailable.map(({session_id,reason})=><Fragment key={session_id}>
   <h3 className="line-verbatim">{sessionLabel(labels,session_id)}</h3>

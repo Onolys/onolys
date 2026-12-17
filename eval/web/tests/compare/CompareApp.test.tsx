@@ -291,15 +291,14 @@ it('keeps an unavailable unchecked candidate selectable while loading the active
  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs}));
 });
 
-it.each(['rowLane','columnLane'] as const)('clears a confusion cell when removing its %s', async removed => {
+it('drops the code filter of a removed run and keeps the human one', async () => {
  const [first,second]=runs;
  const client={...api(),compareAllLines:vi.fn().mockResolvedValue({sessions:[],unavailable:[]})};
  const navigate=vi.fn();
- const axes=removed==='rowLane'?{rowLane:first,columnLane:second}:{rowLane:second,columnLane:first};
- render(<CompareApp api={client} state={{...state('lines'),session:'all',...axes,code:'sr',metric:'cr'}} navigate={navigate}/>);
+ render(<CompareApp api={client} state={{...state('lines'),session:'all',codes:{human:'sr',[first]:'cr',[second]:'cr'}}} navigate={navigate}/>);
  const choices=await screen.findAllByRole('checkbox');
  fireEvent.click(choices[0]);
- expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs:[second],rowLane:undefined,columnLane:undefined,code:undefined,metric:undefined}));
+ expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({runs:[second],codes:{human:'sr',[second]:'cr'}}));
 });
 
 it('separately caches saved model codes and the ordinary session selection', async () => {
@@ -308,8 +307,8 @@ it('separately caches saved model codes and the ordinary session selection', asy
  const view=render(<CompareApp api={client} state={initial} navigate={vi.fn()}/>);
  await screen.findByLabelText('Session');
  expect(client.compareLines).toHaveBeenLastCalledWith(runs,initial.session,expect.any(AbortSignal));
- view.rerender(<CompareApp api={client} state={{...initial,rowLane:runs[0],columnLane:runs[0],code:'sr',metric:'sr'}} navigate={vi.fn()}/>);
- await screen.findByLabelText('Rows (A)');
+ view.rerender(<CompareApp api={client} state={{...initial,codes:{[runs[0]]:'sr',[runs[1]]:'sr'}}} navigate={vi.fn()}/>);
+ await screen.findByLabelText('A code');
  expect(client.compareLines).toHaveBeenLastCalledWith(runs,initial.session,expect.any(AbortSignal),true);
  view.rerender(<CompareApp api={client} state={initial} navigate={vi.fn()}/>);
  await screen.findByLabelText('Human code');

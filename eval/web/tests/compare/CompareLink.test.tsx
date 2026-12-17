@@ -17,9 +17,9 @@ it('navigates in the router on ordinary activation and leaves modified clicks to
  expect(currentLocation()).toBe('/?view=compare&runs=r1%2Cr2&tab=overview'.replace('&tab=overview',''));
 });
 it('keeps compare drill-down state and unrelated query parameters when navigating programmatically',()=>{
- function Go(){const navigate=useEvalNavigate();return <button onClick={()=>navigate({runs:['r1','r2'],view:'compare',tab:'lines',rowLane:'human',columnLane:'r2',session:'s1',turn:'t3',only:'disagree'})}>go</button>;}
+ function Go(){const navigate=useEvalNavigate();return <button onClick={()=>navigate({runs:['r1','r2'],view:'compare',tab:'lines',codes:{human:'sr',r2:'cr'},session:'s1',turn:'t3',only:'disagree'})}>go</button>;}
  render(<Go/>,{route:'/?keep=1&run=old'});
  fireEvent.click(screen.getByRole('button',{name:'go'}));
  const query=new URLSearchParams(currentLocation().split('?')[1]);
- expect([query.get('view'),query.get('session'),query.get('runs'),query.get('keep'),query.has('run')]).toEqual(['compare','s1','r1,r2','1',false]);
+ expect([query.get('view'),query.get('session'),query.get('runs'),query.get('codes'),query.get('keep'),query.has('run')]).toEqual(['compare','s1','r1,r2','human:sr,r2:cr','1',false]);
 });

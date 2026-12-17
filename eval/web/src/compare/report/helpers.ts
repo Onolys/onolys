@@ -25,6 +25,11 @@ export function comboIndex(combos: ComboLegendEntry[], key: string) {
 export const /** Use the assigned legend letter for compact display, falling back to the combo key. */ comboLetterOf = (combos: ComboLegendEntry[], key: string) => combos.find(e => e.combo.combo_key === key)?.letter ?? key;
 export const /** Read numeric report metadata without coercing text or treating missing data as zero. */ num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 export const /** Deduplicate values while retaining their first appearance in the input. */ uniq = <T,>(values: Iterable<T>): T[] => [...new Set(values)];
+/** Order codes by the report's canonical code list, with any unlisted code after them alphabetically, so the order never depends on input order. */
+export function orderCodes(present: Iterable<string>, canonical: readonly string[]): string[] {
+  const codes = new Set(present);
+  return [...canonical.filter(id => codes.has(id)), ...[...codes].filter(id => !canonical.includes(id)).sort()];
+}
 
 const PERCENT = new Set(['clinician_detection_accuracy', 'globals_exact', 'line_accuracy', 'level_agreement', 'repeat_agreement']);
 /** A row's value as the tables show it. */

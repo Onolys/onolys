@@ -1,5 +1,8 @@
 # Engine changelog
 
+## engine-v35 — 2026-12-17
+- [Engine] The oneshot evaluations (`oneshot-single`, `oneshot-split`) declare `line_comparison: with_reasons`, so Eval scores their saved per-turn codes and shows their reasons in line comparisons.
+
 ## engine-v34 — 2026-12-11
 - [Engine] The MITI evaluation declares a Jev clinician detection step for transcripts without a clinician assignment. Eval's standalone detection task uses the same detector and prompt with its selected chat or classifier route.
 

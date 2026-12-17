@@ -19,7 +19,7 @@ import turnFixture from 'tests/fixtures/turn.json';
 afterEach(cleanup);
 const cssFile='lineView.css'; // variable so Vite does not rewrite new URL() into an asset URL
 const lineCss=readFileSync(resolve(import.meta.dirname,'../../src/compare',cssFile),'utf8');
-const testCodes=['affirm','confront','cr','emphasize_autonomy','gi','persuade','persuade_permission','question','seek_collab','sr','none','multi'].map(id=>({id,label:id,definition:''}));
+const testCodes=['affirm','confront','cr','emphasize_autonomy','gi','persuade','persuade_permission','question','seek_collab','sr','none'].map(id=>({id,label:id,definition:''}));
 const transcript = (data: CompareLines, id: string) => data.turns.find(turn => turn.id === id)!.text;
 function props() {
  const data=structuredClone(linesFixture) as CompareLines, report=reportFixture('overview');
@@ -202,18 +202,22 @@ it('uses legend index for ComboTag in headers and popup when selection order dif
  expect(shapeOf(inDialogB)).toBe(shapeB);expect(colourOf(inDialogB)).toBe(colorB);expect(shapeOf(inDialogA)).toBe(shapeA);expect(colourOf(inDialogA)).toBe(colorA);
 
 });
-it('keeps human none/multi, prediction and disagreement filters in URL',()=>{
- const p=props();render(<LineView {...p}/>);fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'multi'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({code:'multi',turn:undefined}));fireEvent.change(screen.getByLabelText('Prediction code'),{target:{value:'none'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({metric:'none'}));fireEvent.click(screen.getByLabelText('Only disagreements'));expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({only:'disagree'}));
+it('keeps one code filter per lane and disagreement filters in URL',()=>{
+ const p=props(),[key]=p.state.runs;render(<LineView {...p}/>);fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'cr'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({codes:{human:'cr'},turn:undefined}));fireEvent.change(screen.getByLabelText('A code'),{target:{value:'none'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({codes:{[key]:'none'}}));fireEvent.click(screen.getByLabelText('Only disagreements'));expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({only:'disagree'}));
 });
 it.each(['human','both'])('replaces unavailable %s labels',missing=>{const p=props();p.data.missing=missing;render(<LineView {...p}/>);expect(screen.getByText('no line-level output (human)')).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't5')})).toBeNull();});
 it('defaults to the most matched real uploaded session',async()=>{
  const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines'}} navigate={p.navigate}/>);await screen.findByRole('button',{name:transcript(p.data, 't5')});expect(p.api.compareLines).toHaveBeenCalledWith([...p.state.runs].sort(),'uploaded-real-id',expect.any(AbortSignal));
 });
-it('filters none and multi against explicit Human labels and selected prediction repeats',()=>{
- const p=props();humanLane(p.data.lanes).t3=[];
- const view=render(<LineView {...p} state={{...p.state,code:'none'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't3')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't2')})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'multi'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
+it('filters none, multi-label human lines and confusion cells against selected prediction repeats',()=>{
+ const p=props(),key=p.data.combos[0].combo_key;humanLane(p.data.lanes).t3=[];
+ const view=render(<LineView {...p} state={{...p.state,codes:{human:'none'}}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't3')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't2')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,codes:{human:'affirm'}}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
+ // t7: human {affirm, cr}; repeats {cr} and {affirm, cr}. Each lane filter only needs that lane to include its code.
+ view.rerender(<LineView {...p} state={{...p.state,codes:{human:'affirm',[key]:'cr'}}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();
+ view.rerender(<LineView {...p} state={{...p.state,codes:{human:'cr',[key]:'affirm'}}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();
+ view.rerender(<LineView {...p} state={{...p.state,codes:{human:'gi',[key]:'cr'}}}/>);expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,codes:{human:'sr',[key]:'cr'},only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
 it('shows no human reference in the ordinary session view',()=>{
  const p=props();p.data.has_human=false;render(<LineView {...p}/>);expect(screen.getByText('no human reference')).toBeTruthy();expect(p.api.compareTurn).not.toHaveBeenCalled();
@@ -237,10 +241,10 @@ it('shows differing-lines chip count for the selected scope',()=>{
  expect(view.container.querySelector('.line-differing')?.textContent).toBe(`${n} differing ${n===1?'line':'lines'}`);
  view.rerender(<LineView {...p} state={{...p.state,only:'disagree'}}/>);expect(view.container.querySelector('.line-differing')?.textContent).toBe(`${n} differing ${n===1?'line':'lines'}`);
 });
-it('filters by session, human code and prediction code through the URL',()=>{
+it('filters by session and human code through the URL',()=>{
  const p=props();render(<LineView {...p}/>);
  fireEvent.change(screen.getByLabelText('Session'),{target:{value:'uploaded-real-id'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({session:'uploaded-real-id',turn:undefined}));
- fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'sr'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({code:'sr'}));
+ fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'sr'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({codes:{human:'sr'}}));
 });
 it('wraps long unbroken transcript text in a wrapping cell',()=>{
  const p=props();p.data.turns[3].text='x'.repeat(500);const view=render(<LineView {...p}/>);
@@ -303,9 +307,9 @@ it.each([true,false])('All shows unavailable sessions alongside available data (
 it('All applies code, prediction and disagreement filters across every session',()=>{
  const p=allProps();const key=p.data.combos[0].combo_key,lane=p.second.lanes[key] as {turns:Record<string,string[][]>};
  lane.turns.t11=[['gi'],['gi']];// session 2 predicts gi on its gi line, so only session 1 has a gi/none mismatch
- const view=render(<LineView {...p} data={allData(p)} state={{...p.state,code:'gi',metric:'none',rowLane:'human',columnLane:key}}/>);
+ const view=render(<LineView {...p} data={allData(p)} state={{...p.state,codes:{human:'gi',[key]:'none'}}}/>);
  expect(view.container.querySelectorAll('[data-turn]')).toHaveLength(1);expect(screen.getByRole('heading',{name:'syn-01'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'uploaded-real-id'})).toBeNull();
- view.rerender(<LineView {...p} data={allData(p)} state={{...p.state,code:'sr',metric:'cr',rowLane:'human',columnLane:key}}/>);
+ view.rerender(<LineView {...p} data={allData(p)} state={{...p.state,codes:{human:'sr',[key]:'cr'}}}/>);
  expect(screen.getAllByRole('button',{name:transcript(p.data, 't5')})).toHaveLength(2);expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
 it('All popup link carries session and turn in the URL',()=>{
@@ -314,7 +318,7 @@ it('All popup link carries session and turn in the URL',()=>{
  expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({session:'uploaded-real-id',turn:'t5',tab:'lines'}));
 });
 it('a confusion-cell jump lands on All and loads every session at once',async()=>{
- const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',code:'sr',metric:'cr',rowLane:'human',columnLane:p.data.combos[0].combo_key}} navigate={p.navigate}/>);
+ const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',session:'all',codes:{human:'sr',[p.data.combos[0].combo_key]:'cr'}}} navigate={p.navigate}/>);
  await screen.findAllByRole('table');expect(p.api.compareAllLines).toHaveBeenCalledWith([...p.state.runs].sort(),expect.any(AbortSignal));expect(p.api.compareLines).not.toHaveBeenCalled();
 });
 
@@ -369,7 +373,7 @@ it('tints labeled disagreements without adding text or tinting missing outputs a
  const lane=p.data.lanes[key] as ModelLane;
  delete lane.turns.t7;
  p.data.disagreement.t4=true;
- const view=render(<LineView {...p}/>);
+ const view=render(<LineView {...p} state={{...p.state,runs:[key]}}/>);
  const row=(id:string)=>view.container.querySelector(`[data-turn="${id}"]`)!;
  expect(row('t5').classList.contains('ui-row-danger')).toBe(true);
  for (const id of ['t3','t4','t7']) expect(row(id).classList.contains('ui-row-danger')).toBe(false);
@@ -410,7 +414,7 @@ it('filters a bookmarked model pair without human labels and keeps the axes when
   lane.missing = null;
   lane.turns = { t5: [[code]] };
  }
- const state = { ...p.state, rowLane, columnLane, code: 'affirm', metric: 'sr' };
+ const state = { ...p.state, codes: { [rowLane]: 'affirm', [columnLane]: 'sr' } };
  const view = render(<LineView {...p} state={state} />);
  expect(view.container.querySelector('[data-turn="t5"]')).toBeTruthy();
  expect(view.container.querySelectorAll('[data-turn]')).toHaveLength(1);
@@ -420,6 +424,17 @@ it('filters a bookmarked model pair without human labels and keeps the axes when
  await waitFor(() => expect(p.api.compareTurn).toHaveBeenCalledWith(state.runs, state.session, 't5', expect.any(AbortSignal), true));
 });
 
+
+it('shows a code filter for the human lane and each selected run, and keeps the differing count', () => {
+ const p = props();
+ render(<LineView {...p} state={{ ...p.state, codes: { [p.state.runs[0]]: 'sr', [p.state.runs[1]]: 'cr' } }} />);
+ expect(screen.getByLabelText('Human code')).toBeTruthy();
+ expect(screen.getByLabelText('A code')).toBeTruthy();
+ expect(screen.getByLabelText('B code')).toBeTruthy();
+ expect(screen.getByLabelText('Only disagreements')).toBeTruthy();
+ expect(screen.getByText(/differing lines?/)).toBeTruthy();
+ expect(screen.queryByLabelText(/^Rows/)).toBeNull();
+});
 
 it('puts plain human and run codes with reasons in separate boxes',async()=>{
  const p=props(); render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
