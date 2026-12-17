@@ -88,7 +88,7 @@ jobs:
             await verify({github, context, sha: process.env.RELEASE_SHA, workflow: 'prod-ci.yml'});
       - name: Config guard (source tree)
         run: bash scripts/ci/check_config.sh
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Validate staging LLM configuration before cloud side effects
         id: llm
         env:
@@ -108,7 +108,7 @@ jobs:
           firebase-api-key: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_API_KEY }}
           firebase-auth-domain: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_AUTH_DOMAIN }}
           firebase-app-id: ${{ vars.STAGING_ISOLATED_VITE_FIREBASE_APP_ID }}
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGION }}-docker.pkg.dev
           username: oauth2accesstoken
