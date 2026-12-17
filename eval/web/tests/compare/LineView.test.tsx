@@ -212,8 +212,8 @@ it('defaults to the most matched real uploaded session',async()=>{
 it('filters none and multi against explicit Human labels and selected prediction repeats',()=>{
  const p=props();humanLane(p.data.lanes).t3=[];
  const view=render(<LineView {...p} state={{...p.state,code:'none'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't3')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't2')})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'multi',metric:'multi',combo:p.data.combos[0].combo_key}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',combo:p.data.combos[0].combo_key,only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,code:'multi'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
 it('shows no human reference in the ordinary session view',()=>{
  const p=props();p.data.has_human=false;render(<LineView {...p}/>);expect(screen.getByText('no human reference')).toBeTruthy();expect(p.api.compareTurn).not.toHaveBeenCalled();
@@ -231,21 +231,6 @@ it('keeps cancelled, failed and empty turn lanes out of agreement ',()=>{
  p.data.excluded=[{session_id:p.data.session_id,combo_key:'c0',reason:'cancelled'},{session_id:p.data.session_id,combo_key:'c1',reason:'failed',failed_code:'provider error'}];
  const view=render(<LineView {...p}/>),row=view.container.querySelector('[data-turn="t3"]') as HTMLElement;
  expect(within(row).getAllByText('—')).toHaveLength(4);
-});
-it('filters disagreement for the selected combo',()=>{
- const p=props(),a=p.data.combos[0].combo_key,b=p.data.combos[1].combo_key;
- p.data.lanes[b]={missing:null,n:1,repeats:1,repeat_indices:[0],reasons:{},supports_reasons:true,turns:{t5:[['sr']]}};
- const view=render(<LineView {...p} state={{...p.state,combo:b,only:'disagree'}}/>);expect(screen.queryByRole('button',{name:transcript(p.data, 't5')})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,combo:a,only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();
- view.rerender(<LineView {...p} state={{...p.state,combo:b}}/>);const row=view.container.querySelector('[data-turn="t5"]') as HTMLElement;expect(within(row).queryByLabelText('Disagreement')).toBeNull();
-});
-it('shows the active combo filter as a removable chip that clears it',()=>{
- const p=props(),key=p.data.combos[0].combo_key;
- const view=render(<LineView {...p} state={{...p.state,combo:key,code:'sr',metric:'cr'}}/>);
- expect(view.container.querySelector('.line-combo-filter')?.textContent).toContain(`Combo ${p.legend[0].letter}`);
- fireEvent.click(screen.getByRole('button',{name:'Clear combo filter'}));
- expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({combo:undefined,code:'sr',metric:'cr'}));
- view.rerender(<LineView {...p}/>);expect(view.container.querySelector('.line-combo-filter')).toBeNull();
 });
 it('shows differing-lines chip count for the selected scope',()=>{
  const p=props();const view=render(<LineView {...p}/>);const n=p.data.turns.filter(t=>p.data.disagreement[t.id]).length;
@@ -273,13 +258,6 @@ it('sends the shared four-combo default selection to the line endpoint',async()=
  await screen.findByLabelText('Session');
  expect(p.api.compareLines).toHaveBeenCalledWith(['c0','c1','c2','c3'],linesFixture.session_id,expect.any(AbortSignal));
 });
-it('keeps the shared selection when navigating to a particular combo',async()=>{
- const p=fourCombos();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',session:linesFixture.session_id,combo:'c3'}} navigate={p.navigate}/>);
- await screen.findByLabelText('Session');
- expect(p.api.compareLines).toHaveBeenCalledWith(['c0','c1','c2','c3'],linesFixture.session_id,expect.any(AbortSignal));
-});
-
-
 it('lists sessions by dataset session name, falling back to the id, while option values stay ids',()=>{
  const p=props();render(<LineView {...p}/>);
  const options=Array.from((screen.getByLabelText('Session') as HTMLSelectElement).options);
@@ -325,9 +303,9 @@ it.each([true,false])('All shows unavailable sessions alongside available data (
 it('All applies code, prediction and disagreement filters across every session',()=>{
  const p=allProps();const key=p.data.combos[0].combo_key,lane=p.second.lanes[key] as {turns:Record<string,string[][]>};
  lane.turns.t11=[['gi'],['gi']];// session 2 predicts gi on its gi line, so only session 1 has a gi/none mismatch
- const view=render(<LineView {...p} data={allData(p)} state={{...p.state,code:'gi',metric:'none',combo:key,only:'disagree'}}/>);
+ const view=render(<LineView {...p} data={allData(p)} state={{...p.state,code:'gi',metric:'none',rowLane:'human',columnLane:key}}/>);
  expect(view.container.querySelectorAll('[data-turn]')).toHaveLength(1);expect(screen.getByRole('heading',{name:'syn-01'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'uploaded-real-id'})).toBeNull();
- view.rerender(<LineView {...p} data={allData(p)} state={{...p.state,code:'sr',metric:'cr',combo:key,only:'disagree'}}/>);
+ view.rerender(<LineView {...p} data={allData(p)} state={{...p.state,code:'sr',metric:'cr',rowLane:'human',columnLane:key}}/>);
  expect(screen.getAllByRole('button',{name:transcript(p.data, 't5')})).toHaveLength(2);expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
 it('All popup link carries session and turn in the URL',()=>{
@@ -336,7 +314,7 @@ it('All popup link carries session and turn in the URL',()=>{
  expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({session:'uploaded-real-id',turn:'t5',tab:'lines'}));
 });
 it('a confusion-cell jump lands on All and loads every session at once',async()=>{
- const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',code:'sr',metric:'cr',combo:p.data.combos[0].combo_key}} navigate={p.navigate}/>);
+ const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines',code:'sr',metric:'cr',rowLane:'human',columnLane:p.data.combos[0].combo_key}} navigate={p.navigate}/>);
  await screen.findAllByRole('table');expect(p.api.compareAllLines).toHaveBeenCalledWith([...p.state.runs].sort(),expect.any(AbortSignal));expect(p.api.compareLines).not.toHaveBeenCalled();
 });
 
@@ -385,12 +363,25 @@ it('keeps the agreement panel open while navigating from its rows to a session o
  expect(api.compareLineTable).toHaveBeenCalledExactlyOnceWith([...p.state.runs].sort(), expect.any(AbortSignal));
 });
 
+it('tints labeled disagreements without adding text or tinting missing outputs and labels', () => {
+ const p=props();
+ const [key]=p.state.runs;
+ const lane=p.data.lanes[key] as ModelLane;
+ delete lane.turns.t7;
+ p.data.disagreement.t4=true;
+ const view=render(<LineView {...p}/>);
+ const row=(id:string)=>view.container.querySelector(`[data-turn="${id}"]`)!;
+ expect(row('t5').classList.contains('ui-row-danger')).toBe(true);
+ for (const id of ['t3','t4','t7']) expect(row(id).classList.contains('ui-row-danger')).toBe(false);
+ expect(screen.queryByText('Disagrees')).toBeNull();
+});
+
 it('gives the transcript row a focusable dialog control and shows the saved context within the coded span', async () => {
  const p = props();
  const turn = (id: string, is_clinician: boolean) => ({ id, is_clinician, speaker: 'saved speaker', text: `Saved ${id}.` });
  const popup = await p.api.compareTurn();
  popup.context = [turn('p1', true), turn('p1b', true), turn('c1', false), turn('p2', true), turn('c2', false), turn('c2b', false), turn('t5', true), turn('reply', false), turn('p3', true), turn('c3', false), turn('p4', true), turn('c4', false)];
- p.data.turns = popup.context;
+ p.data.turns = [...popup.context.slice(0, 7), turn('local-only', true), ...popup.context.slice(7)];
  const view = render(<LineView {...p} />);
  expect(screen.queryByRole('columnheader', { name: /^(Turn|Speaker)$/ })).toBeNull();
  expect(screen.queryByRole('button', { name: 'Show global ratings' })).toBeNull();
@@ -447,6 +438,7 @@ it('shows popup source conflicts and aborts in-flight popup requests on unmount'
  p.api.compareTurn.mockRejectedValueOnce(new ApiError('changed',409,'conflict')).mockImplementationOnce(()=>new Promise(()=>{}));
  const view=render(<LineView {...p} state={{...p.state,turn:'t5'}}/>);
  expect(await screen.findByText('The saved inputs changed since this run.')).toBeTruthy();
+ expect(screen.queryByRole('list',{name:'Conversation context'})).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
  await waitFor(() => expect(p.api.compareTurn).toHaveBeenCalledTimes(2));
  const signal=p.api.compareTurn.mock.calls[1][3] as AbortSignal;

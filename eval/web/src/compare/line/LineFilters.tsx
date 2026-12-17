@@ -17,7 +17,6 @@ export function LineFilters({ state, sessionId, sessions, labels, codes, differi
     <label>{pair ? `Columns (${laneLabel(state.columnLane!)})` : 'Prediction code'}<Select value={state.metric ?? ''} onChange={event => change({ metric: event.target.value || undefined })}><option value="">All predictions</option>{codes.map(code => <option key={code.id} value={code.id}>{code.id.toUpperCase()} · {code.label}</option>)}</Select></label>
     {!pair && <label><Checkbox checked={state.only === 'disagree'} onCheckedChange={checked => change({ only: checked === true ? 'disagree' : undefined })} />Only disagreements</label>}
     {reasons && <label><Checkbox role="switch" checked={reasons.shown} onCheckedChange={checked => reasons.setShown(checked === true)} />Show reasons</label>}
-    {state.combo && <span className="line-combo-filter">Combo {laneLabel(state.combo)}<Button type="button" variant="ghost" size="icon-sm" aria-label="Clear combo filter" onClick={() => change({ combo: undefined })}>×</Button></span>}
     {pair && <Button type="button" variant="outline" size="sm" onClick={() => change({ rowLane: undefined, columnLane: undefined, code: undefined, metric: undefined })}>Clear confusion filter</Button>}
     {!pair && <span className="line-differing"><StatusChip tone={differing > 0 ? 'flagged' : 'muted'}>{differing} differing {differing === 1 ? 'line' : 'lines'}</StatusChip></span>}
    </>}

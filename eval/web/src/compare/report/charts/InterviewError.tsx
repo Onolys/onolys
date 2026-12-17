@@ -22,7 +22,7 @@ function InterviewError({ rows, combos, labels }: ChartProps) {
       {combos.map(({ combo, letter }) => <TableHead key={combo.combo_key} scope="col">{letter}</TableHead>)}
     </TableRow></TableHeader>
     <TableBody>{[...sessions].map(([session, runs]) => <TableRow key={session}>
-      <TableHead scope="row"><EvalLink state={{ ...state, tab: 'lines', session, turn: undefined, combo: undefined, code: undefined, metric: undefined, only: undefined, rowLane: undefined, columnLane: undefined }}>{sessionLabel(labels, session)}</EvalLink></TableHead>
+      <TableHead scope="row"><EvalLink state={{ ...state, tab: 'lines', session, turn: undefined, code: undefined, metric: undefined, only: undefined, rowLane: undefined, columnLane: undefined }}>{sessionLabel(labels, session)}</EvalLink></TableHead>
       {combos.map(({ combo, letter }) => {
         const row = runs.get(combo.combo_key);
         const available = row && !row.na && row.value !== null && !failed.has(combo.combo_key);

@@ -412,6 +412,56 @@
     ]
    }
   },
+  "context": [
+   {
+    "end_ms": 9000,
+    "id": "t1",
+    "is_clinician": true,
+    "speaker": "A",
+    "start_ms": 0,
+    "text": "What has helped? You have worked hard."
+   },
+   {
+    "end_ms": 19000,
+    "id": "t2",
+    "is_clinician": false,
+    "speaker": "B",
+    "start_ms": 10000,
+    "text": "Synthetic client turn 2."
+   },
+   {
+    "end_ms": 29000,
+    "id": "t3",
+    "is_clinician": true,
+    "speaker": "A",
+    "start_ms": 20000,
+    "text": "Synthetic clinician turn 3."
+   },
+   {
+    "end_ms": 39000,
+    "id": "t4",
+    "is_clinician": false,
+    "speaker": "B",
+    "start_ms": 30000,
+    "text": "Synthetic client turn 4."
+   },
+   {
+    "end_ms": 49000,
+    "id": "t5",
+    "is_clinician": true,
+    "speaker": "A",
+    "start_ms": 40000,
+    "text": "Synthetic clinician turn 5."
+   },
+   {
+    "end_ms": 59000,
+    "id": "t6",
+    "is_clinician": false,
+    "speaker": "B",
+    "start_ms": 50000,
+    "text": "Synthetic client turn 6."
+   }
+  ],
   "coverage": {
    "cancelled_at": null,
    "eval_status": "done",

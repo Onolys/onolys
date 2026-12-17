@@ -8,7 +8,7 @@ import { ComparisonHeader } from '@/compare/ComparisonHeader';
 import { reportFixture } from 'tests/helpers/testReports';
 afterEach(cleanup);
 const base = reportFixture('overview').meta;
-const show = (data: ReportMeta, extra: Record<string, unknown> = {}) => render(<ComparisonHeader api={createEvalApi('', vi.fn())} data={data} runId="r1" task="coding" {...extra}/>);
+const show = (data: ReportMeta, extra: Record<string, unknown> = {}) => render(<ComparisonHeader api={createEvalApi('', vi.fn())} data={data} runId="r1" task="coding" backRun="r1" {...extra}/>);
 it('titles the page exactly "Compare - <name>" with a Back to run link and no jumbled text', () => {
  show(base);
  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare - Synthetic lines');
@@ -22,12 +22,12 @@ it('falls back to the run id when the run has no name', () => {
  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Compare - r1');
 });
 it('shows a plain task line and follows the original History or Run entry point', () => {
- const { container } = show(base, { origin: 'history' });
+ const { container } = show(base, { backRun: undefined });
  expect(screen.getByText('Task: MITI coding')).toBeTruthy();
  expect(screen.getByRole('link', { name: 'Back to history' }).getAttribute('href')).toBe('/?view=history');
  expect(container.querySelector('.ui-stat')).toBeNull();
  cleanup();
- show(base, { origin: 'run', originRun: 'original' });
+ show(base, { backRun: 'original' });
  expect(screen.getByRole('link', { name: 'Back to run' }).getAttribute('href')).toBe('/?run=original');
 });
 it('keeps the partial badge with the saved counts', () => {

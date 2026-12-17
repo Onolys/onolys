@@ -46,9 +46,8 @@ def test_turn_context_never_includes_text_outside_the_shared_coded_span(turn_id,
         keys=["a", "b"], common={},
     )
 
-    payload = turn_popup(view, "shared", turn_id, include_context=True)
+    payload = turn_popup(view, "shared", turn_id)
 
     assert [turn["id"] for turn in payload["context"]] == [f"t{i}" for i in expected]
     assert [turn["text"] for turn in payload["context"]] == [f"Saved line {i}." for i in expected]
     source.transcript.assert_called_once_with("saved")
-    assert "context" not in turn_popup(view, "shared", turn_id)

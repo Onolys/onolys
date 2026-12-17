@@ -10,8 +10,8 @@ import { isDetection, type Task } from '../tasks';
 import './comparisonHeader.css';
 
 /** Show the saved task and engine revisions alongside comparison actions. */
-export function ComparisonHeader({ api, data, run, runId, task, origin, originRun }: {
- api: Pick<EvalApi, 'engineChangelog'>; data: ReportMeta; run?: RunDetail; runId?: string; task: Task; origin?: 'history' | 'run'; originRun?: string;
+export function ComparisonHeader({ api, data, run, runId, task, backRun }: {
+ api: Pick<EvalApi, 'engineChangelog'>; data: ReportMeta; run?: RunDetail; runId?: string; task: Task; backRun?: string;
 }) {
  const [config, setConfig] = useState<RunDetail | null>(null);
  const trigger = useRef<HTMLElement | null>(null);
@@ -22,7 +22,6 @@ export function ComparisonHeader({ api, data, run, runId, task, origin, originRu
  const upto = Math.max(...versions);
  const versionsDiffer = after < upto;
  const cov = data.coverage;
- const backRun = origin === 'history' ? undefined : originRun ?? runId;
  return <header className="compare-header">
   <div className="compare-title">
    <div className="compare-title-row"><EvalLink state={backRun ? { view: 'run', run: backRun } : { view: 'history' }} className="compare-back"><span aria-hidden="true">←</span> {backRun ? 'Back to run' : 'Back to history'}</EvalLink>

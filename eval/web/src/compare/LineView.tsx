@@ -64,9 +64,15 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
   };
   const laneDisagrees=(key:string,turnId:string)=>{
    const item=lane(key);
-   return human[turnId]!==undefined&&item&&!item.missing&&item.turns[turnId]?.some(row=>!same(row,human[turnId]));
+   return !item?.missing&&item?.turns[turnId]?.some(row=>{
+    const scored=modelCodes?row.filter(code=>Object.hasOwn(d.gold.counts,code)):row;
+    return !same(scored,human[turnId]);
+   });
   };
-  const isDisagreement=(turnId:string)=>state.combo?Boolean(laneDisagrees(state.combo,turnId)):Boolean(d.disagreement[turnId]);
+  const isDisagreement=(turn:CompareLines['turns'][number])=>{
+   if(!turn.is_clinician||human[turn.id]===undefined)return false;
+   return Boolean(d.disagreement[turn.id]&&selected.some(key=>laneDisagrees(key,turn.id)));
+  };
   const axisMatches=(key:string,code:string|undefined,turnId:string)=>{
    const item=lane(key);
    const rows=key===HUMAN?[human[turnId]]:item?.missing?undefined:item?.turns[turnId];
@@ -78,14 +84,13 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
     if(state.rowLane===state.columnLane&&state.code&&state.metric&&state.code!==state.metric)return false;
     return axisMatches(state.rowLane,state.code,turn.id)&&axisMatches(state.columnLane,state.metric,turn.id);
    }
-   if(state.only==='disagree'&&!isDisagreement(turn.id))return false;
-   if(state.code===LINE_MULTI&&state.metric===LINE_MULTI)return human[turn.id]!==undefined&&([human[turn.id],...(state.combo?lane(state.combo)?.turns[turn.id]??[]:[])].some(row=>category(row)===LINE_MULTI));
+   if(state.only==='disagree'&&!isDisagreement(turn))return false;
    if(state.code&&(human[turn.id]===undefined||category(human[turn.id])!==state.code))return false;
-   if(state.metric){const lanes=state.combo?[state.combo]:selected;if(!lanes.some(key=>lane(key)?.turns[turn.id]?.some(row=>category(row)===state.metric)))return false;}
+   if(state.metric&&!selected.some(key=>lane(key)?.turns[turn.id]?.some(row=>category(row)===state.metric)))return false;
    return true;
   });
   const unusable=!modelCodes&&(!d.has_human||d.missing==='human'||d.missing==='both'||d.gold.utterance_codes===null);
-  return {human,lane,turns,unusable,differing:unusable?0:d.turns.filter(turn=>isDisagreement(turn.id)).length};
+  return {human,lane,turns,unusable,isDisagreement,differing:unusable?0:d.turns.filter(isDisagreement).length};
  };
  const derived=sessions.map(derive);
  const canToggleReasons=derived.some(item=>selected.some(key=>item.lane(key)?.supports_reasons));
@@ -99,7 +104,7 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
  const section=(d:CompareLines,item:ReturnType<typeof derive>)=><Fragment key={d.session_id}>
   {all&&<h3>{sessionLabel(labels,d.session_id)}</h3>}
   {item.unusable?<UnavailableHuman data={d}/>:<>
-   <LaneTable turns={item.turns} selected={selected} human={item.human} qualityLabel={d.gold.quality_label} lane={item.lane} showReasons={!canToggleReasons||showReasons} letter={letter} index={index} inspect={inspect(d.session_id)} setTrigger={(id,node)=>{triggers.current[id]=node;}}/>
+   <LaneTable turns={item.turns} isDisagreement={item.isDisagreement} selected={selected} human={item.human} qualityLabel={d.gold.quality_label} lane={item.lane} showReasons={!canToggleReasons||showReasons} letter={letter} index={index} inspect={inspect(d.session_id)} setTrigger={(id,node)=>{triggers.current[id]=node;}}/>
    {d.dataset_notes.map((note,i)=><p key={i} className={`line-verbatim ${NOTE}`}>{note}</p>)}
    </>}
  </Fragment>;

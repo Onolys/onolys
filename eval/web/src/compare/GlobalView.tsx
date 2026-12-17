@@ -86,23 +86,21 @@ function TipDetails({ tip }: { tip: GlobalTip }) {
  </article>;
 }
 
-/** Show a combo's saved reasons for all four globals alongside evidence and per-repeat tips. */
-function RunDetails({ repeats, combo }: {
- repeats: GlobalRepeat[];
- combo: string;
-}) {
- const reasons = repeats.flatMap(repeat => GLOBAL_RATING_IDS.flatMap(global => {
-  const reason = repeat.reasons[global];
-  return reason && (reason.reason || reason.withheld || reason.evidence.length) ? [{ repeat: repeat.repeat, global, reason }] : [];
- }));
- const withTips = repeats.filter(repeat => repeat.tips.length);
- return <section className="space-y-4 rounded-lg border border-border p-4">
-  <h3 className="font-semibold">{combo}</h3>
-  {!repeats.length && <p className={NOTE}>n/a · No saved output</p>}
-  {repeats.map(repeat => repeat.na && <p key={repeat.repeat} className={NOTE}>
-   {repeats.length > 1 && `Repeat ${repeat.repeat + 1} · `}n/a · {repeat.na.reason}
-  </p>)}
-  {reasons.length > 0 && <Disclosure label={`Reasons for ${combo}`}><section aria-label={`Reasons for ${combo}`} className="space-y-3">
+/** Keep each run's reasoning collapsed and group its saved entries by session. */
+function RunReasons({ run, sessions, labels }: { run: ScoreRun; sessions: GlobalSession[]; labels?: SessionLabels }) {
+ const groups = sessions.flatMap(session => {
+  const repeats = orderedRepeats(session, run.key);
+  const reasons = repeats.flatMap(repeat => GLOBAL_RATING_IDS.flatMap(global => {
+   const reason = repeat.reasons[global];
+   return reason && (reason.reason || reason.withheld || reason.evidence.length) ? [{ repeat: repeat.repeat, global, reason }] : [];
+  }));
+  return reasons.length ? [{ session, repeats, reasons }] : [];
+ });
+ const label = `Reasons for ${run.label}`;
+ return <Disclosure label={label}><section aria-label={label} className="space-y-3">
+  {groups.length === 0 && <p className={NOTE}>No saved reasons.</p>}
+  {groups.map(({ session, repeats, reasons }) => <div key={session.session_id} className="space-y-3">
+   {labels && <h4 className="font-medium">{sessionLabel(labels, session.session_id)}</h4>}
    {reasons.map(({ repeat, global, reason }) => <article key={`${repeat}:${global}`}>
     <h5 className="font-medium">{itemLabel(global)}</h5>
     {repeats.length > 1 && <p className={NOTE}>Repeat {repeat + 1}</p>}
@@ -111,7 +109,24 @@ function RunDetails({ repeats, combo }: {
     {reason.evidence.map(({ turn_id, quote }, index) =>
      <blockquote key={`${turn_id}:${index}`} title={turn_id} className="whitespace-pre-wrap border-s border-border ps-3">{quote}</blockquote>)}
    </article>)}
-  </section></Disclosure>}
+  </div>)}
+ </section></Disclosure>;
+}
+
+/** Show a run's output status and saved coaching tips. */
+function RunDetails({ repeats, combo, children }: {
+ repeats: GlobalRepeat[];
+ combo: string;
+ children?: ReactNode;
+}) {
+ const withTips = repeats.filter(repeat => repeat.tips.length);
+ return <section className="space-y-4 rounded-lg border border-border p-4">
+  <h3 className="font-semibold">{combo}</h3>
+  {!repeats.length && <p className={NOTE}>n/a · No saved output</p>}
+  {repeats.map(repeat => repeat.na && <p key={repeat.repeat} className={NOTE}>
+   {repeats.length > 1 && `Repeat ${repeat.repeat + 1} · `}n/a · {repeat.na.reason}
+  </p>)}
+  {children}
   {withTips.length > 0 && <section aria-label={`Tips for ${combo}`} className="space-y-3">
    <h4 className="font-medium">Tips</h4>
    {withTips.map(repeat => <div key={repeat.repeat} className="space-y-3 whitespace-pre-wrap">
@@ -152,9 +167,12 @@ export function GlobalView({ data, meta, state, navigate, legend, fallback }: {
   {!data ? fallback : sessions.length === 0 ? <p>No sessions available</p> : <>
    {all ? <GlobalScoreMatrix sessions={sessions} runs={runs} labels={labels} /> :
     <SessionScoreTable sessions={sessions} runs={runs} />}
+   {all && runs.map(run => <RunReasons key={run.key} run={run} sessions={sessions} labels={labels} />)}
    {sessions.map(session => {
-    const details = <div className="space-y-3">{runs.map(({ key, label }) => <RunDetails key={key}
-     combo={label} repeats={orderedRepeats(session, key)} />)}</div>;
+    const details = <div className="space-y-3">{runs.map(run => <RunDetails key={run.key}
+     combo={run.label} repeats={orderedRepeats(session, run.key)}>
+     {!all && <RunReasons run={run} sessions={[session]} />}
+    </RunDetails>)}</div>;
     return all ? <Disclosure key={session.session_id}
      label={`Show details for ${sessionLabel(labels, session.session_id)}`}>{details}</Disclosure> :
      <div key={session.session_id}>{details}</div>;

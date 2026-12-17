@@ -39,7 +39,7 @@ function ConfusionGrid({ rows, combos }: ChartProps) {
           const value = matrix[code][metric] ?? 0;
           const exact = value > 0 && code === metric && code !== LINE_MULTI;
           const next: CompareUrlState = { ...state, tab: 'lines', session: ALL_SESSIONS,
-            rowLane, columnLane, code, metric, combo: undefined, turn: undefined, only: undefined };
+            rowLane, columnLane, code, metric, turn: undefined, only: undefined };
           return <TableCell key={metric} label={metric} className={exact ? 'chart-confusion-match' : undefined}>
             {value > 0 ? <Button type="button" variant="ghost" size="xs" className="chart-confusion-value"
               aria-label={`Rows ${names.get(rowLane)} ${code}, columns ${names.get(columnLane)} ${metric}, ${round2(value)}`}

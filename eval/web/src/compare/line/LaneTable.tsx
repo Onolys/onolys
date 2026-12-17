@@ -9,9 +9,10 @@ export function HumanQualityLabel({ value }: { value: string | null }) {
 }
 
 /** Show the transcript and its codes with a keyboard-accessible control in each transcript row. */
-export function LaneTable({ turns, selected, human, qualityLabel, lane, showReasons, letter, index, inspect, setTrigger }: {
+export function LaneTable({ turns, selected, human, qualityLabel, lane, showReasons, letter, index, isDisagreement, inspect, setTrigger }: {
  turns: TranscriptTurn[]; selected: string[]; index: (key: string) => number; human: Record<string, string[]>; lane: (key: string) => ModelLane | undefined; showReasons: boolean;
  qualityLabel: string | null;
+ isDisagreement?: (turn: TranscriptTurn) => boolean;
  letter: (key: string) => string;
  inspect: (turnId: string, trigger: HTMLElement) => void; setTrigger: (turnId: string, node: HTMLButtonElement | null) => void;
 }) {
@@ -24,7 +25,7 @@ export function LaneTable({ turns, selected, human, qualityLabel, lane, showReas
    <TableHeader><TableRow><TableHead scope="col">Transcript</TableHead><TableHead scope="col">Human <HumanQualityLabel value={qualityLabel} /></TableHead>{selected.map((key, position) => (
     <TableHead scope="col" key={key} className={position > 0 ? 'line-lane-low' : undefined}><ComboTag index={index(key)} letter={letter(key)} /></TableHead>
    ))}</TableRow></TableHeader>
-   <TableBody>{turns.map(turn => <TableRow key={turn.id} data-turn={turn.id}>
+   <TableBody>{turns.map(turn => <TableRow key={turn.id} data-turn={turn.id} className={isDisagreement?.(turn) ? 'ui-row-danger bg-score-low-bg' : undefined}>
     <TableCell data-label="Transcript" data-transcript>
      <button type="button" className="line-verbatim line-transcript-trigger" ref={node => setTrigger(turn.id, node)} aria-haspopup="dialog" aria-label={turn.text.trim() ? undefined : 'Line details'} onClick={event => inspect(turn.id, event.currentTarget)}>{turn.text}</button>
     </TableCell>

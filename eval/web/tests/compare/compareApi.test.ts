@@ -12,7 +12,7 @@ it('loads the drill-down projections with the selected runs and endpoint-specifi
  for (const [call,payload,path,filters] of [
   [() => api.compareReasoning(runs,{code:'question',combo:'r1',cursor:'next'},signal),reasoning,'reasoning',{code:'question',combo:'r1',cursor:'next'}],
   [() => api.compareLines(runs,'s/1',signal),lines,'lines',{session:'s/1'}],
-  [() => api.compareTurn(runs,'s/1','t/1',signal),turn,'turn',{session:'s/1',turn_id:'t/1',include_context:'true'}],
+  [() => api.compareTurn(runs,'s/1','t/1',signal),turn,'turn',{session:'s/1',turn_id:'t/1'}],
  ] as const) {
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify(payload)));
   expect(await call()).toEqual(payload);
@@ -81,6 +81,8 @@ const malformedNested=[
  ['lines','invalid reason capability',()=>({...lines,lanes:{bad:{missing:null,n:1,repeats:1,repeat_indices:[0],turns:{},supports_reasons:1,reasons:{}}}})],
  ['lines','invalid inline reason',()=>({...lines,lanes:{bad:{missing:null,n:1,repeats:1,repeat_indices:[0],turns:{},supports_reasons:true,reasons:{t1:[[{code:'sr',quote:null,rationale:0,withheld:false}]]}}}})],
  ['lines','invalid human codes',()=>({...lines,gold:{...lines.gold,utterance_codes:[{turn_id:'t1',codes:[1],note:null}]}})],
+ ['turn','missing required context',()=>({...turn,context:undefined})],
+ ['turn','invalid context speaker role',()=>({...turn,context:[{...turn.context[0],is_clinician:null}]})],
  ['turn','invalid popup code array',()=>({...turn,combos:{bad:{missing:null,codes:{},rationales:[],agree:null}}})],
  ['turn','invalid agreement',()=>({...turn,combos:{bad:{missing:null,codes:[[]],rationales:[],agree:{k:null,r:1}}}})],
  ['reasoning','invalid snippet text',()=>({...reasoning,groups:[{code:'sr',snippets:[{session_id:'s',combo_key:'c',repeat:1,rationale:{},withheld:false}]}]})],

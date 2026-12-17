@@ -92,7 +92,7 @@ const projections:Record<'reasoning'|'lines'|'turn',Check>={
   gold:shape({counts:numericRecord,globals:numericRecord,quality_label:nullable(string),utterance_codes:nullable(array(note))}),
   lanes:lineLanes,disagreement:record(boolean),globals:shape({human:numericRecord,combos:record(array(numericRecord))}),
  }),
- turn:shape({session_id:string,turn_id:string,text:string,human:nullable(shape({codes:strings,note:nullable(string)})),missing:nullable(string),combos:record(popupLane)},{context:array(transcriptTurn)}),
+ turn:shape({session_id:string,turn_id:string,text:string,human:nullable(shape({codes:strings,note:nullable(string)})),missing:nullable(string),combos:record(popupLane),context:array(transcriptTurn)}),
 };
 const reportRow=shape({metric:string,combo:string,item:nullable(string),session:nullable(string),value:nullable(number),n:number,of:number,repeats:number,na,best:boolean,extra:object});
 const reportMeta=shape({
@@ -155,7 +155,7 @@ export function createCompareApi(client: Client<paths>) {
     },
     compareTurn: async (runs: string[], session: string, turn_id: string, signal?: AbortSignal, modelCodes = false) =>
       checked(await responseData(client.GET('/v1/compare/turn', {
-        params: { query: { ...runQuery(runs), session, turn_id, include_context: true, ...(modelCodes ? { model_codes: true } : {}) } }, signal,
+        params: { query: { ...runQuery(runs), session, turn_id, ...(modelCodes ? { model_codes: true } : {}) } }, signal,
       })), projection('turn')),
   };
 }

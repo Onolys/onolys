@@ -66,20 +66,20 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const possible=useQuery({...cohortOptions(api,candidateIds),enabled:candidateIds.length>runs.length});
  const data=cohortQuery.data?.overview;
  const reports=cohortQuery.data?.reports;
- const backRun=state.origin==='history'?undefined:state.originRun??runId;
+ const backRun=state.origin==='run'?state.originRun:undefined;
  // Supplemental run details do not block comparison.
  const runQuery=useQuery({queryKey:['compare-run',scope,runId],queryFn:({signal})=>api.run(runId!,signal),enabled:Boolean(runId),staleTime:Infinity});
  const run=runQuery.data;
  const detection=reports?.evaluation===DETECTION_EVALUATION;
  const home=detection?reports.tabs[0].id:'overview';
- const tabs=[...(reports?.tabs.filter(report=>report.id!=='deep-dive').map(report=>({id:report.id,label:report.title}))??[]),...(detection?[]:[{id:'lines',label:'Session view'},{id:'global',label:'Global view'}])];
+ const tabs=[...(reports?.tabs.map(report=>({id:report.id,label:report.title}))??[]),...(detection?[]:[{id:'lines',label:'Session view'},{id:'global',label:'Global view'}])];
  const requestedTab=state.tab??home;
  const tab=data&&!tabs.some(item=>item.id===requestedTab)?home:requestedTab;
  const sessions=data?.meta.header.line_sessions??[];
  const defaultSession=[...sessions].sort((a,b)=>(b.matched_lines??-1)-(a.matched_lines??-1))[0]?.session_id;
  const staleSession=Boolean(data&&state.session&&state.session!==ALL_SESSIONS&&!sessions.some(item=>item.session_id===state.session));
  // A confusion-cell jump has no session and shows all matching lines.
- const filtered=Boolean(state.code&&state.metric&&(state.combo||(state.rowLane&&state.columnLane)));
+ const filtered=Boolean(state.code&&state.metric&&state.rowLane&&state.columnLane);
  const pickedSession=staleSession?undefined:state.session;
  const session=pickedSession??(tab==='global'||filtered?ALL_SESSIONS:defaultSession);
  const activeState={...state,tab,...(staleSession?{session:undefined,turn:undefined}:{})};
@@ -111,10 +111,8 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const toggleRun=(key:string)=>{
   const next=candidateIds.filter(id=>id===key?!runs.includes(id):runs.includes(id));
   if(!next.length)return;
-  const clear=[state.combo,state.rowLane,state.columnLane].some(id=>id&&id!==HUMAN&&!next.includes(id));
-  const origin=state.origin??(backRun?'run':'history');
-  const originRun=origin==='run'?backRun:undefined;
-  navigate({...activeState,runs:next,candidates:candidateIds,origin,originRun,turn:undefined,...(tab==='lines'?{session}:{}),...(clear?{combo:undefined,rowLane:undefined,columnLane:undefined,code:undefined,metric:undefined,only:undefined}:{})});
+  const clear=[state.rowLane,state.columnLane].some(id=>id&&id!==HUMAN&&!next.includes(id));
+  navigate({...activeState,runs:next,candidates:candidateIds,turn:undefined,...(tab==='lines'?{session}:{}),...(clear?{rowLane:undefined,columnLane:undefined,code:undefined,metric:undefined,only:undefined}:{})});
  };
  const candidateMeta=possible.data?.overview.meta??data?.meta;
  const available=new Map(candidateMeta?.combos.map(combo=>[combo.combo_key,combo]));
@@ -138,7 +136,7 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const globalView=data&&tab==='global'&&<GlobalView {...props} meta={data.meta}
   data={entry as CompareGlobals|undefined} fallback={tabFailure??loadingTab}/>;
 
- return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} origin={state.origin} originRun={state.originRun} task={detection?DETECTION_TASK:CODING_TASK}/>}
+ return <section className="compare-app">{data&&<ComparisonHeader key={runsKey} api={api} data={data.meta} run={run?.run_id===runId?run:undefined} runId={runId} backRun={backRun} task={detection?DETECTION_TASK:CODING_TASK}/>}
  {runQuery.error&&<p role="alert">{errorMessage(runQuery.error)}</p>}
  {choices.length>0&&<ComboSelector choices={choices} selected={runs} onToggle={toggleRun}/>}
  {data?<>

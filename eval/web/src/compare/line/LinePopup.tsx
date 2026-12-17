@@ -12,14 +12,13 @@ export function LinePopup({ turnId, selected, letter, index, loaded, lane, retry
  retry: () => void; onClose: () => void; returnFocus: RefObject<HTMLElement | null>;
 }) {
  const turn = loaded?.data;
- const context = turn?.context ?? [];
  return <AppDialog open={Boolean(turnId)} onOpenChange={open => { if (!open) onClose(); }} title="Line details" returnFocus={returnFocus}>
   <div className="line-dialog">
-   {context.length > 0 ? <ol aria-label="Conversation context" className="line-context">
-    {context.map(item => <li key={item.id} className="line-verbatim" data-graded-line={item.id === turnId ? '' : undefined}>
+   {turn && <ol aria-label="Conversation context" className="line-context">
+    {turn.context.map(item => <li key={item.id} className="line-verbatim" data-graded-line={item.id === turnId ? '' : undefined}>
      <strong>{item.is_clinician ? 'P' : 'C'}:</strong> {item.text}
     </li>)}
-   </ol> : turn && <p className="line-verbatim">{turn.text}</p>}
+   </ol>}
    {!loaded && <p role="status">Loading line…</p>}
    {loaded?.error !== undefined && <ErrorNotice error={loaded.error} retry={retry} pending={Boolean(loaded.pending)} />}
    {turn && <>

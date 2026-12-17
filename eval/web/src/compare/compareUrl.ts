@@ -10,7 +10,6 @@ export interface CompareUrlState {
  originRun?: string;
  view: 'run' | 'compare' | 'history' | 'new';
  tab?: string;
- combo?: string;
  rowLane?: string;
  columnLane?: string;
  code?: string;
@@ -25,8 +24,8 @@ export function compareOverview(runs: string[], origin: 'history' | 'run'): Comp
  return { view: 'compare', tab: 'overview', runs, origin, ...(origin === 'run' ? { originRun: runs[0] } : {}) };
 }
 
-const drilldown = ['combo', 'rowLane', 'columnLane', 'code', 'metric', 'session', 'turn', 'only'] as const;
-const keys = ['run', 'runs', 'view', 'tab', 'candidates', 'origin', 'originRun', 'globals', ...drilldown] as const;
+const drilldown = ['rowLane', 'columnLane', 'code', 'metric', 'session', 'turn', 'only'] as const;
+const keys = ['run', 'runs', 'view', 'tab', 'candidates', 'origin', 'originRun', ...drilldown] as const;
 const /** Drop empty and repeated run IDs while retaining the first occurrence of each. */ uniqueRuns = (runs: string[]) => [...new Set(runs.filter(Boolean))];
 
 /** Read the active eval screen and drill-down filters, defaulting a comparison with no runs to the new-run screen. */

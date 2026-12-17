@@ -339,9 +339,8 @@ def globals_view(view: SavedView, session: str | None = None,
 
 
 @compare_router.get("/turn", response_model=CompareTurn)
-def turn_popup(v: CompareView, session: str, turn_id: str, model_codes: bool = False,
-               include_context: bool = False):
-    """Get one transcript turn with human codes and model coding evidence where available."""
+def turn_popup(v: CompareView, session: str, turn_id: str, model_codes: bool = False):
+    """Get one transcript turn, shared-span context and saved coding evidence."""
     with _source_errors():
         s, turns = _session(v, session)
     turn = next((t for t in turns if t.id == turn_id), None)
@@ -358,10 +357,8 @@ def turn_popup(v: CompareView, session: str, turn_id: str, model_codes: bool = F
                         model_codes=model_codes),
             "rationales": [_snippet(r, i) for r in loaded for i in r.parsed.instances
                            if i.turn_id == turn_id]}
-    context = {}
-    if include_context:
-        context["context"] = [item.to_dict() for item in line_context(turns, turn_id)]
-    return {**v.common, **context, "session_id": session, "turn_id": turn_id, "text": turn.text,
+    return {**v.common, "session_id": session, "turn_id": turn_id, "text": turn.text,
+            "context": [item.to_dict() for item in line_context(turns, turn_id)],
             "human": {"codes": list(human.codes), "note": human.note} if human else None,
             "combos": combos_out if model_codes or s.human.utterance_codes is not None else {},
             "missing": "human" if s.human.utterance_codes is None else None}

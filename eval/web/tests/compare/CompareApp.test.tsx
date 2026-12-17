@@ -16,7 +16,7 @@ const overview = () => reportFixture('overview');
 const runs = overview().meta.run_ids.sort();
 const state = (tab = 'overview', selected = runs) => ({ ...parseCompareUrl(`?view=compare&runs=r1&tab=${tab}`), runs: selected });
 const withMeta = (patch: (meta: ReportMeta) => void): Report => { const report = overview(); patch(report.meta); return report; };
-const discovered = {evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'deep-dive',title:'Deep dive'},{id:'more-analysis',title:'More analysis'}],codes:[]};
+const discovered = {evaluation:'miti',tabs:[{id:'overview',title:'Overview'},{id:'more-analysis',title:'More analysis'}],codes:[]};
 const api = () => ({...createEvalApi('',vi.fn()), compareReports:vi.fn().mockResolvedValue(discovered), run:vi.fn().mockRejectedValue(new Error('detail unavailable')), compareReport:vi.fn(async(_r:string[],id:string)=>reportFixture(id==='more-analysis'?'analysis':id as 'overview')), compareLineTable:vi.fn().mockResolvedValue({rows:[],missing:'human'})});
 const calls = (client:ReturnType<typeof api>, id:string) => client.compareReport.mock.calls.filter(c=>c[1]===id);
 it('renders the task line with the saved partial progress',async()=>{
@@ -58,7 +58,7 @@ it('navigates tabs by arrow key, caches completed tabs, and keeps tab errors loc
 });
 it.each([[404,'not_found','Run not found'],[409,'invalid_state','No completed runs to compare yet']])('shows HTTP %s %s despite detail failure',async(status,code,text)=>{
  const client={...api(),compareReport:vi.fn().mockRejectedValue(new ApiError('server',Number(status),String(code)))};
- render(<CompareApp api={client} state={state('overview',['r1'])} navigate={vi.fn()}/>);
+ render(<CompareApp api={client} state={{...state('overview',['r1']),origin:'run',originRun:'r1'}} navigate={vi.fn()}/>);
  expect(await screen.findByText(text)).toBeTruthy(); expect(screen.getByRole('link',{name:status===404?'History':'Back to run'})).toBeTruthy();
 });
 
@@ -137,7 +137,7 @@ it('renders the combo picker once above the tabs on every tab and uses a wrappin
  const picker=screen.getByRole('group',{name:'Runs to compare'}),tablist=screen.getByRole('tablist',{name:'Compare screens'});
  expect(picker.compareDocumentPosition(tablist)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(within(tablist).getAllByRole('tab').map(tab=>tab.textContent)).toEqual(['Overview','More analysis','Session view','Global view']);
- view.rerender(<CompareApp api={client} state={state('deep-dive')} navigate={vi.fn()}/>);await act(async()=>{});
+ view.rerender(<CompareApp api={client} state={state('unsupported-report')} navigate={vi.fn()}/>);await act(async()=>{});
  expect(screen.getAllByRole('group',{name:'Runs to compare'})).toHaveLength(1);
  expect(screen.getByRole('tab',{name:'Overview'}).getAttribute('aria-selected')).toBe('true');
  expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('compare-tab-overview');
@@ -233,12 +233,6 @@ it('falls back to Overview for an unknown URL tab once discovery resolves',async
  expect(client.compareReport).toHaveBeenCalledTimes(1);
 });
 
-it.each(['deep','more','analysis','report:deep-dive'])('does not recognise old tab id %s',async tab=>{
- const client=api();render(<CompareApp api={client} state={state(tab)} navigate={vi.fn()}/>);
- await screen.findByRole('tab',{name:'Overview'});
- expect(screen.getByRole('tab',{name:'Overview'}).getAttribute('aria-selected')).toBe('true');
- expect(client.compareReport).toHaveBeenCalledTimes(1);
-});
 it('uses the API tab order without a built-in report order',async()=>{
  const client={...api(),compareReports:vi.fn().mockResolvedValue({...discovered,tabs:[...discovered.tabs].reverse()})};
  render(<CompareApp api={client} state={state()} navigate={vi.fn()}/>);
@@ -357,7 +351,7 @@ it('keeps the displayed interview when removing a run changes the default interv
 });
 
 it('loads the Global view independently of reports and Session view with the shared session and run selection', async () => {
- const selected = { ...state('global'), ...parseCompareUrl('?view=compare&runs=initial&tab=global&globals=empathy'), runs, session: linesFixture.session_id };
+ const selected = { ...state('global'), session: linesFixture.session_id };
  const client = {
   ...api(),
   compareGlobals: vi.fn().mockResolvedValue({ sessions: [] }),

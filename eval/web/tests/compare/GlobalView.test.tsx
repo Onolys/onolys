@@ -54,6 +54,7 @@ it('shows four run columns and the repeat scores, with verified reasons and save
  expect(toggle.getAttribute('aria-expanded')).toBe('false');
  expect(screen.queryByText('Asked about change.')).toBeNull();
  fireEvent.click(toggle);
+ expect(screen.getByRole('button', { name: 'Reasons for Combo B' }).getAttribute('aria-expanded')).toBe('false');
  const reasons = screen.getByRole('region', { name: 'Reasons for Combo A' });
  expect(within(reasons).getByText('Asked about change.')).toBeTruthy();
  expect(within(reasons).getByText('What would you change?')).toBeTruthy();
@@ -124,7 +125,7 @@ it('shows one matrix row per session with all four globals', () => {
 it('lists session scores first and expands only the selected session details', () => {
  const navigate = vi.fn();
  render(<GlobalView data={data} meta={meta}
-  state={{ view: 'compare', tab: 'global', runs: ['a'], session: 'all' }} legend={legend} navigate={navigate} />);
+  state={{ view: 'compare', tab: 'global', runs: ['a', 'b'], session: 'all' }} legend={legend} navigate={navigate} />);
  const table = screen.getByRole('table', { name: 'Global scores by session' });
  expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent))
   .toEqual(['Session', 'Cultivating change talk', 'Softening sustain talk', 'Partnership', 'Empathy']);
@@ -133,9 +134,18 @@ it('lists session scores first and expands only the selected session details', (
  expect(first.getAttribute('aria-expanded')).toBe('false');
  expect(second.getAttribute('aria-expanded')).toBe('false');
  expect(screen.queryByText('Asked about change.')).toBeNull();
+ const reasons = screen.getByRole('button', { name: 'Reasons for Combo A' });
+ expect(reasons.getAttribute('aria-expanded')).toBe('false');
+ const empty = screen.getByRole('button', { name: 'Reasons for Combo B' });
+ expect(empty.getAttribute('aria-expanded')).toBe('false');
+ fireEvent.click(empty);
+ expect(screen.getByText('No saved reasons.')).toBeTruthy();
+ expect(reasons.getAttribute('aria-expanded')).toBe('false');
+ fireEvent.click(reasons);
+ expect(within(screen.getByRole('region', { name: 'Reasons for Combo A' })).getByRole('heading', { name: 'First interview' })).toBeTruthy();
+ expect(first.getAttribute('aria-expanded')).toBe('false');
+ expect(screen.queryByText('1. Reflect first')).toBeNull();
  fireEvent.click(first);
- expect(screen.queryByText('Asked about change.')).toBeNull();
- fireEvent.click(screen.getByRole('button', { name: 'Reasons for Combo A' }));
  expect(screen.getByText('Asked about change.')).toBeTruthy();
  expect(screen.getByText('1. Reflect first')).toBeTruthy();
  expect(screen.getByText('reason withheld')).toBeTruthy();
@@ -157,7 +167,7 @@ it.each([2, 3])('keeps the human rating and first of %i runs visible at medium w
  ]);
 });
 
-it('shows saved Jev global scores without reasons or tips', () => {
+it('shows saved Jev global scores and a collapsed empty Reasons disclosure', () => {
  const [combo] = (jevFixture.lines as CompareLines).combos;
  const [session] = jevFixture.globals.sessions;
  const jevLegend = [{ combo, letter: 'A', label: combo.label }];
@@ -171,5 +181,10 @@ it('shows saved Jev global scores without reasons or tips', () => {
  expect(rows.map(row => within(row).getAllByRole('cell').at(-1)?.textContent))
   .toEqual(['2', '3', '4', '5']);
  expect(screen.queryByRole('region', { name: /Reasons|Tips/ })).toBeNull();
- expect(screen.queryByRole('button', { name: /Reasons|Tips/ })).toBeNull();
+ const toggle = screen.getByRole('button', { name: 'Reasons for Combo A' });
+ expect(toggle.getAttribute('aria-expanded')).toBe('false');
+ expect(screen.queryByText('No saved reasons.')).toBeNull();
+ fireEvent.click(toggle);
+ expect(screen.getByText('No saved reasons.')).toBeTruthy();
+ expect(screen.queryByRole('region', { name: /Tips/ })).toBeNull();
 });

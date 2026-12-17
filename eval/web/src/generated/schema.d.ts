@@ -149,7 +149,7 @@ export type paths = {
         };
         /**
          * Turn Popup
-         * @description Get one transcript turn with human codes and model coding evidence where available.
+         * @description Get one transcript turn, shared-span context and saved coding evidence.
          */
         get: operations["turn_popup_v1_compare_turn_get"];
         put?: never;
@@ -808,7 +808,7 @@ export type components = {
                 [key: string]: components["schemas"]["PopupLane"];
             };
             /** Context */
-            context?: components["schemas"]["TranscriptTurn"][];
+            context: components["schemas"]["TranscriptTurn"][];
             coverage: components["schemas"]["CompareCoverage"];
             /** Excluded */
             excluded: components["schemas"]["Exclusion"][];
@@ -2451,7 +2451,6 @@ export interface operations {
                 session: string;
                 turn_id: string;
                 model_codes?: boolean;
-                include_context?: boolean;
                 runs?: string;
             };
             header?: never;
