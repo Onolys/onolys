@@ -13,7 +13,7 @@ from onolys_eval_backend.constants import HUMAN_LANE
 
 def _pair_cells(row: Sequence[Collection[str]], col: Sequence[Collection[str]], same: bool
                 ) -> Iterator[tuple[tuple[str, str], float]]:
-    """Weight each turn equally, averaging repeat pairs and comparing each repeat to itself for same-lane pairs."""
+    """Weight each turn equally, averaging repeat pairs (a repeat against itself within a lane)."""
     pairs = list(zip(row, col, strict=True)) if same else list(product(row, col))
     for gold, pred in pairs:
         for cell, weight in confusion_cells(gold, pred).items():
@@ -27,7 +27,8 @@ def line_confusion(data: CompareData, combos: Sequence[str]) -> MetricResult:
     available = {HUMAN_LANE}
     cells: dict[tuple[str, str], dict[tuple[str, str], float]] = defaultdict(dict)
 
-    def add(cell: dict[tuple[str, str], float], weights: Iterator[tuple[tuple[str, str], float]]) -> None:
+    def add(cell: dict[tuple[str, str], float],
+            weights: Iterator[tuple[tuple[str, str], float]]) -> None:
         """Sum one turn's weights into a lane pair's cells."""
         for key, weight in weights:
             cell[key] = cell.get(key, 0) + weight
