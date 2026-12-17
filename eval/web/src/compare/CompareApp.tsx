@@ -78,10 +78,8 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const sessions=data?.meta.header.line_sessions??[];
  const defaultSession=[...sessions].sort((a,b)=>(b.matched_lines??-1)-(a.matched_lines??-1))[0]?.session_id;
  const staleSession=Boolean(data&&state.session&&state.session!==ALL_SESSIONS&&!sessions.some(item=>item.session_id===state.session));
- // A confusion-cell jump has no session and shows all matching lines.
- const filtered=Boolean(state.code&&state.metric&&state.rowLane&&state.columnLane);
  const pickedSession=staleSession?undefined:state.session;
- const session=pickedSession??(tab==='global'||filtered?ALL_SESSIONS:defaultSession);
+ const session=pickedSession??(tab==='global'?ALL_SESSIONS:defaultSession);
  const activeState={...state,tab,...(staleSession?{session:undefined,turn:undefined}:{})};
  const tabKey=['compare-tab',scope,runsKey,tab,tab==='lines'||tab==='global'?session:null,tab==='lines'&&modelPairFilter(state)];
  const tabQuery=useQuery({
@@ -111,8 +109,8 @@ export function CompareApp({api,state,navigate}:{api:EvalApi;state:CompareUrlSta
  const toggleRun=(key:string)=>{
   const next=candidateIds.filter(id=>id===key?!runs.includes(id):runs.includes(id));
   if(!next.length)return;
-  const clear=[state.rowLane,state.columnLane].some(id=>id&&id!==HUMAN&&!next.includes(id));
-  navigate({...activeState,runs:next,candidates:candidateIds,turn:undefined,...(tab==='lines'?{session}:{}),...(clear?{rowLane:undefined,columnLane:undefined,code:undefined,metric:undefined,only:undefined}:{})});
+  const kept=Object.entries(state.codes??{}).filter(([lane])=>lane===HUMAN||next.includes(lane));
+  navigate({...activeState,runs:next,candidates:candidateIds,turn:undefined,codes:kept.length?Object.fromEntries(kept):undefined,...(tab==='lines'?{session}:{})});
  };
  const candidateMeta=possible.data?.overview.meta??data?.meta;
  const available=new Map(candidateMeta?.combos.map(combo=>[combo.combo_key,combo]));

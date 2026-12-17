@@ -2,18 +2,7 @@ import { ApiErrorCode } from '../../../../../onolys/web/src/api/errorCodes';
 import { Button } from '@ds';
 import { ApiError } from '../../api';
 import type { MouseEvent, ReactNode } from 'react';
-import { LINE_NONE } from '../../constants';
 import type { Snippet } from '../compareApi';
-
-/** The (row code, column code) confusion cells one line adds, mirroring the backend's multi-label rule. */
-export function confusionPairs(row: string[], col: string[]): [string, string][] {
-  if (!row.length && !col.length) return [[LINE_NONE, LINE_NONE]];
-  const shared = row.filter(code => col.includes(code)).map((code): [string, string] => [code, code]);
-  const rowOnly = row.filter(code => !col.includes(code)), colOnly = col.filter(code => !row.includes(code));
-  if (rowOnly.length && colOnly.length) return [...shared, ...rowOnly.flatMap(a => colOnly.map((b): [string, string] => [a, b]))];
-  if (rowOnly.length) return [...shared, ...rowOnly.flatMap(a => (col.length ? col : [LINE_NONE]).map((b): [string, string] => [a, b]))];
-  return [...shared, ...colOnly.flatMap(b => (row.length ? row : [LINE_NONE]).map((a): [string, string] => [a, b]))];
-}
 
 export const changedInputsMessage = 'The saved inputs changed since this run.';
 

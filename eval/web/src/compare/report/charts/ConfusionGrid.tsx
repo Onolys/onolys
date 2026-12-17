@@ -9,12 +9,9 @@ import type { ChartProps } from '../types';
 
 type Matrix = Record<string, Record<string, number>>;
 
-/** Turn a clicked cell into the ordinary line filters: the human code and the model code, or the saved model codes when both lanes are models. */
+/** Turn a clicked cell into one code filter per lane: the row lane has the row code and the column lane has the column code. */
 function lineFilters(state: CompareUrlState, { rowLane, columnLane, code, metric }: Record<'rowLane' | 'columnLane' | 'code' | 'metric', string>): CompareUrlState {
-  const next = { ...state, tab: 'lines', session: ALL_SESSIONS, turn: undefined, only: undefined };
-  if (rowLane !== HUMAN && columnLane !== HUMAN) return { ...next, rowLane, columnLane, code, metric };
-  const filters = columnLane === HUMAN ? { code: metric, metric: rowLane === HUMAN ? undefined : code } : { code, metric };
-  return { ...next, rowLane: undefined, columnLane: undefined, ...filters };
+  return { ...state, tab: 'lines', session: ALL_SESSIONS, turn: undefined, only: undefined, codes: { [rowLane]: code, [columnLane]: metric } };
 }
 
 /** Show the selected pair of code lanes and open transcript lines for any populated cell. */

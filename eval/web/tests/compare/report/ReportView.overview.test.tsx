@@ -73,17 +73,16 @@ it('opens the matching lines for default, reversed and same-run confusion pairs'
     .getAllByRole('button').find(button => !button.hasAttribute('disabled'))!);
   clickCell();
   expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    tab: 'lines', session: 'all', rowLane: undefined, columnLane: undefined,
-    code: expect.any(String), metric: expect.any(String), only: undefined,
+    tab: 'lines', session: 'all', only: undefined,
+    codes: { human: expect.any(String), [a]: expect.any(String) },
   }));
   fireEvent.change(rows, { target: { value: b } });
   clickCell();
-  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ rowLane: b, columnLane: a }));
+  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ codes: { [b]: expect.any(String), [a]: expect.any(String) } }));
   fireEvent.change(columns, { target: { value: b } });
   clickCell();
   const jump = navigate.mock.lastCall?.[0];
-  expect(jump).toMatchObject({ rowLane: b, columnLane: b });
-  expect(jump.code).toBe(jump.metric);
+  expect(Object.keys(jump.codes)).toEqual([b]);
   expect(screen.queryByText('Show lines')).toBeNull();
 });
 
@@ -106,7 +105,7 @@ it('highlights only the exact-match cells and opens off-diagonal ones too', () =
   expect(exact.closest('td')?.classList.contains('chart-confusion-match')).toBe(true);
   expect(off.closest('td')?.classList.contains('chart-confusion-match')).toBe(false);
   fireEvent.click(off);
-  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ code: 'sr', metric: 'cr' }));
+  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ codes: { human: 'sr', [reportFixture('overview').meta.run_ids[0]]: 'cr' } }));
 });
 
 it('shows the same fixed code order on both axes, whatever order the matrix arrives in', () => {
@@ -144,6 +143,6 @@ it('opens a model-row, human-column cell as the human code and the model code', 
   fireEvent.change(screen.getByRole('combobox', { name: 'Columns' }), { target: { value: 'human' } });
   fireEvent.click(within(screen.getByRole('table', { name: 'Confusion grid' })).getByRole('button', { name: /Rows A cr, columns Human sr/ }));
   expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    tab: 'lines', session: 'all', rowLane: undefined, columnLane: undefined, code: 'sr', metric: 'cr',
+    tab: 'lines', session: 'all', codes: { human: 'sr', [a]: 'cr' },
   }));
 });
