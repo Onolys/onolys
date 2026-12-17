@@ -49,7 +49,6 @@ async function watchCsp(page) {
 
 /** axe color-contrast + critical violations in the current scheme; returns violation summaries. */
 async function axeGate(page) {
-  if (process.env.E2E_BROWSER === "firefox") return []; // axe crashes the Firefox page; its results are CSS-driven and Chromium already gates them
   const { violations } = await new AxeBuilder({ page }).analyze();
   return violations
     .filter((v) => v.id === "color-contrast" || v.impact === "critical")
