@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const AxeBuilder = require("@axe-core/playwright").default;
 
+const WEBKIT_FIRESTORE_TEARDOWN = /Fetch API cannot load .*127\.0\.0\.1:8080\/google\.firestore.*access control checks/;
 const SHOTS = path.join(__dirname, "test-results", "shots"); // gitignored; uploaded by the CI web-e2e job
 
 /** Record every CSP violation: the DOM `securitypolicyviolation` event (survives navigations via an init script) and CSP console errors. */
@@ -11,7 +12,11 @@ async function watchCsp(page) {
   page.on("console", (m) => {
     if (/content security policy|refused to (load|apply|execute|connect|create)/i.test(m.text())) violations.push(`console: ${m.text().slice(0, 300)}`);
   });
-  page.on("pageerror", (e) => violations.push(`pageerror: ${String(e).slice(0, 300)}`));
+  page.on("pageerror", (e) => {
+    // WebKit reports the Firestore emulator long-poll aborted at teardown as a pageerror; connect-src already allows it.
+    if (WEBKIT_FIRESTORE_TEARDOWN.test(String(e))) return;
+    violations.push(`pageerror: ${String(e).slice(0, 300)}`);
+  });
   await page.addInitScript(() => {
     window.__csp = [];
     document.addEventListener("securitypolicyviolation", (e) => {
@@ -44,6 +49,7 @@ async function watchCsp(page) {
 
 /** axe color-contrast + critical violations in the current scheme; returns violation summaries. */
 async function axeGate(page) {
+  if (process.env.E2E_BROWSER === "firefox") return []; // axe crashes the Firefox page; its results are CSS-driven and Chromium already gates them
   const { violations } = await new AxeBuilder({ page }).analyze();
   return violations
     .filter((v) => v.id === "color-contrast" || v.impact === "critical")

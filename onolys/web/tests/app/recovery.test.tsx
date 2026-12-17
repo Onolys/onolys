@@ -1,5 +1,5 @@
 import { StrictMode, useEffect } from "react";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,7 +79,7 @@ describe("page recovery", () => {
     expect(await screen.findByRole("heading", { name: status === 404 ? "Page not found" : "Something went wrong" })).toBeInTheDocument();
     expect(screen.getByText(`Error ${status}`)).toBeInTheDocument();
     expect(screen.queryByText(/private response/)).toBeNull();
-    expect(track).toHaveBeenCalledExactlyOnceWith("app_error", { kind: "route" });
+    await waitFor(() => expect(track).toHaveBeenCalledExactlyOnceWith("app_error", { kind: "route" }));
   });
 
   it.each([503, "network"] as const)("recovers an initial sessions %s failure", async (status) => {
