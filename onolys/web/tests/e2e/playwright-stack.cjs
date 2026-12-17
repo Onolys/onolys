@@ -3,6 +3,12 @@ const path = require("node:path");
 const webDir = path.resolve(__dirname, "../..");
 const appOrigin = (port) => `http://localhost:${port}`; // API CORS expects localhost.
 
+const FIREFOX_MEDIA_PREFS = {
+  "media.navigator.streams.fake": true,
+  "media.navigator.permission.disabled": true,
+  "media.autoplay.default": 0,
+};
+
 const baseConfig = {
   testDir: __dirname,
   outputDir: path.join(__dirname, "test-results"), // Vite ignores writes inside test-results.
@@ -18,6 +24,8 @@ const baseConfig = {
     deviceScaleFactor: 1,
     viewport: { width: 1280, height: 720 },
     trace: "off",
+    // Headless Firefox needs fake media and open autoplay for the interview's AudioContext and microphone check.
+    launchOptions: process.env.E2E_BROWSER === "firefox" ? { firefoxUserPrefs: FIREFOX_MEDIA_PREFS } : {},
   },
 };
 
@@ -52,16 +60,19 @@ function devServer(port) {
   };
 }
 
+/** Diagnostic (E2E_REACT_DEV=1): an unminified development React build, so errors keep their full message and component stack. */
+const reactDev = process.env.E2E_REACT_DEV === "1";
+
 function previewServer(port, name, measurementId = "") {
   const outDir = `node_modules/.cache/${name}-stack-preview`;
   return {
-    command: `npm run build -- --mode stack --outDir ${outDir} --emptyOutDir && npx vite preview --mode stack --outDir ${outDir} --port ${port} --strictPort`,
+    command: `npm run build -- --mode stack --outDir ${outDir} --emptyOutDir${reactDev ? " --minify false" : ""} && npx vite preview --mode stack --outDir ${outDir} --port ${port} --strictPort`,
     cwd: webDir,
-    env: { VITE_GA_MEASUREMENT_ID: measurementId },
+    env: { VITE_GA_MEASUREMENT_ID: measurementId, ...(reactDev ? { NODE_ENV: "development" } : {}) },
     url: appOrigin(port),
     reuseExistingServer: false,
     timeout: 180_000,
   };
 }
 
-module.exports = { apiServer, appOrigin, baseConfig, devServer, previewServer };
+module.exports = { apiServer, appOrigin, baseConfig, devServer, previewServer, reactDev };
