@@ -5,6 +5,25 @@ on:
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
+    # Diagnostics for a manual run. A scheduled run has no inputs and behaves as before.
+    inputs:
+      browser_matrix_only:
+        description: Run only the browser matrix, skipping the other nightly jobs
+        type: boolean
+        default: false
+      browser:
+        description: Browser matrix entry to run
+        type: choice
+        options: [all, firefox, webkit]
+        default: all
+      grep:
+        description: Only run e2e tests whose title matches this regular expression (empty runs all)
+        type: string
+        default: ""
+      react_dev_build:
+        description: Build the csp stack preview with unminified development React and print browser console errors with component stacks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +31,7 @@ permissions:
 jobs:
   # Reuse exact-candidate checks: all packages, full browsers, rules and runtime images.
   full-offline:
+    if: ${{ !inputs.browser_matrix_only }}
     permissions:
       actions: read
       contents: read
@@ -19,6 +39,7 @@ jobs:
     uses: ./.github/workflows/prod-ci.yml
 
   web-analytics:
+    if: ${{ !inputs.browser_matrix_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -34,6 +55,7 @@ jobs:
         run: npm --prefix onolys/web run e2e -- --config tests/e2e/playwright.analytics.config.cjs
 
   api-emulator-matrix:
+    if: ${{ !inputs.browser_matrix_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        browser: ${{ fromJSON(inputs.browser == 'firefox' && '["firefox"]' || inputs.browser == 'webkit' && '["webkit"]' || '["firefox","webkit"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     defaults:
@@ -70,6 +92,8 @@ jobs:
         working-directory: onolys/web
     env:
       E2E_BROWSER: ${{ matrix.browser }}
+      E2E_REACT_DEV: ${{ inputs.react_dev_build && '1' || '' }}
+      E2E_GREP: ${{ inputs.grep }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup cached static ffmpeg
@@ -77,7 +101,7 @@ jobs:
         timeout-minutes: 2
       - uses: ./.github/actions/setup-web-e2e
       - run: npx playwright install --with-deps "$E2E_BROWSER"
-      - run: timeout 420s npm run e2e -- --trace off
+      - run: timeout 420s npm run e2e -- --trace off ${E2E_GREP:+--grep "$E2E_GREP"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

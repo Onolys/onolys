@@ -2,6 +2,7 @@
 const path = require("path");
 const fs = require("fs");
 const AxeBuilder = require("@axe-core/playwright").default;
+const { reactDev } = require("./playwright-stack.cjs");
 
 const WEBKIT_FIRESTORE_TEARDOWN = /Fetch API cannot load .*127\.0\.0\.1:8080\/google\.firestore.*access control checks/;
 const SHOTS = path.join(__dirname, "test-results", "shots"); // gitignored; uploaded by the CI web-e2e job
@@ -12,6 +13,10 @@ async function watchCsp(page) {
   page.on("console", (m) => {
     if (/content security policy|refused to (load|apply|execute|connect|create)/i.test(m.text())) violations.push(`console: ${m.text().slice(0, 300)}`);
   });
+  if (reactDev) { // diagnostic build: print the full React error and component stack, which the 300-character violation text cuts off
+    page.on("console", (m) => { if (m.type() === "error") console.log(`[react-dev console.error] ${m.text()}`); });
+    page.on("pageerror", (e) => console.log(`[react-dev pageerror] ${e.stack || e}`));
+  }
   page.on("pageerror", (e) => {
     // WebKit reports the Firestore emulator long-poll aborted at teardown as a pageerror; connect-src already allows it.
     if (WEBKIT_FIRESTORE_TEARDOWN.test(String(e))) return;

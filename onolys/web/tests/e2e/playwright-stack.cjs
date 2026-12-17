@@ -60,16 +60,19 @@ function devServer(port) {
   };
 }
 
+/** Diagnostic (E2E_REACT_DEV=1): an unminified development React build, so errors keep their full message and component stack. */
+const reactDev = process.env.E2E_REACT_DEV === "1";
+
 function previewServer(port, name, measurementId = "") {
   const outDir = `node_modules/.cache/${name}-stack-preview`;
   return {
-    command: `npm run build -- --mode stack --outDir ${outDir} --emptyOutDir && npx vite preview --mode stack --outDir ${outDir} --port ${port} --strictPort`,
+    command: `npm run build -- --mode stack --outDir ${outDir} --emptyOutDir${reactDev ? " --minify false" : ""} && npx vite preview --mode stack --outDir ${outDir} --port ${port} --strictPort`,
     cwd: webDir,
-    env: { VITE_GA_MEASUREMENT_ID: measurementId },
+    env: { VITE_GA_MEASUREMENT_ID: measurementId, ...(reactDev ? { NODE_ENV: "development" } : {}) },
     url: appOrigin(port),
     reuseExistingServer: false,
     timeout: 180_000,
   };
 }
 
-module.exports = { apiServer, appOrigin, baseConfig, devServer, previewServer };
+module.exports = { apiServer, appOrigin, baseConfig, devServer, previewServer, reactDev };
