@@ -114,8 +114,6 @@ export const GLOBAL_RATING_IDS = [
   "empathy"
 ] as const;
 
-export const LINE_MULTI = "multi" as const;
-
 export const LINE_NONE = "none" as const;
 
 export const LINE_TABLE_EVALUATION = "miti" as const;

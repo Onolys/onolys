@@ -1,25 +1,23 @@
 """Confusion matrices for ordered pairs of saved line-output lanes."""
 
-from collections import Counter, defaultdict
-from collections.abc import Iterator, Sequence
+from collections import defaultdict
+from collections.abc import Collection, Iterator, Sequence
 from itertools import product
 
-from onolys_eval.metrics.lines import MULTI, aligned, label, no_line_output
+from onolys_eval.metrics.lines import aligned, confusion_cells, no_line_output
 from onolys_eval.metrics.registry import MetricResult, Row, metric
 
 from onolys_eval_backend.compare.data import CompareData
 from onolys_eval_backend.constants import HUMAN_LANE
 
 
-def _pair_counts(row: Counter[str], col: Counter[str], same: bool
-                 ) -> Iterator[tuple[tuple[str, str], float]]:
-    """Weight each turn equally, comparing each repeat to itself for same-lane pairs."""
-    if same:
-        total = row.total()
-        yield from (((code, code), n / total) for code, n in row.items())
-    else:
-        total = row.total() * col.total()
-        yield from (((a, b), n * m / total) for (a, n), (b, m) in product(row.items(), col.items()))
+def _pair_cells(row: Sequence[Collection[str]], col: Sequence[Collection[str]], same: bool
+                ) -> Iterator[tuple[tuple[str, str], float]]:
+    """Weight each turn equally, averaging repeat pairs and comparing each repeat to itself for same-lane pairs."""
+    pairs = list(zip(row, col, strict=True)) if same else list(product(row, col))
+    for gold, pred in pairs:
+        for cell, weight in confusion_cells(gold, pred).items():
+            yield cell, weight / len(pairs)
 
 
 @metric("line_confusion", better=None)
@@ -27,7 +25,13 @@ def line_confusion(data: CompareData, combos: Sequence[str]) -> MetricResult:
     """Compare saved clinician codes, using human-labeled turns and codes for human pairs."""
     engines = {c["combo_key"]: c["engine"] for c in data.combos}
     available = {HUMAN_LANE}
-    cells: dict[tuple[str, str], Counter[tuple[str, str]]] = defaultdict(Counter)
+    cells: dict[tuple[str, str], dict[tuple[str, str], float]] = defaultdict(dict)
+
+    def add(cell: dict[tuple[str, str], float], weights: Iterator[tuple[tuple[str, str], float]]) -> None:
+        """Sum one turn's weights into a lane pair's cells."""
+        for key, weight in weights:
+            cell[key] = cell.get(key, 0) + weight
+
     for session in data.line_sessions:
         runs = {key: session.runs[key] for key in combos if session.runs.get(key)
                 and not no_line_output(session.runs[key], engines[key])}
@@ -39,17 +43,15 @@ def line_confusion(data: CompareData, combos: Sequence[str]) -> MetricResult:
                 continue
             codes = {key: [run.turn_codes.get(turn.id, frozenset()) for run in repeats]
                      for key, repeats in runs.items()}
-            models = {key: Counter(label(code) or MULTI for code in values)
-                      for key, values in codes.items()}
-            for row, col in product(models, repeat=2):
-                cells[row, col].update(dict(_pair_counts(models[row], models[col], row == col)))
+            for row, col in product(codes, repeat=2):
+                add(cells[row, col], _pair_cells(codes[row], codes[col], row == col))
             if turn.id in gold:
-                human = Counter({label(gold[turn.id]) or MULTI: 1})
-                cells[HUMAN_LANE, HUMAN_LANE].update(dict(_pair_counts(human, human, True)))
+                human = [gold[turn.id]]
+                add(cells[HUMAN_LANE, HUMAN_LANE], _pair_cells(human, human, True))
                 for key, values in codes.items():
-                    model = Counter(label(code & universe) or MULTI for code in values)
-                    cells[HUMAN_LANE, key].update(dict(_pair_counts(human, model, False)))
-                    cells[key, HUMAN_LANE].update(dict(_pair_counts(model, human, False)))
+                    model = [code & universe for code in values]
+                    add(cells[HUMAN_LANE, key], _pair_cells(human, model, False))
+                    add(cells[key, HUMAN_LANE], _pair_cells(model, human, False))
     lanes = [key for key in (HUMAN_LANE, *combos) if key in available]
     rows = []
     for row, col in product(lanes, repeat=2):

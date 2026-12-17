@@ -1,10 +1,11 @@
-"""Line alignment, presence P/R/F1, confusion with multi bucket (pure)."""
+"""Line alignment, presence P/R/F1 and multi-label confusion cells (pure)."""
 import pytest
 
 from onolys_eval.metrics.lines import (
     NO_LINE_OUTPUT,
     LineSession,
     compute_line_metrics,
+    confusion_cells,
     turn_agreement,
 )
 from onolys_eval.summary.gold_view import GoldProjection, LineLabel
@@ -32,7 +33,7 @@ def sess(sid, h, t, **combos):
     return LineSession(sid, h, t, combos)
 
 
-def test_confusion_total_plus_multi_equals_aligned_and_masking():
+def test_confusion_counts_multi_label_lines_and_masks_codes():
     h = human({"t1": ["question"], "t3": ["sr"], "t5": ["cr", "affirm"], "t7": [], "t9": ["gi"],
                "t2": ["question"]})  # t2 is a client turn: not aligned
     r = run({"t1": ["question"], "t3": ["cr"], "t5": ["cr", "sr"], "t7": ["question", "gi"],
@@ -41,14 +42,31 @@ def test_confusion_total_plus_multi_equals_aligned_and_masking():
     c = m.combos["A"]
     assert m.missing is None and m.codes_labeled == L
     assert c.aligned == 5
-    conf = c.confusion
-    total = sum(v for row in conf.values() for v in row.values())
-    assert total + c.multi == c.aligned == 5
-    assert c.multi == 2  # t5 (sr+cr combo), t7 (two combo codes)
-    assert conf["question"]["question"] == 1 and conf["sr"]["cr"] == 1
-    assert conf["gi"]["none"] == 1  # persuade masked on the combo side
+    assert c.confusion == {
+        "question": {"question": 1}, "sr": {"cr": 1},
+        "cr": {"cr": 1, "sr": 1},  # t5: human {cr} (affirm masked), combo {cr, sr}
+        "none": {"question": 1, "gi": 1},  # t7: human none, combo {question, gi}
+        "gi": {"none": 1}}  # t9: persuade masked on the combo side
+    assert not hasattr(c, "multi")
     # t5: human {cr} after masking affirm, combo {cr, sr}: not exact
     assert c.line_accuracy == pytest.approx(1 / 5)
+
+
+@pytest.mark.parametrize(("gold", "pred", "cells"), [
+    (["question"], ["cr", "question"], {("question", "question"): 1, ("question", "cr"): 1}),
+    (["question", "cr"], ["question", "cr"], {("question", "question"): 1, ("cr", "cr"): 1}),
+    (["sr"], ["cr", "gi"], {("sr", "cr"): 0.5, ("sr", "gi"): 0.5}),
+    (["sr", "cr"], ["gi"], {("sr", "gi"): 1, ("cr", "gi"): 1}),
+    (["sr", "cr"], ["cr", "gi"], {("cr", "cr"): 1, ("sr", "gi"): 1}),
+    (["sr", "cr"], [], {("sr", "none"): 1, ("cr", "none"): 1}),
+    ([], ["sr", "cr"], {("none", "sr"): 1, ("none", "cr"): 1}),
+    (["sr", "cr"], ["question", "gi", "affirm"], {
+        ("sr", "question"): 1 / 3, ("sr", "gi"): 1 / 3, ("sr", "affirm"): 1 / 3,
+        ("cr", "question"): 1 / 3, ("cr", "gi"): 1 / 3, ("cr", "affirm"): 1 / 3}),
+    ([], [], {("none", "none"): 1}),
+])
+def test_confusion_cells_split_multi_label_lines(gold, pred, cells):
+    assert confusion_cells(gold, pred) == pytest.approx(cells)
 
 
 def test_presence_prf_and_macro_f1_multi_code_turn():
@@ -132,7 +150,7 @@ def test_registered_line_detail_carries_scores_and_notes():
     assert (row.combo, row.value, row.n, row.repeats, row.na) == ("a", 1, 1, 1, None)
     assert row.extra == {
         "lane": None, "aligned": 1, "per_code": source.line_result.combos["a"].per_code,
-        "macro_f1": 1, "confusion": {"question": {"question": 1}}, "multi": 0,
+        "macro_f1": 1, "confusion": {"question": {"question": 1}},
         "codes_labeled": list(L), "missing": None,
     }
 

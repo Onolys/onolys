@@ -152,7 +152,7 @@ def test_list_and_get_report(served):
                 for item in Engine.load("miti").protocol().data["items"] if item["kind"] == "count"]
     assert len(expected) == 10
     assert listed["codes"][:10] == expected
-    assert {c["id"] for c in listed["codes"][10:]} == {"none", "multi"}
+    assert {c["id"] for c in listed["codes"][10:]} == {"none"}
     assert all(c["label"] and c["definition"] for c in listed["codes"])
     assert get("/more-analysis").status_code == 200
     assert get("/analysis").status_code == 404

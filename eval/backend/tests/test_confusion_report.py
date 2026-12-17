@@ -34,9 +34,13 @@ def test_confusion_compares_ordered_pairs_of_available_lanes():
     matrices = {(r.combo, r.item): r.extra["matrix"] for r in result.rows}
 
     assert len(matrices) == 9
-    assert matrices["human", "a"] == {"question": {"sr": 0.5, "multi": 0.5, "question": 1}}
-    assert matrices["a", "b"] == {"multi": {"question": 1}, "question": {"multi": 1}, "none": {"none": 1}}
-    assert matrices["b", "a"] == {"question": {"multi": 1}, "multi": {"question": 1}, "none": {"none": 1}}
-    assert matrices["a", "a"] == {"multi": {"multi": 1}, "question": {"question": 2},
-                                  "none": {"none": 2}}
+    assert matrices["human", "a"] == {"question": {"question": 1.5, "sr": 1}}
+    assert matrices["a", "b"] == {
+        "outside_labels": {"question": 0.5}, "sr": {"question": 1},
+        "question": {"question": 0.5, "outside_labels": 0.5, "sr": 0.5}, "none": {"none": 1}}
+    assert matrices["b", "a"] == {
+        "question": {"outside_labels": 0.25, "sr": 0.75, "question": 0.5}, "none": {"none": 1},
+        "outside_labels": {"question": 1}, "sr": {"question": 1}}
+    assert matrices["a", "a"] == {"sr": {"sr": 1}, "outside_labels": {"outside_labels": 0.5},
+                                  "question": {"question": 2.5}, "none": {"none": 2}}
     assert matrices["human", "human"] == {"question": {"question": 2}}

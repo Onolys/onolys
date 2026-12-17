@@ -22,7 +22,7 @@ from onolys_eval.metrics.line_drilldown import (
     turn_lane,
 )
 from onolys_eval.metrics.line_table import line_table
-from onolys_eval.metrics.lines import MULTI, NONE, LineSession, aligned
+from onolys_eval.metrics.lines import NONE, LineSession, aligned
 from onolys_eval.summary.source import SourceNotFound
 from onolys_eval.summary.transcript_view import TranscriptChanged
 
@@ -106,13 +106,11 @@ def _report_file(request, engines):
 
 
 def _codes():
-    """List protocol count code definitions and the categories for zero or multiple codes."""
+    """List protocol count code definitions and the category for turns with no code."""
     items = Engine.load(DEFAULT_EVALUATION).protocol().data["items"]
     return [{key: item[key] for key in ("id", "label", "definition")}
             for item in items if item["kind"] == "count"] + [
-        {"id": NONE, "label": "None", "definition": "No count code assigned to this turn."},
-        {"id": MULTI, "label": "Multiple",
-         "definition": "More than one count code assigned to this turn."}]
+        {"id": NONE, "label": "None", "definition": "No count code assigned to this turn."}]
 
 
 @compare_router.get("/reports", response_model=Reports)

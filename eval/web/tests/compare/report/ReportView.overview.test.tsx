@@ -98,20 +98,20 @@ it('offers only line-output runs and defaults to the first of them', () => {
   expect(within(columns).getAllByRole('option').map(option => option.textContent)).toEqual(['Human', 'B']);
 });
 
-it('opens multi-code cells without highlighting them as exact matches', () => {
+it('highlights only the exact-match cells and opens off-diagonal ones too', () => {
   const navigate = show();
   const grid = within(screen.getByRole('table', { name: 'Confusion grid' }));
   const exact = grid.getByRole('button', { name: /Rows Human question, columns A question/ });
-  const multi = grid.getByRole('button', { name: /Rows Human multi, columns A multi/ });
+  const off = grid.getByRole('button', { name: /Rows Human sr, columns A cr/ });
   expect(exact.closest('td')?.classList.contains('chart-confusion-match')).toBe(true);
-  expect(multi.closest('td')?.classList.contains('chart-confusion-match')).toBe(false);
-  fireEvent.click(multi);
-  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ code: 'multi', metric: 'multi' }));
+  expect(off.closest('td')?.classList.contains('chart-confusion-match')).toBe(false);
+  fireEvent.click(off);
+  expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ code: 'sr', metric: 'cr' }));
 });
 
 it('shows the same fixed code order on both axes, whatever order the matrix arrives in', () => {
-  const shuffled = (keys: string[]) => Object.fromEntries(keys.map(code => [code, { question: 1, gi: 1, multi: 1, sr: 1 }]));
-  const orders = [['sr', 'multi', 'gi', 'question'], ['multi', 'question', 'sr', 'gi'], ['gi', 'sr', 'question', 'multi']];
+  const shuffled = (keys: string[]) => Object.fromEntries(keys.map(code => [code, { question: 1, gi: 1, cr: 1, sr: 1 }]));
+  const orders = [['sr', 'cr', 'gi', 'question'], ['cr', 'question', 'sr', 'gi'], ['gi', 'sr', 'question', 'cr']];
   const headers = orders.map(order => {
     const data = reportFixture('overview');
     const row = data.sections.find(item => item.id === 'confusion')!.rows.find(item => item.combo === 'human' && item.item === data.meta.run_ids[0])!;
@@ -124,7 +124,7 @@ it('shows the same fixed code order on both axes, whatever order the matrix arri
     expect(rowNames).toEqual(columns);
     return columns;
   });
-  for (const columns of headers) expect(columns).toEqual(['gi', 'question', 'sr', 'multi']);
+  for (const columns of headers) expect(columns).toEqual(['gi', 'question', 'sr', 'cr']);
 });
 
 it('puts a code missing from the report list after the listed ones, alphabetically', () => {
@@ -142,8 +142,8 @@ it('opens a model-row, human-column cell as the human code and the model code', 
   const navigate = show(data);
   fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: a } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Columns' }), { target: { value: 'human' } });
-  fireEvent.click(within(screen.getByRole('table', { name: 'Confusion grid' })).getByRole('button', { name: /Rows A cr, columns Human multi/ }));
+  fireEvent.click(within(screen.getByRole('table', { name: 'Confusion grid' })).getByRole('button', { name: /Rows A cr, columns Human sr/ }));
   expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({
-    tab: 'lines', session: 'all', rowLane: undefined, columnLane: undefined, code: 'multi', metric: 'cr',
+    tab: 'lines', session: 'all', rowLane: undefined, columnLane: undefined, code: 'sr', metric: 'cr',
   }));
 });

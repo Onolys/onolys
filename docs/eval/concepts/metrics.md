@@ -46,7 +46,7 @@ A **line** is an aligned clinician turn with a human label row in the coded port
 |---|---|
 | Line accuracy | Exact code-set matches ÷ aligned clinician turns. Several labeled codes can occur on one turn. |
 | Line macro F1 and per-code detail | For each labeled code, precision is matched predictions ÷ predictions and recall is matched labels ÷ human labels. F1 is `2 × TP / (2 × TP + FP + FN)`, where TP is a matched code, FP an extra code and FN a missed code. Macro F1 averages the defined per-code F1 values. |
-| Confusion | Count the human–predicted label pairs. The matrix uses single labels and the empty label set. Multi-code turns are counted separately. |
+| Confusion | Count the human–predicted label pairs. Each shared code counts on the diagonal. A turn's other human codes pair with the other predicted codes (splitting the weight between them), so every human code adds one in total; an empty label set pairs as none. |
 | Slot accuracy | Use fixed clinician volleys, or groups of turns. Apply the same volley merge rules to human and model labels, then count the share of volleys with identical code sets. Volleys with incomplete human coverage are skipped. |
 | Slot macro F1 and per-code detail | Score presence of a code in the same fixed volley. Apply the F1 formula to the matched, extra and missed slots, then average the defined scores. |
 | Rationale count | Count saved instances in usable runs from evaluations that support rationale output. Inspect individual snippets in Compare. |

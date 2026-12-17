@@ -19,7 +19,7 @@ import turnFixture from 'tests/fixtures/turn.json';
 afterEach(cleanup);
 const cssFile='lineView.css'; // variable so Vite does not rewrite new URL() into an asset URL
 const lineCss=readFileSync(resolve(import.meta.dirname,'../../src/compare',cssFile),'utf8');
-const testCodes=['affirm','confront','cr','emphasize_autonomy','gi','persuade','persuade_permission','question','seek_collab','sr','none','multi'].map(id=>({id,label:id,definition:''}));
+const testCodes=['affirm','confront','cr','emphasize_autonomy','gi','persuade','persuade_permission','question','seek_collab','sr','none'].map(id=>({id,label:id,definition:''}));
 const transcript = (data: CompareLines, id: string) => data.turns.find(turn => turn.id === id)!.text;
 function props() {
  const data=structuredClone(linesFixture) as CompareLines, report=reportFixture('overview');
@@ -202,17 +202,20 @@ it('uses legend index for ComboTag in headers and popup when selection order dif
  expect(shapeOf(inDialogB)).toBe(shapeB);expect(colourOf(inDialogB)).toBe(colorB);expect(shapeOf(inDialogA)).toBe(shapeA);expect(colourOf(inDialogA)).toBe(colorA);
 
 });
-it('keeps human none/multi, prediction and disagreement filters in URL',()=>{
- const p=props();render(<LineView {...p}/>);fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'multi'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({code:'multi',turn:undefined}));fireEvent.change(screen.getByLabelText('Prediction code'),{target:{value:'none'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({metric:'none'}));fireEvent.click(screen.getByLabelText('Only disagreements'));expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({only:'disagree'}));
+it('keeps human none, prediction and disagreement filters in URL',()=>{
+ const p=props();render(<LineView {...p}/>);fireEvent.change(screen.getByLabelText('Human code'),{target:{value:'cr'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({code:'cr',turn:undefined}));fireEvent.change(screen.getByLabelText('Prediction code'),{target:{value:'none'}});expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({metric:'none'}));fireEvent.click(screen.getByLabelText('Only disagreements'));expect(p.navigate).toHaveBeenLastCalledWith(expect.objectContaining({only:'disagree'}));
 });
 it.each(['human','both'])('replaces unavailable %s labels',missing=>{const p=props();p.data.missing=missing;render(<LineView {...p}/>);expect(screen.getByText('no line-level output (human)')).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't5')})).toBeNull();});
 it('defaults to the most matched real uploaded session',async()=>{
  const p=props();render(<CompareApp api={p.api} state={{view:'compare',runs:p.state.runs,tab:'lines'}} navigate={p.navigate}/>);await screen.findByRole('button',{name:transcript(p.data, 't5')});expect(p.api.compareLines).toHaveBeenCalledWith([...p.state.runs].sort(),'uploaded-real-id',expect.any(AbortSignal));
 });
-it('filters none and multi against explicit Human labels and selected prediction repeats',()=>{
+it('filters none, multi-label human lines and confusion cells against selected prediction repeats',()=>{
  const p=props();humanLane(p.data.lanes).t3=[];
  const view=render(<LineView {...p} state={{...p.state,code:'none'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't3')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't2')})).toBeNull();
- view.rerender(<LineView {...p} state={{...p.state,code:'multi'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
+ view.rerender(<LineView {...p} state={{...p.state,code:'affirm'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't3')})).toBeNull();
+ // t7: human {affirm, cr}; repeats {cr} and {affirm, cr}. Only the first repeat puts affirm against cr; none puts cr against affirm.
+ view.rerender(<LineView {...p} state={{...p.state,code:'affirm',metric:'cr'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't7')})).toBeTruthy();
+ view.rerender(<LineView {...p} state={{...p.state,code:'cr',metric:'affirm'}}/>);expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
  view.rerender(<LineView {...p} state={{...p.state,code:'sr',metric:'cr',only:'disagree'}}/>);expect(screen.getByRole('button',{name:transcript(p.data, 't5')})).toBeTruthy();expect(screen.queryByRole('button',{name:transcript(p.data, 't7')})).toBeNull();
 });
 it('shows no human reference in the ordinary session view',()=>{

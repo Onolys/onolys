@@ -2,7 +2,7 @@ import { MAX_UPLOAD_BYTES } from './generated/metadata';
 import type { Task } from './tasks';
 export {
   ACTIVE_RUN_STATES, TERMINAL_RUN_STATES, MAX_UNITS, MAX_COMPARE_COMBOS,
-  LINE_NONE, LINE_MULTI, LINE_TABLE_EVALUATION, NO_LINE_OUTPUT, GLOBAL_RATING_IDS,
+  LINE_NONE, LINE_TABLE_EVALUATION, NO_LINE_OUTPUT, GLOBAL_RATING_IDS,
 } from './generated/metadata';
 import { ACTIVE_RUN_STATES } from './generated/metadata';
 

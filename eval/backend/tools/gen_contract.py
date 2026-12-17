@@ -5,7 +5,7 @@ import json
 from onolys_api.utils.constants import MAX_UPLOAD_BYTES
 from onolys_eval.constants import LINE_TABLE_EVALUATION
 from onolys_eval.gold import GLOBAL_IDS
-from onolys_eval.metrics.lines import MULTI, NO_LINE_OUTPUT, NONE
+from onolys_eval.metrics.lines import NO_LINE_OUTPUT, NONE
 
 from onolys_eval_backend.app import create_app
 from onolys_eval_backend.config import EvalConfig
@@ -50,7 +50,6 @@ def document() -> dict:
         "MAX_UPLOAD_BYTES": MAX_UPLOAD_BYTES,
         "MAX_GOLD_BYTES": MAX_GOLD_BYTES,
         "LINE_NONE": NONE,
-        "LINE_MULTI": MULTI,
         "LINE_TABLE_EVALUATION": LINE_TABLE_EVALUATION,
         "NO_LINE_OUTPUT": NO_LINE_OUTPUT,
         "GLOBAL_RATING_IDS": GLOBAL_IDS,

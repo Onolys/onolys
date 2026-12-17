@@ -9,12 +9,13 @@ import type { CompareTabProps } from './compareTypes';
 import { LineFilters } from './line/LineFilters';
 import { HumanQualityLabel, LaneTable } from './line/LaneTable';
 import { LinePopup } from './line/LinePopup';
-import { changedInputsMessage } from './line/lineShared';
+import { changedInputsMessage, confusionPairs } from './line/lineShared';
 import { LineTable } from './LineTable';
-import { HUMAN, LINE_MULTI, LINE_NONE } from '../constants';
+import { HUMAN, LINE_NONE } from '../constants';
 import { humanLane, isModelLane } from './compareApi';
 import './lineView.css';
-const /** Group turns with several codes under the multi-code filter and empty sets under none. */ category=(value:string[])=>value.length>1?LINE_MULTI:value[0]??LINE_NONE;
+const /** Match a code set against a filter code, where none means no code at all. */ holds=(codes:string[],code?:string)=>!code||(code===LINE_NONE?codes.length===0:codes.includes(code));
+const /** Match a line against a row code and a column code as the confusion matrix counts it, or by either code alone. */ touches=(row:string[],col:string[],code?:string,metric?:string)=>code&&metric?confusionPairs(row,col).some(([a,b])=>a===code&&b===metric):holds(row,code)&&holds(col,metric);
 const /** Compare the human and predicted codes without depending on their order. */ same=(a:string[],b:string[])=>a.length===b.length&&a.every(code=>b.includes(code));
 type LineLanesProps = CompareTabProps<CompareLines|CompareAllLines> & { codes: ReportCode[] };
 
@@ -73,21 +74,22 @@ function LineLanes({data,meta,state,navigate,legend,api,codes}:LineLanesProps) {
    if(!turn.is_clinician||human[turn.id]===undefined)return false;
    return Boolean(d.disagreement[turn.id]&&selected.some(key=>laneDisagrees(key,turn.id)));
   };
-  const axisMatches=(key:string,code:string|undefined,turnId:string)=>{
+  const laneSets=(key:string,turnId:string)=>{
    const item=lane(key);
-   const rows=key===HUMAN?[human[turnId]]:item?.missing?undefined:item?.turns[turnId];
-   return rows?.some(row=>!code||category(row)===code);
+   return key===HUMAN?human[turnId]&&[human[turnId]]:item?.missing?undefined:item?.turns[turnId];
   };
   const turns=d.turns.filter(turn=>{
    if(state.rowLane&&state.columnLane){
     if(!turn.is_clinician||(!modelCodes&&human[turn.id]===undefined))return false;
-    if(state.rowLane===state.columnLane&&state.code&&state.metric&&state.code!==state.metric)return false;
-    return axisMatches(state.rowLane,state.code,turn.id)&&axisMatches(state.columnLane,state.metric,turn.id);
+    const rows=laneSets(state.rowLane,turn.id),cols=laneSets(state.columnLane,turn.id);
+    if(!rows||!cols)return false;
+    return state.rowLane===state.columnLane?rows.some((row,i)=>touches(row,cols[i],state.code,state.metric)):rows.some(row=>cols.some(col=>touches(row,col,state.code,state.metric)));
    }
    if(state.only==='disagree'&&!isDisagreement(turn))return false;
-   if(state.code&&(human[turn.id]===undefined||category(human[turn.id])!==state.code))return false;
-   if(state.metric&&!selected.some(key=>lane(key)?.turns[turn.id]?.some(row=>category(row)===state.metric)))return false;
-   return true;
+   const gold=human[turn.id];
+   if(state.code&&gold===undefined)return false;
+   if(state.metric)return selected.some(key=>lane(key)?.turns[turn.id]?.some(row=>touches(gold??[],row,state.code,state.metric)));
+   return holds(gold??[],state.code);
   });
   const unusable=!modelCodes&&(!d.has_human||d.missing==='human'||d.missing==='both'||d.gold.utterance_codes===null);
   return {human,lane,turns,unusable,isDisagreement,differing:unusable?0:d.turns.filter(isDisagreement).length};

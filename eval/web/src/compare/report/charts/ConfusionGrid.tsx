@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@ds';
 import { ALL_SESSIONS, type CompareUrlState } from '../../compareUrl';
-import { HUMAN, LINE_MULTI } from '../../../constants';
+import { HUMAN } from '../../../constants';
 import { useReportContext } from '../context';
 import { orderCodes, round2 } from '../helpers';
 import { registerChart } from '../registry';
@@ -44,7 +44,7 @@ function ConfusionGrid({ rows, combos }: ChartProps) {
         <TableHead scope="row">{code}</TableHead>
         {axisCodes.map(metric => {
           const value = matrix[code]?.[metric] ?? 0;
-          const exact = value > 0 && code === metric && code !== LINE_MULTI;
+          const exact = value > 0 && code === metric;
           const next = lineFilters(state, { rowLane, columnLane, code, metric });
           return <TableCell key={metric} label={metric} className={exact ? 'chart-confusion-match' : undefined}>
             {value > 0 ? <Button type="button" variant="ghost" size="xs" className="chart-confusion-value"

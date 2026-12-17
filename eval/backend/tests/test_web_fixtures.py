@@ -125,7 +125,7 @@ def test_part_coding_report_and_web_fixture(native_services, evaluation, combo):
         assert (row["metric"], row["combo"], row["value"], row["na"]) == ("line_detail", key, 1.0, None)
         matrices = {(row["combo"], row["item"]): row["extra"]["matrix"]
                     for section in sections if section["id"] == "confusion" for row in section["rows"]}
-        assert matrices["human", key]["multi"]["multi"] == 1
+        assert matrices["human", key] == {"question": {"question": 1}, "affirm": {"affirm": 1}, "none": {"none": 4}}
         lines = get("lines", session=seeded.items[0])
         turn = get("turn", session=seeded.items[0], turn_id="t1")
 
